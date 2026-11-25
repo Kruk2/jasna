@@ -178,7 +178,8 @@ Standard Quality model, the default:
 | RTX 4080 | about 1 h 15 min | about 1 h 40 min | not available |
 | RTX 3090 | about 1 h 45 min | about 2 h 15 min | not available |
 
-- Measured on one PC per GPU. The same GPU in another PC took up to 20 % longer.
+- Measured with fast desktop CPUs. With a slower CPU the same GPU took up to 20 % longer (about
+  60 % on a rented server CPU).
 - Videos where mosaics often come and go take longer. Good Quality is about 1.5x slower, High
   Quality about 2.5x and Top Quality about 5x. An RTX 4090 takes about 1.5x and an RTX 2080 Ti
   about 10x the RTX 5090 time.
