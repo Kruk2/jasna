@@ -85,3 +85,14 @@ def test_requeue_starts_the_job_time_over():
     job.start_timing(100.0)
 
     assert job.finish_timing(110.0) == 10.0
+
+
+def test_start_over_drops_the_time_of_the_replaced_progress():
+    job = JobItem(path=Path("a.mp4"))
+    job.start_timing(0.0)
+    job.pause_timing(500.0)
+    job.start_timing(1000.0)
+
+    job.restart_timing(1100.0)
+
+    assert job.finish_timing(1130.0) == 30.0

@@ -303,7 +303,7 @@ class Processor:
             else:
                 self._close_image_session()
             job.unfinished_output = output_path
-            self._run_pipeline(job.id, input_path, output_path, segments=segments, settings=job_settings)
+            self._run_pipeline(job, input_path, output_path, segments=segments, settings=job_settings)
             if not is_image:
                 self._run_post_export_video_command(input_path, output_path)
 
@@ -395,7 +395,7 @@ class Processor:
 
     def _run_pipeline(
         self,
-        job_id: int,
+        job: JobItem,
         input_path: Path,
         output_path: Path,
         *,
@@ -404,9 +404,9 @@ class Processor:
     ):
         """Run one job; raises ProcessingStopped when the user stopped it."""
         if media_files.is_image(input_path):
-            self._run_image_job(job_id, input_path, output_path)
+            self._run_image_job(job.id, input_path, output_path)
         else:
-            self._run_video_job(job_id, input_path, output_path, segments=segments, settings=settings)
+            self._run_video_job(job, input_path, output_path, segments=segments, settings=settings)
 
     def _ensure_video_session(self, settings: AppSettings) -> RestorationSession:
         """Compile engines + build the BasicVSR++ (and optional secondary) restorer
@@ -419,10 +419,16 @@ class Processor:
 
         return self._video_sessions.get(settings, build)
 
-    def _run_video_job(self, job_id, input_path, output_path, *, segments, settings):
+    def _run_video_job(self, job: JobItem, input_path, output_path, *, segments, settings):
+        def replaces_outdated_progress(error: ResumeMismatchError) -> bool:
+            if not self._replaces_outdated_progress(error):
+                return False
+            job.restart_timing(time.time())
+            return True
+
         run_with_resume_prompt(
-            lambda: self._run_video_pipeline(job_id, input_path, output_path, segments=segments, settings=settings),
-            self._replaces_outdated_progress,
+            lambda: self._run_video_pipeline(job.id, input_path, output_path, segments=segments, settings=settings),
+            replaces_outdated_progress,
         )
 
     def _replaces_outdated_progress(self, error: ResumeMismatchError) -> bool:

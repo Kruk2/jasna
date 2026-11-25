@@ -94,19 +94,32 @@ class JobItem:
     )
     
     def start_timing(self, now: float) -> None:
-        if self._running_since is None:
-            self._running_since = now
+        with self._state_lock:
+            if self._running_since is None:
+                self._running_since = now
 
     def pause_timing(self, now: float) -> None:
+        with self._state_lock:
+            self._pause_timing(now)
+
+    def _pause_timing(self, now: float) -> None:
         if self._running_since is not None:
             self.active_seconds += now - self._running_since
             self._running_since = None
 
+    def restart_timing(self, now: float) -> None:
+        """Forgets the time of the saved progress that was just replaced."""
+        with self._state_lock:
+            self.active_seconds = 0.0
+            if self._running_since is not None:
+                self._running_since = now
+
     def finish_timing(self, now: float) -> float:
         """Processing time over every run of this job, without the stopped stretches; the next run starts from zero."""
-        self.pause_timing(now)
-        total, self.active_seconds = self.active_seconds, 0.0
-        return total
+        with self._state_lock:
+            self._pause_timing(now)
+            total, self.active_seconds = self.active_seconds, 0.0
+            return total
 
     @property
     def filename(self) -> str:
