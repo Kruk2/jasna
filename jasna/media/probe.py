@@ -6,7 +6,7 @@ import logging
 import subprocess
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from jasna.os_utils import resolve_executable, subprocess_no_window_kwargs
 
@@ -14,6 +14,11 @@ if TYPE_CHECKING:
     from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
 
 logger = logging.getLogger(__name__)
+
+FieldOrder = Literal["tff", "bff"]
+
+_FIELD_ORDER_SAMPLE_POINTS = (0.0, 0.25, 0.5, 0.75)
+_FIELD_ORDER_SAMPLE_FRAMES = 8
 
 
 class UnsupportedVideoError(Exception):
@@ -45,6 +50,7 @@ class VideoMetadata:
     stereo_layout: str = ""
     spherical_projection: str = ""
     video_bitrate: int = 0
+    interlaced_field_order: FieldOrder | None = None
 
     @property
     def mean_fps(self) -> float:
@@ -158,6 +164,23 @@ def _video_packet_count(path: str) -> int:
     return int(json_output["streams"][0]["nb_read_packets"])
 
 
+def sampled_field_order(path: str, start_seconds: float, duration: float) -> FieldOrder | None:
+    """The field order of the first interlaced frame among a few frames at four points of the
+    video, or None when they are all progressive: a container can flag a progressive stream as
+    interlaced, and only the frames tell."""
+    intervals = ",".join(
+        f"{start_seconds + duration * fraction:.3f}%+#{_FIELD_ORDER_SAMPLE_FRAMES}"
+        for fraction in _FIELD_ORDER_SAMPLE_POINTS
+    )
+    json_output = _ffprobe_video_json(
+        path, "-read_intervals", intervals, "-show_entries", "frame=interlaced_frame,top_field_first"
+    )
+    for frame in json_output.get("frames") or ():
+        if frame.get("interlaced_frame"):
+            return "tff" if frame.get("top_field_first") else "bff"
+    return None
+
+
 def get_video_meta_data(path: str) -> VideoMetadata:
     from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
     json_output = _ffprobe_video_json(path, "-show_streams", "-show_format")
@@ -195,6 +218,12 @@ def get_video_meta_data(path: str) -> VideoMetadata:
     duration = float(container_duration) if container_duration else num_frames / (average_fps or fps)
     is_10bit = is_stream_10bit(json_video_stream)
     stereo_layout, spherical_projection = parse_spatial_metadata(json_video_stream)
+    field_order = str(json_video_stream.get("field_order") or "")
+    interlaced_field_order = (
+        sampled_field_order(path, float(json_video_format.get("start_time") or 0.0), duration)
+        if field_order.lower() not in {"", "unknown", "progressive"}
+        else None
+    )
 
     metadata = VideoMetadata(
         video_file=path,
@@ -214,11 +243,12 @@ def get_video_meta_data(path: str) -> VideoMetadata:
         sample_aspect_ratio=parse_sample_aspect_ratio(json_video_stream),
         pixel_format=str(json_video_stream.get("pix_fmt") or ""),
         profile=str(json_video_stream.get("profile") or ""),
-        field_order=str(json_video_stream.get("field_order") or ""),
+        field_order=field_order,
         color_primaries=str(json_video_stream.get("color_primaries") or ""),
         color_transfer=str(json_video_stream.get("color_transfer") or ""),
         stereo_layout=stereo_layout,
         spherical_projection=spherical_projection,
         video_bitrate=parse_video_bitrate(json_video_stream, json_video_format),
+        interlaced_field_order=interlaced_field_order,
     )
     return metadata

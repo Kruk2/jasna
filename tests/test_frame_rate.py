@@ -62,4 +62,4 @@ def test_reader_keeps_every_second_frame_from_the_first_one_it_decodes(decoded, 
 
 def test_reader_rejects_invalid_frame_stride():
     with pytest.raises(ValueError, match="frame_stride must be > 0"):
-        VideoReader("unused.mp4", batch_size=4, device=torch.device("cpu"), metadata=video_metadata(), frame_stride=0)
+        VideoReader("unused.mp4", batch_size=4, device=torch.device("cpu"), metadata=video_metadata(), frame_stride=0, deinterlace="off")

@@ -115,6 +115,7 @@ def session_config(**overrides) -> SessionConfig:
         sharpen_strength=0.0,
         tvai_denoise=False,
         decode_backend="auto",
+        deinterlace="fast",
     )
     base.update(overrides)
     return SessionConfig(**base)
@@ -174,6 +175,7 @@ def pass_context(**overrides) -> PassContext:
         restoration_pipeline=MagicMock(),
         input_video="fake.mkv",
         decode_backend="auto",
+        deinterlace="fast",
         batch_size=2,
         metadata=video_metadata(),
         seek_ts=None,
@@ -1007,3 +1009,20 @@ def _mark_sparse(stream) -> None:
     if not ctypes.windll.kernel32.DeviceIoControl(wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno())), fsctl_set_sparse,
                                                   None, 0, None, 0, ctypes.byref(returned), None):
         raise ctypes.WinError()
+
+
+def write_interlaced_source(path: Path, field_order: str) -> Path:
+    """Two seconds of a moving test pattern as interlaced H.264 (25 frames of 50 fields a second)
+    with ``field_order`` "tff" or "bff" in both the stream and every frame."""
+    top = field_order == "tff"
+    subprocess.run(
+        [
+            resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "testsrc2=size=384x256:rate=50:duration=2",
+            "-vf", f"tinterlace=mode={'interleave_top' if top else 'interleave_bottom'},setfield={field_order}",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "12",
+            "-flags", "+ilme+ildct", "-top", "1" if top else "0", str(path),
+        ],
+        check=True,
+    )
+    return path

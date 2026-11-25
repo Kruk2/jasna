@@ -72,7 +72,7 @@ def test_amd_decode_encode_round_trip_survives_default_stream_churn(tmp_path):
     churn.start()
     try:
         with (
-            VideoReader(str(source), 4, device, metadata) as reader,
+            VideoReader(str(source), 4, device, metadata, deinterlace="off") as reader,
             VideoEncoder(
                 str(output), device, metadata, codec="hevc", encoder_settings={"cq": 18}
             ) as encoder,

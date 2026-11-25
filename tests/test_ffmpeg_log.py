@@ -43,7 +43,8 @@ log_ffmpeg_errors()
 metadata = get_video_meta_data({str(_TEST_CLIP)!r})
 for _ in range(3):
     with VideoReader(
-        {str(_TEST_CLIP)!r}, batch_size=4, device=torch.device("cuda", 0), metadata=metadata, decode_backend="pyav-sw"
+        {str(_TEST_CLIP)!r}, batch_size=4, device=torch.device("cuda", 0), metadata=metadata, decode_backend="pyav-sw",
+        deinterlace="off",
     ) as reader, closing(reader.frames()) as frames:
         next(frames)
 """

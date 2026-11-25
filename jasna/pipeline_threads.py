@@ -25,7 +25,7 @@ from jasna.pipeline_timing import LoopTimer
 from jasna.progressbar import Progressbar
 from jasna.restorer.restoration_pipeline import RestorationPipeline
 from jasna.restorer.secondary_restorer import AsyncSecondaryRestorer
-from jasna.session_config import DecodeBackendName
+from jasna.session_config import DecodeBackendName, DeinterlaceName
 from jasna.tracking.clip_tracker import ClipTracker
 from jasna.tracking.scene_detector import SceneCutDetector
 from jasna.vram_offloader import VramOffloader
@@ -49,6 +49,7 @@ class PassContext:
     restoration_pipeline: RestorationPipeline
     input_video: str
     decode_backend: DecodeBackendName
+    deinterlace: DeinterlaceName
     batch_size: int
     metadata: VideoMetadata
     seek_ts: float | None
@@ -72,6 +73,7 @@ class PassContext:
             metadata=self.metadata,
             frame_stride=self.frame_stride,
             decode_backend=self.decode_backend,
+            deinterlace=self.deinterlace,
         )
 
 
@@ -629,6 +631,7 @@ def run_restoration_pass(
         restoration_pipeline=restoration_pipeline,
         input_video=str(pipeline.input_video),
         decode_backend=pipeline.config.decode_backend,
+        deinterlace=pipeline.config.deinterlace,
         batch_size=pipeline.config.batch_size,
         metadata=metadata,
         seek_ts=seek_ts,

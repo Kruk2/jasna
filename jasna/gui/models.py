@@ -11,6 +11,7 @@ from pathlib import Path
 from jasna.user_settings import read_settings, update_settings
 from jasna.segments import SegmentRange
 from jasna.session_config import (
+    DEFAULT_DEINTERLACE,
     DEFAULT_CODEC,
     DEFAULT_DETECTION_MODEL_NAME,
     DEFAULT_MAX_CLIP_SIZE,
@@ -174,6 +175,7 @@ class AppSettings:
     vr_projection: str = "auto"
     fp16_mode: bool = True
     decode_backend: str = "auto"  # auto, vali, pyav-hw, pyav-sw
+    deinterlace: str = DEFAULT_DEINTERLACE
     
     # Denoising
     denoise_strength: str = "none"  # none, low, medium, high

@@ -67,6 +67,21 @@ The video grows a few seconds at a time, and players can show the wrong
 length until the job ends. Works only for `.mp4` and `.mov` output. Not
 available with streaming or [selected ranges](segments.md).
 
+## Interlaced video
+
+Old TV, camcorder and DVD recordings are often interlaced: moving things show
+thin comb lines. Jasna finds these videos by itself and removes the lines while
+it reads them, so detection and restoration see a clean picture. **Deinterlace**
+in the **Model** tab (Advanced view, `--deinterlace`) is `Fast` by default;
+`Off` keeps the lines.
+
+```bash
+jasna --input old_tape.mkv --output out.mkv --deinterlace off
+```
+
+Normal (progressive) videos are never changed. The frame rate stays the same.
+A video that has comb lines but does not say it is interlaced is not detected.
+
 ## Color LUT
 
 Apply a `.cube` color LUT (1D or 3D) to the output, for color grading. Set

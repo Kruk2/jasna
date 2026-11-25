@@ -43,7 +43,7 @@ Jasna 修复视频和图片中的马赛克。Jasna 免费，提供简单的应�
 - **静态图片**用 SD 1.5 修复（支持者专享）。[图片](docs/zh/models.md#静态图片修复sd-15)
 - **边修复边观看**，在应用中或浏览器中。[视频播放器](docs/zh/gui.md#视频播放器)、[流媒体](docs/zh/streaming.md)
 - **一次处理很多视频。** 队列、预设和队列完成后的操作。[使用 GUI](docs/zh/gui.md#队列)
-- **输出附加功能。** 色彩 LUT、锐化、60→30 FPS、处理过程中即可播放。[高级处理](docs/zh/advanced_processing.md)
+- **输出附加功能。** 去隔行、色彩 LUT、锐化、60→30 FPS、处理过程中即可播放。[高级处理](docs/zh/advanced_processing.md)
 - **命令行和租用 GPU。** [CLI](docs/zh/cli.md)、[云 GPU](docs/zh/cloud.md)
 
 ## 要求

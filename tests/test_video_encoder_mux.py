@@ -209,7 +209,7 @@ def _transcode(
 ) -> None:
     metadata = get_video_meta_data(str(src))
     with (
-        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata) as reader,
+        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
         VideoEncoder(
             str(dst),
             device=DEVICE,
@@ -322,7 +322,7 @@ def test_smart_fragment_keeps_periodic_random_access_points(tmp_path):
     dst = tmp_path / "smart-part.nut"
 
     with (
-        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata) as reader,
+        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
         VideoEncoder(
             str(dst),
             device=DEVICE,
@@ -376,6 +376,7 @@ def test_half_rate_output_preserves_duration_and_audio_sync(
             device=DEVICE,
             metadata=metadata,
             frame_stride=2,
+            deinterlace="off",
         ) as reader,
         VideoEncoder(
             str(dst),
@@ -421,7 +422,7 @@ def test_aborted_output_ends_with_its_last_encoded_frame(tmp_path):
     dst = tmp_path / "out.mp4"
 
     encoder = VideoEncoder(str(dst), device=DEVICE, metadata=metadata, codec="hevc", encoder_settings={})
-    with VideoReader(str(src), batch_size=12, device=DEVICE, metadata=metadata) as reader:
+    with VideoReader(str(src), batch_size=12, device=DEVICE, metadata=metadata, deinterlace="off") as reader:
         encoder.__enter__()
         frames, pts_list = next(reader.frames())
         for frame, pts in zip(frames, pts_list):
@@ -571,7 +572,7 @@ def test_settings_replace_the_source_comment_and_keep_its_text(tmp_path, suffix)
     metadata = get_video_meta_data(str(src))
     settings = {"jasna": "test", "output": {"codec": "hevc"}}
     with (
-        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata) as reader,
+        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
         VideoEncoder(
             str(dst), device=DEVICE, metadata=metadata, codec="hevc", encoder_settings={}, settings=settings
         ) as encoder,
@@ -645,7 +646,7 @@ def test_smart_fragment_leaves_out_the_source_chapters(tmp_path):
     dst = tmp_path / "part.nut"
 
     with (
-        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata) as reader,
+        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
         VideoEncoder(
             str(dst), device=DEVICE, metadata=metadata, codec="hevc", encoder_settings={}, smart_fragment=True
         ) as encoder,
@@ -784,7 +785,7 @@ def test_b_frame_h264_encode_of_a_mid_gop_cut_keeps_only_the_shown_frames(tmp_pa
 
     decoded_pts = []
     with (
-        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata) as reader,
+        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
         VideoEncoder(str(dst), device=DEVICE, metadata=metadata, codec="h264", encoder_settings={"bf": 3}) as encoder,
     ):
         for frames, pts_list in reader.frames():
@@ -906,7 +907,7 @@ def test_codec_round_trip_pixels(tmp_path, codec, require_codec):
     ref_meta = get_video_meta_data(str(src))
     h, w = ref_meta.video_height, ref_meta.video_width
 
-    with VideoReader(str(dst), batch_size=8, device=DEVICE, metadata=metadata) as reader:
+    with VideoReader(str(dst), batch_size=8, device=DEVICE, metadata=metadata, deinterlace="off") as reader:
         batch, _ = next(iter(reader.frames()))
     decoded = batch[0].float()
     expected = _gradient_frame(0, h, w).float()

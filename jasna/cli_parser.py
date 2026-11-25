@@ -6,6 +6,7 @@ from typing import get_args
 from jasna import __version__
 from jasna.cli_help import CLI_HELP
 from jasna.session_config import (
+    DEFAULT_DEINTERLACE,
     DEFAULT_DETECTION_MODEL_NAME,
     DEFAULT_MAX_CLIP_SIZE,
     DEFAULT_MAX_DETECTION_GAP,
@@ -498,6 +499,13 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             CLI_HELP["sharpen"]
         ),
+    )
+    encoding.add_argument(
+        "--deinterlace",
+        type=str,
+        default=DEFAULT_DEINTERLACE,
+        choices=["off", "fast"],
+        help=CLI_HELP["deinterlace"],
     )
     encoding.add_argument(
         "--retarget-high-fps",

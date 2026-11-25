@@ -21,7 +21,7 @@ from jasna.media.video_decoder import (
 def _source(tmp_path) -> video_decoder._PyAvFrameSource:
     path = str(write_dated_source(tmp_path / "broken.mp4"))
     return video_decoder._PyAvFrameSource(
-        path, 1, torch.device("cuda:0"), get_video_meta_data(path), 1, AcceleratorVendor.NVIDIA, True
+        path, 1, torch.device("cuda:0"), get_video_meta_data(path), 1, AcceleratorVendor.NVIDIA, True, None
     )
 
 
@@ -87,7 +87,7 @@ def test_backend_dispatch_releases_outer_first_group_reference(monkeypatch, tmp_
     source = write_dated_source(tmp_path / "source.mp4")
     monkeypatch.setattr(video_decoder, "vendor_for_device", lambda _device: AcceleratorVendor.NVIDIA)
     monkeypatch.setattr(video_decoder, "current_stream", lambda _device: None)
-    reader = VideoReader(str(source), 4, torch.device("cuda:0"), get_video_meta_data(str(source)), decode_backend="pyav-sw")
+    reader = VideoReader(str(source), 4, torch.device("cuda:0"), get_video_meta_data(str(source)), decode_backend="pyav-sw", deinterlace="off")
 
     def software_backend(_source, decoded, group):
         dispatchers = [

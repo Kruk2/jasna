@@ -582,6 +582,7 @@ class Pipeline:
             device=self.device,
             frame_stride=frame_stride,
             decode_backend=self.config.decode_backend,
+            deinterlace=self.config.deinterlace,
             seek_ts=seek_ts,
             end_pts=end_pts,
         )

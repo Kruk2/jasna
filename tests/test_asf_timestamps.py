@@ -90,7 +90,7 @@ def test_video_reader_starts_vc1_asf_at_first_timestamp(tmp_path):
         time_base=Fraction(1, 1000),
         color_space=AvColorspace.ITU601,
     )
-    with VideoReader(str(path), 4, torch.device("cuda:0"), metadata, decode_backend="pyav-sw") as reader:
+    with VideoReader(str(path), 4, torch.device("cuda:0"), metadata, decode_backend="pyav-sw", deinterlace="off") as reader:
         pts = [p for _, batch_pts in reader.frames() for p in batch_pts]
 
     assert pts == [i * FRAME_MS for i in range(FRAME_COUNT)]

@@ -37,7 +37,7 @@ class TestSeekBehavior:
         seek_frame = metadata.num_frames // 3
         seek_ts = seek_frame / metadata.video_fps
         all_pts = []
-        with VideoReader(video_path, batch_size=24, device=device, metadata=metadata) as reader:
+        with VideoReader(video_path, batch_size=24, device=device, metadata=metadata, deinterlace="off") as reader:
             for batch, pts in reader.frames(seek_ts=seek_ts):
                 all_pts.extend(pts)
                 if len(all_pts) >= 72:
@@ -52,8 +52,8 @@ class TestSeekBehavior:
         device = torch.device("cuda:0")
         seek_ts = (metadata.num_frames // 2) / metadata.video_fps
         with (
-            VideoReader(video_path, batch_size=24, device=device, metadata=metadata) as r1,
-            VideoReader(video_path, batch_size=24, device=device, metadata=metadata) as r2,
+            VideoReader(video_path, batch_size=24, device=device, metadata=metadata, deinterlace="off") as r1,
+            VideoReader(video_path, batch_size=24, device=device, metadata=metadata, deinterlace="off") as r2,
         ):
             gen1 = r1.frames(seek_ts=seek_ts)
             gen2 = r2.frames(seek_ts=seek_ts)
@@ -77,7 +77,7 @@ class TestSeekBehavior:
         shifted_meta = get_video_meta_data(str(shifted))
         device = torch.device("cuda:0")
         seek_ts = 2.5
-        with VideoReader(str(shifted), batch_size=8, device=device, metadata=shifted_meta) as reader:
+        with VideoReader(str(shifted), batch_size=8, device=device, metadata=shifted_meta, deinterlace="off") as reader:
             _, pts = next(iter(reader.frames(seek_ts=seek_ts)))
 
         first_seconds = float(pts[0] * shifted_meta.time_base)
@@ -115,7 +115,8 @@ class TestSeekBehavior:
             expected = [frame.pts for frame in container.decode(video=0) if frame.pts >= target_pts]
 
         with VideoReader(
-            str(source), batch_size=8, device=torch.device("cuda:0"), metadata=metadata, decode_backend=backend
+            str(source), batch_size=8, device=torch.device("cuda:0"), metadata=metadata, decode_backend=backend,
+            deinterlace="off",
         ) as reader:
             pts = [int(p) for _, batch_pts in reader.frames(seek_ts=seek_ts) for p in batch_pts]
 
@@ -147,7 +148,8 @@ class TestSeekBehavior:
         first_pts = {}
         for seek_ts in (0.0, 1.0, 2.25, 4.5):
             with VideoReader(
-                str(source), batch_size=8, device=torch.device("cuda:0"), metadata=metadata, decode_backend=backend
+                str(source), batch_size=8, device=torch.device("cuda:0"), metadata=metadata, decode_backend=backend,
+                deinterlace="off",
             ) as reader:
                 pts = [int(p) for _, batch_pts in reader.frames(seek_ts=seek_ts) for p in batch_pts]
             first_pts[seek_ts] = pts[:1]
@@ -181,7 +183,8 @@ class TestSeekBehavior:
             shown_pts = [frame.pts for frame in container.decode(video=0)]
         metadata = get_video_meta_data(str(cut))
         with VideoReader(
-            str(cut), batch_size=8, device=torch.device("cuda:0"), metadata=metadata, decode_backend=backend
+            str(cut), batch_size=8, device=torch.device("cuda:0"), metadata=metadata, decode_backend=backend,
+            deinterlace="off",
         ) as reader:
             pts = [int(p) for _, batch_pts in reader.frames(seek_ts=seek_ts) for p in batch_pts]
         assert pts == shown_pts

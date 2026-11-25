@@ -67,7 +67,7 @@ class TestVideoDecoderE2E:
         from jasna.media.video_decoder import VideoReader
 
         device = torch.device("cuda:0")
-        with VideoReader(str(TEST_CLIP), batch_size=batch_size, device=device, metadata=meta) as reader:
+        with VideoReader(str(TEST_CLIP), batch_size=batch_size, device=device, metadata=meta, deinterlace="off") as reader:
             frames, pts_list = next(iter(reader.frames()))
 
         assert frames.shape == (batch_size, 3, 1080, 1920)
@@ -81,7 +81,7 @@ class TestVideoDecoderE2E:
 
         device = torch.device("cuda:0")
         total = 0
-        with VideoReader(str(TEST_CLIP), batch_size=8, device=device, metadata=meta) as reader:
+        with VideoReader(str(TEST_CLIP), batch_size=8, device=device, metadata=meta, deinterlace="off") as reader:
             for frames, pts_list in reader.frames():
                 total += len(pts_list)
         assert total == 300
@@ -116,7 +116,7 @@ class TestDetectionE2E:
             fp16=True,
         )
 
-        with VideoReader(str(TEST_CLIP), batch_size=bs, device=device, metadata=meta) as reader:
+        with VideoReader(str(TEST_CLIP), batch_size=bs, device=device, metadata=meta, deinterlace="off") as reader:
             for frames, pts_list in reader.frames():
                 det = model(frames, target_hw=(meta.video_height, meta.video_width))
                 assert len(det.boxes_xyxy) == bs
@@ -138,7 +138,7 @@ class TestEncoderE2E:
         device = torch.device("cuda:0")
         output_path = tmp_path / "out.mkv"
 
-        with VideoReader(str(TEST_CLIP), batch_size=4, device=device, metadata=meta) as reader:
+        with VideoReader(str(TEST_CLIP), batch_size=4, device=device, metadata=meta, deinterlace="off") as reader:
             with VideoEncoder(
                 str(output_path),
                 device=device,

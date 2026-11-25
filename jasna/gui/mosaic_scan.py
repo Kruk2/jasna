@@ -451,6 +451,7 @@ class MosaicScanWorker(CommandWorker):
                     metadata,
                     frame_stride=frame_stride,
                     decode_backend=self.settings.decode_backend,
+                    deinterlace=self.settings.deinterlace,
                 )
                 with reader:
                     for batch, sample_times in sampled_batches(reader, seek_ts=start_s if index else None):
@@ -594,6 +595,7 @@ class MosaicScanWorker(CommandWorker):
             device,
             metadata,
             decode_backend=self.settings.decode_backend,
+            deinterlace=self.settings.deinterlace,
         )
         with reader:
             scanned = next(scan_batches(detector, reader, seek_ts=command.seconds), None)

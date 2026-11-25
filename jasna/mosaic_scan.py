@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from jasna.segments import SegmentRange, SegmentRestoration, normalize_segments
-from jasna.session_config import DecodeBackendName
+from jasna.session_config import DecodeBackendName, DeinterlaceName
 
 if TYPE_CHECKING:
     from jasna.vr180 import StereoLayout
@@ -193,6 +193,7 @@ def scan_mosaic_sizes(
     batch_size: int,
     device,
     decode_backend: DecodeBackendName,
+    deinterlace: DeinterlaceName,
     disable_progress: bool,
     on_progress: Callable[[float], None],
 ) -> MosaicSamples:
@@ -212,7 +213,13 @@ def scan_mosaic_sizes(
     sizes: list[float] = []
     total = max(1, int(metadata.num_frames) // frame_stride)
     reader = VideoReader(
-        str(path), batch_size, device, metadata, frame_stride=frame_stride, decode_backend=decode_backend
+        str(path),
+        batch_size,
+        device,
+        metadata,
+        frame_stride=frame_stride,
+        decode_backend=decode_backend,
+        deinterlace=deinterlace,
     )
     with reader, tqdm(total=total, desc="Mosaic scan", unit="sample", disable=disable_progress) as bar:
         for batch_times, batch_scores, batch_masks in scan_batches(detector, reader):

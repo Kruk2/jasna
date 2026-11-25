@@ -35,6 +35,10 @@ DEFAULT_CODEC: CodecName = "hevc"
 LtxVaeName = Literal["auto", "full", "half", "max"]
 """An LTX video encoder or decoder size; "auto" is the model's own default."""
 DecodeBackendName = Literal["auto", "vali", "pyav-hw", "pyav-sw"]
+DeinterlaceName = Literal["off", "fast"]
+"""How interlaced sources are deinterlaced while decoding ("fast" is bwdif); progressive
+sources are never touched."""
+DEFAULT_DEINTERLACE: DeinterlaceName = "fast"
 FrameGenerationName = Literal["none", "2x"]
 UpscaleModelName = Literal["none", "rtx-super-res", "span", "realplksr", "dlss5"]
 """Whole-frame upscaling before the encoder: NVIDIA RTX Super Res, the fast SPAN network, the
@@ -133,6 +137,7 @@ class SessionConfig:
     sharpen_strength: float
     tvai_denoise: bool
     decode_backend: DecodeBackendName
+    deinterlace: DeinterlaceName
 
     def model_path(self, name: RestorationModelName) -> Path:
         """``restoration_model_path`` belongs to the job's model; another model loads from its

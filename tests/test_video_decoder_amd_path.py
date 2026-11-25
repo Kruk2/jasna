@@ -97,7 +97,7 @@ def test_amd_reader_exit_stops_the_prefetcher_before_closing_the_container(monke
     amd_gpu()
     _prefetch_env(monkeypatch)
     source = write_dated_source(tmp_path / "source.mp4")
-    reader = module.VideoReader(str(source), 3, torch.device("cuda:0"), get_video_meta_data(str(source)))
+    reader = module.VideoReader(str(source), 3, torch.device("cuda:0"), get_video_meta_data(str(source)), deinterlace="off")
     packets_readable_when_decoding_stopped: list = []
 
     def decoded_batches(source, _seek_ts):
@@ -130,7 +130,8 @@ def test_nvidia_reader_decodes_on_the_calling_thread(monkeypatch, tmp_path):
 
     monkeypatch.setattr(module._PyAvFrameSource, "frames", decoded_batches)
     with module.VideoReader(
-        str(source), 3, torch.device("cuda:0"), get_video_meta_data(str(source)), decode_backend="pyav-sw"
+        str(source), 3, torch.device("cuda:0"), get_video_meta_data(str(source)), decode_backend="pyav-sw",
+        deinterlace="off",
     ) as reader:
         batches = list(reader.frames())
 
@@ -179,7 +180,7 @@ def test_amd_source_opens_the_amf_decoder_of_the_stream_codec(monkeypatch, tmp_p
     monkeypatch.setattr(module.av, "CodecContext", _AmfCodecContext)
     path = str(write_source(tmp_path / "source.mp4"))
     source = module._PyAvFrameSource(
-        path, 3, torch.device("cuda:0"), get_video_meta_data(path), 1, module.AcceleratorVendor.AMD, False
+        path, 3, torch.device("cuda:0"), get_video_meta_data(path), 1, module.AcceleratorVendor.AMD, False, None
     )
     decoder = source._decoder_ctx
     source.close(error_in_flight=False)
@@ -207,7 +208,7 @@ def _decode_all(path, backend: str) -> tuple[torch.Tensor, list[int], str | None
 
     batches, pts = [], []
     metadata = get_video_meta_data(str(path))
-    with module.VideoReader(str(path), 4, torch.device("cuda:0"), metadata, decode_backend=backend) as reader:
+    with module.VideoReader(str(path), 4, torch.device("cuda:0"), metadata, decode_backend=backend, deinterlace="off") as reader:
         for batch, batch_pts in reader.frames():
             batches.append(batch.cpu())
             pts += batch_pts

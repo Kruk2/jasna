@@ -142,6 +142,7 @@ def job_settings(
         settings["segments"] = _segments_summary(segments)
     settings["output"] = {
         "codec": config.codec,
+        "deinterlace": config.deinterlace,
         "lut": Path(config.lut_path).name if config.lut_path else None,
         "sharpen": config.sharpen_strength,
         "retarget_high_fps": config.retarget_high_fps,

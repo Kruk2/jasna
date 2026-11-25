@@ -112,6 +112,7 @@ def video_session_config(
         tvai_workers=int(settings.tvai_workers),
         tvai_denoise=bool(settings.tvai_denoise and secondary_restoration == "tvai"),
         decode_backend=settings.decode_backend,
+        deinterlace=settings.deinterlace,
         rtx_scale=int(settings.rtx_scale),
         rtx_quality=settings.rtx_quality.lower(),
         rtx_denoise=settings.rtx_denoise.lower(),

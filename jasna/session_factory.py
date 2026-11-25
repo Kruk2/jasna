@@ -574,6 +574,7 @@ def ltx_auto_split(
             batch_size=config.batch_size,
             device=session.device,
             decode_backend=config.decode_backend,
+            deinterlace=config.deinterlace,
             disable_progress=config.disable_progress,
             on_progress=on_progress,
         )

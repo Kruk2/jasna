@@ -104,6 +104,7 @@ _NON_DEFAULT_SETTINGS = AppSettings(
     saved_progress_conflict="start_over",
     working_directory="/scratch",
     decode_backend="pyav-sw",
+    deinterlace="off",
 )
 
 
@@ -379,12 +380,14 @@ def test_ltx_hides_standard_only_settings_and_restores_them(panel_factory) -> No
     assert _shown(panel._model_section._ltx_options)
 
     panel.set_view("advanced")
-    assert not _shown(processing) and not _shown(ltx_overlap_row)
+    deinterlace_row = _widget(panel, "deinterlace").master
+    assert _shown(processing) and _shown(deinterlace_row)
+    assert not _shown(overlap_row) and not _shown(ltx_overlap_row)
 
     _widget(panel, "ltx_auto_split")._toggle()
-    assert _shown(processing) and _shown(overlap_row)
+    assert _shown(overlap_row)
     _widget(panel, "ltx_auto_split")._toggle()
-    assert not _shown(processing)
+    assert not _shown(overlap_row)
 
     panel._model_section._cards["basicvsrpp"].radio.invoke()
 

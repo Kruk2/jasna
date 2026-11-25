@@ -104,6 +104,7 @@ def _session_config_from_args(
         tvai_workers=int(args.tvai_workers),
         tvai_denoise=bool(args.tvai_denoise),
         decode_backend=decode_backend_from_env(),
+        deinterlace=args.deinterlace,
         rtx_scale=int(args.rtx_scale),
         rtx_quality=str(args.rtx_quality).lower(),
         rtx_denoise=str(args.rtx_denoise).lower(),
