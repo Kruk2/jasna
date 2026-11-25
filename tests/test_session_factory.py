@@ -9,7 +9,7 @@ import pytest
 
 from jasna.engine_paths import default_restoration_model_path
 from jasna.segments import SegmentRange, SegmentRestoration
-from factories import session_config
+from factories import session_config, video_metadata
 from jasna.session_config import SessionConfig
 from jasna.session_factory import RestorationSession, build_pipeline, build_restoration_session
 
@@ -225,7 +225,7 @@ def _auto_split(config, *, samples, validate=None, plan_error=None, max_b_frames
     progress = MagicMock()
     with (
         TemporaryDirectory() as temp,
-        patch("jasna.media.probe.get_video_meta_data", return_value=MagicMock(codec_name="h264" if max_b_frames else "hevc", duration=6.0, num_frames=180, time_base=Fraction(1,30))),
+        patch("jasna.media.probe.restoration_metadata", return_value=MagicMock(codec_name="h264" if max_b_frames else "hevc", duration=6.0, num_frames=180, time_base=Fraction(1,30), interlaced_field_order=None)),
         patch("jasna.media.splice.validate_smart_render", side_effect=validate),
         patch(
             "jasna.media.splice.probe_keyframes",
@@ -417,19 +417,33 @@ def test_fast_ltx_refuses_unsupported_hardware_before_loading_kernels(monkeypatc
         _ltx_model_files(config, torch.device("cuda:0"))
 
 
-@pytest.mark.parametrize(("lut_path", "sharpen_strength"), [(None, 0.0), ("look.cube", 0.0), (None, 0.3)])
-def test_a_lut_or_sharpening_encodes_the_parts_between_ranges_again(lut_path, sharpen_strength) -> None:
+@pytest.mark.parametrize(
+    ("lut_path", "sharpen_strength", "deinterlace", "field_order", "unrestored"),
+    [
+        (None, 0.0, "fast", None, "copy"),
+        ("look.cube", 0.0, "fast", None, "reencode"),
+        (None, 0.3, "fast", None, "reencode"),
+        (None, 0.0, "fast", "tff", "reencode"),
+        (None, 0.0, "off", "tff", "copy"),
+    ],
+)
+def test_a_lut_sharpening_or_deinterlacing_encodes_the_parts_between_ranges_again(
+    lut_path, sharpen_strength, deinterlace, field_order, unrestored
+) -> None:
     from fractions import Fraction
 
     from jasna.media.splice import KeyframeIndex
     from jasna.session_factory import SpliceSource, plan_segment_job
 
     spliced = SpliceSource(
-        MagicMock(duration=6.0), "hevc", KeyframeIndex((0, 60, 120), Fraction(1, 30), 0, 180)
+        video_metadata(duration=6.0, interlaced_field_order=field_order),
+        "hevc",
+        KeyframeIndex((0, 60, 120), Fraction(1, 30), 0, 180),
     )
-    config = session_config(lut_path=lut_path, sharpen_strength=sharpen_strength, codec="hevc")
+    config = session_config(
+        lut_path=lut_path, sharpen_strength=sharpen_strength, deinterlace=deinterlace, codec="hevc"
+    )
     job = plan_segment_job(config, Path("in.mp4"), spliced, (SegmentRange(2.5, 3.0),))
-    unrestored = "copy" if lut_path is None and sharpen_strength == 0 else "reencode"
     assert [span.kind for span in job.splice_plan.spans] == [unrestored, "render", unrestored]
 
 

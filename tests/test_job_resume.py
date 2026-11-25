@@ -295,7 +295,7 @@ def test_find_saved_output_before_file_conflict_even_after_auto_rename(job, rena
     checkpoint = ResumeJob(config, source, saved, metadata, None)
     checkpoint.prepare()
     saved.touch()
-    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata):
+    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata), patch("jasna.media.probe.restoration_metadata", return_value=metadata):
         assert find_resume_output(config, source, output, ()) == saved
         assert find_resume_output(replace(config, ltx_seed=42), source, output, ()) is None
 
@@ -319,7 +319,7 @@ def test_saved_progress_follows_a_moved_folder_while_the_input_is_unchanged(job,
         os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     elif input_change == "mtime":
         os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
-    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata):
+    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata), patch("jasna.media.probe.restoration_metadata", return_value=metadata):
         found = find_resume_output(config, source, output, ())
     moved = ResumeJob(config, source, output, metadata, None)
     if input_change is None:
@@ -337,7 +337,7 @@ def test_resume_lookup_handles_brackets_and_only_follows_actual_auto_rename_name
     output = output.with_stem("[group] output")
     unrelated = output.with_stem(output.stem + " other")
     ResumeJob(config, source, unrelated, metadata, None).prepare()
-    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata):
+    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata), patch("jasna.media.probe.restoration_metadata", return_value=metadata):
         assert find_resume_output(config, source, output, ()) is None
         saved = output.with_stem(output.stem + " (1)")
         ResumeJob(config, source, saved, metadata, None).prepare()
@@ -347,6 +347,7 @@ def test_resume_lookup_handles_brackets_and_only_follows_actual_auto_rename_name
 def _splice_patches(metadata):
     return (
         patch("jasna.media.probe.get_video_meta_data", return_value=metadata),
+        patch("jasna.media.probe.restoration_metadata", return_value=metadata),
         patch("jasna.media.splice.validate_smart_render"),
         patch("jasna.media.splice.probe_keyframes", return_value=KeyframeIndex((0, 30, 60, 90), Fraction(1, 30), 0, 120)),
     )
@@ -361,8 +362,8 @@ def test_find_auto_split_checkpoint_with_effective_codec_and_ranges(job):
     ResumeJob(config, source, output, metadata, None).save_split(segments)
     checkpoint = ResumeJob(segment_job_config(config, "hevc", source), source, output, metadata, _plan(segments))
     checkpoint.prepare()
-    validate, metadata_patch, keyframes = _splice_patches(metadata)
-    with validate, metadata_patch, keyframes:
+    probe, restoration_probe, validate, keyframes = _splice_patches(metadata)
+    with probe, restoration_probe, validate, keyframes:
         assert find_resume_output(config, source, output, ()) == output
         assert find_resume_output(replace(config, ltx_seed=3), source, output, ()) is None
 
@@ -374,8 +375,8 @@ def test_find_ranges_checkpoint_with_effective_codec(job):
     config = replace(config, codec="av1")
     segments = (SegmentRange(1, 2),)
     ResumeJob(segment_job_config(config, "hevc", source), source, output, metadata, _plan(segments)).prepare()
-    validate, metadata_patch, keyframes = _splice_patches(metadata)
-    with validate, metadata_patch, keyframes:
+    probe, restoration_probe, validate, keyframes = _splice_patches(metadata)
+    with probe, restoration_probe, validate, keyframes:
         assert find_resume_output(config, source, output, segments) == output
         assert find_resume_output(config, source, output, (SegmentRange(1, 3),)) is None
 
@@ -388,6 +389,7 @@ def test_auto_split_that_could_not_split_finds_its_whole_video_checkpoint(job):
     ResumeJob(config, source, output, metadata, None).prepare()
     with (
         patch("jasna.media.probe.get_video_meta_data", return_value=metadata),
+        patch("jasna.media.probe.restoration_metadata", return_value=metadata),
         patch("jasna.media.splice.validate_smart_render", side_effect=SmartRenderCompatibilityError("VFR")),
     ):
         assert find_resume_output(config, source, output, ()) == output
@@ -425,6 +427,7 @@ def _auto_split_video():
     samples = MosaicSamples(times=(1.0, 3.0), scores=(0.9, 0.9), sizes=(0.05, 0.3), stride=1.0)
     with (
         patch("jasna.media.probe.get_video_meta_data", return_value=metadata),
+        patch("jasna.media.probe.restoration_metadata", return_value=metadata),
         patch("jasna.media.splice.validate_smart_render"),
         patch("jasna.media.splice.probe_keyframes", return_value=KeyframeIndex((0, 60, 120), Fraction(1, 30), 0, 180)),
         patch("jasna.mosaic_scan.scan_mosaic_sizes", return_value=samples) as scan,
@@ -516,7 +519,7 @@ def test_outputs_with_the_same_name_keep_separate_checkpoints_in_a_working_direc
     renamed = first.with_stem("clip (1)")
     ResumeJob(config, source, renamed, metadata, None).prepare()
     ResumeJob(config, source, second, metadata, None).prepare()
-    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata):
+    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata), patch("jasna.media.probe.restoration_metadata", return_value=metadata):
         assert find_resume_output(config, source, first, ()) == renamed
         assert find_resume_output(config, source, second, ()) == second
 
@@ -563,7 +566,7 @@ def test_output_only_change_keeps_latents_and_redoes_fragments(job):
     assert not fragment.exists()
     assert ResumeJob(changed, source, output, metadata, None).matches()
     output.touch()
-    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata):
+    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata), patch("jasna.media.probe.restoration_metadata", return_value=metadata):
         assert find_resume_output(changed, source, output, ()) == output
 
 

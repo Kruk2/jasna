@@ -1,3 +1,4 @@
+import subprocess
 from fractions import Fraction
 
 import av
@@ -7,10 +8,11 @@ import torch
 from av.video.reformatter import ColorRange as AvColorRange, VideoReformatter
 
 from jasna.media.deinterlace import Deinterlacer, bwdif_plane
-from jasna.media.probe import get_video_meta_data
+from jasna.media.probe import restoration_metadata
 from jasna.media.video_decoder import VideoReader
 from jasna.media.yuv_to_rgb import YuvToRgbConverter
-from factories import write_dated_source, write_interlaced_source
+from jasna.os_utils import resolve_executable
+from factories import write_interlaced_source
 
 needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
 
@@ -111,14 +113,49 @@ def test_gpu_kernel_matches_the_torch_path(is_10bit: bool, field_order: str) -> 
         assert torch.equal(gpu_frame, cpu_frame)
 
 
+@pytest.mark.parametrize("coded_interlaced", [True, False])
 @pytest.mark.parametrize("field_order", ["tff", "bff"])
-def test_probe_takes_the_field_order_from_the_frames(tmp_path, field_order: str) -> None:
-    metadata = get_video_meta_data(str(write_interlaced_source(tmp_path / "interlaced.mp4", field_order)))
+def test_probe_finds_combed_video_from_the_picture(tmp_path, field_order: str, coded_interlaced: bool) -> None:
+    source = write_interlaced_source(tmp_path / "combed.mp4", field_order, coded_interlaced=coded_interlaced)
+    metadata = restoration_metadata(str(source), "fast")
+
+    if not coded_interlaced:
+        assert metadata.field_order == "progressive"
     assert metadata.interlaced_field_order == field_order
 
 
-def test_probe_reports_progressive_video_as_not_interlaced(tmp_path) -> None:
-    assert get_video_meta_data(str(write_dated_source(tmp_path / "progressive.mp4"))).interlaced_field_order is None
+@pytest.mark.parametrize("source", ["gradients=size=384x256:rate=30:speed=0.05", "testsrc=size=384x256:rate=30"])
+def test_probe_reports_a_progressive_picture_as_not_interlaced(tmp_path, source: str) -> None:
+    assert restoration_metadata(str(_progressive_source(tmp_path, source)), "fast").interlaced_field_order is None
+
+
+def test_probe_skips_the_picture_test_when_deinterlacing_is_off(tmp_path) -> None:
+    source = write_interlaced_source(tmp_path / "combed.mp4", "tff", coded_interlaced=True)
+    assert restoration_metadata(str(source), "off").interlaced_field_order is None
+
+
+def _progressive_source(tmp_path, source: str):
+    path = tmp_path / "progressive.mp4"
+    subprocess.run(
+        [resolve_executable("ffmpeg"), "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"{source}:duration=2",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)],
+        check=True,
+    )
+    return path
+
+
+def test_probe_ignores_an_interlaced_flag_on_a_progressive_picture(tmp_path) -> None:
+    flagged = tmp_path / "flagged.mkv"
+    subprocess.run(
+        [resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
+         "-i", str(_progressive_source(tmp_path, "gradients=size=384x256:rate=30:speed=0.05")),
+         "-c", "copy", "-field_order", "tt", str(flagged)],
+        check=True,
+    )
+    metadata = restoration_metadata(str(flagged), "fast")
+
+    assert metadata.field_order == "tt"
+    assert metadata.interlaced_field_order is None
 
 
 def _read(path, metadata, backend: str, deinterlace: str, frame_stride: int = 1) -> tuple[torch.Tensor, list[int]]:
@@ -158,8 +195,8 @@ def _ffmpeg_deinterlaced_rgb(path, metadata, field_order: str) -> torch.Tensor:
 @needs_gpu
 @pytest.mark.parametrize("field_order", ["tff", "bff"])
 def test_every_backend_reads_interlaced_video_as_ffmpeg_bwdif_shows_it(tmp_path, field_order: str) -> None:
-    source = write_interlaced_source(tmp_path / "interlaced.mp4", field_order)
-    metadata = get_video_meta_data(str(source))
+    source = write_interlaced_source(tmp_path / "interlaced.mp4", field_order, coded_interlaced=True)
+    metadata = restoration_metadata(str(source), "fast")
     expected = _ffmpeg_deinterlaced_rgb(source, metadata, field_order)
     _, source_pts = _read(source, metadata, "pyav-sw", "off")
 
@@ -171,8 +208,8 @@ def test_every_backend_reads_interlaced_video_as_ffmpeg_bwdif_shows_it(tmp_path,
 
 @needs_gpu
 def test_off_keeps_the_interlaced_frames(tmp_path) -> None:
-    source = write_interlaced_source(tmp_path / "interlaced.mp4", "tff")
-    metadata = get_video_meta_data(str(source))
+    source = write_interlaced_source(tmp_path / "interlaced.mp4", "tff", coded_interlaced=True)
+    metadata = restoration_metadata(str(source), "fast")
     with av.open(str(source)) as container:
         first = next(container.decode(video=0))
     frames, _ = _read(source, metadata, "pyav-sw", "off")
@@ -185,8 +222,8 @@ def test_off_keeps_the_interlaced_frames(tmp_path) -> None:
 @needs_gpu
 @pytest.mark.parametrize("backend", ["vali", "pyav-sw"])
 def test_a_frame_stride_keeps_every_nth_deinterlaced_frame(tmp_path, backend: str) -> None:
-    source = write_interlaced_source(tmp_path / "interlaced.mp4", "tff")
-    metadata = get_video_meta_data(str(source))
+    source = write_interlaced_source(tmp_path / "interlaced.mp4", "tff", coded_interlaced=True)
+    metadata = restoration_metadata(str(source), "fast")
     every, every_pts = _read(source, metadata, backend, "fast")
     strided, strided_pts = _read(source, metadata, backend, "fast", frame_stride=3)
 

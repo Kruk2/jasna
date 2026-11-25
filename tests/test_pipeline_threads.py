@@ -363,7 +363,7 @@ def test_run_streaming_uses_the_given_server_without_starting_or_stopping_it():
     server = MagicMock(segments_dir="segments", segment_duration=2.0)
 
     with (
-        patch("jasna.streaming_pipeline.get_video_meta_data", return_value=video_metadata()),
+        patch("jasna.streaming_pipeline.restoration_metadata", return_value=video_metadata()),
         patch("jasna.streaming_pipeline.StreamingEncoder") as encoder_cls,
         patch("jasna.streaming_pipeline._streaming_loop"),
     ):

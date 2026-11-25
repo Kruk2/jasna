@@ -20,6 +20,7 @@ def _h264_source():
     """A 10-second H.264 input; yields the splice-plan builder."""
     with (
         patch("jasna.media.probe.get_video_meta_data", return_value=H264_SOURCE),
+        patch("jasna.media.probe.restoration_metadata", return_value=H264_SOURCE),
         patch("jasna.media.splice.probe_keyframes", return_value=MagicMock(max_b_frames=0)),
         patch("jasna.media.splice.build_splice_plan") as plan,
     ):

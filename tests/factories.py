@@ -1014,17 +1014,19 @@ def _mark_sparse(stream) -> None:
         raise ctypes.WinError()
 
 
-def write_interlaced_source(path: Path, field_order: str) -> Path:
-    """Two seconds of a moving test pattern as interlaced H.264 (25 frames of 50 fields a second)
-    with ``field_order`` "tff" or "bff" in both the stream and every frame."""
+def write_interlaced_source(path: Path, field_order: str, *, coded_interlaced: bool) -> Path:
+    """Two seconds of a moving test pattern woven from 50 fields a second into 25 frames,
+    ``field_order`` "tff" or "bff" first. ``coded_interlaced`` encodes it as interlaced H.264 with
+    that field order in the stream and every frame; otherwise the combed frames are encoded and
+    flagged as progressive, as in many re-encoded videos."""
     top = field_order == "tff"
+    interlace_flags = ["-flags", "+ilme+ildct", "-top", "1" if top else "0"] if coded_interlaced else []
     subprocess.run(
         [
             resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
             "-f", "lavfi", "-i", "testsrc2=size=384x256:rate=50:duration=2",
-            "-vf", f"tinterlace=mode={'interleave_top' if top else 'interleave_bottom'},setfield={field_order}",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "12",
-            "-flags", "+ilme+ildct", "-top", "1" if top else "0", str(path),
+            "-vf", f"tinterlace=mode={'interleave_top' if top else 'interleave_bottom'},setfield={field_order if coded_interlaced else 'prog'}",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "12", *interlace_flags, str(path),
         ],
         check=True,
     )

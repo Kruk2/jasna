@@ -4,11 +4,12 @@ from __future__ import annotations
 import json
 import logging
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import TYPE_CHECKING, Literal
 
 from jasna.os_utils import resolve_executable, subprocess_no_window_kwargs
+from jasna.session_config import DeinterlaceName
 
 if TYPE_CHECKING:
     from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
@@ -18,7 +19,14 @@ logger = logging.getLogger(__name__)
 FieldOrder = Literal["tff", "bff"]
 
 _FIELD_ORDER_SAMPLE_POINTS = (0.0, 0.25, 0.5, 0.75)
-_FIELD_ORDER_SAMPLE_FRAMES = 8
+_FIELD_ORDER_SAMPLE_FRAMES = 24
+_COMBED_SHARE = 0.3
+_DEINTERLACE_HELPS_SHARE = 0.25
+_COMB_RATIO_DROP = 0.05
+# Columns of the picture centre the combing test reads; enough texture, a fraction of the work.
+_COMB_SAMPLE_WIDTH = 640
+# Interlaced formats end at 1080i, so taller videos skip the picture check.
+_INTERLACED_MAX_HEIGHT = 1088
 
 
 class UnsupportedVideoError(Exception):
@@ -164,21 +172,66 @@ def _video_packet_count(path: str) -> int:
     return int(json_output["streams"][0]["nb_read_packets"])
 
 
-def sampled_field_order(path: str, start_seconds: float, duration: float) -> FieldOrder | None:
-    """The field order of the first interlaced frame among a few frames at four points of the
-    video, or None when they are all progressive: a container can flag a progressive stream as
-    interlaced, and only the frames tell."""
-    intervals = ",".join(
-        f"{start_seconds + duration * fraction:.3f}%+#{_FIELD_ORDER_SAMPLE_FRAMES}"
-        for fraction in _FIELD_ORDER_SAMPLE_POINTS
-    )
-    json_output = _ffprobe_video_json(
-        path, "-read_intervals", intervals, "-show_entries", "frame=interlaced_frame,top_field_first"
-    )
-    for frame in json_output.get("frames") or ():
-        if frame.get("interlaced_frame"):
-            return "tff" if frame.get("top_field_first") else "bff"
-    return None
+def _comb_ratio(luma) -> float:
+    """How much rows differ from their neighbour against rows two apart: about 0.65 on
+    progressive pictures, higher where the two fields of a frame disagree."""
+    neighbour = (luma[1:-1] - luma[:-2]).abs().float().mean()
+    two_apart = (luma[2:] - luma[:-2]).abs().float().mean()
+    return float(neighbour / two_apart.clamp_min(1e-3))
+
+
+def combed_field_order(path: str, start_pts: int, time_base: Fraction, duration: float) -> FieldOrder | None:
+    """The field order of a video whose picture is interlaced, or None when it is progressive.
+
+    Containers and frame flags call progressive video interlaced and the other way round, so
+    the picture decides, a few frames at four points of the video. It counts as interlaced when
+    FFmpeg's ``idet`` votes at least ``_COMBED_SHARE`` of the frames it decides on interlaced and
+    deinterlacing visibly removes combing from at least ``_DEINTERLACE_HELPS_SHARE`` of the
+    frames. ``idet`` alone also votes for smooth moving gradients; the second test rejects them.
+    The order is ``idet``'s majority."""
+    import av
+    import torch
+
+    from jasna.media.container_utils import idle_decoder_threads
+    from jasna.media.deinterlace import bwdif_plane
+
+    votes = {"tff": 0, "bff": 0, "progressive": 0, "undetermined": 0}
+    helped = judged = 0
+    with av.open(path, metadata_errors="replace") as container:
+        stream = container.streams.video[0]
+        stream.thread_type = "AUTO"
+        try:
+            for fraction in _FIELD_ORDER_SAMPLE_POINTS:
+                container.seek(start_pts + int(duration * fraction / time_base), stream=stream)
+                graph = av.filter.Graph()
+                source = graph.add_buffer(template=stream)
+                idet = graph.add("idet")
+                sink = graph.add("buffersink")
+                source.link_to(idet)
+                idet.link_to(sink)
+                graph.configure()
+                lumas = []
+                for _, frame in zip(range(_FIELD_ORDER_SAMPLE_FRAMES), container.decode(stream)):
+                    graph.push(frame)
+                    while True:
+                        try:
+                            votes[graph.pull().metadata["lavfi.idet.single.current_frame"]] += 1
+                        except (av.BlockingIOError, av.EOFError):
+                            break
+                    luma = torch.from_numpy(frame.to_ndarray(format="gray")).to(torch.int32)
+                    left = max(0, (luma.shape[1] - _COMB_SAMPLE_WIDTH) // 2)
+                    lumas.append(luma[:, left:left + _COMB_SAMPLE_WIDTH])
+                for index in range(1, len(lumas) - 1):
+                    rebuilt = bwdif_plane(lumas[index - 1], lumas[index], lumas[index + 1], 0, 255, 1)
+                    helped += _comb_ratio(lumas[index]) - _comb_ratio(rebuilt) > _COMB_RATIO_DROP
+                    judged += 1
+        finally:
+            idle_decoder_threads(stream.codec_context)
+    combed = votes["tff"] + votes["bff"]
+    decided = combed + votes["progressive"]
+    if not decided or combed < _COMBED_SHARE * decided or helped < _DEINTERLACE_HELPS_SHARE * judged:
+        return None
+    return "tff" if votes["tff"] >= votes["bff"] else "bff"
 
 
 def get_video_meta_data(path: str) -> VideoMetadata:
@@ -218,12 +271,6 @@ def get_video_meta_data(path: str) -> VideoMetadata:
     duration = float(container_duration) if container_duration else num_frames / (average_fps or fps)
     is_10bit = is_stream_10bit(json_video_stream)
     stereo_layout, spherical_projection = parse_spatial_metadata(json_video_stream)
-    field_order = str(json_video_stream.get("field_order") or "")
-    interlaced_field_order = (
-        sampled_field_order(path, float(json_video_format.get("start_time") or 0.0), duration)
-        if field_order.lower() not in {"", "unknown", "progressive"}
-        else None
-    )
 
     metadata = VideoMetadata(
         video_file=path,
@@ -243,12 +290,21 @@ def get_video_meta_data(path: str) -> VideoMetadata:
         sample_aspect_ratio=parse_sample_aspect_ratio(json_video_stream),
         pixel_format=str(json_video_stream.get("pix_fmt") or ""),
         profile=str(json_video_stream.get("profile") or ""),
-        field_order=field_order,
+        field_order=str(json_video_stream.get("field_order") or ""),
         color_primaries=str(json_video_stream.get("color_primaries") or ""),
         color_transfer=str(json_video_stream.get("color_transfer") or ""),
         stereo_layout=stereo_layout,
         spherical_projection=spherical_projection,
         video_bitrate=parse_video_bitrate(json_video_stream, json_video_format),
-        interlaced_field_order=interlaced_field_order,
     )
     return metadata
+
+
+def restoration_metadata(path: str, deinterlace: DeinterlaceName) -> VideoMetadata:
+    """The probe result a restoration job reads the video with: with deinterlacing on, it also
+    says whether the picture is interlaced, which takes a second or two of decoding."""
+    metadata = get_video_meta_data(path)
+    if deinterlace == "off" or metadata.video_height > _INTERLACED_MAX_HEIGHT:
+        return metadata
+    field_order = combed_field_order(path, metadata.start_pts, metadata.time_base, metadata.duration)
+    return replace(metadata, interlaced_field_order=field_order)

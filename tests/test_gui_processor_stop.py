@@ -136,7 +136,8 @@ def test_saved_progress_wins_over_file_conflict(tmp_path, monkeypatch, file_conf
     metadata = video_metadata(fps=30, num_frames=180, video_width=1920, video_height=1080)
     for target, value in {
         "jasna.media.probe.get_video_meta_data": lambda *_a: metadata,
-        "jasna.pipeline.get_video_meta_data": lambda *_a: metadata,
+        "jasna.media.probe.restoration_metadata": lambda *_a: metadata,
+        "jasna.pipeline.restoration_metadata": lambda *_a: metadata,
         "jasna.media.splice.validate_smart_render": lambda *_a, **_k: None,
         "jasna.media.splice.probe_keyframes": lambda *_a: KeyframeIndex((0, 60, 120), Fraction(1, 30), 0, 180),
         "jasna.mosaic_scan.scan_mosaic_sizes": lambda *_a, **_k: MosaicSamples(

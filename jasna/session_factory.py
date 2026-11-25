@@ -471,7 +471,7 @@ class SpliceSource:
 def splice_source(config: SessionConfig, source: Path, output: Path) -> SpliceSource:
     """Raises ``SmartRenderCompatibilityError`` when ``source`` cannot be restored in parts
     into ``output``."""
-    from jasna.media.probe import get_video_meta_data
+    from jasna.media.probe import restoration_metadata
     from jasna.media.splice import (
         SmartRenderCompatibilityError,
         canonical_codec,
@@ -485,7 +485,7 @@ def splice_source(config: SessionConfig, source: Path, output: Path) -> SpliceSo
     if config.upscale_model != "none":
         # Copied parts keep the source size, so they cannot sit next to upscaled ones.
         raise SmartRenderCompatibilityError("Smart rendering cannot be combined with upscaling")
-    metadata = get_video_meta_data(str(source))
+    metadata = restoration_metadata(str(source), config.deinterlace)
     codec = canonical_codec(metadata.codec_name)
     validate_smart_render(metadata, output_path=output, codec=codec, retarget_high_fps=config.retarget_high_fps)
     return SpliceSource(metadata, codec, probe_keyframes(source, metadata))
@@ -539,8 +539,12 @@ def plan_segment_job(
     if "ltx" in job_models(config.restoration_model_name, segments):
         _require_ltx_cuts(config, spliced)
     plan = build_splice_plan(segments, spliced.index, duration=spliced.metadata.duration)
-    if config.lut_path is not None or config.sharpen_strength > 0:
-        logger.info("%s: a color LUT or sharpening is set, so the parts without ranges are encoded again", source.name)
+    deinterlaced = config.deinterlace != "off" and spliced.metadata.interlaced_field_order is not None
+    if config.lut_path is not None or config.sharpen_strength > 0 or deinterlaced:
+        logger.info(
+            "%s: a color LUT, sharpening or deinterlacing applies, so the parts without ranges are encoded again",
+            source.name,
+        )
         plan = plan.reencoding_copies()
     job_config = segment_job_config(config, spliced.codec, source)
     if job_config.fmp4:

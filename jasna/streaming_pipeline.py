@@ -6,7 +6,7 @@ import time
 
 import torch
 
-from jasna.media.probe import get_video_meta_data
+from jasna.media.probe import restoration_metadata
 from jasna.pipeline_threads import run_restoration_pass
 from jasna.streaming import MAX_SEGMENTS_AHEAD, HlsStreamingServer
 from jasna.streaming_encoder import StreamingEncoder, StreamingEncodeError
@@ -45,7 +45,7 @@ class _StreamingFrameWriter:
 
 
 def run_streaming(pipeline, hls_server: HlsStreamingServer) -> None:
-    metadata = get_video_meta_data(str(pipeline.input_video))
+    metadata = restoration_metadata(str(pipeline.input_video), pipeline.config.deinterlace)
     pipeline.prepare(metadata)
     hls_server.load_video(metadata)
 

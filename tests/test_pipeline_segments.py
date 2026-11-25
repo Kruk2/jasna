@@ -130,7 +130,7 @@ def test_a_failed_basicvsrpp_segment_job_keeps_its_finished_parts_for_the_next_r
     first, rerun = (_segment_pipeline(tmp_path, (SegmentRange(2.5, 3.0),), ONE_RENDER) for _ in range(2))
     first.input_video.touch()
 
-    with patch("jasna.pipeline.get_video_meta_data", return_value=METADATA), _smart_run() as mocks:
+    with patch("jasna.pipeline.restoration_metadata", return_value=METADATA), _smart_run() as mocks:
         mocks["concatenate"].side_effect = [RuntimeError("assembly failed"), None]
         with pytest.raises(RuntimeError, match="assembly failed"):
             first.run()
@@ -367,7 +367,7 @@ def test_pipeline_keeps_ltx_checkpoint_until_success(tmp_path, cancelled):
     if cancelled:
         pipeline.cancel()
     with (
-        patch("jasna.pipeline.get_video_meta_data", return_value=video_metadata()),
+        patch("jasna.pipeline.restoration_metadata", return_value=video_metadata()),
         patch.object(Pipeline, "_run_ltx"),
     ):
         pipeline.run()

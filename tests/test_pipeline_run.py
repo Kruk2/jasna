@@ -166,7 +166,7 @@ def _run(pipeline, *, metadata=None, frames=None, decode_error=None, encode=None
     encoder = MagicMock()
     encoder.encode.side_effect = encode
     with ExitStack() as stack:
-        stack.enter_context(patch("jasna.pipeline.get_video_meta_data", return_value=metadata or _fake_metadata()))
+        stack.enter_context(patch("jasna.pipeline.restoration_metadata", return_value=metadata or _fake_metadata()))
         stack.enter_context(patch("jasna.pipeline_threads.VideoReader", reader_cls))
         encoder_cls = stack.enter_context(patch("jasna.pipeline.VideoEncoder", return_value=encoder))
         stack.enter_context(patch("jasna.pipeline_threads.process_frame_batch", side_effect=_detect_one_clip))
@@ -261,7 +261,7 @@ def test_run_fails_promptly_when_blend_encode_dies_while_secondary_is_blocked():
             raised.append(exc)
 
     with (
-        patch("jasna.pipeline.get_video_meta_data", return_value=_fake_metadata()),
+        patch("jasna.pipeline.restoration_metadata", return_value=_fake_metadata()),
         patch("jasna.pipeline_threads.VideoReader", reader_cls),
         patch("jasna.pipeline.VideoEncoder"),
         patch("jasna.pipeline_threads.process_frame_batch", side_effect=fake_process_batch),
@@ -371,7 +371,7 @@ def test_run_rejects_a_video_too_small_for_the_amd_encoder_before_processing():
     meta.video_width, meta.video_height = AMF_MIN_SIZE["hevc"][0] - 2, 240
 
     with (
-        patch("jasna.pipeline.get_video_meta_data", return_value=meta),
+        patch("jasna.pipeline.restoration_metadata", return_value=meta),
         pytest.raises(UnsupportedVideoError, match="AMD video encoder"),
     ):
         _pipeline(encoder_vendor="amd").run()
@@ -386,7 +386,7 @@ def test_a_failing_gpu_memory_reading_neither_fails_the_job_nor_hides_its_error(
 
     with (
         patch("jasna.pipeline.device_used_bytes", unreadable),
-        patch("jasna.pipeline.get_video_meta_data", return_value=meta),
+        patch("jasna.pipeline.restoration_metadata", return_value=meta),
         pytest.raises(UnsupportedVideoError, match="AMD video encoder"),
     ):
         _pipeline(encoder_vendor="amd").run()
