@@ -139,8 +139,9 @@ continue an LTX job or a job with `--segments` from saved work. See [Pause and c
 
 | Option | Default | Notes |
 | ------ | ------- | ----- |
-| `--codec` | `hevc` | `hevc`, `h264`, or `av1` for offline output. HLS streaming always uses H.264. |
-| `--cq` | GPU/codec-specific | Video quality. Lower is better quality and a larger file. NVIDIA defaults: H.264 25, HEVC 28, AV1 35. AMD defaults: H.264 24, HEVC 25, AV1 16. |
+| `--codec` | `hevc` | `hevc`, `h264`, `av1` or `ffv1` (lossless) for offline output. HLS streaming always uses H.264. |
+| `--video-encoder` | `gpu` | `gpu` encodes on the graphics card, or on the CPU when the card can't encode the codec. `cpu` always uses the CPU: slower, works on every PC. See [Video encoder](advanced_processing.md#video-encoder). |
+| `--cq` | GPU/codec-specific | Video quality. Lower is better quality and a larger file. NVIDIA defaults: H.264 25, HEVC 28, AV1 35. AMD defaults: H.264 24, HEVC 25, AV1 16. CPU encoder: H.264 20, HEVC 22, AV1 30. |
 | `--encoder-settings` | — | Advanced settings as a JSON object or comma-separated `key=value` pairs, e.g. `{"rc-lookahead":32}` or `rc-lookahead=32,bf=4`. See below. |
 | `--lut` | — | `.cube` color LUT (1D or 3D) applied as the video is written. Also in the app: **Color LUT** in the **Output** tab. |
 | `--sharpen` | `0` | Sharpen the picture before encoding, from `0` (off) to `1` (strongest). Matches ffmpeg's `cas` filter, so no second pass is needed. See [Advanced processing](advanced_processing.md). |
@@ -157,8 +158,11 @@ continue an LTX job or a job with `--segments` from saved work. See [Pause and c
   modern devices. Use this if you are not sure.
 - **`h264`**: plays almost everywhere (old TVs, browsers, video editors).
   8-bit only, bigger files at the same quality. Streaming always uses it.
-- **`av1`**: smallest files at the same quality, 10-bit. Needs a GPU that can
-  encode AV1 (NVIDIA RTX 40-series, AMD RX 7000 or newer) and a newer player.
+- **`av1`**: smallest files at the same quality, 10-bit. Needs a newer player.
+  GPUs older than NVIDIA RTX 40-series or AMD RX 7000 encode it on the CPU, which is slower.
+- **`ffv1`**: lossless, 8-bit, every frame a keyframe. Very big files, for
+  editing or encoding again in other programs. Always encoded on the CPU and
+  takes no `--cq`. Use an `.mkv` (or `.mp4`) output; `.mov` can't hold it.
 
 With `--segments`, the output always has the codec of the input. A different
 `--codec` stops with an error. `--cq` and `--encoder-settings` are used only
@@ -173,6 +177,7 @@ file. When you change the codec, the number is not converted.
 | --- | ---: | ---: | ---: | --- |
 | NVIDIA | 25 | 28 | 35 | 1–51 for H.264/HEVC; 1–63 for AV1 |
 | AMD | 24 | 25 | 16 | H.264/HEVC: 0–51; AV1: 1–51 |
+| CPU encoder (CRF) | 20 | 22 | 30 | H.264/HEVC: 0–51; AV1: 1–63 |
 
 On NVIDIA, CQ 0 means "automatic", so Jasna needs a value of 1 or more. The
 GUI keeps a separate CQ value for each codec.
@@ -278,6 +283,21 @@ Per-codec extras:
 | `hevc` | `tier`, `bitdepth` (default 10; `8` or `profile=main` gives 8-bit video), `vbaq` (off by default) |
 | `h264` | `coder`, `bf_ref` (B-frame references), `pa_adaptive_mini_gop` (adaptive B-frame placement), `vbaq` (off by default) |
 | `av1` | `bitdepth` (default 10; `8` gives 8-bit video), `aq_mode` (off by default) |
+
+</details>
+
+<details>
+<summary>CPU encoder keys (`--video-encoder cpu`)</summary>
+
+| Key | What it does |
+| --- | ------------ |
+| `cq` | CRF: target quality. Lower = better quality and bigger file. Defaults: H.264 20, HEVC 22, AV1 30. |
+| `preset` | Speed/quality trade-off. x264/x265: `ultrafast` … `medium` (default) … `veryslow`. AV1: `0`–`13`, lower is slower and better (default `8`). |
+| `g` | Keyframe interval in frames. |
+| `maxrate` / `bufsize` | Bitrate cap, set automatically from the source bitrate (see above). |
+| `tune`, `profile`, `bf` | H.264/HEVC only. |
+| `x264-params` / `x265-params` / `svtav1-params` | Any option of the encoder itself, `key=value` pairs joined with `:`, e.g. `x265-params=aq-mode=3:psy-rd=2`. |
+| FFV1 | Only `level`, `slices`, `slicecrc`, `context`, `coder` and `g` (keyframe interval, default 1). |
 
 </details>
 

@@ -16,6 +16,7 @@ from jasna.gui.job_queue import JobQueue
 from jasna.gui.locales import t
 from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, JobItem, JobProcessingSnapshot, JobStatus, AppSettings
 from jasna.gui.video_session import (
+    GUI_DEVICE,
     SessionCache,
     build_image_session,
     build_video_session,
@@ -81,21 +82,21 @@ def _pipeline_was_stopped(pipeline) -> bool:
     return bool(pipeline.cancel_requested) and not bool(pipeline.completed)
 
 
-def build_job_encoder_settings(settings: AppSettings, codec: str) -> dict:
-    # Built per job (not cached in the video session) so a codec change
-    # between queued jobs is always validated against the selected codec.
-    from jasna.accelerator import vendor_for_device
-    from jasna.media.encoder_settings import resolve_custom_encoder_settings
-
-    return resolve_custom_encoder_settings(
-        settings.encoder_custom_args, cq=settings.encoder_cq, codec=codec, vendor=vendor_for_device()
-    )
-
-
 def job_config(settings: AppSettings) -> SessionConfig:
-    """The config of a video job; the saved-work lookup and the run both use it."""
+    """The config of a video job; the saved-work lookup and the run both use it. Its encoder
+    is resolved per job (not cached in the video session), so a codec change between queued
+    jobs is always validated against the selected codec."""
+    from jasna.media.video_encoder import resolve_job_encoder
+
+    encoder_vendor, encoder_settings = resolve_job_encoder(
+        settings.encoder_custom_args,
+        cq=settings.encoder_cq,
+        codec=settings.codec,
+        choice=settings.video_encoder,
+        device=GUI_DEVICE,
+    )
     return video_session_config(
-        settings, codec=settings.codec, encoder_settings=build_job_encoder_settings(settings, settings.codec)
+        settings, codec=settings.codec, encoder_vendor=encoder_vendor, encoder_settings=encoder_settings
     )
 
 

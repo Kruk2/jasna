@@ -372,10 +372,9 @@ def test_run_rejects_a_video_too_small_for_the_amd_encoder_before_processing():
 
     with (
         patch("jasna.pipeline.get_video_meta_data", return_value=meta),
-        patch("jasna.pipeline.vendor_for_device", return_value=AcceleratorVendor.AMD),
         pytest.raises(UnsupportedVideoError, match="AMD video encoder"),
     ):
-        _pipeline().run()
+        _pipeline(encoder_vendor="amd").run()
 
 
 def test_a_failing_gpu_memory_reading_neither_fails_the_job_nor_hides_its_error(caplog):
@@ -388,10 +387,9 @@ def test_a_failing_gpu_memory_reading_neither_fails_the_job_nor_hides_its_error(
     with (
         patch("jasna.pipeline.device_used_bytes", unreadable),
         patch("jasna.pipeline.get_video_meta_data", return_value=meta),
-        patch("jasna.pipeline.vendor_for_device", return_value=AcceleratorVendor.AMD),
         pytest.raises(UnsupportedVideoError, match="AMD video encoder"),
     ):
-        _pipeline().run()
+        _pipeline(encoder_vendor="amd").run()
     assert "NVML: Unknown Error" in caplog.text
 
 

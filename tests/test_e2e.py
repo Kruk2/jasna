@@ -14,6 +14,7 @@ import torch
 from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
 
 from factories import session_config
+from jasna.accelerator import vendor_for_device
 from jasna.media.probe import get_video_meta_data
 
 TEST_CLIP = Path("assets/test_clip1_1080p.mp4")
@@ -142,6 +143,7 @@ class TestEncoderE2E:
             with VideoEncoder(
                 str(output_path),
                 device=device,
+                encoder_vendor=vendor_for_device(device),
                 metadata=meta,
                 codec="hevc",
                 encoder_settings={},

@@ -13,7 +13,7 @@ import psutil
 import torch
 
 from jasna import startup_timing
-from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes, vendor_for_device
+from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes
 from jasna.job_resume import ResumeJob, resume_directory, saved_ltx_work
 from jasna.media.container_utils import MOV_SUFFIXES
 from jasna.media.encoder_options import nvenc_vram_beside_ltx, resolve_encoder_options
@@ -29,7 +29,7 @@ from jasna.media.splice import (
     SpliceSpan,
     concatenate_fragments,
     create_copy_fragment,
-    h264_b_frames_over_cap,
+    must_reencode_whole_video,
     mux_final_output,
     normalize_fragment,
     require_one_model,
@@ -83,7 +83,7 @@ class SmartRenderSteps:
 
 
 def smart_render_steps(
-    plan: SplicePlan, metadata, default: SegmentRestoration, codec: str, vendor: AcceleratorVendor
+    plan: SplicePlan, metadata, default: SegmentRestoration, codec: str, encoder_vendor: AcceleratorVendor
 ) -> SmartRenderSteps:
     segments_of = {
         span: resolve_restorations(segments, default)
@@ -93,11 +93,9 @@ def smart_render_steps(
         require_one_model(segments)
     ltx_spans = frozenset(span for span, segments in segments_of.items() if segments[0].restoration.model == "ltx")
     standard_spans = frozenset(span for span in plan.spans if span.kind != "copy" and span not in ltx_spans)
-    # Re-rendered segments must match the source's B-frames to stitch
-    # against the stream-copied ones; past the encoder's cap, re-encode all.
     full_reencode_ranges = (
         tuple(effect_range for span in plan.render_spans for effect_range in span.effect_ranges)
-        if h264_b_frames_over_cap(codec, plan.index, vendor)
+        if must_reencode_whole_video(codec, plan.index, encoder_vendor)
         else None
     )
     return SmartRenderSteps(
@@ -204,6 +202,7 @@ class Pipeline:
         self.input_video = input_video
         self.output_video = output_video
         self.device = session.device
+        self._encoder_vendor = AcceleratorVendor(config.encoder_vendor)
         self.detection_model = session.detection_model_for(config)
         self.restoration_pipeline = session.restoration_pipeline
         self.ltx_files = session.ltx_files
@@ -388,6 +387,7 @@ class Pipeline:
             str(self.output_video),
             device=self.device,
             metadata=self._encoder_metadata(metadata),
+            encoder_vendor=self._encoder_vendor,
             codec=self.config.codec,
             encoder_settings=self.config.encoder_settings,
             lut=self._lut(),
@@ -407,12 +407,11 @@ class Pipeline:
 
     def _encoder_vram_bytes(self, metadata) -> int:
         """VRAM the 768 px decision keeps for the output's NVENC encode; AMF's is not measured."""
-        vendor = vendor_for_device(self.device)
-        if vendor is not AcceleratorVendor.NVIDIA:
+        if self._encoder_vendor is not AcceleratorVendor.NVIDIA:
             return 0
         encoder_metadata = self._encoder_metadata(metadata)
         spec, options = resolve_encoder_options(
-            vendor, self.config.codec, encoder_metadata, self.config.encoder_settings, smart_fragment=False,
+            self._encoder_vendor, self.config.codec, encoder_metadata, self.config.encoder_settings, smart_fragment=False,
             frame_generation=self.config.frame_generation != "none",
         )
         return nvenc_vram_beside_ltx(
@@ -650,20 +649,26 @@ class Pipeline:
     def _run_smart(self, metadata) -> None:
         plan = self.splice_plan
         index = plan.index
-        vendor = vendor_for_device(self.device)
+        vendor = self._encoder_vendor
         steps = smart_render_steps(
             plan, metadata, job_restoration(self.config.restoration_model_name, self.config.ltx_seed),
             self.config.codec, vendor,
         )
         if steps.full_reencode_ranges is not None:
-            log.warning(
-                "%s uses %d consecutive B-frames; %s H.264 smart rendering supports "
-                "at most %d, falling back to a full re-encode",
-                self.input_video,
-                index.max_b_frames,
-                vendor.value,
-                H264_SMART_MAX_B_FRAMES[vendor],
-            )
+            if vendor is AcceleratorVendor.CPU:
+                log.warning(
+                    "%s: the CPU encoder cannot cut ranges out of the video; re-encoding all of it",
+                    self.input_video,
+                )
+            else:
+                log.warning(
+                    "%s uses %d consecutive B-frames; %s H.264 smart rendering supports "
+                    "at most %d, falling back to a full re-encode",
+                    self.input_video,
+                    index.max_b_frames,
+                    vendor.value,
+                    H264_SMART_MAX_B_FRAMES[vendor],
+                )
             self._run_full(metadata, effect_ranges=steps.full_reencode_ranges)
             return
         segments_of, ltx_spans, standard_spans = steps.segments_of, steps.ltx_spans, steps.standard_spans
@@ -710,6 +715,7 @@ class Pipeline:
                 str(fragments.partial(span_index)),
                 device=self.device,
                 metadata=metadata,
+                encoder_vendor=vendor,
                 codec=self.config.codec,
                 encoder_settings=smart_encoder_settings,
                 lut=lut,
@@ -823,7 +829,7 @@ class Pipeline:
     def _run_restorations(self) -> None:
         metadata = get_video_meta_data(str(self.input_video))
         self.prepare(metadata)
-        require_encodable_size(vendor_for_device(self.device), self.config.codec, metadata.video_width, metadata.video_height)
+        require_encodable_size(self._encoder_vendor, self.config.codec, metadata.video_width, metadata.video_height)
         self._prepare_upscale(metadata)
         if (
             self.segments or self.config.restoration_model_name == "ltx"

@@ -57,10 +57,14 @@ def video_session_key(settings: AppSettings) -> tuple:
     return key
 
 
+GUI_DEVICE = "cuda:0"
+
+
 def video_session_config(
     settings: AppSettings,
     *,
     codec: str,
+    encoder_vendor: str,
     encoder_settings: Mapping[str, object],
 ) -> SessionConfig:
     from jasna.engine_paths import default_restoration_model_path
@@ -80,9 +84,9 @@ def video_session_config(
     )
     secondary_restoration = "none" if "secondary_restoration" in ltx_unsupported else settings.secondary_restoration
     return SessionConfig(
-        device="cuda:0",
+        device=GUI_DEVICE,
         fp16=bool(settings.fp16_mode),
-        batch_size=default_detection_batch_size("cuda:0"),
+        batch_size=default_detection_batch_size(GUI_DEVICE),
         detection_model_name=det_name,
         detection_model_path=require_detection_model_weights(det_name),
         detection_score_threshold=float(settings.detection_score_threshold),
@@ -120,6 +124,7 @@ def video_session_config(
         vr_mode=settings.vr_mode,
         vr_projection=settings.vr_projection,
         codec=codec,
+        encoder_vendor=encoder_vendor,
         encoder_settings=dict(encoder_settings),
         lut_path=(settings.lut_path or "").strip() or None,
         sharpen_strength=float(settings.sharpen_strength),
@@ -147,8 +152,16 @@ def build_video_session(
 ) -> RestorationSession:
     from jasna.session_factory import build_restoration_session
 
-    config = video_session_config(settings, codec=settings.codec, encoder_settings={})
-    return build_restoration_session(config, log_callback=log)
+    return build_restoration_session(_unencoded_config(settings), log_callback=log)
+
+
+def _unencoded_config(settings: AppSettings) -> SessionConfig:
+    """The config of the restoration session and of previews, which write no video. The encoder
+    is still the job's: above 4K its VRAM shapes the LTX canvas the preview shows."""
+    from jasna.media.video_encoder import resolve_encoder_vendor
+
+    encoder_vendor = resolve_encoder_vendor(settings.video_encoder, GUI_DEVICE, settings.codec)
+    return video_session_config(settings, codec=settings.codec, encoder_vendor=encoder_vendor, encoder_settings={})
 
 
 def build_preview_pipeline(
@@ -162,8 +175,7 @@ def build_preview_pipeline(
     """A ``Pipeline`` over the video at ``path`` for a preview pass (it never writes the output)."""
     from jasna.session_factory import build_pipeline
 
-    config = video_session_config(settings, codec=settings.codec, encoder_settings={})
-    pipeline = build_pipeline(config, session, path, path, segments=segments)
+    pipeline = build_pipeline(_unencoded_config(settings), session, path, path, segments=segments)
     pipeline.prepare(metadata)
     return pipeline
 

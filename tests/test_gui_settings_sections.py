@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import sys
 from dataclasses import fields, replace
+from unittest.mock import patch
 
 import pytest
 
@@ -270,33 +271,53 @@ def test_codec_change_switches_cq_range_and_remembers_each_codec_value(panel_fac
     assert slider.get() == 26
 
 
+def test_lossless_codec_locks_the_quality_and_saves_no_cq(panel_factory) -> None:
+    panel = panel_factory()
+    encoding = next(section for section in panel._sections if isinstance(section, EncodingSection))
+    slider = _widget(panel, "encoder_cq")
+    encoding.apply(AppSettings(codec="hevc", encoder_cq=30))
+
+    _widget(panel, "codec").set_value("ffv1")
+    encoding._on_codec_changed("ffv1")
+    assert (slider.cget("state"), _widget(panel, "encoder_cq_val").cget("text")) == ("disabled", "—")
+    assert encoding.collect()["encoder_cq"] is None
+
+    _widget(panel, "codec").set_value("hevc")
+    encoding._on_codec_changed("hevc")
+    assert (slider.cget("state"), slider.get(), encoding.collect()["encoder_cq"]) == ("normal", 30, 30)
+
+
+def test_cpu_encoder_shows_its_crf_scale_and_keeps_the_choice(panel_factory) -> None:
+    panel = panel_factory()
+    encoding = next(section for section in panel._sections if isinstance(section, EncodingSection))
+    slider = _widget(panel, "encoder_cq")
+    encoding.apply(AppSettings(codec="av1", encoder_cq=40))
+
+    _widget(panel, "video_encoder").set_value("cpu")
+    encoding._on_video_encoder_changed("cpu")
+
+    assert (slider.cget("from_"), slider.cget("to"), slider.get()) == (1, 63, 30)
+    assert (encoding.collect()["video_encoder"], encoding.collect()["encoder_cq"]) == ("cpu", 30)
+
+
 @pytest.mark.parametrize(
-    ("settings", "expected"),
-    [(AppSettings(codec="hevc", encoder_cq=28), {"cq": 28}), (AppSettings(codec="h264"), {"cq": 25})],
-    ids=["literal-cq", "native-default"],
+    ("cq", "expected"), [(28, {"cq": 28}), (None, {"cq": 25})], ids=["literal-cq", "native-default"]
 )
-def test_job_encoder_settings_use_literal_or_native_default_cq(monkeypatch, settings, expected) -> None:
-    import jasna.accelerator as accelerator
-    from jasna.gui.processor import build_job_encoder_settings
+def test_job_encoder_settings_use_literal_or_native_default_cq(nvidia_vendor, cq, expected) -> None:
+    from jasna.media.video_encoder import resolve_job_encoder
 
-    monkeypatch.setattr(accelerator, "vendor_for_device", lambda: AcceleratorVendor.NVIDIA)
-
-    assert build_job_encoder_settings(settings, "h264") == expected
+    with patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=None):
+        assert resolve_job_encoder("", cq=cq, codec="h264", choice="gpu", device="cuda:0") == ("nvidia", expected)
 
 
-def test_processor_rejects_cq_in_custom_args(monkeypatch) -> None:
-    import jasna.accelerator as accelerator
-    from jasna.gui.processor import build_job_encoder_settings
+def test_job_encoder_rejects_cq_in_custom_args(nvidia_vendor) -> None:
+    from jasna.media.video_encoder import resolve_job_encoder
 
-    settings = AppSettings(encoder_cq=28, encoder_custom_args="cq=22")
-    monkeypatch.setattr(
-        accelerator,
-        "vendor_for_device",
-        lambda: AcceleratorVendor.NVIDIA,
-    )
-
-    with pytest.raises(ValueError, match="CQ.*custom encoder settings"):
-        build_job_encoder_settings(settings, "hevc")
+    with (
+        patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=None),
+        pytest.raises(ValueError, match="CQ.*custom encoder settings"),
+    ):
+        resolve_job_encoder("cq=22", cq=28, codec="hevc", choice="gpu", device="cuda:0")
 
 
 def test_settings_panel_get_settings_is_locale_independent(panel_factory, gui_language) -> None:

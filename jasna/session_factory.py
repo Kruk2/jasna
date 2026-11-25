@@ -444,10 +444,9 @@ def segment_job_config(config: SessionConfig, source_codec: str, input_video: Pa
     av1_nvenc fails on h264_nvenc), so another codec gets only its own default CQ."""
     if source_codec == config.codec:
         return config
-    from jasna.accelerator import vendor_for_device
     from jasna.media.encoder_settings import encoder_cq_spec
 
-    cq = encoder_cq_spec(source_codec, vendor_for_device(config.device)).default
+    cq = encoder_cq_spec(source_codec, config.encoder_vendor).default
     logger.warning(
         "%s: the output keeps the source codec %s so the parts without changes can be copied; "
         "the CQ and custom encoder settings are for %s and are not used (%s CQ %d)",
@@ -502,20 +501,28 @@ class SegmentJob:
 
     @property
     def reencodes_whole_video(self) -> bool:
-        """Past the encoder's B-frame cap the ranges cannot be cut out, so the pipeline
-        re-encodes the whole video with BasicVSR++ and keeps no finished parts."""
-        from jasna.accelerator import vendor_for_device
-        from jasna.media.splice import h264_b_frames_over_cap
+        """With the CPU encoder, or past the GPU encoder's B-frame cap, the ranges cannot be cut
+        out, so the pipeline re-encodes the whole video with BasicVSR++ and keeps no finished parts."""
+        from jasna.accelerator import AcceleratorVendor
+        from jasna.media.splice import must_reencode_whole_video
 
-        return h264_b_frames_over_cap(self.config.codec, self.splice_plan.index, vendor_for_device(self.config.device))
+        return must_reencode_whole_video(
+            self.config.codec, self.splice_plan.index, AcceleratorVendor(self.config.encoder_vendor)
+        )
 
 
 def _require_ltx_cuts(config: SessionConfig, spliced: SpliceSource) -> None:
-    """LTX restores ranges only as cut-out parts, which the encoder cannot match past its B-frame cap."""
-    from jasna.accelerator import vendor_for_device
+    """LTX restores ranges only as cut-out parts, which the CPU encoder cannot make and the GPU
+    encoder cannot match past its B-frame cap."""
+    from jasna.accelerator import AcceleratorVendor
     from jasna.media.splice import SmartRenderCompatibilityError, h264_b_frames_over_cap
 
-    if h264_b_frames_over_cap(spliced.codec, spliced.index, vendor_for_device(config.device)):
+    if config.encoder_vendor == AcceleratorVendor.CPU:
+        raise SmartRenderCompatibilityError(
+            "The CPU video encoder cannot cut LTX ranges out of a video; use the GPU encoder, "
+            "restore the ranges with BasicVSR++, or clear them to restore the whole video with LTX"
+        )
+    if h264_b_frames_over_cap(spliced.codec, spliced.index, AcceleratorVendor(config.encoder_vendor)):
         raise SmartRenderCompatibilityError(
             f"This H.264 video uses {spliced.index.max_b_frames} consecutive B-frames, more than the GPU encoder "
             "can match, so LTX ranges cannot be cut out of it; restore the ranges with BasicVSR++, "

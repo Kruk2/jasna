@@ -135,6 +135,21 @@ so it is not available with [selected ranges](segments.md), streaming or
 `--ltx-auto-split`; in the app, **LTX only for big mosaics** is skipped. The
 preview does not show it.
 
+## Video encoder
+
+**Video Encoder** (**Advanced** view, `--video-encoder`) picks where the video is
+encoded. **GPU** is fast. When the graphics card can't encode the chosen codec,
+Jasna uses the CPU instead and says so in the log. **CPU** (x264, x265, SVT-AV1)
+is slower but works on every PC.
+
+```bash
+jasna --input in.mp4 --output out.mkv --video-encoder cpu
+```
+
+With the CPU encoder, [selected ranges](segments.md) re-encode the whole video,
+and LTX ranges can't be used. Custom Args written for the GPU encoder are not
+used when Jasna falls back to the CPU.
+
 ## Encoder quality and custom settings
 
 **CQ** (`--cq`) sets the quality. Lower means better quality and a bigger

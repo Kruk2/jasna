@@ -95,6 +95,7 @@ def session_config(**overrides) -> SessionConfig:
         rtx_deblur="none",
         vr_mode="auto",
         codec="hevc",
+        encoder_vendor="nvidia",
         encoder_settings={"cq": 25},
         lut_path=None,
         retarget_high_fps=False,
@@ -136,7 +137,7 @@ def gui_session_config(settings) -> SessionConfig:
             side_effect=lambda name: GUI_WEIGHTS_DIR / f"{name}.onnx",
         ),
     ):
-        return video_session_config(settings, codec="hevc", encoder_settings={})
+        return video_session_config(settings, codec="hevc", encoder_vendor="nvidia", encoder_settings={})
 
 
 def video_metadata(*, fps: int = 24, num_frames: int = 2, **overrides) -> VideoMetadata:
@@ -255,8 +256,9 @@ def cli_args(tmp_path: Path, *extra: str, missing: tuple[str, ...] = ()) -> list
 
 @contextmanager
 def cli_environment(pipeline=None):
-    """Passing system checks, no GPU context, no engine builds and a mocked ``Pipeline`` class, which it yields.
-    The root log level ``main`` sets is restored, so later tests still capture warnings."""
+    """Passing system checks (a working GPU encoder too), no GPU context, no engine builds and a mocked
+    ``Pipeline`` class, which it yields. The root log level ``main`` sets is restored, so later tests
+    still capture warnings."""
     pipeline_cls = MagicMock(return_value=MagicMock() if pipeline is None else pipeline)
     root_level = logging.getLogger().level
     with (
@@ -265,6 +267,7 @@ def cli_environment(pipeline=None):
         patch("jasna.main.check_gpu_driver_version", return_value=(True, "610.18")),
         patch("jasna.main.check_required_executables"),
         patch("jasna.main.check_windows_nvidia_sysmem_fallback_policy", return_value=(True, "OK")),
+        patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=None),
         patch("jasna.accelerator.device_context", side_effect=lambda _device: nullcontext()),
         patch("jasna.engine_compiler.ensure_engines_compiled", return_value=MagicMock(use_basicvsrpp_tensorrt=False)),
         patch("jasna.pipeline.Pipeline", pipeline_cls),

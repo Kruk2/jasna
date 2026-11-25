@@ -56,7 +56,7 @@ def _av1_probe(tmp_path_factory) -> str | None:
     frame = torch.zeros((3, metadata.video_height, metadata.video_width), dtype=torch.uint8, device=DEVICE)
     try:
         with VideoEncoder(
-            str(tmp / "probe.mp4"), device=DEVICE, metadata=metadata, codec="av1", encoder_settings={}
+            str(tmp / "probe.mp4"), device=DEVICE, encoder_vendor=vendor_for_device(DEVICE), metadata=metadata, codec="av1", encoder_settings={}
         ) as enc:
             for i in range(8):
                 enc.encode(frame.clone(), i * 512)
@@ -213,6 +213,7 @@ def _transcode(
         VideoEncoder(
             str(dst),
             device=DEVICE,
+            encoder_vendor=vendor_for_device(DEVICE),
             metadata=metadata,
             codec=codec,
             encoder_settings=encoder_settings or {},
@@ -235,6 +236,7 @@ def _run_unaligned_pitch_probe(src: str, dst: str, codec: str, width: int) -> No
     with VideoEncoder(
         dst,
         device=DEVICE,
+        encoder_vendor=vendor_for_device(DEVICE),
         metadata=metadata,
         codec=codec,
         encoder_settings={},
@@ -326,6 +328,7 @@ def test_smart_fragment_keeps_periodic_random_access_points(tmp_path):
         VideoEncoder(
             str(dst),
             device=DEVICE,
+            encoder_vendor=vendor_for_device(DEVICE),
             metadata=metadata,
             codec="hevc",
             encoder_settings={"g": "12"},
@@ -381,6 +384,7 @@ def test_half_rate_output_preserves_duration_and_audio_sync(
         VideoEncoder(
             str(dst),
             device=DEVICE,
+            encoder_vendor=vendor_for_device(DEVICE),
             metadata=metadata,
             codec="hevc",
             encoder_settings={},
@@ -421,7 +425,7 @@ def test_aborted_output_ends_with_its_last_encoded_frame(tmp_path):
     metadata = get_video_meta_data(str(src))
     dst = tmp_path / "out.mp4"
 
-    encoder = VideoEncoder(str(dst), device=DEVICE, metadata=metadata, codec="hevc", encoder_settings={})
+    encoder = VideoEncoder(str(dst), device=DEVICE, encoder_vendor=vendor_for_device(DEVICE), metadata=metadata, codec="hevc", encoder_settings={})
     with VideoReader(str(src), batch_size=12, device=DEVICE, metadata=metadata, deinterlace="off") as reader:
         encoder.__enter__()
         frames, pts_list = next(reader.frames())
@@ -574,7 +578,7 @@ def test_settings_replace_the_source_comment_and_keep_its_text(tmp_path, suffix)
     with (
         VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
         VideoEncoder(
-            str(dst), device=DEVICE, metadata=metadata, codec="hevc", encoder_settings={}, settings=settings
+            str(dst), device=DEVICE, encoder_vendor=vendor_for_device(DEVICE), metadata=metadata, codec="hevc", encoder_settings={}, settings=settings
         ) as encoder,
     ):
         for frames, pts_list in reader.frames():
@@ -648,7 +652,7 @@ def test_smart_fragment_leaves_out_the_source_chapters(tmp_path):
     with (
         VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
         VideoEncoder(
-            str(dst), device=DEVICE, metadata=metadata, codec="hevc", encoder_settings={}, smart_fragment=True
+            str(dst), device=DEVICE, encoder_vendor=vendor_for_device(DEVICE), metadata=metadata, codec="hevc", encoder_settings={}, smart_fragment=True
         ) as encoder,
     ):
         for frames, pts_list in reader.frames():
@@ -786,7 +790,7 @@ def test_b_frame_h264_encode_of_a_mid_gop_cut_keeps_only_the_shown_frames(tmp_pa
     decoded_pts = []
     with (
         VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
-        VideoEncoder(str(dst), device=DEVICE, metadata=metadata, codec="h264", encoder_settings={"bf": 3}) as encoder,
+        VideoEncoder(str(dst), device=DEVICE, encoder_vendor=vendor_for_device(DEVICE), metadata=metadata, codec="h264", encoder_settings={"bf": 3}) as encoder,
     ):
         for frames, pts_list in reader.frames():
             for index, pts in enumerate(pts_list):
@@ -803,9 +807,9 @@ def test_zero_frame_job_closes_without_writing_an_output(tmp_path):
     metadata = get_video_meta_data(str(src))
     dst = tmp_path / "out.mp4"
 
-    with VideoEncoder(str(dst), device=DEVICE, metadata=metadata, codec="hevc", encoder_settings={}):
+    with VideoEncoder(str(dst), device=DEVICE, encoder_vendor=vendor_for_device(DEVICE), metadata=metadata, codec="hevc", encoder_settings={}):
         pass
-    VideoEncoder(str(dst), device=DEVICE, metadata=metadata, codec="hevc", encoder_settings={})
+    VideoEncoder(str(dst), device=DEVICE, encoder_vendor=vendor_for_device(DEVICE), metadata=metadata, codec="hevc", encoder_settings={})
 
     assert not dst.exists()
 
@@ -844,7 +848,7 @@ def _encode_synthetic_vfr(tmp_path: Path, codec: str, suffix: str) -> tuple[Path
     for step in _VFR_PTS_STEPS + _VFR_PTS_STEPS:
         pts_list.append(pts)
         pts += step
-    with VideoEncoder(str(dst), device=DEVICE, metadata=metadata, codec=codec, encoder_settings={}) as enc:
+    with VideoEncoder(str(dst), device=DEVICE, encoder_vendor=vendor_for_device(DEVICE), metadata=metadata, codec=codec, encoder_settings={}) as enc:
         if enc.vendor is AcceleratorVendor.NVIDIA:
             assert enc._cuda_ctx.cuda_stream == enc.stream.cuda_stream
         for i, p in enumerate(pts_list):
@@ -956,3 +960,80 @@ def test_source_with_non_utf8_tags_transcodes_and_keeps_tags(tmp_path):
         assert c.metadata["title"] == "JASNA�TAG"
         assert c.chapters()[0]["metadata"]["title"] == "JASNA�TAG"
         assert c.streams.audio
+
+
+@pytest.mark.parametrize("codec", ["hevc", "h264", "av1"])
+def test_cpu_encoder_writes_the_frames_it_was_given(tmp_path, codec):
+    src = _make_source(tmp_path, "cpu_src.mp4", acodec=None)
+    metadata = get_video_meta_data(str(src))
+    h, w = metadata.video_height, metadata.video_width
+    dst = tmp_path / f"cpu_{codec}.mkv"
+    frames = [_gradient_frame(i, h, w) for i in range(6)]
+    with VideoEncoder(
+        str(dst), device=DEVICE, encoder_vendor=AcceleratorVendor.CPU, metadata=metadata, codec=codec, encoder_settings={}
+    ) as encoder:
+        for i, frame in enumerate(frames):
+            encoder.encode(frame, i * 512)
+
+    name, profile, pix_fmt = _EXPECTED_STREAM[codec]
+    with av.open(str(dst)) as container:
+        ctx = container.streams.video[0].codec_context
+        assert (ctx.codec.canonical_name, ctx.profile, ctx.pix_fmt) == (name, profile, pix_fmt)
+        decoded = [frame.to_ndarray(format="rgb24") for frame in container.decode(video=0)]
+    assert len(decoded) == len(frames)
+    for got, sent in zip(decoded, frames):
+        error = np.abs(got.astype(np.int16) - sent.permute(1, 2, 0).cpu().numpy().astype(np.int16))
+        assert error.mean() < 3
+    # libx264 and libx265 sign their streams; SVT-AV1 leaves no such mark.
+    if codec != "av1":
+        assert {"hevc": b"x265", "h264": b"x264"}[codec] in dst.read_bytes()
+
+
+def test_gpu_encoder_test_fails_on_memory_nvenc_cannot_register():
+    """PyTorch's expandable segments give NVENC device memory it cannot register (#509), so a job
+    with them encodes on the CPU instead of failing at its first frame."""
+    if not is_nvidia_device(DEVICE):
+        pytest.skip("NVENC only")
+    probe = (
+        "from jasna.media.video_encoder import gpu_encoder_failure, resolve_encoder_vendor;"
+        "print(gpu_encoder_failure('cuda:0', 'hevc'));"
+        "print(resolve_encoder_vendor('gpu', 'cuda:0', 'hevc').value)"
+    )
+
+    def run(alloc_conf: str) -> list[str]:
+        env = {**os.environ, "PYTORCH_CUDA_ALLOC_CONF": alloc_conf}
+        result = subprocess.run(
+            [sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=60,
+            cwd=Path(__file__).resolve().parents[1],
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.splitlines()
+
+    assert run("expandable_segments:False") == ["None", "nvidia"]
+    failure, vendor = run("expandable_segments:True")
+    assert failure.startswith("hevc_nvenc: ") and vendor == "cpu"
+
+
+def test_ffv1_keeps_every_pixel_of_the_converted_frames(tmp_path):
+    src = _make_source(tmp_path, "ffv1_src.mp4", acodec=None)
+    metadata = get_video_meta_data(str(src))
+    h, w = metadata.video_height, metadata.video_width
+    frames = [_gradient_frame(i, h, w) for i in range(3)]
+    outputs = {}
+    for codec in ("ffv1", "h264"):
+        outputs[codec] = tmp_path / f"lossless_{codec}.mkv"
+        with VideoEncoder(
+            str(outputs[codec]), device=DEVICE, encoder_vendor=AcceleratorVendor.CPU, metadata=metadata,
+            codec=codec,
+            encoder_settings={} if codec == "ffv1" else {"cq": 0, "profile": "high444", "maxrate": 0, "x264-params": "qp=0"},
+        ) as encoder:
+            for i, frame in enumerate(frames):
+                encoder.encode(frame, i * 512)
+
+    def planes(path):
+        with av.open(str(path)) as container:
+            assert container.streams.video[0].codec_context.codec.canonical_name == path.stem.split("_")[1]
+            return [frame.to_ndarray(format="yuv420p") for frame in container.decode(video=0)]
+
+    # x264 at QP 0 is lossless too, so both files hold the exact YUV frames Jasna converted.
+    assert [p.tobytes() for p in planes(outputs["ffv1"])] == [p.tobytes() for p in planes(outputs["h264"])]

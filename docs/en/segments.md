@@ -88,7 +88,8 @@ Limits:
 - The output codec is always the input codec. `--cq` and `--encoder-settings`
   are used only when `--codec` (default `hevc`) is the input codec.
 - On AMD, some H.264 files are encoded again in full. Only the ranges are
-  restored.
+  restored. The same happens to every file with the CPU [video encoder](advanced_processing.md#video-encoder),
+  and LTX ranges can't be used with it.
 - With `--restoration-model-name ltx`, every range uses LTX.
 - Cannot be used with `--retarget-high-fps`, `--fmp4`, `--ltx-auto-split`, `--frame-generation` or `--upscale`.
 

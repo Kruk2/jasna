@@ -136,8 +136,9 @@ $env:TEMP = 'Z:\Temp'
 
 | 选项 | 默认值 | 说明 |
 | ------ | ------- | ----- |
-| `--codec` | `hevc` | 离线输出可选 `hevc`、`h264` 或 `av1`。HLS 流媒体始终使用 H.264。 |
-| `--cq` | 根据 GPU/编解码器 | 视频质量。越低质量越好、文件越大。NVIDIA 默认值：H.264 25、HEVC 28、AV1 35；AMD 默认值：H.264 24、HEVC 25、AV1 16。 |
+| `--codec` | `hevc` | 离线输出可选 `hevc`、`h264`、`av1` 或 `ffv1`（无损）。HLS 流媒体始终使用 H.264。 |
+| `--video-encoder` | `gpu` | `gpu` 用显卡编码，显卡无法编码该编解码器时改用 CPU。`cpu` 始终用 CPU：较慢，但任何电脑都能用。见[视频编码器](advanced_processing.md#视频编码器)。 |
+| `--cq` | 根据 GPU/编解码器 | 视频质量。越低质量越好、文件越大。NVIDIA 默认值：H.264 25、HEVC 28、AV1 35；AMD 默认值：H.264 24、HEVC 25、AV1 16；CPU 编码器：H.264 20、HEVC 22、AV1 30。 |
 | `--encoder-settings` | — | JSON 对象或逗号分隔的高级 `key=value` 设置，例如 `{"rc-lookahead":32}` 或 `rc-lookahead=32,bf=4`。见下文。 |
 | `--lut` | — | `.cube` 色彩 LUT（1D 或 3D），在写入视频时应用。也可在应用的**输出**标签页中设置**色彩 LUT (.cube)**。 |
 | `--sharpen` | `0` | 编码前锐化画面，取值 `0`（关闭）到 `1`（最强）。与 ffmpeg 的 `cas` 滤镜一致，无需二次转码。见[高级处理](advanced_processing.md)。 |
@@ -154,8 +155,11 @@ $env:TEMP = 'Z:\Temp'
   不确定时就用它。
 - **`h264`**：几乎到处都能播放（老电视、浏览器、视频剪辑软件）。仅 8-bit，
   相同质量下文件更大。流媒体总是使用它。
-- **`av1`**：相同质量下文件最小，10-bit。需要能编码 AV1 的 GPU（NVIDIA RTX 40
-  系列、AMD RX 7000 或更新）和较新的播放器。
+- **`av1`**：相同质量下文件最小，10-bit。需要较新的播放器。比 NVIDIA RTX 40
+  系列或 AMD RX 7000 更旧的显卡会改用 CPU 编码，速度较慢。
+- **`ffv1`**：无损，8-bit，每一帧都是关键帧。文件非常大，适合在其他软件中继续
+  编辑或重新编码。始终用 CPU 编码，不接受 `--cq`。输出请用 `.mkv`（或 `.mp4`），
+  `.mov` 无法容纳。
 
 使用 `--segments` 时，输出总是使用输入的编解码器。指定不同的 `--codec` 会报错停止。
 只有当 `--codec`（默认 `hevc`）与输入的编解码器相同时，才会使用 `--cq` 和
@@ -169,6 +173,7 @@ $env:TEMP = 'Z:\Temp'
 | --- | ---: | ---: | ---: | --- |
 | NVIDIA | 25 | 28 | 35 | H.264/HEVC 为 1–51；AV1 为 1–63 |
 | AMD | 24 | 25 | 16 | H.264/HEVC 为 0–51；AV1 为 1–51 |
+| CPU 编码器（CRF） | 20 | 22 | 30 | H.264/HEVC 为 0–51；AV1 为 1–63 |
 
 在 NVIDIA 上，CQ 0 表示“自动”，所以 Jasna 需要 1 或更大的值。GUI 会为每个
 编解码器分别保存 CQ 值。
@@ -268,6 +273,21 @@ Jasna 会记录警告，并且不设上限。AMD 默认使用固定 QP，没有�
 | `hevc` | `tier`、`bitdepth`（默认 10；`8` 或 `profile=main` 输出 8-bit 视频）、`vbaq`（默认关闭） |
 | `h264` | `coder`、`bf_ref`（B 帧引用）、`pa_adaptive_mini_gop`（自适应 B 帧排列）、`vbaq`（默认关闭） |
 | `av1` | `bitdepth`（默认 10；`8` 输出 8-bit 视频）、`aq_mode`（默认关闭） |
+
+</details>
+
+<details>
+<summary>CPU 编码器参数（`--video-encoder cpu`）</summary>
+
+| 参数 | 作用 |
+| --- | ------------ |
+| `cq` | CRF：目标质量。越低质量越好、文件越大。默认值：H.264 20、HEVC 22、AV1 30。 |
+| `preset` | 速度与质量的平衡。x264/x265：`ultrafast` … `medium`（默认）… `veryslow`。AV1：`0`–`13`，越低越慢、质量越好（默认 `8`）。 |
+| `g` | 关键帧间隔（帧数）。 |
+| `maxrate` / `bufsize` | 码率上限，根据源视频码率自动设置（见上文）。 |
+| `tune`、`profile`、`bf` | 仅 H.264/HEVC。 |
+| `x264-params` / `x265-params` / `svtav1-params` | 编码器自身的任意选项，`key=value` 用 `:` 连接，例如 `x265-params=aq-mode=3:psy-rd=2`。 |
+| FFV1 | 仅支持 `level`、`slices`、`slicecrc`、`context`、`coder` 和 `g`（关键帧间隔，默认 1）。 |
 
 </details>
 

@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 import torch
 
+from jasna.accelerator import AcceleratorVendor
 from jasna.media.probe import get_video_meta_data
 from jasna.media.video_decoder import VideoReader
 from jasna.media.video_encoder import VideoEncoder
@@ -74,7 +75,7 @@ def test_amd_decode_encode_round_trip_survives_default_stream_churn(tmp_path):
         with (
             VideoReader(str(source), 4, device, metadata, deinterlace="off") as reader,
             VideoEncoder(
-                str(output), device, metadata, codec="hevc", encoder_settings={"cq": 18}
+                str(output), device, metadata, encoder_vendor=AcceleratorVendor.AMD, codec="hevc", encoder_settings={"cq": 18}
             ) as encoder,
         ):
             assert encoder.stream != torch.cuda.current_stream(device)

@@ -88,7 +88,8 @@ Jasna は指定した区間を復元し、残りをコピーします。動画�
 - 出力コーデックは常に入力コーデックと同じです。`--cq` と `--encoder-settings`
   は、`--codec`（既定は `hevc`）が入力のコーデックと同じときだけ使われます。
 - AMD では、一部の H.264 ファイルは全体を再エンコードします。復元するのは
-  区間だけです。
+  区間だけです。CPU の[ビデオエンコーダー](advanced_processing.md#ビデオエンコーダー)では
+  すべてのファイルがそうなり、LTX の区間は使えません。
 - `--restoration-model-name ltx` を指定すると、すべての区間が LTX を使います。
 - `--retarget-high-fps`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--upscale` とは併用できません。
 

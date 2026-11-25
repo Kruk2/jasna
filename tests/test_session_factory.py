@@ -318,7 +318,6 @@ def _h264_source(max_b_frames):
 
 
 def test_ranges_give_the_source_codec_its_default_cq_not_settings_meant_for_another() -> None:
-    from jasna.accelerator import vendor_for_device
     from jasna.media.encoder_settings import encoder_cq_spec
     from jasna.session_factory import plan_segment_job
 
@@ -326,7 +325,7 @@ def test_ranges_give_the_source_codec_its_default_cq_not_settings_meant_for_anot
     job = plan_segment_job(config, Path("in.mp4"), _h264_source(0), (SegmentRange(1, 2),))
 
     assert job.config.codec == "h264"
-    assert job.config.encoder_settings == {"cq": encoder_cq_spec("h264", vendor_for_device(config.device)).default}
+    assert job.config.encoder_settings == {"cq": encoder_cq_spec("h264", config.encoder_vendor).default}
 
 
 def test_a_job_with_ranges_writes_a_regular_mp4_because_its_parts_are_assembled_afterwards(caplog) -> None:
@@ -360,13 +359,27 @@ def test_ltx_ranges_past_the_encoder_b_frame_cap_fail_before_any_work(model) -> 
         plan_segment_job(config, Path("in.mp4"), _h264_source(5), (ltx_range,))
 
 
-@pytest.mark.parametrize(("max_b_frames", "whole"), [(4, False), (5, True)])
-def test_basicvsrpp_ranges_past_the_encoder_b_frame_cap_reencode_the_whole_video(max_b_frames, whole) -> None:
+@pytest.mark.parametrize(
+    ("encoder_vendor", "max_b_frames", "whole"), [("nvidia", 4, False), ("nvidia", 5, True), ("cpu", 0, True)]
+)
+def test_basicvsrpp_ranges_reencode_the_whole_video_past_the_b_frame_cap_or_on_the_cpu(
+    encoder_vendor, max_b_frames, whole
+) -> None:
     from jasna.session_factory import plan_segment_job
 
-    config = session_config(codec="h264")
+    config = session_config(codec="h264", encoder_vendor=encoder_vendor)
     job = plan_segment_job(config, Path("in.mp4"), _h264_source(max_b_frames), (SegmentRange(2.5, 3.0),))
     assert job.reencodes_whole_video is whole
+
+
+def test_ltx_ranges_fail_before_any_work_with_the_cpu_encoder() -> None:
+    from jasna.media.splice import SmartRenderCompatibilityError
+    from jasna.session_factory import plan_segment_job
+
+    config = session_config(restoration_model_name="ltx", codec="h264", encoder_vendor="cpu")
+    ltx_range = SegmentRange(2.5, 3.0, SegmentRestoration("ltx", 1))
+    with pytest.raises(SmartRenderCompatibilityError, match="CPU video encoder cannot cut LTX ranges"):
+        plan_segment_job(config, Path("in.mp4"), _h264_source(0), (ltx_range,))
 
 
 @pytest.mark.parametrize(

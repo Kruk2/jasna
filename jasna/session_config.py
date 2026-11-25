@@ -30,8 +30,12 @@ VrModeName = Literal["auto", "off", "sbs", "sbs-fisheye", "tb"]
 VrProjectionName = Literal["auto", "raw", "fisheye", "gnomonic"]
 RtxQualityName = Literal["low", "medium", "high", "ultra"]
 RtxLevelName = Literal["none", "low", "medium", "high", "ultra"]
-CodecName = Literal["hevc", "h264", "av1"]
+CodecName = Literal["hevc", "h264", "av1", "ffv1"]
 DEFAULT_CODEC: CodecName = "hevc"
+VideoEncoderName = Literal["gpu", "cpu"]
+"""The user's encoder choice; "gpu" encodes on the CPU when the GPU cannot."""
+EncoderVendorName = Literal["nvidia", "amd", "cpu"]
+"""Whose encoder a job runs (``video_encoder.resolve_encoder_vendor``)."""
 LtxVaeName = Literal["auto", "full", "half", "max"]
 """An LTX video encoder or decoder size; "auto" is the model's own default."""
 DecodeBackendName = Literal["auto", "vali", "pyav-hw", "pyav-sw"]
@@ -117,6 +121,7 @@ class SessionConfig:
     rtx_deblur: RtxLevelName
     vr_mode: VrModeName
     codec: CodecName
+    encoder_vendor: EncoderVendorName
     encoder_settings: Mapping[str, object]
     lut_path: str | None
     retarget_high_fps: bool

@@ -23,6 +23,7 @@ def _cli_config(extra_args: list[str] | None = None):
     return _session_config_from_args(
         args,
         codec="hevc",
+        encoder_vendor="nvidia",
         encoder_settings={},
         detection_model_name="rfdetr-v6",
         detection_model_path=GUI_WEIGHTS_DIR / "rfdetr-v6.onnx",
@@ -57,6 +58,7 @@ def test_gui_defaults_match_cli_defaults() -> None:
 
     # The GUI shows its own progress, never the terminal bar.
     assert replace(cli, disable_progress=True) == gui
+    assert build_parser().parse_args(["--input", "a.mp4"]).video_encoder == AppSettings().video_encoder
 
 
 def test_gui_image_defaults_match_cli_defaults() -> None:

@@ -112,6 +112,19 @@ jasna --input in.mp4 --output out.mp4 --restoration-model-name ltx --upscale spa
 LTX 都可以使用。会处理整个视频，所以不能与[选定区间](segments.md)、流媒体或
 `--ltx-auto-split` 一起使用；在应用中会跳过**仅大马赛克用 LTX**。预览中不显示。
 
+## 视频编码器
+
+**视频编码器**（**高级**视图，`--video-encoder`）选择在哪里编码视频。**GPU** 速度快。
+显卡无法编码所选编解码器时，Jasna 会改用 CPU，并在日志中说明。**CPU**（x264、x265、
+SVT-AV1）较慢，但任何电脑都能用。
+
+```bash
+jasna --input in.mp4 --output out.mkv --video-encoder cpu
+```
+
+使用 CPU 编码器时，[选定区间](segments.md)也会重新编码整个视频，并且不能使用 LTX 区间。
+改用 CPU 时，为 GPU 编码器写的自定义参数不会生效。
+
 ## 编码器质量与自定义设置
 
 **CQ**（`--cq`）设置质量。数值越低，质量越好，文件越大。Jasna 还会限制输出大小，

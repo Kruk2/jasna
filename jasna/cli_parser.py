@@ -38,6 +38,7 @@ from jasna.session_config import (
     UPSCALE_RTX_DEFAULT_DEBLUR,
     UPSCALE_RTX_DEFAULT_DENOISE,
     UPSCALE_RTX_DEFAULT_QUALITY,
+    CodecName,
     Dlss5PresetName,
     Dlss5StyleName,
     LtxModelName,
@@ -46,6 +47,7 @@ from jasna.session_config import (
     RtxLevelName,
     RtxQualityName,
     UpscaleModelName,
+    VideoEncoderName,
 )
 
 
@@ -471,8 +473,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--codec",
         type=lambda value: str(value).lower(),
         default=None,
-        choices=["hevc", "h264", "av1"],
+        choices=list(get_args(CodecName)),
         help=CLI_HELP["codec"],
+    )
+    encoding.add_argument(
+        "--video-encoder",
+        choices=get_args(VideoEncoderName),
+        default="gpu",
+        help=CLI_HELP["video_encoder"],
     )
     encoding.add_argument(
         "--cq",

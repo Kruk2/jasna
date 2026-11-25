@@ -234,6 +234,7 @@ class AppSettings:
 
     # Encoding
     codec: str = DEFAULT_CODEC
+    video_encoder: str = "gpu"  # gpu, cpu
     encoder_cq: int | None = None
     encoder_custom_args: str = ""
     sharpen_strength: float = 0.0
@@ -266,6 +267,7 @@ _LEGACY_CODEC_SPELLINGS = {
     "avc": "h264",
     "av1": "av1",
     "av01": "av1",
+    "ffv1": "ffv1",
 }
 
 

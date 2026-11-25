@@ -272,6 +272,13 @@ def h264_b_frames_over_cap(codec: str, index: KeyframeIndex, vendor: Accelerator
     return canonical_codec(codec) == "h264" and cap is not None and index.max_b_frames > cap
 
 
+def must_reencode_whole_video(codec: str, index: KeyframeIndex, encoder_vendor: AcceleratorVendor) -> bool:
+    """Whether a range job re-encodes the whole video: the CPU encoders are not matched to
+    the source's stream, so their parts cannot sit between copied ones, and neither can the
+    GPU encoder's past its H.264 B-frame cap."""
+    return encoder_vendor is AcceleratorVendor.CPU or h264_b_frames_over_cap(codec, index, encoder_vendor)
+
+
 _H264_SETTINGS_BY_VENDOR = {
     AcceleratorVendor.NVIDIA: _nvenc_h264_settings,
     AcceleratorVendor.AMD: _amf_h264_settings,

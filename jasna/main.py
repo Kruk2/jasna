@@ -62,6 +62,7 @@ def _session_config_from_args(
     args: argparse.Namespace,
     *,
     codec: str,
+    encoder_vendor: str,
     encoder_settings: dict[str, object],
     detection_model_name: str,
     detection_model_path: Path,
@@ -112,6 +113,7 @@ def _session_config_from_args(
         vr_mode=str(args.vr_mode),
         vr_projection="auto",
         codec=codec,
+        encoder_vendor=encoder_vendor,
         encoder_settings=encoder_settings,
         lut_path=lut_path,
         sharpen_strength=float(args.sharpen),
@@ -617,20 +619,22 @@ def _main() -> None:
         parser.error(f"restoration model not found: {restoration_model_path}")
 
     codec = DEFAULT_CODEC if args.codec is None else args.codec
-    from jasna.accelerator import device_context, vendor_for_device
+    from jasna.accelerator import device_context
 
     with _usage_errors(parser):
-        from jasna.media.encoder_settings import resolve_custom_encoder_settings
+        from jasna.media.video_encoder import resolve_job_encoder
 
-        encoder_settings = resolve_custom_encoder_settings(
+        encoder_vendor, encoder_settings = resolve_job_encoder(
             str(args.encoder_settings),
             cq=args.cq,
             codec=codec,
-            vendor=vendor_for_device(str(args.device)),
+            choice=args.video_encoder,
+            device=str(args.device),
         )
         config = _session_config_from_args(
             args,
             codec=codec,
+            encoder_vendor=encoder_vendor,
             encoder_settings=encoder_settings,
             detection_model_name=detection_model_name,
             detection_model_path=detection_model_path,

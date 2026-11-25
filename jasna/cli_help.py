@@ -115,10 +115,19 @@ CLI_HELP: dict[str, str] = {
     "max_detection_gap": "Fill detection dropouts up to N frames when the mosaic reappears at the same spot. 0 disables (default: %(default)s). LTX always fills dropouts of up to 3 frames; values above 3 apply to LTX too",
     "min_detection_duration": "Drop detections shorter than N frames as false positives. 0 disables (default: %(default)s)",
     "scene_detection": "Detect hard scene cuts and end all tracked mosaic clips at the cut, so no clip spans two different shots. (default: %(default)s)",
-    "codec": f"Offline output video codec (HLS streaming always uses H.264). Default: {DEFAULT_CODEC}",
+    "codec": (
+        "Offline output video codec (HLS streaming always uses H.264). ffv1 is lossless with very big "
+        f"files, encoded on the CPU, for .mkv or .mp4 output. Default: {DEFAULT_CODEC}"
+    ),
     "cq": (
         "Video quality (CQ). Lower is better quality and bigger files. NVIDIA defaults: "
-        "H.264 25, HEVC 28, AV1 35; AMD defaults: H.264 24, HEVC 25, AV1 16."
+        "H.264 25, HEVC 28, AV1 35; AMD defaults: H.264 24, HEVC 25, AV1 16; "
+        "CPU encoder (CRF): H.264 20, HEVC 22, AV1 30."
+    ),
+    "video_encoder": (
+        "gpu encodes on the graphics card and switches to the CPU when the card cannot encode the "
+        "codec; cpu always encodes on the CPU (x264, x265, SVT-AV1): slower, works everywhere. "
+        "With cpu, --segments re-encodes the whole video. (default: %(default)s)"
     ),
     "encoder_settings": 'Advanced encoder settings, as a JSON object or comma-separated key=value pairs (e.g. {"rc-lookahead":32} or rc-lookahead=32,bf=4)',
     "post_export_action": (

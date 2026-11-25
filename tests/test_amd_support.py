@@ -48,7 +48,7 @@ def test_video_encoder_on_an_amd_gpu_uses_amf(monkeypatch, tmp_path) -> None:
 
     monkeypatch.setattr(module, "vendor_for_device", lambda _device: AcceleratorVendor.AMD)
     encoder = module.VideoEncoder(
-        str(tmp_path / "out.mp4"), torch.device("cuda:0"), _metadata(), codec="h264", encoder_settings={"cq": 21},
+        str(tmp_path / "out.mp4"), torch.device("cuda:0"), _metadata(), encoder_vendor=AcceleratorVendor.AMD, codec="h264", encoder_settings={"cq": 21},
     )
     assert encoder.encoder_name == "h264_amf"
 

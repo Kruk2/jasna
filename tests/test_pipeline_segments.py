@@ -67,10 +67,9 @@ def _smart_pipeline(tmp_path, segments, spans, **kwargs) -> Pipeline:
 
 
 @contextmanager
-def _smart_run(vendor=AcceleratorVendor.NVIDIA):
+def _smart_run():
     """Patch out decoding, encoding and the restorers; yields their mocks by name."""
     with (
-        patch("jasna.pipeline.vendor_for_device", return_value=vendor),
         patch("jasna.pipeline.VideoEncoder") as encoder,
         patch("jasna.pipeline.Progressbar") as progressbar,
         patch("jasna.pipeline.create_copy_fragment") as copy_fragment,
@@ -203,6 +202,13 @@ def test_everything_is_encoded_again_only_when_h264_exceeds_the_encoder_b_frame_
     steps = _steps((SegmentRange(2.5, 3.0),), ONE_RENDER, max_b_frames=max_b_frames, vendor=vendor)
 
     assert steps.full_reencode_ranges == (((75, 90),) if full_reencode else None)
+
+
+@pytest.mark.parametrize("codec", ["h264", "hevc", "av1"])
+def test_the_cpu_encoder_encodes_everything_again_since_its_parts_cannot_sit_between_copied_ones(codec) -> None:
+    steps = _steps((SegmentRange(2.5, 3.0),), ONE_RENDER, codec=codec, vendor=AcceleratorVendor.CPU)
+
+    assert steps.full_reencode_ranges == ((75, 90),)
 
 
 def test_mixed_job_batches_ltx_spans_and_keeps_fragments_in_span_order(tmp_path) -> None:

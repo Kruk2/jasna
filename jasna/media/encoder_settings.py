@@ -32,6 +32,12 @@ _ENCODER_CQ_SPECS: dict[
         "hevc": EncoderCqSpec(default=25, minimum=0, maximum=51),
         "av1": EncoderCqSpec(default=16, minimum=1, maximum=51),
     },
+    # CRF of libx264, libx265 and libsvtav1.
+    AcceleratorVendor.CPU: {
+        "h264": EncoderCqSpec(default=20, minimum=0, maximum=51),
+        "hevc": EncoderCqSpec(default=22, minimum=0, maximum=51),
+        "av1": EncoderCqSpec(default=30, minimum=1, maximum=63),
+    },
 }
 
 
@@ -146,6 +152,10 @@ def resolve_encoder_settings(
     """Validated ``settings`` with one ``cq``: ``cq`` when given, else the CQ control in
     ``settings``, else the codec's default. Callers reject conflicting CQ controls first."""
     resolved = dict(settings)
+    if codec in LOSSLESS_CODECS:
+        if cq is not None or cq_controls(resolved, vendor):
+            raise ValueError(f"{codec.upper()} is lossless and takes no CQ")
+        return validate_encoder_settings(resolved, codec=codec, vendor=vendor)
     if cq is None and (controls := cq_controls(resolved, vendor)):
         cq = resolved.pop(controls[0])
     resolved["cq"] = resolve_cq(cq, codec=codec, vendor=vendor)
@@ -215,6 +225,25 @@ AMF_SUPPORTED_ENCODER_SETTINGS_BY_CODEC: dict[str, frozenset[str]] = {
     "av1": _COMMON_AMF_ENCODER_SETTINGS | {"bitdepth", "aq_mode"},
 }
 
+LOSSLESS_CODECS = frozenset({"ffv1"})
+"""Codecs that keep every pixel: no CQ, no bitrate cap, and only the CPU encodes them."""
+
+# ``cq`` is the CRF; the ``*-params`` keys pass the encoder's own options through.
+_COMMON_CPU_ENCODER_SETTINGS: frozenset[str] = frozenset({"preset", "cq", "g", "maxrate", "bufsize"})
+
+CPU_SUPPORTED_ENCODER_SETTINGS_BY_CODEC: dict[str, frozenset[str]] = {
+    "hevc": _COMMON_CPU_ENCODER_SETTINGS | {"tune", "profile", "bf", "x265-params"},
+    "h264": _COMMON_CPU_ENCODER_SETTINGS | {"tune", "profile", "bf", "x264-params"},
+    "av1": _COMMON_CPU_ENCODER_SETTINGS | {"svtav1-params"},
+    "ffv1": frozenset({"level", "slices", "slicecrc", "context", "coder", "g"}),
+}
+
+_SUPPORTED_ENCODER_SETTINGS_BY_VENDOR = {
+    AcceleratorVendor.NVIDIA: SUPPORTED_ENCODER_SETTINGS_BY_CODEC,
+    AcceleratorVendor.AMD: AMF_SUPPORTED_ENCODER_SETTINGS_BY_CODEC,
+    AcceleratorVendor.CPU: CPU_SUPPORTED_ENCODER_SETTINGS_BY_CODEC,
+}
+
 
 
 def _parse_encoder_setting_scalar(value: str) -> object:
@@ -267,11 +296,7 @@ def validate_encoder_settings(
     codec: str,
     vendor: AcceleratorVendor | str,
 ) -> dict[str, object]:
-    by_codec = (
-        AMF_SUPPORTED_ENCODER_SETTINGS_BY_CODEC
-        if AcceleratorVendor(str(vendor)) is AcceleratorVendor.AMD
-        else SUPPORTED_ENCODER_SETTINGS_BY_CODEC
-    )
+    by_codec = _SUPPORTED_ENCODER_SETTINGS_BY_VENDOR[AcceleratorVendor(str(vendor))]
     if "spatial_aq" in settings and "spatial-aq" in settings:
         raise ValueError(
             "Conflicting encoder settings: spatial_aq and spatial-aq are aliases; use only one"

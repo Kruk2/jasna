@@ -79,7 +79,7 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
 
     session = build_video_session(settings, log=lambda _msg: None)
     try:
-        config = video_session_config(settings, codec="hevc", encoder_settings={})
+        config = video_session_config(settings, codec="hevc", encoder_vendor="nvidia", encoder_settings={})
         pipeline = build_pipeline(config, session, video, tmp_path / "out.mkv", segments=(previewed, other))
         pipeline.configure_vr(metadata)
         plan = build_splice_plan((previewed, other), index, duration=metadata.duration)
