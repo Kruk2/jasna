@@ -220,10 +220,29 @@ jasna --input input_folder --output output_folder
 
 ### Benchmarks
 
+LTX with Jasna 0.12.4 on **one hour of a typical 1080p video** (mosaics in about 6 of every 10
+minutes), Standard Quality model:
+
+| GPU | Default | Sharper large mosaics | Fast mode |
+| --- | ---: | ---: | ---: |
+| RTX 5090 | about 40 min | about 50 min | about 35 min |
+| RTX 5080 | about 1 h 5 min | about 1 h 25 min | about 55 min |
+| RTX 4080 | about 1 h 15 min | about 1 h 40 min | not available |
+| RTX 3090 | about 1 h 45 min | about 2 h 15 min | not available |
+
+Measured on one PC per GPU; the same GPU in another PC took up to 20 % longer. More in
+[Choosing models](docs/en/models.md#how-long-it-takes) and the
+[LTX benchmark report](benchmarks/2026-11-24_ltx_gpus_30min.md).
+
+<details>
+<summary>BasicVSR++</summary>
+
 On an RTX 5090 (Linux), Jasna 0.9.1 restored a 3:22 1080p video with
 BasicVSR++ in 34 seconds. Test settings, GPU memory and older versions are in
 the [full benchmark report](benchmarks/2026-07-26_release_matrix.md); newer
 results are in [benchmarks](benchmarks/).
+
+</details>
 
 ### Licensing
 

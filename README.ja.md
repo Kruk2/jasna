@@ -214,10 +214,29 @@ jasna --input input_folder --output output_folder
 
 ### ベンチマーク
 
+Jasna 0.12.4 の LTX で**一般的な 1080p 動画 1 時間**（10 分のうち約 6 分にモザイクがある）を
+標準画質モデルで処理した時間です。
+
+| GPU | デフォルト | 大きなモザイクをより鮮明に | 高速モード |
+| --- | ---: | ---: | ---: |
+| RTX 5090 | 約 40 分 | 約 50 分 | 約 35 分 |
+| RTX 5080 | 約 1 時間 5 分 | 約 1 時間 25 分 | 約 55 分 |
+| RTX 4080 | 約 1 時間 15 分 | 約 1 時間 40 分 | 使えません |
+| RTX 3090 | 約 1 時間 45 分 | 約 2 時間 15 分 | 使えません |
+
+GPU ごとに 1 台の PC で測りました。同じ GPU でも別の PC では最大で約 20 % 長くかかりました。
+詳しくは[モデルの選び方](docs/ja/models.md#所要時間)と
+[LTX ベンチマークレポート](benchmarks/2026-11-24_ltx_gpus_30min.md)（英語）を見てください。
+
+<details>
+<summary>BasicVSR++</summary>
+
 RTX 5090（Linux）で、Jasna 0.9.1 は 3:22 の 1080p 動画を BasicVSR++ で 34 秒で
 復元しました。テスト設定、GPU メモリ、以前のバージョンは
 [完全なベンチマークレポート](benchmarks/2026-07-26_release_matrix.md)に、新しい結果は
 [benchmarks](benchmarks/) にあります。
+
+</details>
 
 ### ライセンス
 

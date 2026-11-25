@@ -140,7 +140,7 @@ including `.enc`. Start the LTX job again; Jasna will not ask to download.
   Standard Quality takes about 1-2x the video's length. Basic and Top Quality show in the
   **Advanced** view. CLI: `--restoration-model-name ltx-basic` (Basic), `ltx` (Standard),
   `ltx-4step` (Good), `ltx-8step` (High) or `ltx-undistilled` (Top).
-- **Fast mode** (RTX 50-series only): about 1.4x faster, slightly less detail,
+- **Fast mode** (RTX 50-series only): the LTX step is about 1.4x faster (a whole video about 10 % faster), slightly less detail,
   smaller download. CLI: `--ltx-fast`.
 - **Sharper large mosaics**: more detail on big mosaics (close-ups, 4K).
   Most videos have some, so a whole video can take up to about 3x longer. Needs about 9 GB of free VRAM, so 12 GB cards can use it (16 GB cards for
@@ -168,19 +168,20 @@ BasicVSR++.
 
 ### How long it takes
 
-Rough time for **1 minute of 1080p video with mosaics on screen the whole
-time** (Standard Quality model, the default). Scenes without mosaics are much quicker.
-Good Quality is about 1.5x slower, High Quality about 2.5x slower and Top Quality
-about 5x slower. With **Sharper large mosaics** on, large mosaics take about 2.5x as long.
+Time for **one hour of a typical 1080p video** (mosaics in about 6 of every 10 minutes) with the
+Standard Quality model, the default:
 
-| GPU | Time | With Fast mode |
-| --- | ---: | ---: |
-| RTX 5090 | about 1 min | under 1 min |
-| RTX 4090 | about 1.5 min | not available |
-| RTX 5080 | about 2 min | about 1.5 min |
-| RTX 3090 | about 3 min | not available |
-| RTX 2080 Ti | about 10 min | not available |
+| GPU | Default | Sharper large mosaics | Fast mode |
+| --- | ---: | ---: | ---: |
+| RTX 5090 | about 40 min | about 50 min | about 35 min |
+| RTX 5080 | about 1 h 5 min | about 1 h 25 min | about 55 min |
+| RTX 4080 | about 1 h 15 min | about 1 h 40 min | not available |
+| RTX 3090 | about 1 h 45 min | about 2 h 15 min | not available |
 
+- Measured on one PC per GPU. The same GPU in another PC took up to 20 % longer.
+- Videos where mosaics often come and go take longer. Good Quality is about 1.5x slower, High
+  Quality about 2.5x and Top Quality about 5x. An RTX 4090 takes about 1.5x and an RTX 2080 Ti
+  about 10x the RTX 5090 time.
 - The first LTX run takes longer while Jasna prepares it for your GPU.
 - Progress shows four steps. The time left gets accurate after the first one.
 - LTX slows down when other apps use the GPU. Close games and browsers.
