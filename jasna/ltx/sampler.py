@@ -26,6 +26,7 @@ from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.model_files import PlaceholderHandle, PlaceholderTensors, open_tensors
 from jasna.ltx.windows import SharedLatents, shared_latents
+from jasna.os_utils import committable_bytes
 from jasna.tensor_utils import compile_static
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,8 @@ logger = logging.getLogger(__name__)
 STG_BLOCK = 28
 ACTIVATION_RESERVE_BYTES = 3 << 30
 PINNED_CHUNK_BYTES = 64 << 20
+HOST_RESERVE_BYTES = 4 << 30
+"""RAM the rest of the run needs besides the streamed blocks (window latents, decode, compose)."""
 _ADALN_PREFIXES = ("adaln_single.", "prompt_adaln_single.")
 
 
@@ -48,6 +51,22 @@ def resident_block_count(sizes: list[int], usable_vram: Callable[[int], int]) ->
         used += size
         resident += 1
     return resident
+
+
+def fewest_resident_blocks(sizes: list[int], host_bytes: int) -> int:
+    """Fewest leading blocks that must stay in VRAM so the streamed rest fits in ``host_bytes`` of RAM."""
+    streamed = 0
+    for index in range(len(sizes) - 1, -1, -1):
+        if streamed + sizes[index] > host_bytes:
+            return index + 1
+        streamed += sizes[index]
+    return 0
+
+
+def resident_after_refusal(refused: int, fits_now: int) -> int:
+    """Resident blocks to try after the GPU refused ``refused`` of them: what a fresh VRAM check
+    says fits, but at least a quarter fewer, since that check already overstated it once."""
+    return min(fits_now, refused * 3 // 4)
 
 
 def patchify(latent: torch.Tensor) -> torch.Tensor:
@@ -134,20 +153,34 @@ def _opaque_blocks(reader) -> bool:
     return is_frozen() and not isinstance(reader, PlaceholderHandle)
 
 
-def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, resident: int) -> BlockStore | OpaqueBlockStore:
-    """The transformer blocks with ``resident`` of them on the GPU; while the GPU refuses that many, half as many."""
+class NotEnoughRamError(RuntimeError):
+    pass
+
+
+def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, sizes: list[int],
+                 resident_that_fits: Callable[[], int]) -> BlockStore | OpaqueBlockStore:
+    """The transformer blocks with as many on the GPU as ``resident_that_fits()`` says and the rest
+    streamed from RAM; fewer on the GPU while it refuses them, but never more in RAM than the
+    system can still commit."""
     store = OpaqueBlockStore if _opaque_blocks(reader) else BlockStore
+    fewest = fewest_resident_blocks(sizes, committable_bytes() - HOST_RESERVE_BYTES)
+    resident = resident_that_fits()
     while True:
+        if resident < fewest:
+            streamed = sum(sizes[resident:]) - sum(sizes[fewest:])
+            raise NotEnoughRamError(
+                f"LTX needs {streamed / 2**30:.1f} GB more free RAM to keep the parts of the model that do not fit on "
+                "the GPU. Close other programs, make the Windows page file bigger, or free GPU memory and try again")
         try:
             return store.from_reader(reader, names, device, resident=resident)
         except Exception as error:
             if not resident or not gpu_refused_resident_blocks(error):
                 raise
+            refused, resident = resident, resident_after_refusal(resident, resident_that_fits())
             logger.warning(
                 "LTX: the GPU did not have room for %d transformer blocks after all (%s); loading again with %d "
-                "on the GPU, the rest stream from RAM (slower)", resident, error, resident // 2,
+                "on the GPU, the rest stream from RAM (slower)", refused, error, resident,
             )
-            resident //= 2
 
 
 def _block_functions(
@@ -199,7 +232,7 @@ class LtxTransformer:
                 sizes = [sum(math.prod(specs[name][1]) * specs[name][0].itemsize for name in block.values())
                          for block in names]
                 block_specs = {name: specs[source] for name, source in names[0].items()}
-                self.blocks = _load_blocks(handle, names, device, self._resident_blocks(sizes))
+                self.blocks = _load_blocks(handle, names, device, sizes, lambda: self._resident_blocks(sizes))
             logger.info("LTX quantized linears: %s", T.enable_quant_kernels(device) or "torch")
             if isinstance(self.blocks, OpaqueBlockStore):
                 T.enable_int8_attention(device)

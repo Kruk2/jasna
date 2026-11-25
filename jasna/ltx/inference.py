@@ -260,6 +260,7 @@ class ModelRuntime:
             with self._timed_load("transformer"):
                 if self.protected:
                     info, _ = self.request("load_transformer", {"free_bytes": self._free_bytes_for_worker()}, [])
+                    logger.info("LTX blocks: %d of %d on the GPU, the rest stream from RAM", info["resident"], info["count"])
                     self._transformer = WorkerTransformer(self, info)
                     self._transformer_opening = False
                 else:

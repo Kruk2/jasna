@@ -173,6 +173,33 @@ def test_blocks_that_the_gpu_refuses_after_sizing_stream_from_ram_instead(tmp_pa
         transformer.close()
 
 
+def test_blocks_the_gpu_refuses_never_stream_into_more_ram_than_is_left(tmp_path, monkeypatch):
+    """#878: every retry kept more of the model in RAM until Windows ran out of memory."""
+    path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
+    monkeypatch.setattr(sampler, "is_frozen", lambda: True)
+    monkeypatch.setattr(sampler.T, "NUM_BLOCKS", 4)
+    _without_compiling(monkeypatch)
+    _native_store_refusing_more_resident_blocks_than(monkeypatch, 1, _native_resident_out_of_memory)
+    monkeypatch.setattr(sampler, "committable_bytes", lambda: sampler.HOST_RESERVE_BYTES)
+    with pytest.raises(sampler.NotEnoughRamError, match="more free RAM"):
+        sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), _twenty_gib_free)
+
+
+@pytest.mark.parametrize(("sizes", "host_bytes", "fewest"), [
+    ([4, 4, 4, 4], 100, 0),
+    ([4, 4, 4, 4], 8, 2),
+    ([4, 4, 4, 4], 7, 3),
+    ([4, 4, 4, 4], -1, 4),
+])
+def test_fewest_resident_blocks_keeps_the_streamed_rest_within_the_ram_left(sizes, host_bytes, fewest):
+    assert sampler.fewest_resident_blocks(sizes, host_bytes) == fewest
+
+
+@pytest.mark.parametrize(("refused", "fits_now", "next_try"), [(26, 26, 19), (26, 10, 10), (1, 1, 0)])
+def test_a_refused_load_retries_with_what_fits_now_and_at_least_a_quarter_fewer(refused, fits_now, next_try):
+    assert sampler.resident_after_refusal(refused, fits_now) == next_try
+
+
 def test_a_block_load_failure_other_than_gpu_memory_still_fails_the_load(tmp_path, monkeypatch):
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     monkeypatch.setattr(sampler, "is_frozen", lambda: True)

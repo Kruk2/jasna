@@ -275,6 +275,30 @@ def tvai_setup_problems(ffmpeg_path: str) -> list[TvaiSetupProblem]:
     return problems
 
 
+def committable_bytes() -> int:
+    """Memory this process can still take before the system runs out: on Windows the commit
+    left (RAM plus page file, which page-locked RAM also counts against), elsewhere the
+    available RAM."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
+                        ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64),
+                        ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64),
+                        ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64),
+                        ("ullAvailExtendedVirtual", ctypes.c_uint64)]
+
+        status = MemoryStatus(dwLength=ctypes.sizeof(MemoryStatus))
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            raise ctypes.WinError()
+        return status.ullAvailPageFile
+    import psutil
+
+    return psutil.virtual_memory().available
+
+
 def get_user_config_dir(app_name: str) -> Path:
     if sys.platform == "win32":
         base = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA")
