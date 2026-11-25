@@ -78,6 +78,7 @@ class JobQueue:
             job.status = JobStatus.PENDING
             job.progress = 0.0
             job.elapsed_seconds = None
+            job.active_seconds = 0.0
             return index
 
     def clear(self) -> None:

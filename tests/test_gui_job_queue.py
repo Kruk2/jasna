@@ -60,3 +60,28 @@ def test_clear_finished_keeps_pending_and_processing_jobs():
     queue.clear_finished()
 
     assert [job.status for job in queue] == [JobStatus.PENDING, JobStatus.PROCESSING]
+
+
+def test_job_time_adds_up_processing_runs_and_skips_stopped_stretches():
+    job = JobItem(path=Path("a.mp4"))
+
+    job.start_timing(100.0)
+    job.pause_timing(700.0)
+    job.start_timing(2500.0)
+    job.start_timing(2600.0)
+
+    assert job.finish_timing(2800.0) == 900.0
+    job.start_timing(3000.0)
+    assert job.finish_timing(3010.0) == 10.0
+
+
+def test_requeue_starts_the_job_time_over():
+    job = JobItem(path=Path("a.mp4"), status=JobStatus.ERROR)
+    job.start_timing(0.0)
+    job.pause_timing(50.0)
+    queue = job_queue([job])
+
+    queue.requeue(job)
+    job.start_timing(100.0)
+
+    assert job.finish_timing(110.0) == 10.0

@@ -88,7 +88,6 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         
         self._logs_visible = False
         self._processor: Processor | None = None
-        self._job_start_times: dict[int, float] = {}
         self._processing_start_time: float = 0.0
         self._preview_gpu_owners: set[object] = set()
         self._video_player_dialog = None
@@ -636,7 +635,6 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._log_panel.info(f"Files queued: {len(jobs)}")
 
         self._processing_start_time = time.time()
-        self._job_start_times.clear()
         self._processor.start(
             self._queue_panel.job_queue,
             settings,
@@ -702,11 +700,13 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             messagebox.showerror(t("license_problem_title"), update.message, parent=self)
         jobs = self._queue_panel.get_jobs()
         job_id = update.job_id
+        job = next((j for j in jobs if j.id == job_id), None)
         
         if update.status == JobStatus.PROCESSING:
             if update.resumable is not None:
                 self._control_bar.set_resumable(update.resumable)
-            self._job_start_times.setdefault(job_id, time.time())
+            if job is not None:
+                job.start_timing(time.time())
             # Resolve current queue position for control bar display
             filename = ""
             queue_current = 0
@@ -726,12 +726,11 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             )
             self._tray.set_title(f"Jasna - {update.progress:.0f}% ({queue_current}/{len(jobs)})")
             self._queue_panel.set_running(True, processing_job_id=job_id)
-        if update.status == JobStatus.PENDING:
-            self._job_start_times.pop(job_id, None)
         job_elapsed: float | None = None
-        if update.status == JobStatus.COMPLETED:
-            start = self._job_start_times.pop(job_id, None)
-            job_elapsed = time.time() - start if start is not None else 0.0
+        if job is not None and update.status == JobStatus.COMPLETED:
+            job_elapsed = job.finish_timing(time.time())
+        elif job is not None and update.status is not JobStatus.PROCESSING:
+            job.pause_timing(time.time())
         self._queue_panel.update_job_status(
             job_id,
             update.status,

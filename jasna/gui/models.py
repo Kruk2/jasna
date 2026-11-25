@@ -84,12 +84,29 @@ class JobItem:
     detection_model: str | None = None
     detection_score_threshold: float | None = None
     vr_projection: str | None = None
+    active_seconds: float = 0.0
+    _running_since: float | None = field(default=None, repr=False, compare=False)
     _state_lock: threading.Lock = field(
         default_factory=threading.Lock,
         repr=False,
         compare=False,
     )
     
+    def start_timing(self, now: float) -> None:
+        if self._running_since is None:
+            self._running_since = now
+
+    def pause_timing(self, now: float) -> None:
+        if self._running_since is not None:
+            self.active_seconds += now - self._running_since
+            self._running_since = None
+
+    def finish_timing(self, now: float) -> float:
+        """Processing time over every run of this job, without the stopped stretches; the next run starts from zero."""
+        self.pause_timing(now)
+        total, self.active_seconds = self.active_seconds, 0.0
+        return total
+
     @property
     def filename(self) -> str:
         return self.path.name
