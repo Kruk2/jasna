@@ -230,8 +230,7 @@ minutes), Standard Quality model:
 | RTX 4080 | about 1 h 15 min | about 1 h 40 min | not available |
 | RTX 3090 | about 1 h 45 min | about 2 h 15 min | not available |
 
-Measured with fast desktop CPUs; with a slower CPU the same GPU took up to 20 % longer (about 60 % on a
-rented server CPU). More in
+More in
 [Choosing models](docs/en/models.md#how-long-it-takes) and the
 [LTX benchmark report](benchmarks/2026-11-24_ltx_gpus_30min.md).
 
