@@ -243,6 +243,57 @@ def test_a_failed_start_ahead_fails_the_pass_that_waits_for_it_and_closing_only_
     assert "could not start" in caplog.text
 
 
+LICENSE_CHECK_REFUSAL = "LTX inference failed: the license check did not pass"
+
+
+@pytest.mark.parametrize("error,restarts,expected", [
+    (inference.BrokenResultError(), 0, True),
+    (inference.BrokenResultError(), 1, False),
+    (RuntimeError(LICENSE_CHECK_REFUSAL), 0, True),
+    (RuntimeError(LICENSE_CHECK_REFUSAL), 1, False),
+    (RuntimeError("LTX could not verify the license on this computer."), 0, False),
+    (RuntimeError("LTX inference worker stopped during load_transformer (signal 9)."), 0, False),
+    (torch.OutOfMemoryError("CUDA out of memory"), 0, False),
+    (inference.Cancelled(), 0, False),
+])
+def test_only_a_broken_result_or_a_failed_license_check_restarts_ltx_and_only_once(error, restarts, expected):
+    assert inference.restarts_after(error, restarts) is expected
+
+
+def test_a_load_the_license_check_refuses_gets_one_fresh_worker_per_job(monkeypatch, caplog):
+    clients = []
+
+    class RefusingFirstWorker:
+        def __init__(self, config, cancel):
+            self.closed = False
+            clients.append(self)
+
+        def request(self, op, params, tensors, advance=None):
+            if len(clients) == 1 or op == "load_decoder":
+                raise RuntimeError(LICENSE_CHECK_REFUSAL)
+            return ({"steps": 8, "resident": 40, "count": 48} if op == "load_transformer" else {}), []
+
+        def close(self):
+            self.closed = True
+
+    class WorkerCancelled(Exception):
+        pass
+
+    _install_worker_client(monkeypatch, RefusingFirstWorker, cancelled=WorkerCancelled)
+    monkeypatch.setattr(inference, "device_free_bytes", lambda device: 9 << 30)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+    with caplog.at_level("WARNING", logger=inference.logger.name):
+        transformer = runtime.load_transformer()
+    assert transformer.blocks == inference.BlockLayout(40, 48)
+    assert [client.closed for client in clients] == [True, False]
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+    runtime.unload_transformer()
+    with pytest.raises(RuntimeError, match="license check did not pass"):
+        runtime.load_decoder()
+    assert len(clients) == 2
+
+
 def test_runtime_construction_and_unused_close_do_not_start_worker(monkeypatch):
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
     monkeypatch.setattr(runtime, "request", lambda *_args: pytest.fail("unused worker started"))

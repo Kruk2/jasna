@@ -10,6 +10,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
 
 import torch
 
@@ -22,6 +23,7 @@ from jasna.models.ltx_vae import decode_latent, load_video_decoder, load_video_e
 from jasna.tensor_utils import half_dtype
 
 logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 GPU_WINDOWS_MIN_FREE_BYTES = 18 << 30
 """Decode budget from which decoded windows stay on the GPU: a window only stays there while the
@@ -42,6 +44,15 @@ class BrokenResultError(RuntimeError):
         super().__init__(
             "LTX produced a broken result. Resume the job to try again; if it keeps happening, post the log."
         )
+
+
+LICENSE_CHECK_FAILED = "the license check did not pass"
+
+
+def restarts_after(error: BaseException, restarts: int) -> bool:
+    """Whether a job's LTX gets a fresh worker and one more try after ``error``: only a broken
+    result or a failed license check, and only once per job."""
+    return restarts == 0 and (isinstance(error, BrokenResultError) or LICENSE_CHECK_FAILED in str(error))
 
 
 def vae_pixels(pixels: torch.Tensor, device: torch.device) -> torch.Tensor:
@@ -162,6 +173,25 @@ class ModelRuntime:
         self._decoder = None
         self._transformer_source: TransformerSource | None = None
         self._ahead: Future[None] | None = None
+        self._restarts = 0
+
+    def restart_after(self, error: BaseException) -> bool:
+        """Whether ``error`` gets the job's one restart (``restarts_after``); if so the worker and
+        its models are stopped here, so the next load starts a fresh one."""
+        if not restarts_after(error, self._restarts):
+            return False
+        self._restarts += 1
+        logger.warning("LTX hit an error, restarting it once")
+        self._stop()
+        return True
+
+    def _retried(self, load: Callable[[], T]) -> T:
+        while True:
+            try:
+                return load()
+            except Exception as error:
+                if not self.restart_after(error):
+                    raise
 
     @contextmanager
     def _timed_load(self, model: str) -> Iterator[None]:
@@ -180,8 +210,8 @@ class ModelRuntime:
         starting.shutdown(wait=False)
 
     def _load_ahead(self) -> None:
-        self._prepare_transformer()
-        self._load_encoder()
+        self._retried(self._prepare_transformer)
+        self._retried(self._load_encoder)
 
     def _wait_ahead(self) -> None:
         if self._ahead is not None:
@@ -223,7 +253,7 @@ class ModelRuntime:
 
     def load_encoder(self):
         self._wait_ahead()
-        return self._load_encoder()
+        return self._retried(self._load_encoder)
 
     def _load_encoder(self):
         if self._encoder is None:
@@ -248,7 +278,7 @@ class ModelRuntime:
         the GPU is still busy (scan, encode); nothing of the transformer reaches the GPU before
         ``load_transformer``. Locally it also loads the GPU libraries the later passes call first."""
         self._wait_ahead()
-        self._prepare_transformer()
+        self._retried(self._prepare_transformer)
 
     def _prepare_transformer(self) -> None:
         if self._transformer is not None:
@@ -265,6 +295,9 @@ class ModelRuntime:
 
     def load_transformer(self):
         self._wait_ahead()
+        return self._retried(self._load_transformer)
+
+    def _load_transformer(self):
         if self._transformer is None:
             with self._timed_load("transformer"):
                 if self.protected:
@@ -296,6 +329,9 @@ class ModelRuntime:
 
     def load_decoder(self):
         self._wait_ahead()
+        return self._retried(self._load_decoder)
+
+    def _load_decoder(self):
         if self._decoder is None:
             with self._timed_load("decoder"):
                 if self.protected:

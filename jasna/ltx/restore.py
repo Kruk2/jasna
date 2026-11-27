@@ -474,13 +474,19 @@ def _restore_spans(
     )
     if pending_tracks:
         progress.begin("denoise")
-        transformer = runtime.load_transformer()
-        blocks = (transformer.blocks.resident, transformer.blocks.count)
-        try:
-            denoise_spans(prepared, finals, transformer, keep_references=False, progress=progress, cancel=cancel)
-        finally:
-            del transformer
-            runtime.unload_transformer()
+        while True:
+            transformer = runtime.load_transformer()
+            blocks = (transformer.blocks.resident, transformer.blocks.count)
+            try:
+                # after a restart this skips the tracks already saved, as a resume does
+                denoise_spans(prepared, finals, transformer, keep_references=False, progress=progress, cancel=cancel)
+                break
+            except BrokenResultError as error:
+                if not runtime.restart_after(error):
+                    raise
+            finally:
+                del transformer
+                runtime.unload_transformer()
     elif windows:
         progress.skip_saved("denoise")
     progress.begin("compose")
