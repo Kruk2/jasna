@@ -16,7 +16,7 @@ notices, and full license texts.
 | --- | --- |
 | Jasna | `0.13.0` source checkout; exact packaged inputs are recorded in build receipts |
 | Protection component | Private gitlink plus receipt-bound native sources; source is not published |
-| PyAV | Unmodified PyPI `av` 18.1.0, tag [`v18.1.0`](https://github.com/PyAV-Org/PyAV/commit/7e3d950a8b72062502c1a60d672f8ca565313af5) |
+| PyAV | Unmodified PyPI `av` 18.1.1, tag [`v18.1.1`](https://github.com/PyAV-Org/PyAV/commit/d12635cad7465c12c16f6b9755800c6c6cc32ae6) |
 | VALI | [`fc39271be92ece6d2b3fd043367aa235f0b73366`](https://codeberg.org/Kruk2/vali/commit/fc39271be92ece6d2b3fd043367aa235f0b73366) in the public Kruk2 fork |
 | RF-DETR | [`1.8.3` / `3bd6bffbcb13cac3a5b1c37da5a0fd5453b50c86`](https://github.com/roboflow/rf-detr/commit/3bd6bffbcb13cac3a5b1c37da5a0fd5453b50c86) |
 | MMagic compatibility patch | [`patches/fix_loading_mmengine_weights_on_torch26_and_higher.diff`](patches/fix_loading_mmengine_weights_on_torch26_and_higher.diff) |
@@ -29,9 +29,9 @@ It is licensed under Apache-2.0.
 ## FFmpeg in the PyAV and VALI wheels
 
 The PyAV wheels and the Linux VALI wheel link against the
-[`pyav-ffmpeg` 8.1.2-1](https://github.com/PyAV-Org/pyav-ffmpeg/releases/tag/8.1.2-1)
-build of FFmpeg 8.1.2. The source is FFmpeg tag `n8.1.2`, commit
-[`38b88335f99e76ed89ff3c93f877fdefce736c13`](https://github.com/FFmpeg/FFmpeg/commit/38b88335f99e76ed89ff3c93f877fdefce736c13).
+[`pyav-ffmpeg` 8.1.3-1](https://github.com/PyAV-Org/pyav-ffmpeg/releases/tag/8.1.3-1)
+build of FFmpeg 8.1.3. The source is FFmpeg tag `n8.1.3`, commit
+[`1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7`](https://github.com/FFmpeg/FFmpeg/commit/1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7).
 The exact build scripts are in the pyav-ffmpeg tag. They request x264/x265 and
 `--enable-version3`; because the wheel vendors and links the GPL-licensed x264
 library, Jasna distributes the combined wheel payload under GPLv3. FFmpeg's
@@ -40,8 +40,8 @@ own runtime metadata identifies its libraries as LGPLv3-or-later.
 Linux x86-64 vendor archive:
 
 ```text
-https://github.com/PyAV-Org/pyav-ffmpeg/releases/download/8.1.2-1/ffmpeg-manylinux-x86_64.tar.gz
-SHA-256 665b4903251dc753725e9cf64615c1af7708b932fb26bf16356acc77d76e95f8
+https://github.com/PyAV-Org/pyav-ffmpeg/releases/download/8.1.3-1/ffmpeg-manylinux-x86_64.tar.gz
+SHA-256 4d59bd414a731e2876c0b4cc88f5435385904727d47b0b7da5c5530048423099
 ```
 
 ## Bundled FFmpeg command-line tools

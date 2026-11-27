@@ -9,7 +9,7 @@ revisions and build configurations are in `RELEASE_SOURCES.md`.
 
 | Component | License | Source |
 | --- | --- | --- |
-| FFmpeg libraries in the PyAV and VALI wheels, including vendored x264 | GPLv3 for the combined payload; FFmpeg reports LGPLv3-or-later | [FFmpeg 8.1.2](https://github.com/FFmpeg/FFmpeg/tree/n8.1.2), built by [pyav-ffmpeg 8.1.2-1](https://github.com/PyAV-Org/pyav-ffmpeg/releases/tag/8.1.2-1) |
+| FFmpeg libraries in the PyAV and VALI wheels, including vendored x264 | GPLv3 for the combined payload; FFmpeg reports LGPLv3-or-later | [FFmpeg 8.1.3](https://github.com/FFmpeg/FFmpeg/tree/n8.1.3), built by [pyav-ffmpeg 8.1.3-1](https://github.com/PyAV-Org/pyav-ffmpeg/releases/tag/8.1.3-1) |
 | Bundled `ffmpeg` and `ffprobe` tools | GPLv3 | [FFmpeg commit `9b6c8969e0`](https://github.com/FFmpeg/FFmpeg/commit/9b6c8969e05b4f0b29f0f85cd501be6b3e582e6b), built by [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) |
 | VALI / python_vali | Apache-2.0 | [Kruk2/vali](https://codeberg.org/Kruk2/vali) |
 | libVLC 3 and plugins | LGPL-2.1-or-later | [VideoLAN VLC](https://www.videolan.org/vlc/) |
