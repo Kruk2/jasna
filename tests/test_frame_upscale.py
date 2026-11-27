@@ -459,14 +459,17 @@ def test_the_tensorrt_engine_matches_the_pytorch_network(model):
 
 
 RTX_GPU_SCRIPT = """
+import sys
 import torch
 from jasna.upscale.rtx import RtxFrameUpscaler
 
 device = torch.device("cuda")
 torch.manual_seed(0)
-frame = (torch.rand(3, 270, 480) * 255).to(torch.uint8).to(device)
+width, height = int(sys.argv[1]), int(sys.argv[2])
+frame = (torch.rand(3, height, width) * 255).to(torch.uint8).to(device)
 upscaler = RtxFrameUpscaler(
-    device, source_size=(480, 270), output_size=(960, 540), quality="high", denoise="low", deblur="none", strength=1.0
+    device, source_size=(width, height), output_size=(2 * width, 2 * height), quality="high", denoise="low",
+    deblur="none", strength=1.0,
 )
 expected = upscaler(frame)
 with torch.cuda.stream(torch.cuda.Stream(device, priority=-1)):
@@ -477,13 +480,18 @@ print(tuple(side.shape), side.dtype, torch.equal(side, expected))
 """
 
 
+# nvvfx pads its output rows to a multiple of 8 pixels, so an 854 wide denoised frame reaches
+# super resolution with a row pitch of 856 (issue #897).
 @pytest.mark.skipif(
     not torch.cuda.is_available() or importlib.util.find_spec("nvvfx") is None, reason="needs CUDA and nvvfx"
 )
-def test_rtx_upscaling_runs_from_a_side_stream():
+@pytest.mark.parametrize("width, height", [(480, 270), (854, 480)])
+def test_rtx_upscaling_runs_from_a_side_stream(width, height):
     # A subprocess, since test_rtx_superres_restorer installs a fake nvvfx module.
-    result = subprocess.run([sys.executable, "-c", RTX_GPU_SCRIPT], capture_output=True, text=True, check=True)
-    assert result.stdout.split("\n")[-2] == "(3, 540, 960) torch.uint8 True"
+    result = subprocess.run(
+        [sys.executable, "-c", RTX_GPU_SCRIPT, str(width), str(height)], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.split("\n")[-2] == f"(3, {2 * height}, {2 * width}) torch.uint8 True"
 
 
 DLSS5_GPU_SCRIPT = """

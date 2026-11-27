@@ -43,7 +43,8 @@ class RtxFrameUpscaler:
             image = frame.float().div_(255.0)
             for effect in self._effects:
                 # Each effect reuses its output buffer; it is read before that effect runs again.
-                image = torch.from_dlpack(effect.run(image, stream_ptr=default.cuda_stream).image)
+                # Its rows are padded to 8 pixels, and run() takes only contiguous input (#897).
+                image = torch.from_dlpack(effect.run(image.contiguous(), stream_ptr=default.cuda_stream).image)
             upscaled = finish_frame(image[None], frame, self._output_size, self._strength)
         upscaled.record_stream(torch.cuda.current_stream(self._device))
         return upscaled
