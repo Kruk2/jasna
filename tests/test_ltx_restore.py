@@ -1516,6 +1516,37 @@ def test_resume_skips_finished_tracks_and_does_not_load_encoder(fakes, monkeypat
     assert _Transformer.seeds == [[8]]
 
 
+@pytest.mark.parametrize("broken_value", [float("nan"), float("inf")])
+def test_a_track_with_non_finite_latents_stops_the_run_unsaved_and_resume_denoises_it(
+    fakes, monkeypatch, tmp_path, caplog, broken_value
+):
+    spans = _two_tracks()
+
+    class BrokenSecondTrack(_Transformer):
+        def denoise_chain(self, references, seeds, window_hop, advance):
+            latents = super().denoise_chain(references, seeds, window_hop, advance)
+            return [torch.full((1,), broken_value)] if seeds == [8] else latents
+
+    monkeypatch.setattr(inference, "LtxTransformer", BrokenSecondTrack)
+    with caplog.at_level("ERROR", logger=restore.logger.name), pytest.raises(
+        inference.BrokenResultError, match="broken result"
+    ):
+        _resume_spans(tmp_path, spans)
+    first, second = resume_files.saved_plans(spans[0], tmp_path / "saved").plans[0]
+    (finals,) = resume_files.span_stores(spans[0], tmp_path / "saved", "final")
+    assert finals.has_track(first)
+    assert not finals.has_track(second)
+    assert not any(finals.has(window.index) for window in second.windows)
+    assert [r.levelname for r in caplog.records if r.name == restore.logger.name] == ["ERROR"]
+
+    monkeypatch.setattr(inference, "LtxTransformer", _Transformer)
+    _Transformer.seeds.clear()
+    writer = _Writer()
+    _resume_spans(tmp_path, [replace(span, open_writer=lambda: writer) for span in spans])
+    assert _Transformer.seeds == [[8]]
+    assert [pts for pts, _ in writer.frames] == list(range(0, 500, 10))
+
+
 def test_resume_after_compose_failure_loads_only_decoder(fakes, monkeypatch, tmp_path):
     spans = _two_tracks()
     compose = restore.compose_spans

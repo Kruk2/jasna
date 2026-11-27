@@ -32,7 +32,7 @@ from jasna.accelerator import release_blas_workspaces
 from jasna.ltx import speed
 from jasna.ltx.compose_pass import compose_span
 from jasna.ltx.encode_pass import encode_span
-from jasna.ltx.inference import ModelRuntime
+from jasna.ltx.inference import BrokenResultError, ModelRuntime
 from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import TrackPlan, plan_summary, plan_video, plan_window_lines
 from jasna.ltx.progress import SPEED_TEST_FRAMES, Progress, StageBar, timing_marks
@@ -123,13 +123,20 @@ def scan_span(
 def denoise_track(
     plan: TrackPlan, transformer: LtxTransformer, references: LatentStore, *, seed: int, advance: Callable[[int], None]
 ) -> list[torch.Tensor]:
-    """The final latents of one track's windows, in window order."""
-    return transformer.denoise_chain(
+    """The final latents of one track's windows, in window order. Latents that are not all finite
+    raise ``BrokenResultError`` before any of the track is stored, so a resume denoises it again."""
+    latents = transformer.denoise_chain(
         [references.get(w.index) for w in plan.windows],
         [seed + w.noise for w in plan.windows],
         plan.window_hop,
         advance,
     )
+    # host tensors (both runtimes return them), so this check waits for no GPU work
+    broken = [window.index for window, latent in zip(plan.windows, latents) if not torch.isfinite(latent).all()]
+    if broken:
+        logger.error("LTX denoise gave non-finite latents: track %d, windows %s", plan.track_id, broken)
+        raise BrokenResultError()
+    return latents
 
 
 @dataclass(frozen=True)

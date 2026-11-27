@@ -35,6 +35,15 @@ class Cancelled(Exception):
     """The job was cancelled during an LTX pass."""
 
 
+class BrokenResultError(RuntimeError):
+    """The transformer gave latents that are not finite numbers."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "LTX produced a broken result. Resume the job to try again; if it keeps happening, post the log."
+        )
+
+
 def vae_pixels(pixels: torch.Tensor, device: torch.device) -> torch.Tensor:
     """uint8 pixels as the VAE encoder takes them: in [-1, 1], ``half_dtype(device)`` on ``device``."""
     return pixels.to(device).float().div_(127.5).sub_(1.0).to(half_dtype(device))
