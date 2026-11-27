@@ -66,7 +66,7 @@ _PAGE_HTML = """\
 var hls=null,loaded=false,pi=document.getElementById('pi');
 pi.addEventListener('keydown',function(e){if(e.key==='Enter'&&pi.value.trim())loadVideo(pi.value.trim())});
 async function browse(){
-  try{var r=await fetch('/api/browse',{method:'POST'});var d=await r.json();
+  try{var r=await fetch('/api/browse',{method:'POST',headers:{'Content-Type':'application/json'}});var d=await r.json();
   if(d.path){pi.value=d.path;loadVideo(d.path)}}
   catch(e){document.getElementById('status').textContent='Browse failed: '+e.message}}
 async function loadVideo(p){
@@ -169,16 +169,6 @@ class _StreamRequestHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, server_state: HlsStreamingServer, **kwargs):
         self._state = server_state
         super().__init__(*args, **kwargs)
-
-    def end_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        super().end_headers()
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self.end_headers()
 
     def do_GET(self):
         try:
@@ -294,6 +284,11 @@ class _StreamRequestHandler(SimpleHTTPRequestHandler):
 
     def _handle_post(self):
         path = self.path.split("?")[0]
+
+        # Other websites in the browser can only send a JSON request after a CORS check this server never passes.
+        if path in ("/api/browse", "/open") and self.headers.get_content_type() != "application/json":
+            self._send_json({"error": "Content-Type must be application/json"}, status=415)
+            return
 
         if path == "/api/browse":
             selected = self._open_file_dialog()

@@ -682,7 +682,9 @@ def test_reencoded_surround_audio_plays_from_any_segment(tmp_path):
 # HTTP endpoints
 # ---------------------------------------------------------------------------
 
-def _http(port: int, path: str, method: str = "GET", body: dict | None = None) -> tuple[int, dict | str, dict]:
+def _http(
+    port: int, path: str, method: str = "GET", body: dict | None = None, content_type: str = "application/json"
+) -> tuple[int, dict | str, dict]:
     """Status, body (decoded JSON when it is JSON) and lowercase headers of one request.
 
     The server listens on IPv4 only; on Windows a "localhost" client first tries ::1 for ~2 s.
@@ -690,7 +692,7 @@ def _http(port: int, path: str, method: str = "GET", body: dict | None = None) -
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}", method=method, data=data,
-        headers={"Content-Type": "application/json"} if data else {},
+        headers={"Content-Type": content_type} if data else {},
     )
     try:
         response = urllib.request.urlopen(request, timeout=SEGMENT_WAIT_SECONDS + 5)
@@ -775,23 +777,26 @@ def test_server_listens_on_the_chosen_address_and_links_the_player_there(serve, 
     assert (server.host, server.page_url, status) == (bound, f"http://{page_host}:{port}/", 200)
 
 
-@pytest.mark.parametrize("path", ["/", "/status"])
-def test_responses_allow_any_origin(serve, path):
+@pytest.mark.parametrize(
+    ("method", "path", "status"), [("GET", "/", 200), ("GET", "/status", 200), ("OPTIONS", "/open", 501)]
+)
+def test_other_websites_get_no_cross_origin_permission(serve, method, path, status):
     _, port = serve()
-    status, _, headers = _http(port, path)
+    response_status, _, headers = _http(port, path, method)
 
-    assert status == 200
-    assert headers["access-control-allow-origin"] == "*"
-    assert "GET" in headers["access-control-allow-methods"]
+    assert (response_status, "access-control-allow-origin" in headers) == (status, False)
 
 
-def test_options_preflight(serve):
-    _, port = serve()
-    status, _, headers = _http(port, "/open", "OPTIONS")
+@pytest.mark.parametrize(
+    ("path", "content_type", "status"),
+    [("/open", "application/json", 200), ("/open", "text/plain", 415), ("/api/browse", None, 415)],
+    ids=["open-json", "open-text", "browse-bare"],
+)
+def test_commands_need_a_json_request(serve, video_file, path, content_type, status):
+    _, port = serve(video=video_file, metadata=_metadata())
+    body = {"path": str(video_file)} if content_type else None
 
-    assert status == 204
-    assert headers["access-control-allow-origin"] == "*"
-    assert "Content-Type" in headers["access-control-allow-headers"]
+    assert _http(port, path, "POST", body, content_type)[0] == status
 
 
 @pytest.mark.parametrize(
