@@ -18,9 +18,7 @@ dependencies = [
   "safetensors>=0.6",
   "requests",
   "mmengine==0.10.7",
-  # 5.1.0.95 is the first release shipping win_arm64 wheels; pinned across all
-  # platforms. The 252 cv2 functions jasna uses are bit-for-bit identical to
-  # 4.10.0.84 (verified on GB10 hardware), and 5.x removes no API we touch.
+  # 5.1.0.95 is the first release with win_arm64 wheels.
   "opencv-python>=5.1.0.95,<5.2",
   "Pillow",
   "tqdm",
@@ -43,12 +41,10 @@ jasna = "jasna.main:main"
 nvidia = [
   "torch==2.12.1+cu130; platform_machine != 'ARM64'",
   "torchvision==0.27.1+cu130; platform_machine != 'ARM64'",
-  # win_arm64 CUDA builds live on NVIDIA's index (pypi.nvidia.com/nvtorch_oot),
-  # see "Windows on Arm" in docs/development.md.
+  # win_arm64 CUDA builds come from pypi.nvidia.com/nvtorch_oot (docs/en/development.md).
   "torch==2.14.0+cu134; platform_machine == 'ARM64'",
   "torchvision==0.29.0+cu134; platform_machine == 'ARM64'",
-  # The four below have no win_arm64 wheels (see issue #641), so the ARM64
-  # nvidia extra stops short of the TensorRT/VALI path.
+  # These three and python_vali have no win_arm64 wheels (issue #641).
   "tensorrt==10.16.1.11; platform_machine != 'ARM64'",
   "torch-tensorrt==2.12.0; platform_machine != 'ARM64'",
   "nvidia-vfx==0.2.0.0; platform_machine != 'ARM64'",
