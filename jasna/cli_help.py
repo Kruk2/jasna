@@ -192,7 +192,7 @@ CLI_HELP: dict[str, str] = {
     ),
     "deinterlace": (
         'Remove the comb lines of interlaced video (old TV, camcorder and DVD recordings) while reading it. '
-        'Only interlaced videos are changed. Use off to keep the lines. (default: %(default)s)'
+        'Only interlaced videos are changed. Use fast to turn it on. (default: %(default)s)'
     ),
     "retarget_high_fps": (
         'For offline exports, map 60 fps to 30 fps and 59.94 fps to 29.97 fps by processing every second '

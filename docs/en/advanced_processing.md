@@ -70,14 +70,14 @@ available with streaming or [selected ranges](segments.md).
 ## Interlaced video
 
 Old TV, camcorder and DVD recordings are often interlaced: moving things show
-thin comb lines. Jasna looks at the picture to find these videos, also when the
-file says it is progressive, and removes the lines while it reads them, so
-detection and restoration see a clean picture. **Deinterlace**
-in the **Model** tab (Advanced view, `--deinterlace`) is `Fast` by default;
-`Off` keeps the lines.
+thin comb lines. Set **Deinterlace** in the **Model** tab (Advanced view,
+`--deinterlace`) to `Fast` for these videos. Jasna then looks at the picture to
+find them, also when the file says it is progressive, and removes the lines
+while it reads them, so detection and restoration see a clean picture. It is
+`Off` by default.
 
 ```bash
-jasna --input old_tape.mkv --output out.mkv --deinterlace off
+jasna --input old_tape.mkv --output out.mkv --deinterlace fast
 ```
 
 Normal (progressive) videos are not changed. The frame rate stays the same.

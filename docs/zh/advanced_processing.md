@@ -57,12 +57,12 @@ jasna --input input.mp4 --output output.mp4 --fmp4
 ## 隔行视频
 
 老电视、摄像机和 DVD 录像常常是隔行视频：运动的部分会出现细细的梳状条纹。
+处理这类视频时，把**模型**标签页（高级视图）中的**去隔行**（`--deinterlace`）设为 `快速`。
 Jasna 会查看画面本身来找到这类视频（即使文件标记为逐行也能找到），并在读取时去掉条纹，让检测和修复都基于干净的画面。
-**模型**标签页（高级视图）中的**去隔行**（`--deinterlace`）默认为 `快速`；
-选 `关闭` 则保留条纹。
+默认为 `关闭`。
 
 ```bash
-jasna --input old_tape.mkv --output out.mkv --deinterlace off
+jasna --input old_tape.mkv --output out.mkv --deinterlace fast
 ```
 
 普通（逐行）视频不会被改动，帧率也保持不变。
