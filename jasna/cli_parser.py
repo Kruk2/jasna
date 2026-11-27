@@ -451,6 +451,12 @@ def build_parser() -> argparse.ArgumentParser:
         help=CLI_HELP["stream"],
     )
     streaming.add_argument(
+        "--stream-host",
+        type=str,
+        default="0.0.0.0",
+        help=CLI_HELP["stream_host"],
+    )
+    streaming.add_argument(
         "--stream-port",
         type=int,
         default=8765,

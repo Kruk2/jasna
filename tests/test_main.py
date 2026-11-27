@@ -337,7 +337,7 @@ def test_unsupported_video_is_skipped_and_the_folder_continues(tmp_path, capsys)
 @contextmanager
 def _stream_server(videos=()):
     """An HLS server mock whose player uploads ``videos`` and then stops; yields it and run_streaming."""
-    server = MagicMock()
+    server = MagicMock(host="127.0.0.1")
     server.wait_for_video.side_effect = [*videos, KeyboardInterrupt]
     with (
         patch("jasna.streaming.HlsStreamingServer", return_value=server) as server_cls,
@@ -368,10 +368,23 @@ def test_streaming_opens_the_player_unless_told_not_to(tmp_path, with_input, no_
     argv += ["--input", cli_args(tmp_path)[1]] if with_input else []
     argv += ["--no-browser"] if no_browser else []
 
-    with _stream_server(), patch("webbrowser.open") as open_browser:
+    with _stream_server() as (_, server, _), patch("webbrowser.open") as open_browser:
         run_cli(argv)
 
-    assert open_browser.call_args_list == ([(("http://localhost:8888/",),)] if opened else [])
+    assert open_browser.call_args_list == ([((server.page_url,),)] if opened else [])
+
+
+@pytest.mark.parametrize(
+    ("host_args", "warned"), [([], True), (["--stream-host", "127.0.0.1"], False)], ids=["default", "this-pc"]
+)
+def test_streaming_warns_when_other_devices_can_open_the_player(tmp_path, capsys, host_args, warned):
+    argv = ["--stream", "--input", cli_args(tmp_path)[1], *_model_args(tmp_path), "--no-browser",
+            "--stream-port", "0", *host_args]
+
+    with patch("jasna.streaming_pipeline.run_streaming"):
+        run_cli(argv)
+
+    assert ("--stream-host 127.0.0.1" in capsys.readouterr().out) == warned
 
 
 def test_serverless_streaming_restores_each_uploaded_video(tmp_path):

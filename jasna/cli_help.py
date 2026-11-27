@@ -183,6 +183,10 @@ CLI_HELP: dict[str, str] = {
         'Enable HLS streaming mode (no file output). Serves processed video via HTTP for playback in '
         'VLC/browser.'
     ),
+    "stream_host": (
+        'Address the streaming server listens on. 0.0.0.0 lets other devices on your network open the player; '
+        '127.0.0.1 allows only this PC (default: %(default)s)'
+    ),
     "stream_port": 'HTTP port for HLS streaming server (default: %(default)s)',
     "stream_segment_duration": 'HLS segment duration in seconds (default: %(default)s)',
     "no_browser": 'Do not open a browser window when starting streaming mode.',

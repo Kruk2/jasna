@@ -317,18 +317,24 @@ def _restore_images(args: argparse.Namespace, jobs: list[tuple[Path, Path]], *, 
 
 
 def _run_streaming(args: argparse.Namespace, make_pipeline, input_video: Path | None) -> None:
-    from jasna.streaming import HlsStreamingServer
+    from jasna.streaming import HlsStreamingServer, reachable_from_other_devices
     from jasna.streaming_pipeline import run_streaming
 
     hls_server = HlsStreamingServer(
         segment_duration=float(args.stream_segment_duration),
+        host=str(args.stream_host),
         port=int(args.stream_port),
     )
     print(f"HLS stream: {hls_server.start()}")
-    print(f"Browser:    http://localhost:{args.stream_port}/")
+    print(f"Browser:    {hls_server.page_url}")
+    if reachable_from_other_devices(hls_server.host):
+        print(
+            "Warning:    other devices on your network can open this player without a password. "
+            "To allow only this PC, start with --stream-host 127.0.0.1"
+        )
     if not args.no_browser:
         import webbrowser
-        webbrowser.open(f"http://localhost:{args.stream_port}/")
+        webbrowser.open(hls_server.page_url)
     try:
         if input_video is not None:
             run_streaming(make_pipeline(input_video, input_video), hls_server)

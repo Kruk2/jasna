@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import atexit
+import ipaddress
 import json
 import logging
 import math
@@ -97,6 +98,10 @@ async function changeVideo(){
   loaded=false}
 </script></body></html>
 """.replace("__FIRST_BYTE_MS__", str(int((SEGMENT_WAIT_SECONDS + 5) * 1000)))
+
+
+def reachable_from_other_devices(host: str) -> bool:
+    return not ipaddress.ip_address(host).is_loopback
 
 
 @dataclass(frozen=True)
@@ -389,9 +394,11 @@ class HlsStreamingServer:
     def __init__(
         self,
         segment_duration: float = 4.0,
+        host: str = "0.0.0.0",
         port: int = 8765,
     ):
         self.segment_duration = float(segment_duration)
+        self.host = host
         self.port = int(port)
 
         self.metadata: VideoMetadata | None = None
@@ -537,8 +544,14 @@ class HlsStreamingServer:
         return self._first_segment_ready.wait(timeout=timeout)
 
     @property
+    def page_url(self) -> str:
+        # localhost reaches a server bound to every address or to 127.0.0.1; any other one answers only on itself.
+        browser_host = "localhost" if self.host in ("0.0.0.0", "127.0.0.1") else self.host
+        return f"http://{browser_host}:{self.port}/"
+
+    @property
     def url(self) -> str:
-        return f"http://localhost:{self.port}/stream.m3u8"
+        return f"{self.page_url}stream.m3u8"
 
     def segment_start_time(self, segment_index: int) -> float:
         return self.timeline.start_time(segment_index)
@@ -662,8 +675,8 @@ class HlsStreamingServer:
             daemon_threads = True
 
         handler = partial(_StreamRequestHandler, server_state=self)
-        self._httpd = _ThreadingHTTPServer(("0.0.0.0", self.port), handler)
-        self.port = self._httpd.server_address[1]
+        self._httpd = _ThreadingHTTPServer((self.host, self.port), handler)
+        self.host, self.port = self._httpd.server_address[:2]
         self._thread = threading.Thread(
             target=self._httpd.serve_forever,
             name="HlsHttpServer",
@@ -671,7 +684,7 @@ class HlsStreamingServer:
         )
         self._thread.start()
         log.info("HLS streaming at %s", self.url)
-        log.info("Open in browser: http://localhost:%d/", self.port)
+        log.info("Open in browser: %s", self.page_url)
         return self.url
 
     def stop(self) -> None:

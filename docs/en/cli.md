@@ -310,6 +310,7 @@ Per-codec extras:
 | Option | Default | Notes |
 | ------ | ------- | ----- |
 | `--stream` | off | HLS streaming mode, no file output. See [Streaming](streaming.md). |
+| `--stream-host` | `0.0.0.0` | Address to listen on. `0.0.0.0` lets other devices on your network open the player; `127.0.0.1` allows only this PC. |
 | `--stream-port` | `8765` | HTTP port. |
 | `--stream-segment-duration` | `4.0` | HLS segment length in seconds. |
 | `--no-browser` | off | Don't open a browser window. |

@@ -17,7 +17,13 @@ import torch
 
 from factories import video_metadata
 from jasna.os_utils import resolve_executable
-from jasna.streaming import SEGMENT_WAIT_SECONDS, HlsStreamingServer, SegmentTimeline, _generate_vod_playlist
+from jasna.streaming import (
+    SEGMENT_WAIT_SECONDS,
+    HlsStreamingServer,
+    SegmentTimeline,
+    _generate_vod_playlist,
+    reachable_from_other_devices,
+)
 from jasna.streaming_encoder import StreamingEncodeError, StreamingEncoder, _browser_audio_args
 from jasna.streaming_pipeline import _StreamingFrameWriter
 
@@ -702,11 +708,11 @@ def _http(port: int, path: str, method: str = "GET", body: dict | None = None) -
 
 @pytest.fixture
 def serve():
-    """Start an HLS server on a free port: ``serve(video=..., metadata=...)`` -> (server, port)."""
+    """Start an HLS server on a free port: ``serve(video=..., metadata=..., **server_options)`` -> (server, port)."""
     started = []
 
-    def start(*, segment_duration=4.0, video: Path | None = None, metadata=None):
-        server = HlsStreamingServer(segment_duration=segment_duration, port=0)
+    def start(*, video: Path | None = None, metadata=None, **server_options):
+        server = HlsStreamingServer(port=0, **server_options)
         if video is not None:
             server.select_video(video, 0.0)
         if metadata is not None:
@@ -746,6 +752,27 @@ def video_file(tmp_path) -> Path:
     path = tmp_path / "test.mp4"
     path.write_bytes(b"fake")
     return path
+
+
+@pytest.mark.parametrize(
+    ("host", "reachable"),
+    [("0.0.0.0", True), ("192.168.1.20", True), ("127.0.0.1", False), ("127.0.0.2", False)],
+)
+def test_only_a_loopback_address_keeps_the_player_on_this_pc(host, reachable):
+    assert reachable_from_other_devices(host) == reachable
+
+
+@pytest.mark.parametrize(
+    ("host", "bound", "page_host"),
+    [("localhost", "127.0.0.1", "localhost"), ("127.0.0.2", "127.0.0.2", "127.0.0.2")],
+)
+def test_server_listens_on_the_chosen_address_and_links_the_player_there(serve, host, bound, page_host):
+    server, port = serve(host=host)
+
+    with urllib.request.urlopen(f"http://{server.host}:{port}/", timeout=5) as response:
+        status = response.status
+
+    assert (server.host, server.page_url, status) == (bound, f"http://{page_host}:{port}/", 200)
 
 
 @pytest.mark.parametrize("path", ["/", "/status"])
