@@ -44,6 +44,7 @@ _EXPECTED_STREAM = {
     "hevc": ("hevc", "Main 10", "yuv420p10le"),
     "h264": ("h264", "High", "yuv420p"),
     "av1": ("av1", "Main", "yuv420p10le"),
+    "prores": ("prores", "HQ", "yuv422p10le"),
 }
 
 
@@ -962,12 +963,12 @@ def test_source_with_non_utf8_tags_transcodes_and_keeps_tags(tmp_path):
         assert c.streams.audio
 
 
-@pytest.mark.parametrize("codec", ["hevc", "h264", "av1"])
-def test_cpu_encoder_writes_the_frames_it_was_given(tmp_path, codec):
+@pytest.mark.parametrize(("codec", "suffix"), [("hevc", ".mkv"), ("h264", ".mkv"), ("av1", ".mkv"), ("prores", ".mov")])
+def test_cpu_encoder_writes_the_frames_it_was_given(tmp_path, codec, suffix):
     src = _make_source(tmp_path, "cpu_src.mp4", acodec=None)
     metadata = get_video_meta_data(str(src))
     h, w = metadata.video_height, metadata.video_width
-    dst = tmp_path / f"cpu_{codec}.mkv"
+    dst = tmp_path / f"cpu_{codec}{suffix}"
     frames = [_gradient_frame(i, h, w) for i in range(6)]
     with VideoEncoder(
         str(dst), device=DEVICE, encoder_vendor=AcceleratorVendor.CPU, metadata=metadata, codec=codec, encoder_settings={}
@@ -984,8 +985,8 @@ def test_cpu_encoder_writes_the_frames_it_was_given(tmp_path, codec):
     for got, sent in zip(decoded, frames):
         error = np.abs(got.astype(np.int16) - sent.permute(1, 2, 0).cpu().numpy().astype(np.int16))
         assert error.mean() < 3
-    # libx264 and libx265 sign their streams; SVT-AV1 leaves no such mark.
-    if codec != "av1":
+    # libx264 and libx265 sign their streams; SVT-AV1 and ProRes leave no such mark.
+    if codec in {"hevc", "h264"}:
         assert {"hevc": b"x265", "h264": b"x264"}[codec] in dst.read_bytes()
 
 

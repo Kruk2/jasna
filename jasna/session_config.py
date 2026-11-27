@@ -30,7 +30,7 @@ VrModeName = Literal["auto", "off", "sbs", "sbs-fisheye", "tb"]
 VrProjectionName = Literal["auto", "raw", "fisheye", "gnomonic"]
 RtxQualityName = Literal["low", "medium", "high", "ultra"]
 RtxLevelName = Literal["none", "low", "medium", "high", "ultra"]
-CodecName = Literal["hevc", "h264", "av1", "ffv1"]
+CodecName = Literal["hevc", "h264", "av1", "ffv1", "prores"]
 DEFAULT_CODEC: CodecName = "hevc"
 VideoEncoderName = Literal["gpu", "cpu"]
 """The user's encoder choice; "gpu" encodes on the CPU when the GPU cannot."""

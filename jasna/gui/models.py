@@ -268,6 +268,7 @@ _LEGACY_CODEC_SPELLINGS = {
     "av1": "av1",
     "av01": "av1",
     "ffv1": "ffv1",
+    "prores": "prores",
 }
 
 

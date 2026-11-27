@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import Mapping
 
 from jasna.accelerator import AcceleratorVendor
-from jasna.media.encoder_settings import LOSSLESS_CODECS, cq_controls, encoder_cq_spec, validate_encoder_settings
+from jasna.media.encoder_settings import FIXED_QUALITY_CODECS, cq_controls, encoder_cq_spec, validate_encoder_settings
 from jasna.media.probe import VideoMetadata
 
 logger = logging.getLogger(__name__)
@@ -138,6 +138,8 @@ CPU_ENCODER_SPECS: dict[str, EncoderSpec] = {
     })),
     # 8-bit 4:2:0, every frame a keyframe, so editors can cut it anywhere.
     "ffv1": EncoderSpec("ffv1", "nv12", MappingProxyType({"level": "3", "slicecrc": "1", "g": "1"})),
+    # 10-bit 4:2:2 (``video_encoder.encoder_pix_fmt``); frame threads encode 4x faster than slice threads.
+    "prores": EncoderSpec("prores_ks", "p010le", MappingProxyType({"profile": "hq", "thread_type": "frame"})),
 }
 
 SPECS_BY_ENCODER_VENDOR = {
@@ -350,7 +352,7 @@ def resolve_encoder_options(
         vendor is AcceleratorVendor.AMD
         and overrides.get("rc", encoder_options["rc"]) in {"cqp", "0"}
     )
-    if "maxrate" not in overrides and not uses_amf_cqp and codec not in LOSSLESS_CODECS:
+    if "maxrate" not in overrides and not uses_amf_cqp and codec not in FIXED_QUALITY_CODECS:
         encoder_options.update(
             source_bitrate_cap_options(metadata, output_codec=codec, vendor=vendor, frame_generation=frame_generation)
         )

@@ -20,10 +20,16 @@ from jasna.gui.settings_sections.widgets import (
     set_widgets_enabled,
 )
 from jasna.gui.theme import Colors, Fonts, Sizing
-from jasna.media.encoder_settings import LOSSLESS_CODECS, encoder_cq_spec, resolve_cq
+from jasna.media.encoder_settings import FIXED_QUALITY_CODECS, encoder_cq_spec, resolve_cq
 from jasna.session_config import DEFAULT_CODEC
 
-CODEC_CANONICAL_TO_LABEL = {"hevc": "HEVC (H.265)", "h264": "H.264 (AVC)", "av1": "AV1", "ffv1": "FFV1 (lossless)"}
+CODEC_CANONICAL_TO_LABEL = {
+    "hevc": "HEVC (H.265)",
+    "h264": "H.264 (AVC)",
+    "av1": "AV1",
+    "ffv1": "FFV1 (lossless)",
+    "prores": "ProRes 422 HQ",
+}
 _PATH_ENTRIES = ("lut_path", "encoder_custom_args", "working_directory")
 
 
@@ -226,8 +232,8 @@ class EncodingSection:
         self._lock_frame_generation()
 
     def _lock_cq(self) -> None:
-        """A lossless codec has no quality to set."""
-        unlocked = self._enabled and self._active_codec not in LOSSLESS_CODECS
+        """A codec for editing (FFV1, ProRes) has a fixed quality."""
+        unlocked = self._enabled and self._active_codec not in FIXED_QUALITY_CODECS
         self._widgets["encoder_cq"].configure(state="normal" if unlocked else "disabled")
 
     def _lock_frame_generation(self) -> None:
@@ -251,7 +257,7 @@ class EncodingSection:
         self._on_modified()
 
     def _on_codec_changed(self, new_codec: str):
-        if self._active_codec not in LOSSLESS_CODECS:
+        if self._active_codec not in FIXED_QUALITY_CODECS:
             self._cq_values[self._active_codec] = int(self._widgets["encoder_cq"].get())
         self._active_codec = new_codec
         self._show_cq(self._cq_values.get(new_codec))
@@ -269,11 +275,11 @@ class EncodingSection:
         return {
             codec: encoder_cq_spec(codec, self._cq_vendor).default
             for codec in CODEC_CANONICAL_TO_LABEL
-            if codec not in LOSSLESS_CODECS
+            if codec not in FIXED_QUALITY_CODECS
         }
 
     def _show_cq(self, cq: int | None) -> None:
-        """``cq`` None: the active codec is lossless."""
+        """``cq`` None: the active codec has a fixed quality."""
         self._lock_cq()
         if cq is None:
             self._widgets["encoder_cq_val"].configure(text="—")
@@ -315,7 +321,7 @@ class EncodingSection:
         self._cq_vendor = _cq_vendor(self._widgets["video_encoder"].get_value())
         self._cq_values = self._default_cq_values()
         cq = None
-        if self._active_codec not in LOSSLESS_CODECS:
+        if self._active_codec not in FIXED_QUALITY_CODECS:
             cq = resolve_cq(preset.encoder_cq, codec=self._active_codec, vendor=self._cq_vendor)
             if not isinstance(cq, int) or isinstance(cq, bool):
                 raise ValueError(f"GUI CQ must be an integer (got {cq!r})")
@@ -339,7 +345,7 @@ class EncodingSection:
             "saved_progress_conflict": self._widgets["saved_progress_conflict"].get_value(),
             "codec": self._widgets["codec"].get_value(),
             "video_encoder": self._widgets["video_encoder"].get_value(),
-            "encoder_cq": None if self._active_codec in LOSSLESS_CODECS else int(self._widgets["encoder_cq"].get()),
+            "encoder_cq": None if self._active_codec in FIXED_QUALITY_CODECS else int(self._widgets["encoder_cq"].get()),
             "sharpen_strength": round(float(self._widgets["sharpen_strength"].get()), 2),
             "retarget_high_fps": self._widgets["retarget_high_fps"].get() == 1,
             "frame_generation": self._widgets["frame_generation"].get_value(),

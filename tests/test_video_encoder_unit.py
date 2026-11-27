@@ -757,11 +757,14 @@ def test_cpu_encoder_takes_the_cq_as_its_crf(codec):
     assert spec.encoder_name in {"libx265", "libx264", "libsvtav1"}
 
 
-@pytest.mark.parametrize(("frame_format", "pix_fmt"), [("nv12", "yuv420p"), ("p010le", "yuv420p10le")])
-def test_cpu_encoders_open_with_the_planar_format_of_their_frames(frame_format, pix_fmt):
+@pytest.mark.parametrize(
+    ("codec", "pix_fmt"), [("h264", "yuv420p"), ("hevc", "yuv420p10le"), ("prores", "yuv422p10le")]
+)
+def test_cpu_encoders_open_with_the_planar_format_of_their_frames_or_422_without_420(codec, pix_fmt):
+    from jasna.media.encoder_options import CPU_ENCODER_SPECS
     from jasna.media.video_encoder import encoder_pix_fmt
 
-    assert encoder_pix_fmt(AcceleratorVendor.CPU, frame_format) == pix_fmt
+    assert encoder_pix_fmt(AcceleratorVendor.CPU, CPU_ENCODER_SPECS[codec]) == pix_fmt
 
 
 def test_cpu_encoder_rejects_gpu_encoder_settings_and_takes_its_own():
@@ -790,24 +793,41 @@ def test_job_encoder_falls_back_to_the_cpu_when_the_gpu_cannot_encode(choice, gp
         assert resolve_job_encoder(custom, cq=24, codec="hevc", choice=choice, device="cuda:0") == expected
 
 
-def test_ffv1_is_lossless_so_it_takes_no_cq_and_no_bitrate_cap():
+@pytest.mark.parametrize("codec", ["ffv1", "prores"])
+def test_codecs_for_editing_take_no_cq_and_no_bitrate_cap(codec):
     from jasna.media.encoder_options import resolve_encoder_options
     from jasna.media.encoder_settings import resolve_encoder_settings
 
-    with pytest.raises(ValueError, match="FFV1 is lossless"):
-        resolve_encoder_settings({}, cq=20, codec="ffv1", vendor="cpu")
-    settings = resolve_encoder_settings({}, cq=None, codec="ffv1", vendor="cpu")
-    _, options = resolve_encoder_options(AcceleratorVendor.CPU, "ffv1", _fake_metadata(), settings, smart_fragment=False)
+    with pytest.raises(ValueError, match="has a fixed quality and takes no CQ"):
+        resolve_encoder_settings({}, cq=20, codec=codec, vendor="cpu")
+    settings = resolve_encoder_settings({}, cq=None, codec=codec, vendor="cpu")
+    _, options = resolve_encoder_options(AcceleratorVendor.CPU, codec, _fake_metadata(), settings, smart_fragment=False)
 
     assert settings == {}
     assert not {"cq", "crf", "maxrate", "bufsize"} & options.keys()
 
 
-def test_ffv1_always_runs_on_the_cpu_and_keeps_its_settings():
+@pytest.mark.parametrize(
+    ("codec", "custom", "settings"), [("ffv1", "slices=4", {"slices": 4}), ("prores", "profile=lt", {"profile": "lt"})]
+)
+def test_codecs_for_editing_always_run_on_the_cpu_and_keep_their_settings(codec, custom, settings):
     from jasna.media.video_encoder import resolve_job_encoder
 
-    with patch("jasna.media.video_encoder.gpu_encoder_failure", side_effect=AssertionError("no GPU test for FFV1")):
-        assert resolve_job_encoder("slices=4", cq=None, codec="ffv1", choice="gpu", device="cuda:0") == (
-            "cpu",
-            {"slices": 4},
-        )
+    with patch("jasna.media.video_encoder.gpu_encoder_failure", side_effect=AssertionError("no GPU test")):
+        assert resolve_job_encoder(custom, cq=None, codec=codec, choice="gpu", device="cuda:0") == ("cpu", settings)
+
+
+@pytest.mark.parametrize(
+    ("codec", "suffix", "message"),
+    [
+        ("prores", ".mp4", "A .mp4 file can't hold ProRes video. Save it as .mkv or .mov instead."),
+        ("ffv1", ".mov", "A .mov file can't hold FFV1 video. Save it as .mp4 or .mkv instead."),
+    ],
+)
+def test_an_output_file_type_that_cannot_hold_the_codec_fails_before_any_work(codec, suffix, message):
+    from jasna.media.probe import UnsupportedVideoError
+    from jasna.media.video_encoder import require_output_file_type
+
+    with pytest.raises(UnsupportedVideoError) as exc:
+        require_output_file_type(AcceleratorVendor.CPU, codec, Path(f"out{suffix}"))
+    assert str(exc.value) == message

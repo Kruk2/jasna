@@ -117,7 +117,8 @@ CLI_HELP: dict[str, str] = {
     "scene_detection": "Detect hard scene cuts and end all tracked mosaic clips at the cut, so no clip spans two different shots. (default: %(default)s)",
     "codec": (
         "Offline output video codec (HLS streaming always uses H.264). ffv1 is lossless with very big "
-        f"files, encoded on the CPU, for .mkv or .mp4 output. Default: {DEFAULT_CODEC}"
+        "files, encoded on the CPU, for .mkv or .mp4 output. prores is ProRes 422 HQ for video editors, "
+        f"large files, encoded on the CPU, for .mov or .mkv output. Default: {DEFAULT_CODEC}"
     ),
     "cq": (
         "Video quality (CQ). Lower is better quality and bigger files. NVIDIA defaults: "

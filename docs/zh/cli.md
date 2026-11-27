@@ -136,7 +136,7 @@ $env:TEMP = 'Z:\Temp'
 
 | 选项 | 默认值 | 说明 |
 | ------ | ------- | ----- |
-| `--codec` | `hevc` | 离线输出可选 `hevc`、`h264`、`av1` 或 `ffv1`（无损）。HLS 流媒体始终使用 H.264。 |
+| `--codec` | `hevc` | 离线输出可选 `hevc`、`h264`、`av1`、`ffv1`（无损）或 `prores`（ProRes 422 HQ）。HLS 流媒体始终使用 H.264。 |
 | `--video-encoder` | `gpu` | `gpu` 用显卡编码，显卡无法编码该编解码器时改用 CPU。`cpu` 始终用 CPU：较慢，但任何电脑都能用。见[视频编码器](advanced_processing.md#视频编码器)。 |
 | `--cq` | 根据 GPU/编解码器 | 视频质量。越低质量越好、文件越大。NVIDIA 默认值：H.264 25、HEVC 28、AV1 35；AMD 默认值：H.264 24、HEVC 25、AV1 16；CPU 编码器：H.264 20、HEVC 22、AV1 30。 |
 | `--encoder-settings` | — | JSON 对象或逗号分隔的高级 `key=value` 设置，例如 `{"rc-lookahead":32}` 或 `rc-lookahead=32,bf=4`。见下文。 |
@@ -160,6 +160,8 @@ $env:TEMP = 'Z:\Temp'
 - **`ffv1`**：无损，8-bit，每一帧都是关键帧。文件非常大，适合在其他软件中继续
   编辑或重新编码。始终用 CPU 编码，不接受 `--cq`。输出请用 `.mkv`（或 `.mp4`），
   `.mov` 无法容纳。
+- **`prores`**：ProRes 422 HQ，10-bit，适合视频剪辑软件。文件较大。始终用 CPU 编码，
+  不接受 `--cq`。输出请用 `.mov`（或 `.mkv`），`.mp4` 无法容纳。
 
 使用 `--segments` 时，输出总是使用输入的编解码器。指定不同的 `--codec` 会报错停止。
 只有当 `--codec`（默认 `hevc`）与输入的编解码器相同时，才会使用 `--cq` 和
@@ -288,6 +290,7 @@ Jasna 会记录警告，并且不设上限。AMD 默认使用固定 QP，没有�
 | `tune`、`profile`、`bf` | 仅 H.264/HEVC。 |
 | `x264-params` / `x265-params` / `svtav1-params` | 编码器自身的任意选项，`key=value` 用 `:` 连接，例如 `x265-params=aq-mode=3:psy-rd=2`。 |
 | FFV1 | 仅支持 `level`、`slices`、`slicecrc`、`context`、`coder` 和 `g`（关键帧间隔，默认 1）。 |
+| ProRes | 仅支持 `profile`（`proxy`、`lt`、`standard` 或默认的 `hq`）和 `vendor`（例如 `apl0`）。 |
 
 </details>
 

@@ -139,7 +139,7 @@ continue an LTX job or a job with `--segments` from saved work. See [Pause and c
 
 | Option | Default | Notes |
 | ------ | ------- | ----- |
-| `--codec` | `hevc` | `hevc`, `h264`, `av1` or `ffv1` (lossless) for offline output. HLS streaming always uses H.264. |
+| `--codec` | `hevc` | `hevc`, `h264`, `av1`, `ffv1` (lossless) or `prores` (ProRes 422 HQ) for offline output. HLS streaming always uses H.264. |
 | `--video-encoder` | `gpu` | `gpu` encodes on the graphics card, or on the CPU when the card can't encode the codec. `cpu` always uses the CPU: slower, works on every PC. See [Video encoder](advanced_processing.md#video-encoder). |
 | `--cq` | GPU/codec-specific | Video quality. Lower is better quality and a larger file. NVIDIA defaults: H.264 25, HEVC 28, AV1 35. AMD defaults: H.264 24, HEVC 25, AV1 16. CPU encoder: H.264 20, HEVC 22, AV1 30. |
 | `--encoder-settings` | — | Advanced settings as a JSON object or comma-separated `key=value` pairs, e.g. `{"rc-lookahead":32}` or `rc-lookahead=32,bf=4`. See below. |
@@ -163,6 +163,9 @@ continue an LTX job or a job with `--segments` from saved work. See [Pause and c
 - **`ffv1`**: lossless, 8-bit, every frame a keyframe. Very big files, for
   editing or encoding again in other programs. Always encoded on the CPU and
   takes no `--cq`. Use an `.mkv` (or `.mp4`) output; `.mov` can't hold it.
+- **`prores`**: ProRes 422 HQ, 10-bit, for video editors. Large files. Always
+  encoded on the CPU and takes no `--cq`. Use a `.mov` (or `.mkv`) output;
+  `.mp4` can't hold it.
 
 With `--segments`, the output always has the codec of the input. A different
 `--codec` stops with an error. `--cq` and `--encoder-settings` are used only
@@ -298,6 +301,7 @@ Per-codec extras:
 | `tune`, `profile`, `bf` | H.264/HEVC only. |
 | `x264-params` / `x265-params` / `svtav1-params` | Any option of the encoder itself, `key=value` pairs joined with `:`, e.g. `x265-params=aq-mode=3:psy-rd=2`. |
 | FFV1 | Only `level`, `slices`, `slicecrc`, `context`, `coder` and `g` (keyframe interval, default 1). |
+| ProRes | Only `profile` (`proxy`, `lt`, `standard` or `hq`, the default) and `vendor` (e.g. `apl0`). |
 
 </details>
 

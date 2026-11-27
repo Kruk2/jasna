@@ -44,7 +44,7 @@ _ENCODER_CQ_SPECS: dict[
 # The smallest frame (width, height) each AMF encoder opens on an R9700 (AMF 26.20).
 # Smaller frames fail with an FFmpeg "Internal bug" error, or hang the encoder.
 AMF_MIN_SIZE = {"h264": (96, 38), "hevc": (384, 128), "av1": (320, 128)}
-_CODEC_NAMES = {"h264": "H.264", "hevc": "HEVC", "av1": "AV1"}
+CODEC_NAMES = {"h264": "H.264", "hevc": "HEVC", "av1": "AV1", "ffv1": "FFV1", "prores": "ProRes"}
 
 
 def _fits(codec: str, width: int, height: int) -> bool:
@@ -57,10 +57,10 @@ def require_encodable_size(vendor: AcceleratorVendor, codec: str, width: int, he
         return
     min_width, min_height = AMF_MIN_SIZE[codec]
     message = (
-        f"The AMD video encoder can't make {_CODEC_NAMES[codec]} videos smaller than "
+        f"The AMD video encoder can't make {CODEC_NAMES[codec]} videos smaller than "
         f"{min_width}x{min_height} pixels, and this video is {width}x{height}."
     )
-    fitting = [_CODEC_NAMES[other] for other in AMF_MIN_SIZE if _fits(other, width, height)]
+    fitting = [CODEC_NAMES[other] for other in AMF_MIN_SIZE if _fits(other, width, height)]
     if fitting:
         message += f" Choose {' or '.join(fitting)} instead."
     raise UnsupportedVideoError(message)
@@ -152,9 +152,9 @@ def resolve_encoder_settings(
     """Validated ``settings`` with one ``cq``: ``cq`` when given, else the CQ control in
     ``settings``, else the codec's default. Callers reject conflicting CQ controls first."""
     resolved = dict(settings)
-    if codec in LOSSLESS_CODECS:
+    if codec in FIXED_QUALITY_CODECS:
         if cq is not None or cq_controls(resolved, vendor):
-            raise ValueError(f"{codec.upper()} is lossless and takes no CQ")
+            raise ValueError(f"{CODEC_NAMES[codec]} has a fixed quality and takes no CQ")
         return validate_encoder_settings(resolved, codec=codec, vendor=vendor)
     if cq is None and (controls := cq_controls(resolved, vendor)):
         cq = resolved.pop(controls[0])
@@ -225,8 +225,8 @@ AMF_SUPPORTED_ENCODER_SETTINGS_BY_CODEC: dict[str, frozenset[str]] = {
     "av1": _COMMON_AMF_ENCODER_SETTINGS | {"bitdepth", "aq_mode"},
 }
 
-LOSSLESS_CODECS = frozenset({"ffv1"})
-"""Codecs that keep every pixel: no CQ, no bitrate cap, and only the CPU encodes them."""
+FIXED_QUALITY_CODECS = frozenset({"ffv1", "prores"})
+"""Codecs for editing (FFV1 lossless, ProRes 422 HQ): no CQ, no bitrate cap, and only the CPU encodes them."""
 
 # ``cq`` is the CRF; the ``*-params`` keys pass the encoder's own options through.
 _COMMON_CPU_ENCODER_SETTINGS: frozenset[str] = frozenset({"preset", "cq", "g", "maxrate", "bufsize"})
@@ -236,6 +236,7 @@ CPU_SUPPORTED_ENCODER_SETTINGS_BY_CODEC: dict[str, frozenset[str]] = {
     "h264": _COMMON_CPU_ENCODER_SETTINGS | {"tune", "profile", "bf", "x264-params"},
     "av1": _COMMON_CPU_ENCODER_SETTINGS | {"svtav1-params"},
     "ffv1": frozenset({"level", "slices", "slicecrc", "context", "coder", "g"}),
+    "prores": frozenset({"profile", "vendor"}),
 }
 
 _SUPPORTED_ENCODER_SETTINGS_BY_VENDOR = {

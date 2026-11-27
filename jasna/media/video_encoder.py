@@ -33,10 +33,15 @@ from jasna.media.container_utils import (
     output_creation_time,
     with_output_creation_time,
 )
-from jasna.media.encoder_options import SPECS_BY_ENCODER_VENDOR, resolve_encoder_options
-from jasna.media.encoder_settings import LOSSLESS_CODECS, parse_encoder_settings, resolve_custom_encoder_settings
+from jasna.media.encoder_options import SPECS_BY_ENCODER_VENDOR, EncoderSpec, resolve_encoder_options
+from jasna.media.encoder_settings import (
+    CODEC_NAMES,
+    FIXED_QUALITY_CODECS,
+    parse_encoder_settings,
+    resolve_custom_encoder_settings,
+)
 from jasna.media.lut import CubeLut, GpuLutApplier
-from jasna.media.probe import VideoMetadata
+from jasna.media.probe import UnsupportedVideoError, VideoMetadata
 from jasna.media.rgb_to_yuv import RgbToYuvConverter
 from jasna.media.source_streams import SourceStreamCopier
 from jasna.session_config import VideoEncoderName
@@ -76,6 +81,8 @@ _NVENC_PITCH_ALIGNMENT = 16
 ENCODE_BUFFER_SIZE = 8
 HOST_ENCODE_BUFFERS = 2
 _PLANAR_FORMATS = {"nv12": "yuv420p", "p010le": "yuv420p10le"}
+_NO_420_ENCODER_FORMATS = {"prores_ks": "yuv422p10le"}
+"""CPU encoders without 4:2:0, and the format PyAV upsamples the frames' chroma to for them."""
 
 
 def nvenc_yuv_frame(height: int, width: int, dtype: torch.dtype, device: torch.device) -> torch.Tensor:
@@ -85,15 +92,15 @@ def nvenc_yuv_frame(height: int, width: int, dtype: torch.dtype, device: torch.d
     return rows[:, :width]
 
 
-def encoder_pix_fmt(encoder_vendor: AcceleratorVendor, frame_format: str) -> str:
-    """The pixel format the encoder opens with for ``frame_format`` input: NVENC takes CUDA
-    frames, AMF the host frames as they are, and PyAV converts them to the CPU encoders'
+def encoder_pix_fmt(encoder_vendor: AcceleratorVendor, spec: EncoderSpec) -> str:
+    """The pixel format the encoder opens with for ``spec.frame_format`` input: NVENC takes
+    CUDA frames, AMF the host frames as they are, and PyAV converts them to the CPU encoders'
     planar formats."""
     if encoder_vendor is AcceleratorVendor.NVIDIA:
         return "cuda"
     if encoder_vendor is AcceleratorVendor.CPU:
-        return _PLANAR_FORMATS[frame_format]
-    return frame_format
+        return _NO_420_ENCODER_FORMATS.get(spec.encoder_name, _PLANAR_FORMATS[spec.frame_format])
+    return spec.frame_format
 
 
 def _hwaccel_kwargs(encoder_vendor: AcceleratorVendor, device: torch.device) -> dict[str, HWAccel]:
@@ -181,7 +188,7 @@ def _gpu_encoder_test(resolved: torch.device, codec: str) -> str | None:
             stream.width = _PROBE_WIDTH
             stream.height = _PROBE_HEIGHT
             stream.time_base = Fraction(1, 30)
-            stream.codec_context.pix_fmt = encoder_pix_fmt(vendor, spec.frame_format)
+            stream.codec_context.pix_fmt = encoder_pix_fmt(vendor, spec)
             for pts in range(_PROBE_FRAMES):
                 frame = _probe_frame(vendor, resolved, spec.frame_format, keep)
                 frame.pts = pts
@@ -198,9 +205,9 @@ def _gpu_encoder_test(resolved: torch.device, codec: str) -> str | None:
 
 
 def resolve_encoder_vendor(choice: VideoEncoderName, device: torch.device | str, codec: str) -> AcceleratorVendor:
-    """Whose encoder a job uses: the CPU's when chosen or for a lossless codec, else the GPU's,
+    """Whose encoder a job uses: the CPU's when chosen or for a codec only it encodes, else the GPU's,
     or the CPU's with a warning when the GPU cannot encode ``codec`` here."""
-    if choice == "cpu" or codec in LOSSLESS_CODECS or gpu_encoder_failure(str(torch.device(device)), codec) is not None:
+    if choice == "cpu" or codec in FIXED_QUALITY_CODECS or gpu_encoder_failure(str(torch.device(device)), codec) is not None:
         return AcceleratorVendor.CPU
     return vendor_for_device(device)
 
@@ -217,11 +224,37 @@ def resolve_job_encoder(
     options, so a job that falls back to the CPU encoder drops them with a warning; ``cq``
     stays, since the CPU encoders' ranges hold every GPU encoder's."""
     encoder_vendor = resolve_encoder_vendor(choice, device, codec)
-    fell_back = choice == "gpu" and codec not in LOSSLESS_CODECS and encoder_vendor is AcceleratorVendor.CPU
+    fell_back = choice == "gpu" and codec not in FIXED_QUALITY_CODECS and encoder_vendor is AcceleratorVendor.CPU
     if fell_back and parse_encoder_settings(custom_settings):
         logger.warning("The custom encoder settings %r are for the GPU encoder; the CPU encoder does not use them", custom_settings)
         custom_settings = ""
     return encoder_vendor, resolve_custom_encoder_settings(custom_settings, cq=cq, codec=codec, vendor=encoder_vendor)
+
+
+_OUTPUT_SUFFIXES = (".mp4", ".mkv", ".mov")
+
+
+def _file_type_holds(encoder_name: str, suffix: str) -> bool:
+    probe = io.BytesIO()
+    probe.name = f"probe{suffix}"
+    with av.open(probe, "w") as container:
+        try:
+            container.add_stream(encoder_name)
+        except ValueError:
+            return False
+    return True
+
+
+def require_output_file_type(encoder_vendor: AcceleratorVendor, codec: str, output: Path) -> None:
+    """Fails before any work when the output's file type can't hold ``codec`` video (ProRes in
+    .mp4, FFV1 in .mov), instead of when the encoder opens, which LTX does only after denoising."""
+    encoder_name = SPECS_BY_ENCODER_VENDOR[encoder_vendor][codec].encoder_name
+    if _file_type_holds(encoder_name, output.suffix):
+        return
+    fitting = [suffix for suffix in _OUTPUT_SUFFIXES if _file_type_holds(encoder_name, suffix)]
+    raise UnsupportedVideoError(
+        f"A {output.suffix} file can't hold {CODEC_NAMES[codec]} video. Save it as {' or '.join(fitting)} instead."
+    )
 
 
 def _mov_container_options(suffix: str, *, fmp4: bool) -> dict[str, str]:
@@ -406,7 +439,7 @@ class VideoEncoder:
             "options": dict(self.encoder_options),
         }
         stream_kwargs.update(_hwaccel_kwargs(self.encoder_vendor, self.device))
-        pix_fmt = encoder_pix_fmt(self.encoder_vendor, self.spec.frame_format)
+        pix_fmt = encoder_pix_fmt(self.encoder_vendor, self.spec)
         out_v = self.dst.add_stream(self.encoder_name, **stream_kwargs)
         if self.codec == "hevc" and self.output_path.suffix.lower() in MOV_SUFFIXES:
             out_v.codec_tag = "hvc1"
@@ -676,6 +709,9 @@ class VideoEncoder:
             [host_yuv[:height], host_yuv[height:]],
             format=self.spec.frame_format,
         )
+        # ProRes writes the frame's color tags into each frame, not the stream's.
+        ctx = self.out_stream.codec_context
+        hw_frame.colorspace, hw_frame.color_primaries, hw_frame.color_trc = ctx.colorspace, ctx.color_primaries, ctx.color_trc
         self._send_frame(hw_frame, pts)
 
     def _send_frame(self, hw_frame: av.VideoFrame, pts: int):

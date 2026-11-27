@@ -271,14 +271,15 @@ def test_codec_change_switches_cq_range_and_remembers_each_codec_value(panel_fac
     assert slider.get() == 26
 
 
-def test_lossless_codec_locks_the_quality_and_saves_no_cq(panel_factory) -> None:
+@pytest.mark.parametrize("codec", ["ffv1", "prores"])
+def test_codec_for_editing_locks_the_quality_and_saves_no_cq(panel_factory, codec) -> None:
     panel = panel_factory()
     encoding = next(section for section in panel._sections if isinstance(section, EncodingSection))
     slider = _widget(panel, "encoder_cq")
     encoding.apply(AppSettings(codec="hevc", encoder_cq=30))
 
-    _widget(panel, "codec").set_value("ffv1")
-    encoding._on_codec_changed("ffv1")
+    _widget(panel, "codec").set_value(codec)
+    encoding._on_codec_changed(codec)
     assert (slider.cget("state"), _widget(panel, "encoder_cq_val").cget("text")) == ("disabled", "—")
     assert encoding.collect()["encoder_cq"] is None
 

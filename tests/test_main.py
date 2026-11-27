@@ -159,13 +159,14 @@ def test_encoder_settings_default_per_codec_and_parse_typed_values(tmp_path, arg
     assert _config(tmp_path, *args).encoder_settings == encoder_settings
 
 
-def test_ffv1_runs_on_the_cpu_without_a_cq(tmp_path, capsys):
-    config = _config(tmp_path, "--codec", "ffv1")
+@pytest.mark.parametrize(("codec", "name"), [("ffv1", "FFV1"), ("prores", "ProRes")])
+def test_codecs_for_editing_run_on_the_cpu_without_a_cq(tmp_path, capsys, codec, name):
+    config = _config(tmp_path, "--codec", codec)
 
     assert (config.encoder_vendor, config.encoder_settings) == ("cpu", {})
     with pytest.raises(SystemExit):
-        _config(tmp_path, "--codec", "ffv1", "--cq", "20")
-    assert "FFV1 is lossless and takes no CQ" in capsys.readouterr().err
+        _config(tmp_path, "--codec", codec, "--cq", "20")
+    assert f"{name} has a fixed quality and takes no CQ" in capsys.readouterr().err
 
 
 def test_cpu_video_encoder_reaches_the_job_with_its_own_crf_default(tmp_path):

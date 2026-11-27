@@ -19,7 +19,7 @@ from jasna.media.container_utils import MOV_SUFFIXES
 from jasna.media.encoder_options import nvenc_vram_beside_ltx, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
 from jasna.media.probe import UnsupportedVideoError, restoration_metadata
-from jasna.media.video_encoder import VideoEncoder
+from jasna.media.video_encoder import VideoEncoder, require_output_file_type
 from jasna.media.frame_rate import FrameRateRetarget, resolve_frame_rate_retarget
 from jasna.media.lut import CubeLut, parse_cube_file
 from jasna.media.splice import (
@@ -830,6 +830,7 @@ class Pipeline:
         metadata = restoration_metadata(str(self.input_video), self.config.deinterlace)
         self.prepare(metadata)
         require_encodable_size(self._encoder_vendor, self.config.codec, metadata.video_width, metadata.video_height)
+        require_output_file_type(self._encoder_vendor, self.config.codec, self.output_video)
         self._prepare_upscale(metadata)
         if (
             self.segments or self.config.restoration_model_name == "ltx"
