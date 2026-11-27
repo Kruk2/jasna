@@ -32,7 +32,12 @@ from jasna.media.video_encoder import (
     nvenc_yuv_frame,
 )
 
-from factories import video_metadata, write_double_adts_aac_source, write_two_block_wma_source
+from factories import (
+    video_metadata,
+    write_damaged_wma_source,
+    write_double_adts_aac_source,
+    write_two_block_wma_source,
+)
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
@@ -488,6 +493,20 @@ class TestSourceStreamPump:
         with av.open(str(destination)) as result:
             assert result.streams.audio[0].codec_context.name == "aac"
             assert sum(frame.samples for frame in result.decode(audio=0)) >= source_samples
+
+    def test_damaged_wma_packets_are_skipped_with_one_warning(self, tmp_path, caplog):
+        source = write_damaged_wma_source(tmp_path, damaged_packets=(3, 7))
+        destination = tmp_path / "result.mp4"
+        with caplog.at_level(logging.WARNING, logger="jasna.media.source_streams"):
+            with av.open(str(source)) as src, av.open(str(destination), "w") as dst:
+                _copier(src, dst, output_path=destination).drain()
+
+        assert [record.getMessage() for record in caplog.records] == [
+            "Skipped 2 damaged audio packets in the source (stream 1)"
+        ]
+        with av.open(str(destination)) as result:
+            assert result.streams.audio[0].codec_context.name == "aac"
+            assert sum(frame.samples for frame in result.decode(audio=0)) > 0
 
     def test_copy_moves_packets_to_the_output_stream_and_skips_flush_packets(self, tmp_path):
         with av.open(str(tmp_path / "audio.mkv"), "w") as dst:

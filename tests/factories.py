@@ -526,6 +526,44 @@ def write_two_block_wma_source(tmp_path: Path) -> Path:
     return source
 
 
+def write_damaged_wma_source(tmp_path: Path, damaged_packets: tuple[int, ...]) -> Path:
+    """AVI with WMA v2 audio whose audio packets at ``damaged_packets`` are overwritten
+    with 0xFF after their header bytes, so the decoder rejects them as invalid data."""
+    plain = tmp_path / "plain_wma.avi"
+    subprocess.run(
+        [
+            resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=12:duration=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-ar", "44100", "-ac", "1",
+            "-c:v", "mpeg4", "-c:a", "wmav2", str(plain),
+        ],
+        check=True,
+    )
+    source = tmp_path / "damaged_wma.avi"
+    with av.open(str(plain)) as src, av.open(str(source), "w") as dst:
+        video_out = dst.add_stream_from_template(src.streams.video[0])
+        audio_out = dst.add_stream_from_template(src.streams.audio[0])
+        audio_index = 0
+        for packet in src.demux():
+            if not packet.size:
+                continue
+            if packet.stream.type == "audio":
+                if audio_index in damaged_packets:
+                    data = bytes(packet)
+                    damaged = av.Packet(data[:2] + b"\xff" * (len(data) - 2))
+                    damaged.pts, damaged.dts = packet.pts, packet.dts
+                    damaged.time_base, damaged.duration = packet.time_base, packet.duration
+                    damaged.is_keyframe = True
+                    packet = damaged
+                audio_index += 1
+                packet.stream = audio_out
+            else:
+                packet.stream = video_out
+            dst.mux(packet)
+    return source
+
+
 def _length_prefixed_units(data: bytes) -> list[bytes]:
     units, offset = [], 0
     while offset + 4 <= len(data):

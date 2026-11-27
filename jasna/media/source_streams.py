@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections import deque
+from collections import Counter, deque
 from fractions import Fraction
 from pathlib import Path
 
@@ -71,6 +71,7 @@ class SourceStreamCopier:
         self._last_dts: dict[int, tuple[int, Fraction]] = {}
         self._warned_dts: set[int] = set()
         self._next_audio_pts: dict[int, int] = {}
+        self._damaged_audio_packets: Counter[int] = Counter()
         if self._smart_fragment:
             return
 
@@ -173,7 +174,13 @@ class SourceStreamCopier:
             return [packet]
         out_packets = []
         sample_time_base = Fraction(1, out_stream.codec_context.sample_rate)
-        for aframe in in_packet.decode():
+        try:
+            aframes = in_packet.decode()
+        except av.error.InvalidDataError:
+            # ffmpeg skips damaged source audio too; one bad packet must not fail the job.
+            self._damaged_audio_packets[in_packet.stream.index] += 1
+            return []
+        for aframe in aframes:
             aframe.pts = self._audio_frame_pts(
                 aframe, in_packet.stream.index, sample_time_base
             )
@@ -234,6 +241,10 @@ class SourceStreamCopier:
     def drain(self) -> None:
         """Mux the rest of the source and flush the audio re-encoders."""
         self.pump(None)
+        for stream_index, count in self._damaged_audio_packets.items():
+            logger.warning(
+                "Skipped %d damaged audio packets in the source (stream %d)", count, stream_index
+            )
         for kind, out_stream, processor in self._pipes.values():
             if kind != "transcode":
                 continue
