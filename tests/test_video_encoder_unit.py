@@ -501,7 +501,7 @@ class TestSourceStreamPump:
             with av.open(str(source)) as src, av.open(str(destination), "w") as dst:
                 _copier(src, dst, output_path=destination).drain()
 
-        assert [record.getMessage() for record in caplog.records] == [
+        assert [record.getMessage() for record in caplog.records if record.name == "jasna.media.source_streams"] == [
             "Skipped 2 damaged audio packets in the source (stream 1)"
         ]
         with av.open(str(destination)) as result:

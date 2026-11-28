@@ -27,7 +27,7 @@ def test_legacy_codec_spellings_normalized(legacy, canonical):
 
 
 def test_unknown_codec_falls_back_to_hevc():
-    assert _migrate_preset_dict({"codec": "prores"})["codec"] == "hevc"
+    assert _migrate_preset_dict({"codec": "vp9"})["codec"] == "hevc"
 
 
 def test_custom_cq_moves_to_literal_preset_field():
