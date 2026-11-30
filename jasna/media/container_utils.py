@@ -130,6 +130,23 @@ def with_output_creation_time(source_tags: Mapping[str, str], creation_time: str
     return {key: creation_time if key == CREATION_TIME else value for key, value in source_tags.items()}
 
 
+# Tags that describe how the source stream was encoded (its encoder, Matroska statistics);
+# wrong once Jasna encodes the stream again. mkvmerge may suffix them with a language.
+_SOURCE_ENCODING_TAGS = frozenset({
+    "ENCODER", "VENDOR_ID", "BPS", "DURATION", "NUMBER_OF_FRAMES", "NUMBER_OF_BYTES",
+    "_STATISTICS_TAGS", "_STATISTICS_WRITING_APP", "_STATISTICS_WRITING_DATE_UTC",
+})
+
+
+def reencoded_stream_tags(source_tags: Mapping[str, str], creation_time: str) -> dict[str, str]:
+    """``with_output_creation_time`` for a stream Jasna encodes again: without the source's encoding tags."""
+    return {
+        key: value
+        for key, value in with_output_creation_time(source_tags, creation_time).items()
+        if key.upper().split("-", 1)[0] not in _SOURCE_ENCODING_TAGS
+    }
+
+
 def subtitle_transcode_codec(
     codec_name: str | None,
     *,

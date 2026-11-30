@@ -31,7 +31,7 @@ from jasna.media.cas import GpuCasSharpener
 from jasna.media.container_utils import (
     MOV_SUFFIXES,
     output_creation_time,
-    with_output_creation_time,
+    reencoded_stream_tags,
 )
 from jasna.media.encoder_options import SPECS_BY_ENCODER_VENDOR, EncoderSpec, resolve_encoder_options
 from jasna.media.encoder_settings import (
@@ -464,7 +464,7 @@ class VideoEncoder:
         ctx.color_primaries = primaries
         ctx.color_trc = transfer
         creation_time = output_creation_time(datetime.now(timezone.utc))
-        out_v.metadata.update(with_output_creation_time(in_v.metadata, creation_time))
+        out_v.metadata.update(reencoded_stream_tags(in_v.metadata, creation_time))
         out_v.disposition = in_v.disposition
         self.out_stream = out_v
 

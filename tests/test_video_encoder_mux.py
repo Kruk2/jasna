@@ -571,6 +571,21 @@ def test_output_claims_the_processing_time_not_the_sources(tmp_path, suffix, dat
 
 
 @pytest.mark.parametrize("suffix", [".mp4", ".mkv", ".mov"])
+def test_video_stream_does_not_claim_the_source_encoder(tmp_path, suffix):
+    src = _make_source(tmp_path, f"src{suffix}", extra=["-metadata:s:v:0", "language=jpn"])
+    with av.open(str(src)) as c:
+        assert "libx264" in str(c.streams.video[0].metadata)
+    dst = tmp_path / f"out{suffix}"
+
+    _transcode(src, dst)
+
+    with av.open(str(dst)) as c:
+        video_tags = c.streams.video[0].metadata
+    assert "libx264" not in str(video_tags)
+    assert video_tags["language"] == "jpn"
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv", ".mov"])
 def test_settings_replace_the_source_comment_and_keep_its_text(tmp_path, suffix):
     src = _make_source(tmp_path, f"src{suffix}", extra=["-metadata", "comment=source comment"])
     dst = tmp_path / f"out{suffix}"

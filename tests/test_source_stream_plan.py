@@ -6,7 +6,7 @@ from pathlib import Path
 import av
 import pytest
 
-from jasna.media.container_utils import source_stream_plan
+from jasna.media.container_utils import reencoded_stream_tags, source_stream_plan
 from jasna.os_utils import resolve_executable
 
 from factories import write_unknown_codec_audio_source
@@ -84,3 +84,24 @@ def test_mov_chapter_track_is_left_to_the_muxer(tmp_path):
         assert [stream.type for stream in container.streams] == ["video", "data"]
 
     assert _plan(source, "mp4", ".mp4") == []
+
+
+def test_reencoded_stream_drops_the_source_encoding_tags_and_keeps_the_rest():
+    source_tags = {
+        "ENCODER": "Lavc61.31.101 libx264",
+        "BPS-eng": "8000000",
+        "NUMBER_OF_BYTES": "123456",
+        "_STATISTICS_TAGS": "BPS DURATION NUMBER_OF_FRAMES NUMBER_OF_BYTES",
+        "vendor_id": "[0][0][0][0]",
+        "language": "jpn",
+        "title": "Main",
+        "handler_name": "VideoHandler",
+        "creation_time": "2001-02-03T04:05:06.000000Z",
+    }
+
+    assert reencoded_stream_tags(source_tags, "2026-11-30T12:00:00.000000Z") == {
+        "language": "jpn",
+        "title": "Main",
+        "handler_name": "VideoHandler",
+        "creation_time": "2026-11-30T12:00:00.000000Z",
+    }
