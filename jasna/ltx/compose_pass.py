@@ -143,6 +143,7 @@ class _SegmentComposer:
         self._decodes = decodes
         self._receives = receives
         self._latent_reads = latent_reads
+        self._window_thread = receives if isinstance(decoder, WorkerDecoder) else decodes
         self._stream = stream
         self._decode_order = iter(windows)
         self._decode_shares = _decode_shares(windows)
@@ -219,6 +220,18 @@ class _SegmentComposer:
         self._decode_ahead()
         return video
 
+    def _drop_window(self, index: int) -> None:
+        del self._decoded[index]
+
+    def release_windows(self) -> None:
+        """Drop every window still held, on the thread that made them, once the windows queued there are
+        done; decodes in this process that have not started never run."""
+        if not isinstance(self._decoder, WorkerDecoder):
+            for decoding in self._decoding.values():
+                decoding.cancel()
+        self._window_thread.submit(self._decoded.clear)
+        self._window_thread.submit(self._decoding.clear)
+
     def frame(self, frame: torch.Tensor) -> torch.Tensor:
         frame_idx = self._frame_idx
         if frame_idx == 0:
@@ -228,7 +241,11 @@ class _SegmentComposer:
             self._upcoming = next(self._pending, None)
         for window in [w for w in self._covering if w.stop <= frame_idx]:
             self._covering.remove(window)
-            self._decoded.pop(window.index, None)
+            if window.index in self._decoded and not self._decoded[window.index].is_cuda:
+                # Windows' allocator keeps host memory committed when another thread frees it
+                self._window_thread.submit(self._drop_window, window.index)
+            else:
+                self._decoded.pop(window.index, None)
         candidates = []
         for window in self._covering:
             if window.index not in self._decoded:
@@ -282,15 +299,15 @@ def compose_span(
     latent_reads = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxLatentRead")
     cuda = device.type == "cuda"
     decode_stream = torch.cuda.Stream(device) if cuda else None
+    composers = [
+        _SegmentComposer(
+            p, decoder, store, seed=segment.seed, feather=feather, budget=budget, device=device, bar=bar,
+            decodes=decodes, receives=receives, latent_reads=latent_reads, stream=decode_stream,
+            super_res=super_res, projector=projector,
+        )
+        for p, store, segment in zip(plans, finals, span.segments)
+    ]
     try:
-        composers = [
-            _SegmentComposer(
-                p, decoder, store, seed=segment.seed, feather=feather, budget=budget, device=device, bar=bar,
-                decodes=decodes, receives=receives, latent_reads=latent_reads, stream=decode_stream,
-                super_res=super_res, projector=projector,
-            )
-            for p, store, segment in zip(plans, finals, span.segments)
-        ]
         with torch.cuda.stream(torch.cuda.Stream(device, priority=-1) if cuda else None):
             writer = span.open_writer()
             try:
@@ -307,7 +324,10 @@ def compose_span(
             finally:
                 writer.close()
     finally:
-        decodes.shutdown(cancel_futures=True)
+        for composer in composers:
+            composer.release_windows()
+        # sends to the worker not yet out are cancelled; decodes here were, and the drops behind them must run
+        decodes.shutdown(cancel_futures=isinstance(decoder, WorkerDecoder))
         # every window sent to the worker is read to its end: the replies behind it wait for that
         receives.shutdown()
         latent_reads.shutdown(cancel_futures=True)

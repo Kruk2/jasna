@@ -464,6 +464,51 @@ def test_worker_decodes_the_next_window_while_the_last_frames_cross_the_pipe(tmp
     assert worker.readings_while_decoding == 0
 
 
+class _FramesReadLater:
+    """A worker reply whose frames ``frames(seed)`` makes once they are read."""
+
+    def __init__(self, frames, seed: int):
+        self._frames = frames
+        self._seed = seed
+
+    def answered(self) -> None:
+        pass
+
+    def tensors(self) -> list[torch.Tensor]:
+        return [self._frames(self._seed)]
+
+
+@pytest.mark.parametrize("in_worker", [False, True], ids=["decoded here", "decoded in the worker"])
+def test_compose_frees_each_host_window_on_the_thread_that_made_it(tmp_path, monkeypatch, in_worker):
+    crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
+    plan = track_plan(Window(index, 0, start, 13, (crop,) * 13, index) for index, start in enumerate((0, 3, 6)))
+    made_on, freed_on = [], []
+
+    def frames(seed):
+        video = torch.full((13, 3, 4, 4), seed, dtype=torch.uint8)
+        made_on.append(threading.current_thread())
+        weakref.finalize(video, lambda: freed_on.append(threading.current_thread()))
+        return video
+
+    class Runtime:
+        def send(self, op, params, tensors):
+            return _FramesReadLater(frames, params["seed"])
+
+    def source():
+        yield torch.zeros(19, 3, 4, 4, dtype=torch.uint8), list(range(19))
+
+    monkeypatch.setattr(compose_pass, "_decode_window", lambda decoder, latent, seed, canvas, budget, device: frames(seed))
+    monkeypatch.setattr(compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: source)
+    span = ltx_spans.LtxSpan(source, (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 0),), _Writer)
+    compose_pass.compose_span(
+        span, [[plan]], inference.WorkerDecoder(Runtime()) if in_worker else None, [_window_latents(tmp_path, 3)],
+        frame_h=64, batch_size=19, budget=lambda canvas: 0, device=torch.device("cpu"), bar=NullProgressBar(),
+        cancel=threading.Event(), super_res=None, projector=None,
+    )
+    assert len(made_on) == 3 and threading.main_thread() not in made_on
+    assert freed_on == made_on
+
+
 def test_segment_decode_budget_never_shrinks_as_the_gpu_grows():
     budgets = [vram_budget.segment_decode_budget(total) for total in range(4 << 30, 33 << 30, 1 << 28)]
     for canvas in (512, 768):
