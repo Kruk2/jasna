@@ -5,8 +5,25 @@ import customtkinter as ctk
 
 from jasna.gui.components import Tooltip, format_duration
 from jasna.gui.locales import t
+from jasna.gui.settings_sections.widgets import option_menu
 from jasna.gui.theme import Colors, Fonts, Sizing
 from jasna.progressbar import StageProgress
+
+
+def shorten_to_width(text: str, width: int, measure: Callable[[str], int]) -> str:
+    """``text``, cut and ended with "…" when ``measure`` says it is wider than ``width`` pixels."""
+    if measure(text) <= width:
+        return text
+    for end in range(len(text) - 1, 0, -1):
+        shortened = text[:end].rstrip() + "…"
+        if measure(shortened) <= width:
+            return shortened
+    return "…"
+
+
+def _horizontal_padding(widget) -> int:
+    padx = widget.pack_info()["padx"]
+    return sum(padx) if isinstance(padx, tuple) else 2 * int(padx)
 
 
 class JobListItem(ctk.CTkFrame):
@@ -28,6 +45,9 @@ class JobListItem(ctk.CTkFrame):
         on_copy_path: Callable[[], None],
         on_open_restored_output: Callable[[], None],
         on_requeue: Callable[[], None],
+        preset_names: list[str],
+        on_preset_picked: Callable[[str | None], None],
+        on_preset_for_all_pending: Callable[[str | None], None],
     ):
         super().__init__(
             master,
@@ -43,6 +63,13 @@ class JobListItem(ctk.CTkFrame):
         self._on_copy_path = on_copy_path
         self._on_open_restored_output = on_open_restored_output
         self._on_requeue = on_requeue
+        self._on_preset_picked = on_preset_picked
+        self._on_preset_for_all_pending = on_preset_for_all_pending
+        # "" stands for no preset: the job follows the settings panel.
+        self._preset_options = {"": t("queue_preset_current"), **{name: name for name in preset_names}}
+        self._preset_editable = True
+        self._preset_submenus: list[tkinter.Menu] = []
+        self._segment_summary_text = ""
         self._on_drag_start = on_drag_start
         self._on_drag_move = on_drag_move
         self._on_drag_end = on_drag_end
@@ -146,6 +173,24 @@ class JobListItem(ctk.CTkFrame):
         self._segment_summary.pack(side="left", padx=(8, 0))
         if self._on_edit_segments:
             self._segment_summary.bind("<Button-1>", lambda _event: self._handle_edit_segments())
+
+        self._preset_menu = option_menu(
+            bottom_row,
+            self._preset_options,
+            lambda value: self._on_preset_picked(value or None),
+            width=130,
+            background=Colors.BG_PANEL,
+            height=22,
+            font=(Fonts.FAMILY, Fonts.SIZE_TINY),
+            dynamic_resizing=False,
+        )
+        Tooltip(self._preset_menu, t("tip_queue_preset"))
+        self._preset_label = ctk.CTkLabel(
+            bottom_row,
+            text="",
+            font=(Fonts.FAMILY, Fonts.SIZE_TINY),
+            text_color=Colors.STATUS_PENDING,
+        )
         
         # FPS / ETA small labels on the right of bottom row
         self._stats_frame = ctk.CTkFrame(bottom_row, fg_color="transparent")
@@ -243,12 +288,16 @@ class JobListItem(ctk.CTkFrame):
             self._conflict_dot, self._status_frame, self._status_icon,
             self._status_label, self._stats_frame, self._fps_label, self._eta_label,
             self._top_row, self._bottom_row, self._segment_summary, self._segments_btn,
-            self._play_btn, self._overflow_btn, self._progress,
+            self._play_btn, self._overflow_btn, self._progress, self._preset_menu, self._preset_label,
         ]
         for widget in hover_widgets:
             widget.bind("<Enter>", self._on_enter)
             widget.bind("<Leave>", self._on_leave)
             widget.bind("<Button-3>", self._show_action_menu)
+        self.set_preset(None, editable=True)
+        # The row and the FPS/ETA text change size by themselves; buttons refit when they come and go.
+        for widget in (self._bottom_row, self._stats_frame):
+            widget.bind("<Configure>", lambda _event: self._fit_segment_summary(), add="+")
 
     def _pointer_inside(self) -> bool:
         x, y = self.winfo_pointerxy()
@@ -292,6 +341,10 @@ class JobListItem(ctk.CTkFrame):
             menu = tkinter.Menu(self, tearoff=False)
             menu.bind("<Unmap>", lambda _event: menu.grab_release())
             self._action_menu = menu
+            self._preset_submenus = [
+                self._preset_submenu(menu, self._on_preset_picked),
+                self._preset_submenu(menu, self._on_preset_for_all_pending),
+            ]
         else:
             menu.delete(0, "end")
         menu.add_command(
@@ -304,6 +357,11 @@ class JobListItem(ctk.CTkFrame):
                 label=t("open_restored_output"),
                 command=self._on_open_restored_output,
             )
+        menu.add_separator()
+        this_job, all_pending = self._preset_submenus
+        if self._preset_editable:
+            menu.add_cascade(label=t("queue_preset"), menu=this_job)
+        menu.add_cascade(label=t("queue_preset_all_pending"), menu=all_pending)
         if self._requeueable:
             menu.add_separator()
             menu.add_command(label=t("requeue"), command=self._on_requeue)
@@ -315,9 +373,48 @@ class JobListItem(ctk.CTkFrame):
         menu.tk_popup(x, y)
         return "break"
 
+    def _preset_submenu(self, menu: tkinter.Menu, choose: Callable[[str | None], None]) -> tkinter.Menu:
+        submenu = tkinter.Menu(menu, tearoff=False)
+        for value, label in self._preset_options.items():
+            submenu.add_command(label=label, command=lambda value=value: choose(value or None))
+        return submenu
+
+    def set_preset(self, preset: str | None, *, editable: bool) -> None:
+        """Show the job's preset: a menu while it waits, plain text once it runs or ran."""
+        self._preset_editable = editable
+        if editable:
+            self._preset_menu.set_value(preset or "")
+            shown, hidden = self._preset_menu, self._preset_label
+        else:
+            self._preset_label.configure(text=self._preset_options.get(preset or "", preset))
+            shown, hidden = self._preset_label, self._preset_menu
+        hidden.pack_forget()
+        if not shown.winfo_manager():
+            shown.pack(side="left", padx=(8, 0), after=self._segment_summary)
+        self._fit_segment_summary()
+
+    def _fit_segment_summary(self) -> None:
+        """Shorten the range summary so the preset menu and the buttons always fit the row."""
+        row_width = self._bottom_row.winfo_width()
+        if row_width <= 1:  # not laid out yet; <Configure> fits it once it is
+            self._segment_summary.configure(text=self._segment_summary_text)
+            return
+        others = sum(
+            widget.winfo_reqwidth() + _horizontal_padding(widget)
+            for widget in self._bottom_row.pack_slaves()
+            if widget is not self._segment_summary
+        )
+        font = self._segment_summary._label.cget("font")
+        self._segment_summary.configure(text=shorten_to_width(
+            self._segment_summary_text,
+            max(0, row_width - others - _horizontal_padding(self._segment_summary)),
+            lambda text: int(self.tk.call("font", "measure", font, text)),
+        ))
+
     def set_segment_summary(self, text: str, *, selected: bool = False) -> None:
+        self._segment_summary_text = text
+        self._fit_segment_summary()
         self._segment_summary.configure(
-            text=text,
             text_color=Colors.PRIMARY if selected else Colors.STATUS_PENDING,
         )
 
@@ -333,6 +430,7 @@ class JobListItem(ctk.CTkFrame):
                     tooltip.hide()
                 self._segments_btn.pack_forget()
             self._segment_summary.configure(cursor="hand2" if editable else "arrow")
+            self._fit_segment_summary()
 
     def set_player_enabled(self, enabled: bool) -> None:
         if self._on_play:
@@ -346,6 +444,7 @@ class JobListItem(ctk.CTkFrame):
                     self._play_btn.pack(**pack_options)
             else:
                 self._play_btn.pack_forget()
+            self._fit_segment_summary()
 
     def set_action_menu_visible(self, visible: bool) -> None:
         self._action_menu_visible = bool(visible)
@@ -354,6 +453,7 @@ class JobListItem(ctk.CTkFrame):
                 self._overflow_btn.pack(side="right")
         else:
             self._overflow_btn.pack_forget()
+        self._fit_segment_summary()
 
     def set_action_options(
         self, *, has_restored_output: bool, requeueable: bool

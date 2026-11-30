@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -42,9 +43,9 @@ def test_begin_processing_atomically_freezes_segments() -> None:
     assert job.begin_processing() is None
 
 
-def _run_one_job(job: JobItem, settings: AppSettings):
+def _run_one_job(job: JobItem, settings: AppSettings, **callbacks):
     """Run ``job`` through a real processor queue and return the pipeline call it made."""
-    processor = gui_processor()
+    processor = gui_processor(**callbacks)
     with patch.object(processor, "_run_pipeline") as run_pipeline:
         processor.start(job_queue([job]), settings, output_folder="", output_pattern="{original}_restored.mp4")
         processor.join(timeout=5.0)
@@ -75,3 +76,21 @@ def test_processor_uses_each_videos_detection_and_projection_overrides(tmp_path)
         "lada-yolo-v4", 0.55, "fisheye"
     )
     assert (queue_settings.detection_model, queue_settings.vr_projection) == ("rfdetr-v5", "auto")
+
+
+def test_pinned_video_runs_with_its_preset_and_its_own_overrides_on_top(tmp_path) -> None:
+    source = tmp_path / "video.mp4"
+    source.touch()
+    job = JobItem(source, preset="Night", detection_model="lada-yolo-v4", vr_projection="fisheye")
+    night = AppSettings(restoration_model="none", codec="h264", detection_model="rfdetr-v5", file_conflict="skip")
+    logs: list[str] = []
+
+    settings = _run_one_job(
+        job,
+        AppSettings(),
+        saved_preset={"Night": night}.get,
+        on_log=lambda _level, message: logs.append(message),
+    ).kwargs["settings"]
+
+    assert settings == replace(night, detection_model="lada-yolo-v4", vr_projection="fisheye")
+    assert "Using preset: Night" in logs

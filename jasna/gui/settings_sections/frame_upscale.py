@@ -185,8 +185,7 @@ class FrameUpscaleSection:
             self._layout_card()
 
     def apply(self, preset) -> None:
-        model = preset.upscale_model if preset.upscale_model in self._offered_models() else "none"
-        self._widgets["upscale_model"].set_value(model)
+        self._widgets["upscale_model"].set_value(preset.upscale_model)
         self._widgets["upscale_height"].set_value(str(preset.upscale_height))
         self._widgets["upscale_strength"].set(preset.upscale_strength)
         self._widgets["upscale_strength_val"].configure(text=f"{preset.upscale_strength:.2f}")

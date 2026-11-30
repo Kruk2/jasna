@@ -4,6 +4,7 @@ import customtkinter as ctk
 
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.components import AutoHidingScrollableFrame, Toast
+from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.locales import t
 from jasna.gui.ltx_models import LtxModels
 from jasna.gui.models import AppSettings, PresetManager
@@ -30,13 +31,20 @@ class SettingsPanel(ctk.CTkFrame):
 
         self._preset_manager = preset_manager
         self._on_interactive_image_restore: callable | None = None
+        self._on_presets_changed: callable | None = None
+        self._gpu: GpuSupport | None = None
         self._view = preset_manager.get_settings_view()
         self._tab = _TABS[0]
         self._offered_tabs = list(_TABS)
         self._uses_standard, self._uses_ltx = True, False
 
         self._preset_bar = PresetBar(
-            self, preset_manager, get_settings=self.get_settings, apply=self._apply, show_toast=self._show_toast
+            self,
+            preset_manager,
+            get_settings=self.get_settings,
+            apply=self._apply,
+            show_toast=self._show_toast,
+            on_presets_changed=self._presets_changed,
         )
         self._preset_bar.pack(fill="x", padx=Sizing.PADDING_MEDIUM, pady=Sizing.PADDING_MEDIUM)
         self._build_view_bar()
@@ -151,6 +159,8 @@ class SettingsPanel(ctk.CTkFrame):
         self._sections = [section for sections in self._tab_sections.values() for section in sections]
 
     def _apply(self, preset: AppSettings) -> None:
+        if self._gpu is not None:
+            preset = fit_to_gpu(preset, self._gpu)
         for section in self._sections:
             section.apply(preset)
         self._detection_section.limit_to_clip_size(self._processing_section.max_clip_size())
@@ -165,6 +175,10 @@ class SettingsPanel(ctk.CTkFrame):
         """Locale key saying why the chosen LTX model cannot run now, or None when it can."""
         return self._model_section.unavailable_reason()
 
+    def ltx_unavailable_reason_for(self, settings: AppSettings) -> str | None:
+        """Like ``ltx_unavailable_reason``, for the LTX model of ``settings`` (a preset a queued video uses)."""
+        return self._model_section.unavailable_reason_for(settings)
+
     def ltx_runs_on_this_pc(self) -> bool:
         return self._model_section.ltx_runs_on_this_pc()
 
@@ -177,6 +191,7 @@ class SettingsPanel(ctk.CTkFrame):
         self._preset_bar.refresh_modified()
 
     def set_gpu_support(self, *, vendor: AcceleratorVendor, blackwell: bool, frame_generation: bool):
+        self._gpu = GpuSupport(vendor, blackwell, frame_generation)
         self._model_section.set_gpu_support(vendor=vendor, blackwell=blackwell)
         self._processing_section.set_gpu_support(vendor)
         self._secondary_section.set_gpu_support(vendor)
@@ -186,6 +201,14 @@ class SettingsPanel(ctk.CTkFrame):
 
     def set_on_interactive_image_restore(self, callback: callable):
         self._on_interactive_image_restore = callback
+
+    def set_on_presets_changed(self, callback: callable):
+        """``callback()`` runs after a preset is created or deleted."""
+        self._on_presets_changed = callback
+
+    def _presets_changed(self):
+        if self._on_presets_changed:
+            self._on_presets_changed()
 
     def _open_interactive_image_restore(self):
         if self._on_interactive_image_restore:

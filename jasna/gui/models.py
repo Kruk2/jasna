@@ -4,6 +4,7 @@ import itertools
 import json
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields, asdict
 from enum import Enum
 from pathlib import Path
@@ -67,6 +68,7 @@ class JobProcessingSnapshot:
     detection_model: str | None
     detection_score_threshold: float | None
     vr_projection: str | None
+    preset: str | None
 
 
 @dataclass
@@ -85,6 +87,7 @@ class JobItem:
     detection_model: str | None = None
     detection_score_threshold: float | None = None
     vr_projection: str | None = None
+    preset: str | None = None  # None: the job follows the settings panel
     active_seconds: float = 0.0
     _running_since: float | None = field(default=None, repr=False, compare=False)
     _state_lock: threading.Lock = field(
@@ -153,6 +156,14 @@ class JobItem:
             self.vr_projection = str(vr_projection)
             return True
 
+    def try_set_preset(self, preset: str | None) -> bool:
+        """Pin the job to ``preset`` (None: follow the settings panel); a running job keeps its own."""
+        with self._state_lock:
+            if self.status is JobStatus.PROCESSING:
+                return False
+            self.preset = preset
+            return True
+
     def begin_processing(self) -> JobProcessingSnapshot | None:
         with self._state_lock:
             if self.status is not JobStatus.PENDING:
@@ -163,6 +174,7 @@ class JobItem:
                 detection_model=self.detection_model,
                 detection_score_threshold=self.detection_score_threshold,
                 vr_projection=self.vr_projection,
+                preset=self.preset,
             )
 
 
@@ -311,6 +323,19 @@ def _migrate_preset_dict(preset_dict: dict) -> dict:
     if preset_dict.get("ltx_less_overlap") is False and "ltx_overlap" not in migrated:
         migrated["ltx_overlap"] = _OLD_FULL_LTX_OVERLAP
     return migrated
+
+
+def job_settings(
+    run_settings: AppSettings,
+    preset: str | None,
+    saved_preset: Callable[[str], AppSettings | None],
+) -> tuple[str | None, AppSettings]:
+    """The preset a queued job runs with and its settings: the last saved values of the preset the
+    job is pinned to, else (not pinned, or that preset is gone) the settings panel's at Start."""
+    saved = None if preset is None else saved_preset(preset)
+    if saved is None:
+        return None, run_settings
+    return preset, saved
 
 
 class PresetManager:

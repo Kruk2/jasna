@@ -334,9 +334,7 @@ class EncodingSection:
             text=f"{preset.sharpen_strength:.2f}"
         )
         self._widgets["retarget_high_fps"].set(preset.retarget_high_fps)
-        self._widgets["frame_generation"].set_value(
-            preset.frame_generation if self._frame_generation_supported else "none"
-        )
+        self._widgets["frame_generation"].set_value(preset.frame_generation)
         self._widgets["fmp4"].set(preset.fmp4)
 
     def collect(self) -> dict:

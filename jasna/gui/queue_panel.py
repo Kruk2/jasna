@@ -59,6 +59,7 @@ class QueuePanel(ctk.CTkFrame):
         self._running = False
         self._processing_job_id: int | None = None
         self._on_edit_segments: callable = None
+        self._preset_names: list[str] = []
         
         self._build_toolbar()
         self._build_list_area()
@@ -296,6 +297,9 @@ class QueuePanel(ctk.CTkFrame):
             on_copy_path=lambda j=job: self._copy_job_path(j),
             on_open_restored_output=lambda j=job: self._open_restored_output(j),
             on_requeue=lambda j=job: self._requeue_job(j),
+            preset_names=self._preset_names,
+            on_preset_picked=lambda preset, j=job: self._set_job_preset(j, preset),
+            on_preset_for_all_pending=self._set_pending_presets,
         )
         widget.pack(fill="x", pady=(0, 4))
         self._job_widgets[index] = widget
@@ -371,6 +375,31 @@ class QueuePanel(ctk.CTkFrame):
             ),
             requeueable=job.status in FINISHED_STATUSES,
         )
+
+    def set_preset_names(self, names: list[str]) -> None:
+        """Offer these presets on every row; rows pinned to a preset that is gone follow the
+        settings panel again."""
+        self._preset_names = list(names)
+        orphaned = [
+            job for job in self._queue
+            if job.preset is not None and job.preset not in self._preset_names and job.try_set_preset(None)
+        ]
+        self._render_page()
+        if orphaned:
+            logger.info("%d queued videos use the current settings again: their preset is gone", len(orphaned))
+            if self._on_jobs_changed:
+                self._on_jobs_changed()
+
+    def _set_job_preset(self, job: JobItem, preset: str | None) -> None:
+        if job.status is JobStatus.PENDING and job.try_set_preset(preset) and self._on_jobs_changed:
+            self._on_jobs_changed()
+
+    def _set_pending_presets(self, preset: str | None) -> None:
+        for job, widget in zip(self._queue, self._job_widgets):
+            if job.status is JobStatus.PENDING and job.try_set_preset(preset) and widget is not None:
+                widget.set_preset(preset, editable=True)
+        if self._on_jobs_changed:
+            self._on_jobs_changed()
 
     def _edit_segments(self, job: JobItem) -> None:
         if job.status is JobStatus.PENDING:
@@ -499,6 +528,7 @@ class QueuePanel(ctk.CTkFrame):
             widget.set_conflict(False)
         widget.set_segments_editable(status is JobStatus.PENDING)
         widget.set_action_menu_visible(status is not JobStatus.PROCESSING)
+        widget.set_preset(job.preset, editable=status is JobStatus.PENDING)
         self._set_widget_action_options(job, widget)
                 
     def _refresh_conflicts(self):
@@ -613,6 +643,7 @@ class QueuePanel(ctk.CTkFrame):
             widget.set_segments_editable(job.status is JobStatus.PENDING)
             widget.set_player_enabled(not running)
             widget.set_action_menu_visible(index != processing_idx and job.status is not JobStatus.PROCESSING)
+            widget.set_preset(job.preset, editable=job.status is JobStatus.PENDING)
             self._set_widget_action_options(job, widget)
 
     def enable_file_drop(self):

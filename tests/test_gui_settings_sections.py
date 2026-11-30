@@ -50,8 +50,7 @@ def panel_factory(monkeypatch, tmp_path, tk_root, user_config_dir):
 
 
 def _apply(panel, settings: AppSettings) -> None:
-    for section in panel._sections:
-        section.apply(settings)
+    panel._apply(settings)
 
 
 _NON_DEFAULT_SETTINGS = AppSettings(

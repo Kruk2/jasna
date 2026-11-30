@@ -5,6 +5,7 @@ from typing import get_args
 import customtkinter as ctk
 
 from jasna.accelerator import AcceleratorVendor
+from jasna.gui.gpu_support import decode_backends
 from jasna.gui.icons import CompactSwitch
 from jasna.gui.locales import t
 from jasna.gui.settings_sections.widgets import (
@@ -17,21 +18,13 @@ from jasna.gui.settings_sections.widgets import (
     set_widgets_enabled,
 )
 from jasna.gui.theme import Colors, Sizing
-from jasna.session_config import DecodeBackendName, DeinterlaceName, DenoiseStrengthName
+from jasna.session_config import DeinterlaceName, DenoiseStrengthName
 
 # The sub-engines no longer depend on the clip length, so a long clip costs
 # activation memory only — high values stay usable on a large GPU.
 MIN_CLIP_SIZE = 10
 MAX_CLIP_SIZE = 720
 CLIP_SIZE_STEP = 10
-
-
-def decode_backends(vendor: AcceleratorVendor | None) -> tuple[DecodeBackendName, ...]:
-    """The decoders this GPU can use (all until it is known): VALI is NVIDIA only, and on AMD the
-    FFmpeg hardware decoder is what Auto uses anyway."""
-    if vendor in (None, AcceleratorVendor.NVIDIA):
-        return get_args(DecodeBackendName)
-    return ("auto", "pyav-sw")
 
 
 class ProcessingSection:

@@ -27,10 +27,13 @@ def _job_item(root, **callbacks) -> JobListItem:
         for name in (
             "on_remove", "on_drag_start", "on_drag_move", "on_drag_end", "on_edit_segments",
             "on_play", "on_open_containing_folder", "on_copy_path", "on_open_restored_output", "on_requeue",
+            "on_preset_picked", "on_preset_for_all_pending",
         )
     }
     handlers.update(callbacks)
-    return JobListItem(root, filename="clip.mp4", duration="1m 0s", status="pending", **handlers)
+    return JobListItem(
+        root, filename="clip.mp4", duration="1m 0s", status="pending", preset_names=["Night"], **handlers
+    )
 
 
 class _RecordingMenu:
@@ -42,6 +45,9 @@ class _RecordingMenu:
         _RecordingMenu.instances.append(self)
 
     def add_command(self, **kwargs):
+        self.commands.append(kwargs)
+
+    def add_cascade(self, **kwargs):
         self.commands.append(kwargs)
 
     def add_separator(self):
@@ -57,10 +63,15 @@ class _RecordingMenu:
         self.popup = (x, y)
 
 
+class _RecordingTkinter:
+    Menu = _RecordingMenu
+
+
 @pytest.fixture
 def recording_menu(monkeypatch):
     _RecordingMenu.instances = []
-    monkeypatch.setattr(job_list_item.tkinter, "Menu", _RecordingMenu)
+    # Only the row's own menus record; CTk option menus keep building real tkinter menus.
+    monkeypatch.setattr(job_list_item, "tkinter", _RecordingTkinter)
     monkeypatch.setattr(job_list_item, "t", lambda key, **_kwargs: key)
     return _RecordingMenu.instances
 
@@ -99,8 +110,27 @@ def test_queue_overflow_menu_includes_completed_actions(tk_root, recording_menu)
         "open_containing_folder",
         "copy_path",
         "open_restored_output",
+        "queue_preset",
+        "queue_preset_all_pending",
         "requeue",
     ]
+
+
+def test_queue_menu_offers_this_videos_preset_only_while_it_waits(tk_root, recording_menu) -> None:
+    picked: list[str | None] = []
+    for_all_pending: list[str | None] = []
+    item = _job_item(tk_root, on_preset_picked=picked.append, on_preset_for_all_pending=for_all_pending.append)
+
+    item._show_action_menu()
+    menu, this_video, all_pending = recording_menu
+    assert [entry["label"] for entry in this_video.commands] == ["queue_preset_current", "Night"]
+    this_video.commands[1]["command"]()
+    all_pending.commands[0]["command"]()
+    assert (picked, for_all_pending) == (["Night"], [None])
+
+    item.set_preset("Night", editable=False)
+    item._show_action_menu()
+    assert [entry["label"] for entry in menu.commands if entry][-1:] == ["queue_preset_all_pending"]
 
 
 def test_queue_overflow_menu_is_suppressed_when_hidden(tk_root, recording_menu) -> None:

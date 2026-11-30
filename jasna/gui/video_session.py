@@ -23,9 +23,13 @@ if TYPE_CHECKING:
 
 
 def video_session_key(settings: AppSettings) -> tuple:
+    return (settings.detection_model, settings.detection_score_threshold) + restorer_session_key(settings)
+
+
+def restorer_session_key(settings: AppSettings) -> tuple:
+    """The settings the restoration session is built from, without the detector, which
+    ``RestorationSession.detection_model_for`` swaps by itself."""
     key = (
-        settings.detection_model,
-        settings.detection_score_threshold,
         settings.fp16_mode,
         settings.max_clip_size,
         settings.compile_basicvsrpp,
@@ -182,6 +186,10 @@ def build_preview_pipeline(
     return pipeline
 
 
+def image_session_key(settings: AppSettings) -> tuple:
+    return settings.detection_model, settings.detection_score_threshold, settings.fp16_mode
+
+
 def build_image_session(
     settings: AppSettings,
     *,
@@ -227,7 +235,7 @@ def release_session_memory(device: "torch.device") -> None:
 
 
 class SessionCache:
-    """One thread's video session, rebuilt when ``key(settings)`` changes.
+    """One thread's video (or still-image) session, rebuilt when ``key(settings)`` changes.
 
     Not thread-safe: each worker owns its cache and calls it from its own thread.
     ``on_close`` drops what still holds the old session (a pipeline, an LTX runtime)
@@ -243,9 +251,9 @@ class SessionCache:
         self._key_of = key
         self._on_close = on_close
         self._key: Hashable = None
-        self.session: RestorationSession | None = None
+        self.session: RestorationSession | ImageSession | None = None
 
-    def get(self, settings: AppSettings, build: Callable[[], RestorationSession]) -> RestorationSession:
+    def get(self, settings: AppSettings, build: Callable[[], RestorationSession | ImageSession]):
         key = self._key_of(settings)
         if self.session is None or key != self._key:
             self.close()

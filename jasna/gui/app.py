@@ -29,8 +29,9 @@ from jasna.gui.processor import Processor, ProgressUpdate
 from jasna.user_settings import read_settings
 from jasna.gui.queues import MainThreadCalls
 from jasna.gui import saved_queue, tray
+from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.models import AppSettings, JobStatus, PresetManager
-from jasna.gui.start_flow import StartBlock, StartBlocked, read_ltx_license, start_blocker
+from jasna.gui.start_flow import StartBlock, StartBlocked, jobs_by_preset, read_ltx_license, start_blocker
 from jasna.gui.validation import any_job_uses_ltx, job_is_resumable
 from jasna.gui.locales import get_locale, t
 from jasna.media.media_files import IMAGE_EXTENSIONS, file_dialog_patterns
@@ -89,6 +90,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._logs_visible = False
         self._processor: Processor | None = None
         self._processing_start_time: float = 0.0
+        self._gpu_support: GpuSupport | None = None  # None until the CUDA warm-up reports the GPU
         self._preview_gpu_owners: set[object] = set()
         self._video_player_dialog = None
         self._segment_editor = None
@@ -187,6 +189,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._settings_panel = SettingsPanel(self._workspace, self._preset_manager, ltx_models=self._ltx_models)
         self._settings_panel.configure(cursor="arrow")
         self._settings_panel.set_on_interactive_image_restore(self._open_interactive_image_restore)
+        self._settings_panel.set_on_presets_changed(self._offer_presets)
+        self._offer_presets()
 
         self._workspace.add(
             self._queue_panel,
@@ -235,6 +239,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             on_log=self._on_processor_log,
             on_complete=self._on_processor_complete,
             on_resume_conflict=self._confirm_resume_restart,
+            saved_preset=self._preset_for_this_gpu,
         )
 
     def _confirm_resume_restart(self, directory):
@@ -293,7 +298,15 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         )
 
     def _set_gpu_support(self, vendor: AcceleratorVendor, blackwell: bool, frame_generation: bool) -> None:
+        self._gpu_support = GpuSupport(vendor, blackwell, frame_generation)
         self._settings_panel.set_gpu_support(vendor=vendor, blackwell=blackwell, frame_generation=frame_generation)
+
+    def _preset_for_this_gpu(self, name: str) -> AppSettings | None:
+        """Preset ``name`` as saved, with what this GPU cannot use set back like the settings panel does."""
+        preset = self._preset_manager.get_preset(name)
+        if preset is None or self._gpu_support is None:
+            return preset
+        return fit_to_gpu(preset, self._gpu_support)
 
     def _stop_system_stats_poller(self):
         self._system_stats_stop.set()
@@ -420,6 +433,11 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         """Runs once the log panel shows logs, before anything may save over the saved queue."""
         self._queue_restored = True
         self._queue_panel.add_jobs(saved_queue.load_queue())
+        self._offer_presets()
+
+    def _offer_presets(self):
+        factory, user = self._preset_manager.get_all_preset_names()
+        self._queue_panel.set_preset_names(factory + user)
 
     def _save_queue(self):
         if self._queue_restored:
@@ -585,34 +603,44 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         output_folder = self._queue_panel.get_output_folder()
         output_pattern = self._queue_panel.get_output_pattern()
         settings = self._settings_panel.get_settings()
+        runs = jobs_by_preset(settings, jobs, self._preset_for_this_gpu)
 
-        blocked = start_blocker(
-            settings,
-            jobs,
-            ltx_ready=self._settings_panel.ltx_unavailable_reason() is None,
-            ltx_runs_on_this_pc=self._settings_panel.ltx_runs_on_this_pc(),
-            ltx_downloadable=self._ltx_models.state.downloadable,
-            dlss5_installed=self._dlss5_runtime.installed,
-            ltx_license=lambda: read_ltx_license(self._ltx_models.directory, settings),
-        )
-        if blocked is not None:
-            self._resolve_start_block(blocked, settings)
-            return
+        for preset, run_settings, run_jobs in runs:
+            blocked = start_blocker(
+                run_settings,
+                run_jobs,
+                ltx_ready=self._settings_panel.ltx_unavailable_reason_for(run_settings) is None,
+                ltx_runs_on_this_pc=self._settings_panel.ltx_runs_on_this_pc(),
+                ltx_downloadable=self._ltx_models.state.downloadable,
+                dlss5_installed=self._dlss5_runtime.installed,
+                ltx_license=lambda run_settings=run_settings: read_ltx_license(self._ltx_models.directory, run_settings),
+            )
+            if blocked is not None and preset is not None and blocked.block is StartBlock.OFFER_LTX_TRIAL:
+                # The trial switch belongs to the settings panel; a saved preset cannot take the offer.
+                blocked = StartBlocked(StartBlock.INVALID, (t("error_preset_needs_ltx_license", preset=preset),))
+            if blocked is not None:
+                self._resolve_start_block(blocked, run_settings)
+                return
 
         try:
             from jasna.gui.engine_preflight import first_run_warning, run_engine_preflight
 
-            preflight = run_engine_preflight(settings)
-            if preflight.missing:
+            missing = list(dict.fromkeys(
+                requirement.key for _preset, run_settings, _jobs in runs
+                for requirement in run_engine_preflight(run_settings).missing
+            ))
+            if missing:
                 from tkinter import messagebox
 
-                msg = first_run_warning([requirement.key for requirement in preflight.missing])
+                msg = first_run_warning(missing)
                 messagebox.showinfo(t("engine_first_run_title"), msg)
                 self._log_panel.warning(msg)
         except Exception as e:
             self._log_panel.warning(f"Engine preflight warning failed: {e}")
 
-        trial = settings.ltx_trial and any_job_uses_ltx(jobs, settings)
+        trial = any(
+            run_settings.ltx_trial and any_job_uses_ltx(run_jobs, run_settings) for _preset, run_settings, run_jobs in runs
+        )
         if trial:
             Toast.show(self, t("toast_ltx_trial"), "warning", rely=0.9)
             self._log_panel.warning(t("toast_ltx_trial"))
@@ -621,7 +649,9 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self._queue_panel.reset_jobs_for_run()
         
         self._header_bar.set_status("PROCESSING", Colors.STATUS_PROCESSING)
-        self._control_bar.set_resumable(any(job_is_resumable(job, settings) for job in jobs))
+        self._control_bar.set_resumable(any(
+            job_is_resumable(job, run_settings) for _preset, run_settings, run_jobs in runs for job in run_jobs
+        ))
         self._control_bar.set_running(True)
         
         # Disable settings and output controls while running

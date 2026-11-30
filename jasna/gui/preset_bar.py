@@ -24,6 +24,7 @@ class PresetBar(ctk.CTkFrame):
         get_settings: Callable[[], AppSettings],
         apply: Callable[[AppSettings], None],
         show_toast: Callable[[str, str], None],
+        on_presets_changed: Callable[[], None],
     ):
         super().__init__(master, fg_color="transparent", height=48)
         self.pack_propagate(False)
@@ -31,6 +32,7 @@ class PresetBar(ctk.CTkFrame):
         self._get_settings = get_settings
         self._apply = apply
         self._show_toast = show_toast
+        self._on_presets_changed = on_presets_changed
         self._name = preset_manager.get_last_selected()
         self._saved: AppSettings | None = None
         self._loading = False
@@ -141,6 +143,7 @@ class PresetBar(ctk.CTkFrame):
                 self._saved = settings
                 self._presets.set_last_selected(name)
                 self._show_name()
+                self._on_presets_changed()
                 self._show_toast(t("toast_preset_created", name=name), "success")
 
         PresetDialog(self.winfo_toplevel(), create, factory + user)
@@ -151,6 +154,7 @@ class PresetBar(ctk.CTkFrame):
             if self._presets.delete_preset(name):
                 self._dropdown.configure(values=self._dropdown_values())
                 self.load("Default")
+                self._on_presets_changed()
                 self._show_toast(t("toast_preset_deleted", name=name), "success")
 
         ConfirmDialog(self.winfo_toplevel(), t("dialog_delete_preset"), t("confirm_delete", name=self._name), delete)

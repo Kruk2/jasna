@@ -339,6 +339,13 @@ class RestorationModelSection:
             self._ltx_models.state, self._ltx_model.get_value(), self._fast(), self._vendor, trial=self._trial()
         )
 
+    def unavailable_reason_for(self, settings) -> str | None:
+        """Why the LTX model of ``settings`` cannot restore right now (None when it can)."""
+        # The install state is for the VAE choice shown; a preset's other VAE files are checked when its job runs.
+        return run_unavailable_reason(
+            self._ltx_models.state, settings.ltx_model, settings.ltx_fast, self._vendor, trial=settings.ltx_trial
+        )
+
     def _refresh_widgets(self) -> None:
         state = self._ltx_models.state
         editable = self._enabled and not self._ltx_models.downloading

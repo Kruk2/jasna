@@ -49,7 +49,7 @@ def _segment_from_dict(data: dict) -> SegmentRange:
 
 
 def job_to_dict(job: JobItem) -> dict:
-    """What a queue item keeps across restarts: its input, its own options and the output its
+    """What a queue item keeps across restarts: its input, its own options (preset included) and the output its
     unfinished run left. Status and progress are left out; every restored item is pending."""
     return {
         "path": str(job.path),
@@ -58,6 +58,7 @@ def job_to_dict(job: JobItem) -> dict:
         "detection_model": job.detection_model,
         "detection_score_threshold": job.detection_score_threshold,
         "vr_projection": job.vr_projection,
+        "preset": job.preset,
         "unfinished_output": None if job.unfinished_output is None else str(job.unfinished_output),
     }
 
@@ -72,6 +73,7 @@ def job_from_dict(data: dict) -> JobItem:
         detection_model=_optional(data["detection_model"], str),
         detection_score_threshold=None if threshold is None else float(threshold),
         vr_projection=_optional(data["vr_projection"], str),
+        preset=_optional(data.get("preset"), str),  # queues saved before per-video presets have none
         unfinished_output=_optional_path(data["unfinished_output"]),
     )
 

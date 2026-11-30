@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from jasna.gui import ltx_models, validation
-from jasna.gui.models import AppSettings, JobItem
+from jasna.gui.models import AppSettings, JobItem, job_settings
 
 
 class LtxLicense(enum.Enum):
@@ -23,6 +23,18 @@ def read_ltx_license(directory: Path, settings: AppSettings) -> LtxLicense:
     ):
         return LtxLicense.MISSING
     return LtxLicense.USABLE
+
+
+def jobs_by_preset(
+    settings: AppSettings, jobs: list[JobItem], saved_preset: Callable[[str], AppSettings | None]
+) -> list[tuple[str | None, AppSettings, list[JobItem]]]:
+    """``jobs`` grouped by the preset they run with (None: the settings panel's ``settings``),
+    each with its settings, in queue order."""
+    groups: dict[str | None, tuple[AppSettings, list[JobItem]]] = {}
+    for job in jobs:
+        preset, preset_settings = job_settings(settings, job.preset, saved_preset)
+        groups.setdefault(preset, (preset_settings, []))[1].append(job)
+    return [(preset, preset_settings, group) for preset, (preset_settings, group) in groups.items()]
 
 
 class StartBlock(enum.Enum):

@@ -14,13 +14,15 @@ from jasna.license_api import LicenseCheckStopped
 from jasna.gui.job_log import JobLog, job_log_path
 from jasna.gui.job_queue import JobQueue
 from jasna.gui.locales import t
-from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, JobItem, JobProcessingSnapshot, JobStatus, AppSettings
+from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, JobItem, JobProcessingSnapshot, JobStatus, AppSettings, job_settings
 from jasna.gui.video_session import (
     GUI_DEVICE,
     SessionCache,
     build_image_session,
     build_video_session,
+    image_session_key,
     release_session_memory,
+    restorer_session_key,
     video_session_config,
 )
 from jasna.media.probe import UnsupportedVideoError
@@ -110,11 +112,13 @@ class Processor:
         on_log: Callable[[str, str], None],
         on_complete: Callable[[bool], None],
         on_resume_conflict: Callable[[Path], Future[bool]],
+        saved_preset: Callable[[str], AppSettings | None],
     ):
         self._on_progress = on_progress
         self._on_log = on_log
         self._on_complete = on_complete
         self._on_resume_conflict = on_resume_conflict
+        self._saved_preset = saved_preset
         
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -125,11 +129,11 @@ class Processor:
         self._output_folder: str = ""
         self._output_pattern: str = DEFAULT_OUTPUT_PATTERN
 
-        # Heavy models are loaded once and reused across consecutive jobs of the
-        # same type; the other session is unloaded when the type switches.
-        self._img_session: ImageSession | None = None
-        # Settings are fixed per run; per-job detector overrides swap inside the session.
-        self._video_sessions = SessionCache(key=lambda _settings: None)
+        # Heavy models are loaded once and reused across consecutive jobs of the same type and
+        # settings; the other session is unloaded when the type switches. Per-job detector
+        # overrides swap inside the video session.
+        self._image_sessions = SessionCache(key=image_session_key)
+        self._video_sessions = SessionCache(key=restorer_session_key)
         self._current_pipeline = None
         self._job_log: JobLog | None = None
         
@@ -209,9 +213,12 @@ class Processor:
         snapshot = job.begin_processing()
         if snapshot is None:
             return
-        self._start_job_log(job.path)
+        preset, settings = job_settings(self._settings, snapshot.preset, self._saved_preset)
+        if preset is not None:
+            self._log("INFO", f"Using preset: {preset}")
+        self._start_job_log(job.path, settings)
         try:
-            self._run_job(job, snapshot)
+            self._run_job(job, snapshot, settings)
         finally:
             self._end_job_log()
 
@@ -220,9 +227,9 @@ class Processor:
         except Exception:
             logger.warning("Torch cleanup failed after job", exc_info=True)
 
-    def _start_job_log(self, input_path: Path) -> None:
+    def _start_job_log(self, input_path: Path, settings: AppSettings) -> None:
         """Collect the video's log when the post-export command asks for it with ``{log}``."""
-        if media_files.is_image(input_path) or not uses_log_placeholder(self._settings.post_export_video_command):
+        if media_files.is_image(input_path) or not uses_log_placeholder(settings.post_export_video_command):
             return
         self._job_log = JobLog()
         logging.getLogger("jasna").addHandler(self._job_log)
@@ -236,7 +243,7 @@ class Processor:
         job_log.close()
         return job_log.path
 
-    def _run_job(self, job: JobItem, snapshot: JobProcessingSnapshot):
+    def _run_job(self, job: JobItem, snapshot: JobProcessingSnapshot, settings: AppSettings):
         segments = snapshot.segments
         from jasna.gui.validation import job_is_resumable
 
@@ -245,12 +252,11 @@ class Processor:
             job_id=job.id,
             status=JobStatus.PROCESSING,
             message=f"Starting {job.filename}",
-            resumable=job_is_resumable(job, self._settings),
+            resumable=job_is_resumable(job, settings),
         ))
         
         input_path = job.path
         is_image = media_files.is_image(input_path)
-        job_settings = self._settings
         if not is_image:
             overrides = {}
             if snapshot.detection_model is not None:
@@ -260,21 +266,21 @@ class Processor:
             if snapshot.vr_projection is not None:
                 overrides["vr_projection"] = snapshot.vr_projection
             if overrides:
-                job_settings = replace(job_settings, **overrides)
+                settings = replace(settings, **overrides)
 
         output_path = folder_output_path(self._output_folder or input_path.parent, input_path, self._output_pattern)
         
         try:
             resumed_output = None
             if not is_image:
-                root = Path(job_settings.working_directory) if job_settings.working_directory else output_path.parent
+                root = Path(settings.working_directory) if settings.working_directory else output_path.parent
                 if resume_directories(root, output_path):
-                    resumed_output = find_resume_output(job_config(job_settings), input_path, output_path, segments)
+                    resumed_output = find_resume_output(job_config(settings), input_path, output_path, segments)
             if resumed_output is not None:
                 output_path = resumed_output
             # Handle file conflict based on settings
             if output_path.exists() and resumed_output is None:
-                file_conflict = self._settings.file_conflict
+                file_conflict = settings.file_conflict
                 unfinished = job.unfinished_output
                 if unfinished is not None and unfinished.exists() and media_files.is_unique_path_of(unfinished, output_path):
                     output_path = unfinished
@@ -304,9 +310,9 @@ class Processor:
             else:
                 self._close_image_session()
             job.unfinished_output = output_path
-            self._run_pipeline(job, input_path, output_path, segments=segments, settings=job_settings)
+            self._run_pipeline(job, input_path, output_path, segments=segments, settings=settings)
             if not is_image:
-                self._run_post_export_video_command(input_path, output_path)
+                self._run_post_export_video_command(input_path, output_path, settings.post_export_video_command)
 
             job.unfinished_output = None
             job.output_path = output_path
@@ -362,8 +368,8 @@ class Processor:
             ))
             self._log("ERROR", f"Failed to process {job.filename}: {e}\n{tb}")
 
-    def _run_post_export_video_command(self, input_path: Path, output_path: Path) -> None:
-        command = self._settings.post_export_video_command.strip()
+    def _run_post_export_video_command(self, input_path: Path, output_path: Path, command: str) -> None:
+        command = command.strip()
         if not command:
             return
         if self._stop_event.is_set():
@@ -405,7 +411,7 @@ class Processor:
     ):
         """Run one job; raises ProcessingStopped when the user stopped it."""
         if media_files.is_image(input_path):
-            self._run_image_job(job.id, input_path, output_path)
+            self._run_image_job(job.id, input_path, output_path, settings)
         else:
             self._run_video_job(job, input_path, output_path, segments=segments, settings=settings)
 
@@ -422,7 +428,7 @@ class Processor:
 
     def _run_video_job(self, job: JobItem, input_path, output_path, *, segments, settings):
         def replaces_outdated_progress(error: ResumeMismatchError) -> bool:
-            if not self._replaces_outdated_progress(error):
+            if not self._replaces_outdated_progress(error, settings.saved_progress_conflict):
                 return False
             job.restart_timing(time.time())
             return True
@@ -432,10 +438,9 @@ class Processor:
             replaces_outdated_progress,
         )
 
-    def _replaces_outdated_progress(self, error: ResumeMismatchError) -> bool:
-        """What ``saved_progress_conflict`` says; "ask" never waits for an answer while
-        other videos are queued, it keeps the progress and skips the video instead."""
-        choice = self._settings.saved_progress_conflict
+    def _replaces_outdated_progress(self, error: ResumeMismatchError, choice: str) -> bool:
+        """What ``choice`` (the job's ``saved_progress_conflict``) says; "ask" never waits for an
+        answer while other videos are queued, it keeps the progress and skips the video instead."""
         if choice == "start_over":
             self._log("INFO", "Replacing saved progress that no longer matches, as set in the settings")
             return True
@@ -521,22 +526,21 @@ class Processor:
         self._video_sessions.close()
         self._log("INFO", "Restoration models unloaded")
 
-    def _ensure_image_session(self):
-        """Load the rf-detr detector + SD 1.5 restorer once; reused across image jobs."""
-        if self._img_session is not None:
-            return
-        self._img_session = build_image_session(
-            self._settings,
-            log=lambda msg: self._log("INFO", msg),
-        )
-        self._log("INFO", "SD 1.5 model loaded (reused across image jobs)")
+    def _ensure_image_session(self, settings: AppSettings) -> ImageSession:
+        """Load the detector + SD 1.5 restorer once; reused across image jobs."""
 
-    def _run_image_job(self, job_id: int, input_path: Path, output_path: Path):
+        def build() -> ImageSession:
+            session = build_image_session(settings, log=lambda msg: self._log("INFO", msg))
+            self._log("INFO", "SD 1.5 model loaded (reused across image jobs)")
+            return session
+
+        return self._image_sessions.get(settings, build)
+
+    def _run_image_job(self, job_id: int, input_path: Path, output_path: Path, settings: AppSettings):
         """Restore a still image with the (shared) SD 1.5 inpaint session."""
         from jasna.image_restore import ImageRestoreOptions, restore_image_file
 
-        self._ensure_image_session()
-        settings = self._settings
+        session = self._ensure_image_session(settings)
 
         if self._stop_event.is_set():
             raise ProcessingStopped("Processing stopped")
@@ -549,15 +553,13 @@ class Processor:
             variants=int(settings.image_restore_variants),
             freeu=bool(settings.image_restore_freeu),
         )
-        for path in restore_image_file(self._img_session, options, input_path, output_path):
+        for path in restore_image_file(session, options, input_path, output_path):
             self._log("INFO", f"Wrote {path.name}")
         self._progress(ProgressUpdate(job_id=job_id, status=JobStatus.PROCESSING, progress=100.0))
 
     def _close_image_session(self):
-        if self._img_session is None:
+        if self._image_sessions.session is None:
             return
-        session, self._img_session = self._img_session, None
-        session.close()
-        release_session_memory(session.device)
+        self._image_sessions.close()
         self._log("INFO", "SD 1.5 model unloaded")
 

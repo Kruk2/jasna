@@ -45,7 +45,7 @@ and a command line, and runs on your GPU.
 - **VR180 videos**, side by side or top/bottom. [VR180](docs/en/vr180.md)
 - **Still images** with SD 1.5 (supporters). [Images](docs/en/models.md#still-image-restoration-sd-15)
 - **Watch while it restores**, in the app or in a browser. [Video Player](docs/en/gui.md#video-player), [Streaming](docs/en/streaming.md)
-- **Many videos at once.** Queue, presets and an action when the queue is done. [Using the GUI](docs/en/gui.md#the-queue)
+- **Many videos at once.** Queue, a preset per video and an action when the queue is done. [Using the GUI](docs/en/gui.md#the-queue)
 - **Output extras.** Deinterlacing, color LUT, sharpening, 60→30 FPS, play while it's being made. [Advanced processing](docs/en/advanced_processing.md)
 - **Command line and rented GPUs.** [CLI](docs/en/cli.md), [Cloud GPUs](docs/en/cloud.md)
 

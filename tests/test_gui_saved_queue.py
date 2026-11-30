@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from jasna.gui.models import JobItem, JobStatus
+from jasna.gui.models import AppSettings, JobItem, JobStatus
 from jasna.gui.processor import ProgressUpdate
 from jasna.gui.saved_queue import get_queue_path, job_from_dict, job_to_dict, load_queue, save_queue
 from jasna.segments import SegmentRange, SegmentRestoration
@@ -24,6 +24,7 @@ def _job_options(job: JobItem) -> tuple:
         job.detection_model,
         job.detection_score_threshold,
         job.vr_projection,
+        job.preset,
         job.unfinished_output,
     )
 
@@ -42,6 +43,7 @@ def _job_options(job: JobItem) -> tuple:
             "detection_model": "rfdetr-v5",
             "detection_score_threshold": 0.5,
             "vr_projection": "fisheye",
+            "preset": "Night",
             "unfinished_output": Path("out") / "a_restored (1).mp4",
         },
     ],
@@ -54,6 +56,15 @@ def test_job_keeps_its_options_through_the_saved_queue(options) -> None:
 
     assert _job_options(restored) == _job_options(job)
     assert (restored.status, restored.progress) == (JobStatus.PENDING, 0.0)
+
+
+def test_queue_saved_before_per_video_presets_follows_the_settings_panel(user_config_dir, tmp_path) -> None:
+    saved = job_to_dict(JobItem(path=_video(tmp_path / "a.mp4")))
+    del saved["preset"]
+    get_queue_path().parent.mkdir(parents=True)
+    get_queue_path().write_text(json.dumps({"format": 1, "jobs": [saved]}))
+
+    assert [(job.path, job.preset) for job in load_queue()] == [(tmp_path / "a.mp4", None)]
 
 
 def test_saved_queue_keeps_unfinished_items_in_order_as_pending(user_config_dir, tmp_path) -> None:
@@ -97,13 +108,14 @@ def _with_segment(**changes) -> dict:
         json.dumps({"format": 1, "jobs": [{"path": "a.mp4"}]}).encode(),
         json.dumps(_with_job(path=None)).encode(),
         json.dumps(_with_job(detection_score_threshold="high")).encode(),
+        json.dumps(_with_job(preset=3)).encode(),
         json.dumps(_with_segment(end=0.5)).encode(),
         json.dumps(_with_segment(restoration={"model": "other", "ltx_seed": None})).encode(),
         json.dumps(_with_segment(restoration={"model": "ltx", "ltx_seed": None})).encode(),
     ],
     ids=[
         "not-json", "not-utf8", "not-an-object", "other-format", "missing-keys", "no-path",
-        "bad-threshold", "empty-range", "unknown-model", "ltx-without-seed",
+        "bad-threshold", "bad-preset", "empty-range", "unknown-model", "ltx-without-seed",
     ],
 )
 def test_unreadable_saved_queue_restores_nothing(user_config_dir, tmp_path, content) -> None:
@@ -116,10 +128,11 @@ def test_unreadable_saved_queue_restores_nothing(user_config_dir, tmp_path, cont
 
 def test_queue_comes_back_in_a_new_window(make_jasna_app, tmp_path) -> None:
     first = make_jasna_app()
+    first._preset_manager.create_preset("Night", AppSettings(restoration_model="none"))
     videos = [_video(tmp_path / name) for name in ("b.mp4", "a.mp4", "c.mp4")]
     segments = (SegmentRange(1, 2, SegmentRestoration("ltx", 3)),)
     first._queue_panel.add_jobs([
-        JobItem(path=videos[0], segments=segments, detection_score_threshold=0.6),
+        JobItem(path=videos[0], segments=segments, detection_score_threshold=0.6, preset="Night"),
         JobItem(path=videos[1]),
         JobItem(path=videos[2]),
     ])
@@ -128,8 +141,20 @@ def test_queue_comes_back_in_a_new_window(make_jasna_app, tmp_path) -> None:
 
     second = make_jasna_app()
 
-    restored = [(job.path, job.segments, job.detection_score_threshold) for job in second._queue_panel.get_jobs()]
-    assert restored == [(videos[0], segments, 0.6), (videos[1], (), None)]
+    restored = [
+        (job.path, job.segments, job.detection_score_threshold, job.preset) for job in second._queue_panel.get_jobs()
+    ]
+    assert restored == [(videos[0], segments, 0.6, "Night"), (videos[1], (), None, None)]
+    assert second._queue_panel._job_widgets[0]._preset_menu.get() == "Night"
+
+
+def test_restored_video_whose_preset_is_gone_follows_the_settings_panel(make_jasna_app, tmp_path) -> None:
+    save_queue([JobItem(path=_video(tmp_path / "a.mp4"), preset="Gone")])
+
+    app = make_jasna_app()
+
+    assert [job.preset for job in app._queue_panel.get_jobs()] == [None]
+    assert [job.preset for job in load_queue()] == [None]
 
 
 def test_finished_job_leaves_the_saved_queue_while_the_queue_runs(jasna_app, tmp_path) -> None:

@@ -71,6 +71,12 @@ The bar at the top of the settings saves all settings under one name. Make one
 preset for each type of video, for example "1080p fast" and "4K best quality",
 and switch with one click. Jasna remembers the last preset after a restart.
 
+Each video in the queue has its own preset menu. **Current settings** (the
+default) uses the settings panel. Pick a preset and that video uses the preset
+as last saved, whatever the panel shows, for example one video with LTX and the
+next with BasicVSR++. Right-click a video to set a preset for all pending
+videos. Output folder and name stay the same for the whole queue.
+
 ## Per-video settings
 
 The detection model and detection threshold you set in the [Segment Editor](segments.md)
