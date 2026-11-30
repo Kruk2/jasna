@@ -471,6 +471,7 @@ class SpliceSource:
 def splice_source(config: SessionConfig, source: Path, output: Path) -> SpliceSource:
     """Raises ``SmartRenderCompatibilityError`` when ``source`` cannot be restored in parts
     into ``output``."""
+    from jasna.accelerator import AcceleratorVendor
     from jasna.media.probe import restoration_metadata
     from jasna.media.splice import (
         SmartRenderCompatibilityError,
@@ -487,7 +488,13 @@ def splice_source(config: SessionConfig, source: Path, output: Path) -> SpliceSo
         raise SmartRenderCompatibilityError("Smart rendering cannot be combined with upscaling")
     metadata = restoration_metadata(str(source), config.deinterlace)
     codec = canonical_codec(metadata.codec_name)
-    validate_smart_render(metadata, output_path=output, codec=codec, retarget_high_fps=config.retarget_high_fps)
+    validate_smart_render(
+        metadata,
+        output_path=output,
+        codec=codec,
+        retarget_high_fps=config.retarget_high_fps,
+        encoder_vendor=AcceleratorVendor(config.encoder_vendor),
+    )
     return SpliceSource(metadata, codec, probe_keyframes(source, metadata))
 
 

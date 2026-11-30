@@ -829,7 +829,8 @@ class Pipeline:
     def _run_restorations(self) -> None:
         metadata = restoration_metadata(str(self.input_video), self.config.deinterlace)
         self.prepare(metadata)
-        require_encodable_size(self._encoder_vendor, self.config.codec, metadata.video_width, metadata.video_height)
+        output = self._encoder_metadata(metadata)
+        require_encodable_size(self._encoder_vendor, self.config.codec, output.video_width, output.video_height)
         require_output_file_type(self._encoder_vendor, self.config.codec, self.output_video)
         self._prepare_upscale(metadata)
         if (

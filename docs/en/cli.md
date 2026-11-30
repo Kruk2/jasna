@@ -158,6 +158,7 @@ continue an LTX job or a job with `--segments` from saved work. See [Pause and c
   modern devices. Use this if you are not sure.
 - **`h264`**: plays almost everywhere (old TVs, browsers, video editors).
   8-bit only, bigger files at the same quality. Streaming always uses it.
+  On the GPU it stops at 4096 pixels per side, so pick HEVC or AV1 for bigger videos like 8K VR.
 - **`av1`**: smallest files at the same quality, 10-bit. Needs a newer player.
   GPUs older than NVIDIA RTX 40-series or AMD RX 7000 encode it on the CPU, which is slower.
 - **`ffv1`**: lossless, 8-bit, every frame a keyframe. Very big files, for

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from fractions import Fraction
 from pathlib import Path
 import subprocess
@@ -277,12 +278,31 @@ def test_smart_h264_settings_reject_unknown_source_profile() -> None:
 
 @pytest.mark.parametrize("codec", ["h264", "hevc", "av1"])
 def test_validation_accepts_supported_source_matched_codecs(codec: str) -> None:
-    assert validate_smart_render(_metadata(codec), output_path="out.mp4", codec=codec, retarget_high_fps=False) == codec
+    assert validate_smart_render(
+        _metadata(codec), output_path="out.mp4", codec=codec, retarget_high_fps=False, encoder_vendor=AcceleratorVendor.NVIDIA
+    ) == codec
+
+
+@pytest.mark.parametrize(("vendor", "codec", "width", "height", "refused"), [
+    (AcceleratorVendor.NVIDIA, "h264", 4096, 2160, False),
+    (AcceleratorVendor.NVIDIA, "h264", 4320, 2160, True),
+    (AcceleratorVendor.AMD, "h264", 2160, 4320, True),
+    (AcceleratorVendor.CPU, "h264", 4320, 2160, False),
+    (AcceleratorVendor.NVIDIA, "hevc", 8192, 4096, False),
+])
+def test_validation_refuses_h264_past_the_gpu_encoder_size(vendor, codec, width, height, refused) -> None:
+    metadata = _metadata(codec, video_width=width, video_height=height)
+    with pytest.raises(SmartRenderCompatibilityError, match="Restore the whole video") if refused else nullcontext():
+        validate_smart_render(
+            metadata, output_path="out.mp4", codec=codec, retarget_high_fps=False, encoder_vendor=vendor
+        )
 
 
 def test_validation_rejects_codec_mismatch() -> None:
     with pytest.raises(SmartRenderCompatibilityError, match="match the input codec"):
-        validate_smart_render(_metadata("h264"), output_path="out.mp4", codec="hevc", retarget_high_fps=False)
+        validate_smart_render(
+            _metadata("h264"), output_path="out.mp4", codec="hevc", retarget_high_fps=False, encoder_vendor=AcceleratorVendor.NVIDIA
+        )
 
 
 def test_validation_rejects_unsupported_h264_profile() -> None:
@@ -292,12 +312,15 @@ def test_validation_rejects_unsupported_h264_profile() -> None:
             output_path="out.mp4",
             codec="h264",
             retarget_high_fps=False,
+            encoder_vendor=AcceleratorVendor.NVIDIA,
         )
 
 
 def test_validation_accepts_variable_frame_rate() -> None:
     metadata = _metadata(video_fps=90.0, average_fps=24.7, video_fps_exact=Fraction(90))
-    assert validate_smart_render(metadata, output_path="out.mp4", codec="h264", retarget_high_fps=False) == "h264"
+    assert validate_smart_render(
+        metadata, output_path="out.mp4", codec="h264", retarget_high_fps=False, encoder_vendor=AcceleratorVendor.NVIDIA
+    ) == "h264"
 
 
 def test_variable_frame_rate_gop_size_counts_frames_at_the_mean_rate() -> None:
@@ -317,6 +340,7 @@ def test_validation_rejects_active_retargeting() -> None:
             output_path="out.mp4",
             codec="h264",
             retarget_high_fps=True,
+            encoder_vendor=AcceleratorVendor.NVIDIA,
         )
 
 
@@ -324,7 +348,7 @@ def test_validation_rejects_active_retargeting() -> None:
 def test_validation_allows_retarget_option_when_source_rate_is_unchanged(fps: Fraction) -> None:
     metadata = _metadata(video_fps=float(fps), average_fps=float(fps), video_fps_exact=fps)
     assert validate_smart_render(
-        metadata, output_path="out.mp4", codec="h264", retarget_high_fps=True
+        metadata, output_path="out.mp4", codec="h264", retarget_high_fps=True, encoder_vendor=AcceleratorVendor.NVIDIA
     ) == "h264"
 
 
@@ -354,9 +378,13 @@ def test_validation_checks_frames_when_the_stream_is_flagged_interlaced(tmp_path
     assert metadata.field_order in {"bt", "tt"}
     if interlaced:
         with pytest.raises(SmartRenderCompatibilityError, match="progressive"):
-            validate_smart_render(metadata, output_path="out.mp4", codec="h264", retarget_high_fps=False)
+            validate_smart_render(
+                metadata, output_path="out.mp4", codec="h264", retarget_high_fps=False, encoder_vendor=AcceleratorVendor.NVIDIA
+            )
     else:
-        assert validate_smart_render(metadata, output_path="out.mp4", codec="h264", retarget_high_fps=False) == "h264"
+        assert validate_smart_render(
+            metadata, output_path="out.mp4", codec="h264", retarget_high_fps=False, encoder_vendor=AcceleratorVendor.NVIDIA
+        ) == "h264"
 
 
 def test_validation_samples_frames_of_a_flagged_source_with_non_utf8_tags(tmp_path) -> None:
@@ -367,7 +395,9 @@ def test_validation_samples_frames_of_a_flagged_source_with_non_utf8_tags(tmp_pa
     metadata = get_video_meta_data(str(source))
     assert metadata.field_order in {"bt", "tt"}
 
-    assert validate_smart_render(metadata, output_path="out.mp4", codec="h264", retarget_high_fps=False) == "h264"
+    assert validate_smart_render(
+        metadata, output_path="out.mp4", codec="h264", retarget_high_fps=False, encoder_vendor=AcceleratorVendor.NVIDIA
+    ) == "h264"
 
 
 def _length_prefixed(unit: bytes) -> bytes:

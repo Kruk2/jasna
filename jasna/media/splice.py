@@ -13,6 +13,7 @@ from typing import Literal
 import av
 
 from jasna.accelerator import AcceleratorVendor
+from jasna.media.encoder_settings import GPU_H264_MAX_SIDE
 from jasna.media.frame_rate import resolve_frame_rate_retarget
 from jasna.media.probe import VideoMetadata, resolve_video_start_pts
 from jasna.media.audio_utils import aac_reencode_args
@@ -153,6 +154,7 @@ def validate_smart_render(
     output_path: str | Path,
     codec: str,
     retarget_high_fps: bool,
+    encoder_vendor: AcceleratorVendor,
 ) -> str:
     input_codec = canonical_codec(metadata.codec_name)
     output_codec = canonical_codec(codec)
@@ -193,6 +195,15 @@ def validate_smart_render(
         raise SmartRenderCompatibilityError("Smart rendering currently requires progressive video")
     if input_codec == "h264" and metadata.is_10bit:
         raise SmartRenderCompatibilityError("10-bit H.264 smart rendering is not supported")
+    if (
+        input_codec == "h264"
+        and encoder_vendor is not AcceleratorVendor.CPU
+        and max(metadata.video_width, metadata.video_height) > GPU_H264_MAX_SIDE
+    ):
+        raise SmartRenderCompatibilityError(
+            f"GPU H.264 encoders stop at {GPU_H264_MAX_SIDE} pixels, and this video is "
+            f"{metadata.video_width}x{metadata.video_height}. Restore the whole video instead of parts."
+        )
     if input_codec == "h264" and str(metadata.profile or "").strip().lower() not in H264_SMART_PROFILES:
         raise SmartRenderCompatibilityError(
             f"Smart rendering cannot match H.264 profile {metadata.profile!r}"

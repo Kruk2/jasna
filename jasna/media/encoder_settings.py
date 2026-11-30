@@ -44,6 +44,8 @@ _ENCODER_CQ_SPECS: dict[
 # The smallest frame (width, height) each AMF encoder opens on an R9700 (AMF 26.20).
 # Smaller frames fail with an FFmpeg "Internal bug" error, or hang the encoder.
 AMF_MIN_SIZE = {"h264": (96, 38), "hevc": (384, 128), "av1": (320, 128)}
+# NVENC and AMF H.264 open no frame wider or taller than this; their HEVC and AV1 reach 8192.
+GPU_H264_MAX_SIDE = 4096
 CODEC_NAMES = {"h264": "H.264", "hevc": "HEVC", "av1": "AV1", "ffv1": "FFV1", "prores": "ProRes"}
 
 
@@ -53,6 +55,11 @@ def _fits(codec: str, width: int, height: int) -> bool:
 
 
 def require_encodable_size(vendor: AcceleratorVendor, codec: str, width: int, height: int) -> None:
+    if vendor is not AcceleratorVendor.CPU and codec == "h264" and max(width, height) > GPU_H264_MAX_SIDE:
+        raise UnsupportedVideoError(
+            f"H.264 on the GPU stops at {GPU_H264_MAX_SIDE} pixels, and the output is {width}x{height}. "
+            "Pick HEVC or AV1, or the CPU encoder."
+        )
     if vendor is not AcceleratorVendor.AMD or _fits(codec, width, height):
         return
     min_width, min_height = AMF_MIN_SIZE[codec]

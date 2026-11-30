@@ -127,3 +127,19 @@ def test_only_amd_refuses_a_video_below_its_encoders_minimum_size(codec, vendor,
     width, height = AMF_MIN_SIZE[codec]
     with pytest.raises(UnsupportedVideoError, match="smaller than") if refused else nullcontext():
         require_encodable_size(vendor, codec, width - shrink, height)
+
+
+@pytest.mark.parametrize(("vendor", "codec", "width", "height", "refused"), [
+    (AcceleratorVendor.NVIDIA, "h264", 4096, 4096, False),
+    (AcceleratorVendor.NVIDIA, "h264", 4320, 2160, True),
+    (AcceleratorVendor.AMD, "h264", 2160, 4320, True),
+    (AcceleratorVendor.NVIDIA, "hevc", 8192, 4096, False),
+    (AcceleratorVendor.AMD, "av1", 7680, 3840, False),
+    (AcceleratorVendor.CPU, "h264", 7680, 3840, False),
+])
+def test_gpu_h264_refuses_a_video_past_4096_pixels(vendor, codec, width, height, refused) -> None:
+    from jasna.media.encoder_settings import require_encodable_size
+    from jasna.media.probe import UnsupportedVideoError
+
+    with pytest.raises(UnsupportedVideoError, match="H.264 on the GPU stops at 4096 pixels") if refused else nullcontext():
+        require_encodable_size(vendor, codec, width, height)
