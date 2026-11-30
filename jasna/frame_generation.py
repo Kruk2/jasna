@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 import torch
 
+from jasna.media.video_encoder import ENCODE_BUFFER_SIZE, EncodeOrder
+
 if TYPE_CHECKING:
     from jasna.ltx.spans import FrameWriter
 
@@ -15,16 +17,24 @@ class FrameGenerationWriter:
     """Writes each frame and, before the next one, a frame generated at the midpoint. PTS
     are doubled so the midpoints stay whole; the encoder runs with ``frame_generation`` and
     half the source time base. The last frame is written twice, the copy half its frame
-    interval later, so ``N`` frames become ``2N`` and the output keeps the source duration."""
+    interval later, so ``N`` frames become ``2N`` and the output keeps the source duration.
+    Frames are paired after the encoder's ``EncodeOrder``, so out-of-order source PTS give
+    even midpoints."""
 
     def __init__(self, writer: FrameWriter, generate: RtxFrameGeneration) -> None:
         """Owns ``generate`` and closes it with ``writer``."""
         self._writer = writer
         self._generate = generate
+        self._order = EncodeOrder(hold=ENCODE_BUFFER_SIZE // 2, pts_origin=0)
         self._previous: tuple[torch.Tensor, int] | None = None
         self._interval = 0
 
     def write(self, frame: torch.Tensor, pts: int) -> None:
+        self._order.push(frame, pts)
+        while (ordered := self._order.pop(flush=False)) is not None:
+            self._write_ordered(*ordered)
+
+    def _write_ordered(self, frame: torch.Tensor, pts: int) -> None:
         if self._previous is not None:
             previous, previous_pts = self._previous
             self._writer.write(previous, 2 * previous_pts)
@@ -36,6 +46,8 @@ class FrameGenerationWriter:
         pass
 
     def finish(self) -> None:
+        while (ordered := self._order.pop(flush=True)) is not None:
+            self._write_ordered(*ordered)
         if self._previous is not None:
             frame, pts = self._previous
             self._writer.write(frame, 2 * pts)
