@@ -25,8 +25,8 @@ def _source(tmp_path) -> video_decoder._PyAvFrameSource:
     )
 
 
-def _corrupt_packet():
-    packet = MagicMock()
+def _corrupt_packet(pts: int = 0):
+    packet = MagicMock(pts=pts)
     packet.decode.side_effect = av.error.InvalidDataError(
         1094995529, "Invalid data found when processing input"
     )
@@ -68,10 +68,10 @@ def test_too_many_consecutive_corrupt_packets_raise(tmp_path):
     errors = 0
     with pytest.raises(
         VideoDecodeError,
-        match=r"broken\.mp4.*too many consecutive corrupt packets",
+        match=r"broken\.mp4 near 00:00:01.*too many consecutive corrupt packets",
     ):
         for _ in range(CORRUPT_PACKET_TOLERANCE + 1):
-            _, errors = source._decode_packet(_corrupt_packet(), errors)
+            _, errors = source._decode_packet(_corrupt_packet(source.start_pts + round(1.5 / source.video_stream.time_base)), errors)
 
 
 def test_other_ffmpeg_errors_raise_video_decode_error(tmp_path):

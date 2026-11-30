@@ -262,14 +262,15 @@ def test_vali_source_logs_recovered_corruption(monkeypatch, caplog) -> None:
     assert "Recovered video corruption" in caplog.text
 
 
-def test_vali_source_raises_on_hard_decode_failure(monkeypatch) -> None:
+def test_vali_source_hard_decode_failure_names_where_it_happened(monkeypatch) -> None:
     script = [
         _frame(0),
+        _frame(30 * 3723),
         (False, _FakeVali.TaskExecInfo.FAIL, None, "too many consecutive corrupt packets"),
     ]
     _install_fake_vali(monkeypatch, script)
     source = _vali_source(batch_size=4)
-    with pytest.raises(module.VideoDecodeError, match="too many consecutive corrupt packets"):
+    with pytest.raises(module.VideoDecodeError, match="near 01:02:03.*too many consecutive corrupt packets"):
         list(source.frames(None))
 
 

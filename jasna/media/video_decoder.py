@@ -26,6 +26,7 @@ from jasna.media.deinterlace import Deinterlacer
 from jasna.media.probe import FieldOrder, VideoMetadata, resolve_video_start_pts
 from jasna.media.cuda_kernel import create_stream, destroy_stream
 from jasna.media.yuv_to_rgb import YuvToRgbConverter
+from jasna.segments import format_timestamp
 from jasna.session_config import DecodeBackendName, DeinterlaceName
 
 log = logging.getLogger(__name__)
@@ -137,6 +138,13 @@ def _first_shown_pts(seek_ts: float | None, start_pts: int, time_base: Fraction)
     if seek_ts is None:
         return start_pts
     return start_pts + max(0, round(seek_ts / time_base))
+
+
+def _position_in_file(pts: int | None, start_pts: int, time_base: Fraction) -> str:
+    """`` near HH:MM:SS`` for a decode error, so users can check or cut that part; "" when unknown."""
+    if pts is None:
+        return ""
+    return f" near {format_timestamp(float((pts - start_pts) * time_base), milliseconds=False)}"
 
 
 def _vali_seek_seconds(seek_ts: float, start_pts: int, time_base: Fraction) -> float:
@@ -317,6 +325,7 @@ class _ValiFrameSource:
         self.frame_stride = frame_stride
         self.field_order = field_order
         self.start_pts = metadata.start_pts
+        self._last_pts: int | None = None
         self.decoder = None
         self.surface = None
         self._raw_stream, self.stream = _create_blocking_cuda_stream(device)
@@ -357,14 +366,18 @@ class _ValiFrameSource:
         success, details = self.decoder.DecodeSingleSurfaceAsyncDetailed(
             self.surface, self._pkt_data, seek_ctx
         )
+        if seek_ctx is not None:
+            self._last_pts = None
         if success:
             if details.message:
                 log.warning("Recovered video corruption in %s: %s", self.file, details.message)
-            return self._pkt_data.pts
+            self._last_pts = self._pkt_data.pts
+            return self._last_pts
         if details.info == self._vali.TaskExecInfo.END_OF_STREAM:
             return None
+        position = _position_in_file(self._last_pts, self.start_pts, self.metadata.time_base)
         raise VideoDecodeError(
-            f"Failed to decode {self.file} ({details.info.name}): "
+            f"Failed to decode {self.file}{position} ({details.info.name}): "
             f"{details.message or details.info.name}"
         )
 
@@ -640,8 +653,10 @@ class _PyAvFrameSource:
         except av.error.InvalidDataError as e:
             consecutive_errors += 1
             if consecutive_errors > CORRUPT_PACKET_TOLERANCE:
+                pts = packet.pts if packet.pts is not None else packet.dts
+                position = _position_in_file(pts, self.start_pts, self.video_stream.time_base)
                 raise VideoDecodeError(
-                    f"Failed to decode {self.file}: too many consecutive corrupt packets "
+                    f"Failed to decode {self.file}{position}: too many consecutive corrupt packets "
                     f"({consecutive_errors}): {e}"
                 ) from e
             log.warning("Recovered video corruption in %s: %s", self.file, e)
