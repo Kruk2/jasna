@@ -138,7 +138,23 @@ def test_codec_names_are_case_insensitive(tmp_path):
     assert run_cli(cli_args(tmp_path, "--codec", "AV1")).call_args.kwargs["config"].codec == "av1"
 
 
+def test_none_restores_no_mosaics_and_loads_no_model(tmp_path):
+    source, detector = tmp_path / "in.mp4", tmp_path / "det.onnx"
+    source.touch()
+    detector.touch()
+    with patch("jasna.mosaic.detection_registry.require_detection_model_weights", return_value=detector):
+        pipeline_cls = run_cli([
+            "--input", str(source), "--output", str(tmp_path / "out.mkv"),
+            "--restoration-model-name", "none", "--sharpen", "0.3",
+        ])
+
+    kwargs = pipeline_cls.call_args.kwargs
+    assert (kwargs["config"].restoration_model_name, kwargs["config"].restoration_model_path) == ("none", None)
+    assert (kwargs["session"].restoration_pipeline, kwargs["session"].ltx_files) == (None, None)
+
+
 LTX_NEEDED = "needs --restoration-model-name ltx-basic, ltx, ltx-4step, ltx-8step or ltx-undistilled"
+RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX model"
 
 
 @pytest.mark.parametrize(
@@ -163,6 +179,10 @@ LTX_NEEDED = "needs --restoration-model-name ltx-basic, ltx, ltx-4step, ltx-8ste
         (["--restoration-model-name", "ltx-undistilled", "--no-compile-basicvsrpp"], (),
          "--compile-basicvsrpp needs --restoration-model-name basicvsrpp or --ltx-auto-split"),
         (["--stream", "--restoration-model-name", "ltx"], (), "--restoration-model-name ltx does not support --stream"),
+        (["--stream", "--restoration-model-name", "none"], (), "--restoration-model-name none does not support --stream"),
+        (["--restoration-model-name", "none", "--segments", "1-2"], (), "--segments needs a restoration model"),
+        (["--restoration-model-name", "none", "--ltx-seed", "7"], (), LTX_NEEDED),
+        (["--restoration-model-name", "none"], (), f"--restoration-model-path {RESTORATION_MODEL_NEEDED}"),
         (["--stream", "--retarget-high-fps"], (), "--retarget-high-fps is only supported for offline exports"),
         (["--stream", "--fmp4"], (), "--fmp4 is only supported for offline exports"),
         (["--segments", "10-20", "--fmp4"], (), "--fmp4 cannot be combined with --segments"),

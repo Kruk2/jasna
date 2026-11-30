@@ -126,8 +126,9 @@ _NON_DEFAULT_SETTINGS = AppSettings(
             upscale_model="span",
             upscale_height=1080,
         ),
+        replace(AppSettings(), restoration_model="none", frame_generation="2x", encoder_cq=28),
     ],
-    ids=["standard", "ltx"],
+    ids=["standard", "ltx", "none"],
 )
 def test_settings_round_trip_through_panel(panel_factory, settings) -> None:
     panel = panel_factory()
@@ -702,6 +703,19 @@ def test_each_view_offers_only_the_tabs_it_has_settings_in(panel_factory, show_w
     show_window(window)
     buttons = panel._tab_bar._buttons_dict.values()
     assert sum(button.winfo_width() for button in buttons) >= panel.winfo_width() * 0.9
+
+
+def test_without_a_restoration_model_only_whole_video_settings_show(panel_factory) -> None:
+    panel = panel_factory()
+    panel.set_view("expert")
+
+    panel._model_section._cards["none"].radio.invoke()
+
+    assert _offered_tabs(panel) == ["model", "upscale", "output", "images"]
+    panel.show_tab("upscale")
+    assert [type(section) for section in panel._sections if _shown(section.frame)] == [FrameUpscaleSection]
+    assert not _shown(_widget(panel, "max_clip_size").master)
+    assert _shown(_widget(panel, "deinterlace").master)
 
 
 def test_the_settings_view_is_remembered(panel_factory) -> None:

@@ -1,6 +1,7 @@
 import threading
 from contextlib import ExitStack
 from fractions import Fraction
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -8,7 +9,7 @@ import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace
 
-from factories import FakeFrameGeneration, make_pipeline, pass_context, primary_result, video_metadata
+from factories import FakeFrameGeneration, make_pipeline, pass_context, primary_result, session_config, video_metadata
 from jasna import pipeline_threads
 from jasna.accelerator import AcceleratorVendor
 from jasna.crop_buffer import RawCrop
@@ -18,6 +19,7 @@ from jasna.pipeline import Pipeline
 from jasna.pipeline_items import ClipRestoreItem, FrameMeta, SENTINEL
 from jasna.pipeline_threads import earliest_blocking_seqs, run_async_secondary, starvation_action
 from jasna.restorer.restoration_pipeline import RestorationPipeline
+from jasna.session_factory import NOTHING_TO_DO, RestorationSession
 from jasna.tracking.clip_tracker import TrackedClip
 
 
@@ -324,6 +326,38 @@ def test_frame_generation_doubles_the_frames_and_rate_before_the_encoder():
     assert encoder_cls.call_args.kwargs["frame_generation"] is True
     assert [call.args[1] for call in encoder.encode.call_args_list] == [0, 1, 2, 3]
     assert generator.calls == 1 and generator.closed
+
+
+def _pipeline_without_restoration_model(**overrides) -> Pipeline:
+    return Pipeline(
+        config=session_config(
+            restoration_model_name="none", restoration_model_path=None, batch_size=2, disable_progress=True, **overrides
+        ),
+        session=RestorationSession(device=torch.device("cpu"), restoration_pipeline=None, log_callback=None),
+        input_video=Path("in.mp4"),
+        output_video=Path("out.mkv"),
+        progress_callback=None,
+        segments=None,
+        splice_plan=None,
+    )
+
+
+def test_a_job_without_a_restoration_model_generates_frames_and_restores_no_mosaic():
+    generator = FakeFrameGeneration(lambda previous, current: previous)
+    pipeline = _pipeline_without_restoration_model(frame_generation="2x")
+    with patch("jasna.frame_generation.RtxFrameGeneration", return_value=generator):
+        _, _, encoder = _run(pipeline, frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    encoded = [call.args for call in encoder.encode.call_args_list]
+    assert [pts for _, pts in encoded] == [0, 1, 2, 3]
+    assert all(frame.max() == 0 for frame, _ in encoded), "a mosaic was restored"
+    assert pipeline.detection_model is None
+    assert pipeline.completed
+
+
+def test_a_job_without_a_restoration_model_and_nothing_to_change_is_refused():
+    with pytest.raises(UnsupportedVideoError, match=NOTHING_TO_DO):
+        _run(_pipeline_without_restoration_model(deinterlace="off"))
 
 
 def test_ltx_loads_frame_generation_only_when_compose_opens_the_writer(tmp_path):

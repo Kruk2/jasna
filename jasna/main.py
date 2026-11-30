@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING, get_args
 
 from jasna.cli_activation import run_activation_options
 from jasna.cli_downloads import ensure_dlss5_runtime, ensure_ltx_model
-from jasna.cli_parser import BASICVSRPP_ONLY_ARG_DESTS, CLI_RESTORATION_MODELS, LTX_ONLY_ARG_DESTS, build_parser
+from jasna.cli_parser import (
+    BASICVSRPP_ONLY_ARG_DESTS,
+    CLI_RESTORATION_MODELS,
+    LTX_ONLY_ARG_DESTS,
+    RESTORATION_ONLY_ARG_DESTS,
+    build_parser,
+)
 from jasna.engine_paths import default_restoration_model_path
 from jasna.license_api import LicenseCheckStopped
 from jasna.media.probe import UnsupportedVideoError
@@ -67,7 +73,7 @@ def _session_config_from_args(
     detection_model_name: str,
     detection_model_path: Path,
     detection_score_threshold: float,
-    restoration_model_path: Path,
+    restoration_model_path: Path | None,
     lut_path: str | None,
 ) -> SessionConfig:
     from jasna.ltx.windows import window_hop
@@ -406,16 +412,19 @@ def _ask_to_replace_progress(error) -> bool:
 def _reject_options_of_other_restoration_backend(
     parser: argparse.ArgumentParser, args: argparse.Namespace, restoration_backend: str, *, auto_split: bool
 ) -> None:
-    if restoration_backend != "ltx":
-        foreign_dests, needed = LTX_ONLY_ARG_DESTS, "ltx-basic, ltx, ltx-4step, ltx-8step or ltx-undistilled"
-    elif auto_split:  # its smaller mosaics run BasicVSR++
-        return
-    else:
-        foreign_dests, needed = BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp or --ltx-auto-split"
-    for dest in foreign_dests:
-        if getattr(args, dest) != parser.get_default(dest):
-            option = "--" + dest.replace("_", "-")
-            parser.error(f"{option} needs --restoration-model-name {needed}")
+    ltx_only = (LTX_ONLY_ARG_DESTS, "ltx-basic, ltx, ltx-4step, ltx-8step or ltx-undistilled")
+    basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp or --ltx-auto-split")
+    restoration_only = (RESTORATION_ONLY_ARG_DESTS, "basicvsrpp or an LTX model")
+    foreign = {
+        "basicvsrpp": [ltx_only],
+        "ltx": [] if auto_split else [basicvsrpp_only],  # auto split runs BasicVSR++ on smaller mosaics
+        "none": [ltx_only, basicvsrpp_only, restoration_only],
+    }[restoration_backend]
+    for foreign_dests, needed in foreign:
+        for dest in foreign_dests:
+            if getattr(args, dest) != parser.get_default(dest):
+                option = "--" + dest.replace("_", "-")
+                parser.error(f"{option} needs --restoration-model-name {needed}")
 
 
 @dataclass(frozen=True)
@@ -495,6 +504,11 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
 
     restoration_backend = CLI_RESTORATION_MODELS[args.restoration_model_name][0]
     if not input_is_image:
+        if restoration_backend == "none":
+            if is_streaming:
+                parser.error("--restoration-model-name none does not support --stream")
+            if segments_spec:
+                parser.error("--segments needs a restoration model; --restoration-model-name none changes the whole video")
         if restoration_backend == "ltx":
             model_option = f"--restoration-model-name {args.restoration_model_name}"
             if is_streaming:
@@ -618,10 +632,10 @@ def _main() -> None:
             str(args.detection_model), str(args.detection_model_path), args.detection_score_threshold
         )
 
-    restoration_model_path = Path(
+    restoration_model_path = None if restoration_backend == "none" else Path(
         args.restoration_model_path or default_restoration_model_path(restoration_backend)
     )
-    if restoration_backend != "ltx" and not restoration_model_path.exists():
+    if restoration_backend == "basicvsrpp" and not restoration_model_path.exists():
         parser.error(f"restoration model not found: {restoration_model_path}")
 
     codec = DEFAULT_CODEC if args.codec is None else args.codec

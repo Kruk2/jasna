@@ -34,6 +34,12 @@ def validate_gui_start(settings: AppSettings, jobs: list[JobItem], *, ltx_availa
         if needs_ltx:
             errors.append(t("error_ltx_ranges_unavailable", files=", ".join(needs_ltx)))
 
+    if settings.restoration_model == "none":
+        with_ranges = [job.filename for job in jobs if job.snapshot_segments()]
+        if with_ranges:
+            errors.append(t("error_ranges_need_restoration_model", files=", ".join(with_ranges)))
+        return errors
+
     ltx_drops_secondary = settings.restoration_model == "ltx" and "secondary_restoration" in ltx_unsupported_options(
         auto_split=settings.ltx_auto_split,
         secondary_restoration=settings.secondary_restoration,

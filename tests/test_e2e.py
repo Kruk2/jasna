@@ -259,3 +259,42 @@ class TestFullPipelineE2E:
         )
 
         self._assert_restored_video(output)
+
+
+@REQUIRES_TEST_CLIP
+@REQUIRES_CUDA
+@REQUIRES_NVVFX
+def test_frame_generation_without_a_restoration_model_doubles_the_clip_and_loads_no_model(tmp_path):
+    from jasna.accelerator import supports_frame_generation
+    from jasna.session_factory import build_pipeline, build_restoration_session
+
+    if not supports_frame_generation("cuda:0"):
+        pytest.skip("frame generation needs an RTX 40-series or newer GPU")
+    output = tmp_path / "output.mkv"
+    config = session_config(
+        device="cuda:0",
+        restoration_model_name="none",
+        restoration_model_path=None,
+        detection_model_path=tmp_path / "missing.onnx",
+        frame_generation="2x",
+        deinterlace="off",
+        codec="hevc",
+        encoder_settings={},
+        disable_progress=True,
+    )
+    session = build_restoration_session(config, log_callback=None)
+    try:
+        pipeline = build_pipeline(config, session, TEST_CLIP, output)
+        pipeline.run()
+    finally:
+        session.close()
+
+    assert (session.restoration_pipeline, session.ltx_files, pipeline.detection_model) == (None, None, None)
+    meta = get_video_meta_data(str(output))
+    assert (meta.num_frames, meta.video_width, meta.video_height) == (600, 1920, 1080)
+    assert meta.video_fps == pytest.approx(60.0)
+    with av.open(str(output)) as container:
+        (comment,) = [value for key, value in container.metadata.items() if key.lower() == "comment"]
+    tag = json.loads(comment)
+    assert (tag["restoration"], tag["output"]["frame_generation"]) == ("none", "2x")
+    assert "detection" not in tag

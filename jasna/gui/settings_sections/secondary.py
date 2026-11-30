@@ -213,9 +213,9 @@ class SecondarySection:
         self._widgets["rtx_scale"].configure(state="disabled" if self._ltx_only else state)
 
     def layout(self, level: str, *, standard: bool, ltx: bool) -> bool:
-        """The TVAI model and worker count are expert settings."""
+        """The TVAI model and worker count are expert settings; hidden without a restoration model."""
         layout_rows(self._tvai_rows, level, standard=standard, ltx=ltx)
-        return True
+        return standard or ltx
 
     def set_gpu_support(self, vendor: AcceleratorVendor) -> None:
         self._vendor = vendor

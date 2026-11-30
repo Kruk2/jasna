@@ -92,17 +92,17 @@ def job_settings(
     """Everything that shapes the restored picture, except the encoder options, which
     ``settings_comment`` adds. ``segments`` carry their resolved restorations;
     ``ltx_large_canvas`` is the 768 px decision the run made, not the request."""
-    settings: dict[str, object] = {
-        "jasna": __version__,
-        "schema": SETTINGS_TAG_SCHEMA,
-        "detection": {
+    settings: dict[str, object] = {"jasna": __version__, "schema": SETTINGS_TAG_SCHEMA}
+    if models == {"none"}:
+        settings["restoration"] = "none"
+    else:
+        settings["detection"] = {
             "model": config.detection_model_name,
             "threshold": config.detection_score_threshold,
             "max_gap": config.max_detection_gap,
             "min_duration": config.min_detection_duration,
             "scene_cuts": config.scene_detection,
-        },
-    }
+        }
     if "basicvsrpp" in models:
         from jasna.accelerator import is_amd_device
 

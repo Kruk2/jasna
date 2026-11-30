@@ -93,6 +93,20 @@ def test_validate_gui_start_blocks_ltx_ranges_only_when_ltx_cannot_run() -> None
     ]
 
 
+def test_validate_gui_start_needs_a_restoration_model_for_ranges() -> None:
+    from jasna.gui.models import JobItem
+    from jasna.segments import SegmentRange
+
+    whole = JobItem(path=Path("whole.mp4"))
+    ranged = JobItem(path=Path("cut.mp4"), segments=(SegmentRange(1.0, 2.0),))
+    none = AppSettings(restoration_model="none", secondary_restoration="tvai")
+
+    assert validate_gui_start(none, [whole], ltx_available=False) == []
+    assert validate_gui_start(none, [whole, ranged], ltx_available=True) == [
+        t("error_ranges_need_restoration_model", files="cut.mp4")
+    ]
+
+
 @pytest.mark.parametrize("denoise_strength", ["none", "medium"])
 @pytest.mark.parametrize("secondary_restoration", ["none", "unet-4x", "tvai", "rtx-super-res"])
 @pytest.mark.parametrize(

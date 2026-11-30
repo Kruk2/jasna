@@ -93,7 +93,8 @@ class DetectionSection:
         return row
 
     def layout(self, level: str, *, standard: bool, ltx: bool) -> bool:
-        return layout_rows(self._rows, level, standard=standard, ltx=ltx)
+        """Hidden without a restoration model: nothing looks for mosaics then."""
+        return (standard or ltx) and layout_rows(self._rows, level, standard=standard, ltx=ltx)
 
     def set_enabled(self, enabled: bool) -> None:
         set_widgets_enabled(

@@ -76,13 +76,15 @@ def video_session_config(
     )
 
     det_name = coerce_detection_model_name(str(settings.detection_model))
-    standard_model = settings.restoration_model == "basicvsrpp"
-    ltx_unsupported = () if standard_model else ltx_unsupported_options(
+    restores = settings.restoration_model != "none"
+    ltx_unsupported = () if settings.restoration_model != "ltx" else ltx_unsupported_options(
         auto_split=settings.ltx_auto_split,
         secondary_restoration=settings.secondary_restoration,
         denoise_strength=settings.denoise_strength,
     )
-    secondary_restoration = "none" if "secondary_restoration" in ltx_unsupported else settings.secondary_restoration
+    secondary_restoration = (
+        settings.secondary_restoration if restores and "secondary_restoration" not in ltx_unsupported else "none"
+    )
     return SessionConfig(
         device=GUI_DEVICE,
         fp16=bool(settings.fp16_mode),
@@ -94,7 +96,7 @@ def video_session_config(
         min_detection_duration=int(settings.min_detection_duration),
         scene_detection=bool(settings.scene_detection),
         restoration_model_name=settings.restoration_model,
-        restoration_model_path=default_restoration_model_path(settings.restoration_model),
+        restoration_model_path=default_restoration_model_path(settings.restoration_model) if restores else None,
         ltx_large_canvas=bool(settings.ltx_large_canvas),
         ltx_window_hop=window_hop(int(settings.ltx_overlap)),
         ltx_seed=int(settings.ltx_seed),
@@ -107,7 +109,7 @@ def video_session_config(
         compile_basicvsrpp=bool(settings.compile_basicvsrpp),
         max_clip_size=int(settings.max_clip_size),
         temporal_overlap=int(settings.temporal_overlap),
-        denoise_strength="none" if "denoise_strength" in ltx_unsupported else settings.denoise_strength,
+        denoise_strength=settings.denoise_strength if restores and "denoise_strength" not in ltx_unsupported else "none",
         secondary_restoration=secondary_restoration,
         tvai_ffmpeg_path=settings.tvai_ffmpeg_path,
         tvai_model=settings.tvai_model,

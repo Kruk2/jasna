@@ -42,7 +42,13 @@ from jasna.progressbar import JobProgress, ProgressCallback, Progressbar
 from jasna.restorer.secondary_restorer import AsyncSecondaryRestorer
 from jasna.segments import SegmentRange, SegmentRestoration, job_models, job_restoration, resolve_restorations
 from jasna.session_config import RestorationModelName, SessionConfig
-from jasna.session_factory import build_frame_upscaler, ensure_frame_upscale_engines, frame_upscale_size
+from jasna.session_factory import (
+    NOTHING_TO_DO,
+    build_frame_upscaler,
+    changes_whole_video,
+    ensure_frame_upscale_engines,
+    frame_upscale_size,
+)
 from jasna.settings_tag import job_settings, settings_comment
 from jasna.upscale import FrameUpscaleWriter, upscaled_metadata
 from jasna.vr180 import resolve_vr_mode, stereo_detector
@@ -268,7 +274,7 @@ class Pipeline:
                 frame_writer,
                 self._cancel_event,
                 seek_ts=seek_ts,
-                use_async_secondary=isinstance(
+                use_async_secondary=self.restoration_pipeline is not None and isinstance(
                     self.restoration_pipeline.secondary_restorer, AsyncSecondaryRestorer
                 ),
                 end_pts=end_pts,
@@ -828,6 +834,8 @@ class Pipeline:
 
     def _run_restorations(self) -> None:
         metadata = restoration_metadata(str(self.input_video), self.config.deinterlace)
+        if self.config.restoration_model_name == "none" and not changes_whole_video(self.config, metadata):
+            raise UnsupportedVideoError(NOTHING_TO_DO)
         self.prepare(metadata)
         output = self._encoder_metadata(metadata)
         require_encodable_size(self._encoder_vendor, self.config.codec, output.video_width, output.video_height)
@@ -843,6 +851,8 @@ class Pipeline:
             self._run_smart(metadata)
         elif self.config.restoration_model_name == "ltx":
             self._run_ltx(metadata)
+        elif self.config.restoration_model_name == "none":
+            self._run_full(metadata, effect_ranges=())
         else:
             self._run_full(metadata)
         self.completed = not self._cancel_event.is_set()

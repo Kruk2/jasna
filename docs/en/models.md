@@ -188,6 +188,19 @@ Standard Quality model, the default:
   Jasna. Exit Windhawk or add `jasna.exe` to its excluded processes. Jasna
   warns about this when it starts.
 
+### No restoration model
+
+Pick **None** in the **Model** tab when you only want to improve the whole
+video: frame generation, upscaling, a color LUT or sharpening. Jasna then
+doesn't look for mosaics or restore them, so it loads no restoration model.
+
+```bash
+jasna --input input.mp4 --output output.mkv --restoration-model-name none --frame-generation 2x
+```
+
+Turn on at least one of those, or the job stops with "Nothing to do". Ranges and
+streaming need a restoration model.
+
 ## Secondary restoration
 
 Jasna restores each mosaic as a 256x256 picture. On big mosaics, close-ups and

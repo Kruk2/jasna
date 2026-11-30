@@ -58,9 +58,11 @@ class RestorationSession:
     _detection_key: tuple | None = None
     _detection_model: "DetectionModel | None" = None
 
-    def detection_model_for(self, config: SessionConfig) -> "DetectionModel":
+    def detection_model_for(self, config: SessionConfig) -> "DetectionModel | None":
         """The detector for ``config``, its engine compiled when missing, reused across videos
-        until its settings change."""
+        until its settings change; None for restoration model "none", which finds no mosaics."""
+        if config.restoration_model_name == "none":
+            return None
         key = (
             config.detection_model_name,
             config.detection_model_path,
@@ -209,6 +211,26 @@ def frame_upscale_size(config: SessionConfig, width: int, height: int) -> "Size 
     if config.upscale_model == "none":
         return None
     return upscaled_size(width, height, config.upscale_height)
+
+
+NOTHING_TO_DO = "Nothing to do: turn on Frame Generation, Upscale, LUT or Sharpen"
+
+
+def changes_whole_video(config: SessionConfig, metadata: "VideoMetadata") -> bool:
+    """Whether the job changes the video of ``metadata`` beyond restoring mosaics: frame
+    generation, an upscale, a LUT, sharpening, deinterlacing or a frame-rate retarget."""
+    from jasna.media.frame_rate import resolve_frame_rate_retarget
+
+    return (
+        config.frame_generation != "none"
+        or frame_upscale_size(config, int(metadata.video_width), int(metadata.video_height)) is not None
+        or config.lut_path is not None
+        or config.sharpen_strength > 0
+        or (config.deinterlace != "off" and metadata.interlaced_field_order is not None)
+        or resolve_frame_rate_retarget(
+            metadata.video_fps_exact, enabled=config.retarget_high_fps, measured_fps=metadata.average_fps
+        ).active
+    )
 
 
 def ensure_frame_upscale_engines(

@@ -11,7 +11,7 @@ from jasna.engine_paths import default_restoration_model_path
 from jasna.segments import SegmentRange, SegmentRestoration
 from factories import session_config, video_metadata
 from jasna.session_config import SessionConfig
-from jasna.session_factory import RestorationSession, build_pipeline, build_restoration_session
+from jasna.session_factory import RestorationSession, build_pipeline, build_restoration_session, changes_whole_video
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
@@ -201,6 +201,41 @@ def test_build_pipeline_loads_a_segment_model_the_session_lacks() -> None:
         default_restoration_model_path("ltx"), "distilled", fast=False, encoder="auto", decoder="auto"
     )
     assert session.ltx_files is from_dir.return_value
+
+
+def test_a_session_without_a_restoration_model_loads_no_model() -> None:
+    config = session_config(restoration_model_name="none", restoration_model_path=None, frame_generation="2x")
+
+    with patch("jasna.accelerator.supports_frame_generation", return_value=True):
+        session, compiled, *_ = _build_session(config)
+
+    assert (session.restoration_pipeline, session.ltx_files, session.detection_model_for(config)) == (None, None, None)
+    assert not compiled.called
+
+
+@pytest.mark.parametrize(
+    ("overrides", "metadata", "changes"),
+    [
+        ({}, {}, False),
+        ({"frame_generation": "2x"}, {}, True),
+        ({"upscale_model": "span"}, {}, True),
+        ({"upscale_model": "span", "upscale_height": 1080}, {"video_height": 1080}, False),
+        ({"lut_path": "warm.cube"}, {}, True),
+        ({"sharpen_strength": 0.3}, {}, True),
+        ({"deinterlace": "fast"}, {"interlaced_field_order": "tff"}, True),
+        ({"deinterlace": "fast"}, {}, False),
+        ({"retarget_high_fps": True}, {"fps": 60}, True),
+        ({"retarget_high_fps": True}, {}, False),
+    ],
+    ids=[
+        "nothing", "frame-generation", "upscale", "already-tall", "lut", "sharpen", "interlaced", "progressive",
+        "60-fps", "24-fps",
+    ],
+)
+def test_changes_whole_video(overrides, metadata, changes) -> None:
+    config = session_config(**{"deinterlace": "off", **overrides})
+
+    assert changes_whole_video(config, video_metadata(**metadata)) is changes
 
 
 def test_build_pipeline_keeps_a_session_that_holds_the_job_model() -> None:

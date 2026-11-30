@@ -87,6 +87,17 @@ def test_video_session_config_keeps_standard_extras_only_for_ltx_auto_split() ->
     )
 
 
+def test_video_session_config_without_a_restoration_model_drops_its_restoration_extras() -> None:
+    settings = replace(
+        AppSettings(), restoration_model="none", secondary_restoration="tvai", tvai_denoise=True, denoise_strength="high"
+    )
+
+    config = gui_session_config(settings)
+
+    assert (config.restoration_model_name, config.restoration_model_path) == ("none", None)
+    assert (config.secondary_restoration, config.tvai_denoise, config.denoise_strength) == ("none", False, "none")
+
+
 def test_video_session_key_tracks_model_and_ltx_variant() -> None:
     ltx = replace(AppSettings(), restoration_model="ltx")
 

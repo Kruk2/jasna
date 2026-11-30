@@ -160,6 +160,17 @@ Jasna 0.11.3 或更早版本请使用 `main` 分支。
 - **Windows**：Windhawk 在 Jasna 中运行时，LTX 会因“拒绝访问”而失败。请退出
   Windhawk，或把 `jasna.exe` 加入它的排除进程列表。Jasna 启动时会提示这一点。
 
+### 不使用修复模型
+
+只想改善整个视频（补帧、放大、色彩 LUT 或锐化）时，在**模型**标签页选择**无**。
+Jasna 不会查找或修复马赛克，也不会加载修复模型。
+
+```bash
+jasna --input input.mp4 --output output.mkv --restoration-model-name none --frame-generation 2x
+```
+
+至少打开其中一项，否则任务会以 "Nothing to do" 停止。区间和串流需要修复模型。
+
 ## 二次修复
 
 Jasna 把每个马赛克修复成一张 256x256 的图。在大马赛克、特写和 4K 视频上，这可能

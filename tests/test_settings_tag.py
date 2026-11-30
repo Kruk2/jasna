@@ -137,6 +137,18 @@ def test_output_records_frame_generation():
     assert settings["output"]["frame_generation"] == "2x"
 
 
+def test_a_job_without_a_restoration_model_records_none_and_no_detection():
+    config = session_config(restoration_model_name="none", restoration_model_path=None, frame_generation="2x")
+
+    settings = job_settings(
+        config, models=frozenset({"none"}), segments=None, vr=FLAT, ltx_weights=None, ltx_large_canvas=None
+    )
+
+    assert settings["restoration"] == "none"
+    assert not {"detection", "basicvsrpp", "ltx"} & settings.keys()
+    assert settings["output"]["frame_generation"] == "2x"
+
+
 @pytest.mark.parametrize(
     ("source_tags", "expected"),
     [

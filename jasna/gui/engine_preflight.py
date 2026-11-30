@@ -71,7 +71,7 @@ def run_engine_preflight(settings: AppSettings) -> EnginePreflightResult:
 
     det_name = coerce_detection_model_name(str(settings.detection_model))
     for key, matches in (("rfdetr", is_rfdetr_model), ("yolo", is_yolo_model)):
-        if matches(det_name):
+        if settings.restoration_model != "none" and matches(det_name):
             det_engine = detection_engine_path(
                 det_name, _detection_weights_path(settings), default_detection_batch_size(device), fp16=fp16, gpu=gpu
             )

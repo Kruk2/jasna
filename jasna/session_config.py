@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Mapping
 
-RestorationModelName = Literal["basicvsrpp", "ltx"]
+RestorationModelName = Literal["basicvsrpp", "ltx", "none"]
+""""none" restores no mosaics: the job only changes the whole video (frame generation, upscale, LUT...)."""
 LtxModelName = Literal["distilled1", "distilled2", "distilled4", "distilled", "undistilled"]
 LTX_DEFAULT_MODEL: LtxModelName = "distilled2"
 
@@ -95,7 +96,8 @@ class SessionConfig:
     min_detection_duration: int
     scene_detection: bool
     restoration_model_name: RestorationModelName
-    restoration_model_path: Path
+    restoration_model_path: Path | None
+    """None exactly for restoration model "none"."""
     ltx_large_canvas: bool
     ltx_window_hop: int
     ltx_seed: int
@@ -154,6 +156,8 @@ class SessionConfig:
         return default_restoration_model_path(name)
 
     def __post_init__(self) -> None:
+        if (self.restoration_model_name == "none") != (self.restoration_model_path is None):
+            raise ValueError("Only restoration model none has no restoration model path")
         if self.batch_size <= 0:
             raise ValueError("Batch size must be > 0")
         if self.max_clip_size <= 0:

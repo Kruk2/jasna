@@ -245,6 +245,8 @@ KO = {
         "model_basicvsrpp_description": "빠름",
         "model_ltx": "LTX",
         "model_ltx_description": "최고 화질, 느림",
+        "model_none": "없음",
+        "model_none_description": "비디오 전체만 개선",
         "model_ltx_needs_nvidia": "NVIDIA 또는 지원되는 AMD GPU 필요",
         "model_ltx_needs_newer_linux": "LTX에는 Linux 커널 5.8 이상이 필요합니다. 시스템을 업데이트한 뒤 사용하세요.",
         "model_ltx_not_installed": "이 PC에 LTX 모델이 없습니다.",
@@ -627,6 +629,7 @@ KO = {
         "tip_ltx_trial": "모델 파일 없이 LTX를 실행해 속도를 테스트합니다.\n출력은 복원되지 않습니다.",
         "tip_model_basicvsrpp": "기본 모델입니다. 빠르고 대부분의 비디오에 잘 맞습니다.",
         "tip_model_ltx": "고화질이지만 훨씬 느립니다.\nNVIDIA RTX 또는 AMD Radeon RX 7000/9000 GPU가 필요합니다(AMD 내장 GPU는 테스트되지 않음). Windows의 AMD는 베타입니다.",
+        "tip_model_none": "모자이크를 찾거나 복원하지 않습니다. 프레임 생성, 업스케일, LUT 또는 샤프닝으로 비디오 전체만 좋게 만들 때 사용하세요.",
         "tip_model_ltx_distilled": "높은 화질 LTX 모델: 디테일이 더 많고, 표준 화질보다 약 2.5배 느립니다.",
         "tip_model_ltx_undistilled": "최고 화질 LTX 모델: 높은 화질보다 조금 좋고, 표준 화질보다 약 5배 느립니다. 대부분 필요 없습니다.",
         "tip_model_ltx_distilled1": "기본 화질 LTX 모델: 가장 빠르며 표준 화질보다 약 1.7배 빠르고 조금 부드럽습니다.",
@@ -701,6 +704,7 @@ KO = {
         "error_cannot_start": "처리를 시작할 수 없습니다:",
         "error_start_title": "시작할 수 없음",
         "error_ltx_ranges_unavailable": "이 PC에서는 LTX를 실행할 수 없습니다. 다음 비디오에는 LTX가 필요합니다: {files}",
+        "error_ranges_need_restoration_model": "구간에는 복원 모델이 필요합니다. BasicVSR++ 또는 LTX를 고르거나 다음 비디오의 구간을 지우세요: {files}",
         "error_post_export_command_required": "내보내기 후 사용자 정의 명령이 필요합니다",
 
         # Settings panel

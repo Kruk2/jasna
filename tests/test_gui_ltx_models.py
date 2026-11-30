@@ -216,7 +216,7 @@ def test_the_model_menu_round_trips_the_undistilled_model(tk_root, tmp_path) -> 
         section.apply(undistilled)
 
     assert panel.get_settings() == undistilled
-    assert set(panel._model_section._cards) == {"basicvsrpp", "ltx"}
+    assert set(panel._model_section._cards) == {"basicvsrpp", "ltx", "none"}
     _pick_ltx_model(panel._model_section, "distilled")
     assert panel.get_settings().ltx_model == "distilled"
     panel._model_section._cards["basicvsrpp"].radio.invoke()

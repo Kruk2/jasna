@@ -245,6 +245,8 @@ EN = {
         "model_basicvsrpp_description": "Fast",
         "model_ltx": "LTX",
         "model_ltx_description": "Best quality, slow",
+        "model_none": "None",
+        "model_none_description": "Only improve the whole video",
         "model_ltx_needs_nvidia": "Needs an NVIDIA or supported AMD GPU",
         "model_ltx_needs_newer_linux": "LTX needs Linux kernel 5.8 or newer. Update your system to use it.",
         "model_ltx_not_installed": "The LTX model isn't on this PC.",
@@ -627,6 +629,7 @@ EN = {
         "tip_ltx_trial": "Runs LTX without the model files to test speed.\nOutput is not restored.",
         "tip_model_basicvsrpp": "Default model. Fast and works well on most videos.",
         "tip_model_ltx": "High quality, but much slower.\nNeeds an NVIDIA RTX or AMD Radeon RX 7000/9000 GPU (AMD integrated GPUs untested). On Windows, AMD is in beta.",
+        "tip_model_none": "Finds and restores no mosaics. Use it to only make the whole video better with Frame Generation, Upscale, a Color LUT or Sharpening.",
         "tip_model_ltx_distilled": "High Quality LTX model: more detail, about 2.5x slower than Standard Quality.",
         "tip_model_ltx_undistilled": "Top Quality LTX model: slightly better than High Quality, about 5x slower than Standard Quality. Rarely worth it.",
         "tip_model_ltx_distilled1": "Basic Quality LTX model: the fastest, about 1.7x faster than Standard Quality, slightly softer.",
@@ -701,6 +704,7 @@ EN = {
         "error_cannot_start": "Cannot start processing:",
         "error_start_title": "Can't start",
         "error_ltx_ranges_unavailable": "LTX can't run on this PC. These videos need it: {files}",
+        "error_ranges_need_restoration_model": "Ranges need a restoration model. Pick BasicVSR++ or LTX, or clear the ranges of: {files}",
         "error_post_export_command_required": "Custom post-export command is required",
 
         # Settings panel

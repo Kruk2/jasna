@@ -245,6 +245,8 @@ JA = {
         "model_basicvsrpp_description": "高速",
         "model_ltx": "LTX",
         "model_ltx_description": "最高画質・低速",
+        "model_none": "なし",
+        "model_none_description": "動画全体の改善のみ",
         "model_ltx_needs_nvidia": "NVIDIA または対応する AMD GPU が必要",
         "model_ltx_needs_newer_linux": "LTX には Linux カーネル 5.8 以降が必要です。システムを更新してからお使いください。",
         "model_ltx_not_installed": "この PC に LTX モデルがありません。",
@@ -627,6 +629,7 @@ JA = {
         "tip_ltx_trial": "モデルファイルなしで LTX を動かし、速度を確認します。\n出力は復元されません。",
         "tip_model_basicvsrpp": "標準のモデル。速く、ほとんどの動画でうまく動きます。",
         "tip_model_ltx": "高画質ですが、かなり遅くなります。\nNVIDIA RTX または AMD Radeon RX 7000/9000 GPU が必要です（AMD 内蔵 GPU は未検証）。Windows の AMD はベータ版です。",
+        "tip_model_none": "モザイクを検出・修復しません。フレーム生成、アップスケール、LUT、シャープネスで動画全体だけを良くしたいときに使います。",
         "tip_model_ltx_distilled": "高画質の LTX モデル：より精細で、標準画質より約 2.5 倍遅くなります。",
         "tip_model_ltx_undistilled": "最高画質の LTX モデル：高画質より少し良く、標準画質より約 5 倍遅くなります。通常は不要です。",
         "tip_model_ltx_distilled1": "基本画質の LTX モデル：最も速く、標準画質より約 1.7 倍速く、少しやわらかい仕上がりです。",
@@ -701,6 +704,7 @@ JA = {
         "error_cannot_start": "処理を開始できません:",
         "error_start_title": "開始できません",
         "error_ltx_ranges_unavailable": "この PC では LTX を使えません。次の動画には LTX が必要です：{files}",
+        "error_ranges_need_restoration_model": "範囲には修復モデルが必要です。BasicVSR++ か LTX を選ぶか、次の動画の範囲を消してください：{files}",
         "error_post_export_command_required": "エクスポート後のカスタムコマンドが必要です",
 
         # Settings panel

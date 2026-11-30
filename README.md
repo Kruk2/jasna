@@ -41,6 +41,7 @@ and a command line, and runs on your GPU.
 - **Sharpen restored areas.** UNet 4x, RTX Super Res or Topaz. [Secondary restoration](docs/en/models.md#secondary-restoration)
 - **Upscale the whole video** to 1080p, 1440p or 4K. [Upscale](docs/en/advanced_processing.md#upscale-the-whole-video)
 - **Smoother motion.** Double the frame rate on RTX 40 and 50. [Frame generation](docs/en/gui.md#frame-generation)
+- **Only improve a video.** With restoration model None, Jasna skips mosaics and only upscales, smooths or color-grades the whole video. [No restoration model](docs/en/models.md#no-restoration-model)
 - **VR180 videos**, side by side or top/bottom. [VR180](docs/en/vr180.md)
 - **Still images** with SD 1.5 (supporters). [Images](docs/en/models.md#still-image-restoration-sd-15)
 - **Watch while it restores**, in the app or in a browser. [Video Player](docs/en/gui.md#video-player), [Streaming](docs/en/streaming.md)

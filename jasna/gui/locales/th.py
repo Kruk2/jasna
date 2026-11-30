@@ -245,6 +245,8 @@ TH = {
         "model_basicvsrpp_description": "เร็ว",
         "model_ltx": "LTX",
         "model_ltx_description": "คุณภาพดีที่สุด ช้า",
+        "model_none": "ไม่มี",
+        "model_none_description": "ปรับปรุงทั้งวิดีโอเท่านั้น",
         "model_ltx_needs_nvidia": "ต้องใช้ GPU NVIDIA หรือ AMD ที่รองรับ",
         "model_ltx_needs_newer_linux": "LTX ต้องใช้ Linux kernel 5.8 ขึ้นไป โปรดอัปเดตระบบก่อนใช้งาน",
         "model_ltx_not_installed": "ไม่มีโมเดล LTX ในพีซีเครื่องนี้",
@@ -627,6 +629,7 @@ TH = {
         "tip_ltx_trial": "รัน LTX โดยไม่ต้องมีไฟล์โมเดล เพื่อทดสอบความเร็ว\nผลลัพธ์จะไม่ถูกฟื้นฟู",
         "tip_model_basicvsrpp": "โมเดลเริ่มต้น เร็วและใช้ได้ดีกับวิดีโอส่วนใหญ่",
         "tip_model_ltx": "คุณภาพสูง แต่ช้ากว่ามาก\nต้องใช้ GPU NVIDIA RTX หรือ AMD Radeon RX 7000/9000 (GPU ในตัวของ AMD ยังไม่ได้ทดสอบ) บน Windows AMD ยังเป็นเบต้า",
+        "tip_model_none": "ไม่ค้นหาและไม่ฟื้นฟูโมเสก ใช้เมื่อต้องการปรับทั้งวิดีโอให้ดีขึ้นด้วย สร้างเฟรมเพิ่ม อัปสเกล LUT สี หรือความคมชัดเท่านั้น",
         "tip_model_ltx_distilled": "โมเดล LTX คุณภาพสูง: รายละเอียดมากขึ้น ช้ากว่าคุณภาพมาตรฐานประมาณ 2.5 เท่า",
         "tip_model_ltx_undistilled": "โมเดล LTX คุณภาพสูงสุด: ดีกว่าคุณภาพสูงเล็กน้อย ช้ากว่าคุณภาพมาตรฐานประมาณ 5 เท่า มักไม่คุ้ม",
         "tip_model_ltx_distilled1": "โมเดล LTX คุณภาพพื้นฐาน: เร็วที่สุด เร็วกว่าคุณภาพมาตรฐานประมาณ 1.7 เท่า ภาพนุ่มลงเล็กน้อย",
@@ -701,6 +704,7 @@ TH = {
         "error_cannot_start": "ไม่สามารถเริ่มประมวลผล:",
         "error_start_title": "เริ่มไม่ได้",
         "error_ltx_ranges_unavailable": "PC เครื่องนี้ใช้ LTX ไม่ได้ วิดีโอเหล่านี้ต้องใช้ LTX: {files}",
+        "error_ranges_need_restoration_model": "ช่วงต้องใช้โมเดลฟื้นฟู เลือก BasicVSR++ หรือ LTX หรือล้างช่วงของ: {files}",
         "error_post_export_command_required": "ต้องระบุคำสั่งกำหนดเองหลังส่งออก",
 
         # Settings panel

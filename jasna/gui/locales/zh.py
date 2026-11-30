@@ -245,6 +245,8 @@ ZH = {
         "model_basicvsrpp_description": "速度快",
         "model_ltx": "LTX",
         "model_ltx_description": "画质最好，速度慢",
+        "model_none": "无",
+        "model_none_description": "只改善整个视频",
         "model_ltx_needs_nvidia": "需要 NVIDIA 或兼容的 AMD 显卡",
         "model_ltx_needs_newer_linux": "LTX 需要 Linux 内核 5.8 或更新版本。请更新系统后再使用。",
         "model_ltx_not_installed": "此电脑上没有 LTX 模型。",
@@ -627,6 +629,7 @@ ZH = {
         "tip_ltx_trial": "无需模型文件即可运行 LTX，用于测试速度。\n输出不会被修复。",
         "tip_model_basicvsrpp": "默认模型。速度快，适合大多数视频。",
         "tip_model_ltx": "画质很高，但慢得多。\n需要 NVIDIA RTX 或 AMD Radeon RX 7000/9000 显卡（AMD 核显未测试）。Windows 上的 AMD 为测试版。",
+        "tip_model_none": "不查找也不修复马赛克。只想用补帧、放大、色彩 LUT 或锐化改善整个视频时使用。",
         "tip_model_ltx_distilled": "高画质 LTX 模型：细节更多，比标准画质慢约 2.5 倍。",
         "tip_model_ltx_undistilled": "顶级画质 LTX 模型：比高画质稍好，比标准画质慢约 5 倍，通常不值得。",
         "tip_model_ltx_distilled1": "基础画质 LTX 模型：速度最快，比标准画质快约 1.7 倍，画面稍柔和。",
@@ -701,6 +704,7 @@ ZH = {
         "error_cannot_start": "无法开始处理：",
         "error_start_title": "无法开始",
         "error_ltx_ranges_unavailable": "这台电脑无法运行 LTX。这些视频需要它：{files}",
+        "error_ranges_need_restoration_model": "区间需要修复模型。请选择 BasicVSR++ 或 LTX，或清除这些视频的区间：{files}",
         "error_post_export_command_required": "需要填写导出后的自定义命令",
 
         # Settings panel

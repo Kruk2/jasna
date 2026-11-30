@@ -39,6 +39,7 @@ Jasna 修复视频和图片中的马赛克。Jasna 免费，提供简单的应�
 - **让修复区域更清晰。** UNet 4x、RTX Super Res 或 Topaz。[二次修复](docs/zh/models.md#二次修复)
 - **放大整个视频**到 1080p、1440p 或 4K。[放大整个视频](docs/zh/advanced_processing.md#放大整个视频)
 - **画面更流畅。** 在 RTX 40 和 50 上把帧率翻倍。[补帧](docs/zh/gui.md#补帧)
+- **只改善视频。** 修复模型选“无”时，Jasna 不处理马赛克，只对整个视频做放大、补帧或调色。[不使用修复模型](docs/zh/models.md#不使用修复模型)
 - **VR180 视频**，左右并排或上下。[VR180](docs/zh/vr180.md)
 - **静态图片**用 SD 1.5 修复（支持者专享）。[图片](docs/zh/models.md#静态图片修复sd-15)
 - **边修复边观看**，在应用中或浏览器中。[视频播放器](docs/zh/gui.md#视频播放器)、[流媒体](docs/zh/streaming.md)

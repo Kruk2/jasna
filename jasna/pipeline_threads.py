@@ -46,7 +46,8 @@ class PassContext:
     """
 
     device: torch.device
-    restoration_pipeline: RestorationPipeline
+    restoration_pipeline: RestorationPipeline | None
+    """None only for a pass that restores nothing (empty ``effect_ranges``)."""
     input_video: str
     decode_backend: DecodeBackendName
     deinterlace: DeinterlaceName
@@ -608,7 +609,7 @@ def run_restoration_pass(
     device = pipeline.device
     restoration_pipeline = pipeline.restoration_pipeline
     max_clip_size = pipeline.config.max_clip_size
-    secondary_workers = max(1, int(restoration_pipeline.secondary_num_workers))
+    secondary_workers = 1 if restoration_pipeline is None else max(1, int(restoration_pipeline.secondary_num_workers))
 
     clip_queue = FrameQueue(max_frames=max_clip_size)
     secondary_queue = FrameQueue(max_frames=max_clip_size * secondary_workers)

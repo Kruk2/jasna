@@ -1,4 +1,4 @@
-"""Restoration model choice (BasicVSR++ or LTX) and the LTX options."""
+"""Restoration model choice (BasicVSR++, LTX or none) and the LTX options."""
 
 import random
 from typing import Callable, get_args
@@ -38,7 +38,7 @@ from jasna.session_config import (
     LtxVaeName,
 )
 
-_MODELS = ("basicvsrpp", "ltx")
+_MODELS = ("basicvsrpp", "ltx", "none")
 # The simple view leaves out the barely faster and the much slower LTX variants.
 SIMPLE_LTX_MODELS = ("distilled2", "distilled4", "distilled")
 
@@ -108,10 +108,12 @@ class RestorationModelSection:
         self._cards_frame.pack(fill="x")
         self._cards_frame.grid_columnconfigure((0, 1), weight=1, uniform="model")
         self._cards = {}
-        for column, value in enumerate(_MODELS):
+        for column, value in enumerate(_MODELS[:2]):
             card = _ModelCard(self._cards_frame, self._model, value, self._on_card_selected)
             card.grid(row=0, column=column, sticky="nsew", padx=(0, 4) if column == 0 else (4, 0))
             self._cards[value] = card
+        self._cards["none"] = _ModelCard(self._cards_frame, self._model, "none", self._on_card_selected)
+        self._cards["none"].grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(8, 0))
 
         self._download_row = ctk.CTkFrame(inner, fg_color="transparent")
         self._download_label = ctk.CTkLabel(
@@ -342,6 +344,7 @@ class RestorationModelSection:
         editable = self._enabled and not self._ltx_models.downloading
         reason = card_unavailable_reason(self._vendor)
         self._cards["basicvsrpp"].set_enabled(editable)
+        self._cards["none"].set_enabled(editable)
         ltx_card = self._cards["ltx"]
         ltx_card.set_enabled(editable and reason is None)
         ltx_card.description.configure(
@@ -377,7 +380,9 @@ class RestorationModelSection:
         """The chosen model, or BasicVSR++ when LTX cannot run; switches to the installed
         precision when only that one is there."""
         state = self._ltx_models.state
-        if self._model.get() != "ltx" or not self.ltx_runs_on_this_pc():
+        if self._model.get() != "ltx":
+            return self._model.get()
+        if not self.ltx_runs_on_this_pc():
             return "basicvsrpp"
         model, fast = self._ltx_model.get_value(), self._fast()
         if not self._trial() and not state.usable(model, fast) and state.installed(model, not fast):

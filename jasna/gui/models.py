@@ -169,7 +169,7 @@ class JobItem:
 @dataclass
 class AppSettings:
     # Restoration model
-    restoration_model: str = "basicvsrpp"  # basicvsrpp, ltx
+    restoration_model: str = "basicvsrpp"  # basicvsrpp, ltx, none
     ltx_model: str = LTX_DEFAULT_MODEL  # distilled1, distilled2, distilled4, distilled, undistilled
     ltx_seed: int = LTX_DEFAULT_SEED
     ltx_fast: bool = False
