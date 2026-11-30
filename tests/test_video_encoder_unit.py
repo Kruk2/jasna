@@ -204,6 +204,11 @@ class TestEncoderOptions:
         assert enc.encoder_options["maxrate"] == "40000000"
         assert enc.encoder_options["bufsize"] == "80000000"
 
+    def test_double_rate_deinterlace_doubles_ceiling(self, tmp_path):
+        enc = _make_encoder(tmp_path, codec_name="hevc", video_bitrate=20_000_000, field_rate=True)
+        assert enc.encoder_options["maxrate"] == "50000000"
+        assert enc.encoder_options["bufsize"] == "100000000"
+
     def test_no_ceiling_without_source_bitrate(self, tmp_path):
         enc = _make_encoder(tmp_path, video_bitrate=0)
         assert "maxrate" not in enc.encoder_options

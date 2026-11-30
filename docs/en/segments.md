@@ -91,7 +91,7 @@ Limits:
   restored. The same happens to every file with the CPU [video encoder](advanced_processing.md#video-encoder),
   and LTX ranges can't be used with it.
 - With `--restoration-model-name ltx`, every range uses LTX.
-- Cannot be used with `--retarget-high-fps`, `--fmp4`, `--ltx-auto-split`, `--frame-generation` or `--upscale`.
+- Cannot be used with `--retarget-high-fps`, `--fmp4`, `--ltx-auto-split`, `--frame-generation`, `--deinterlace double` or `--upscale`.
 
 If the input can't be used, Jasna stops with an error before it starts.
 
@@ -108,7 +108,7 @@ jasna --input videos/ --output restored/ --restoration-model-name ltx --ltx-auto
 The number is the mosaic size, as % of the video height. The output keeps
 the codec of the source video. If that is not `--codec`, `--cq` and
 `--encoder-settings` are not used for it. If a video can't be processed in parts, it is
-restored whole with LTX. Cannot be used with `--segments`, `--fmp4`, `--frame-generation` or `--upscale`.
+restored whole with LTX. Cannot be used with `--segments`, `--fmp4`, `--frame-generation`, `--deinterlace double` or `--upscale`.
 
 ## Working Directory
 

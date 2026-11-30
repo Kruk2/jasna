@@ -7,6 +7,7 @@ from jasna import __version__
 from jasna.cli_help import CLI_HELP
 from jasna.session_config import (
     DEFAULT_DEINTERLACE,
+    DeinterlaceName,
     DEFAULT_DETECTION_MODEL_NAME,
     DEFAULT_MAX_CLIP_SIZE,
     DEFAULT_MAX_DETECTION_GAP,
@@ -519,7 +520,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--deinterlace",
         type=str,
         default=DEFAULT_DEINTERLACE,
-        choices=["off", "fast"],
+        choices=list(get_args(DeinterlaceName)),
         help=CLI_HELP["deinterlace"],
     )
     encoding.add_argument(

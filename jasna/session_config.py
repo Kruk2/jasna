@@ -40,9 +40,10 @@ EncoderVendorName = Literal["nvidia", "amd", "cpu"]
 LtxVaeName = Literal["auto", "full", "half", "max"]
 """An LTX video encoder or decoder size; "auto" is the model's own default."""
 DecodeBackendName = Literal["auto", "vali", "pyav-hw", "pyav-sw"]
-DeinterlaceName = Literal["off", "fast"]
-"""How interlaced sources are deinterlaced while decoding ("fast" is bwdif); progressive
-sources are never touched."""
+DeinterlaceName = Literal["off", "fast", "double"]
+"""How interlaced sources are deinterlaced while decoding ("fast" is bwdif at the source frame
+rate, "double" makes a frame of each field, at twice the rate); progressive sources are never
+touched."""
 DEFAULT_DEINTERLACE: DeinterlaceName = "off"
 FrameGenerationName = Literal["none", "2x"]
 UpscaleModelName = Literal["none", "rtx-super-res", "span", "realplksr", "dlss5"]

@@ -140,7 +140,8 @@ def job_inputs(config: SessionConfig, source: Path, output: Path, metadata, spli
         "version": __version__,
         # The input by size and time, not path, so moving its folder keeps saved progress.
         "input": [stat.st_size, stat.st_mtime_ns],
-        "video": [metadata.num_frames, str(metadata.time_base), metadata.duration],
+        # The file's own values, so the plain probe of the resume lookup matches a field-rate job.
+        "video": [metadata.coded_num_frames, str(metadata.coded_time_base), metadata.duration],
         "settings": {key: settings.pop(key) for key in LATENT_SETTINGS},
         # LTX plans only change when --max-detection-gap exceeds MAX_GAP, so changes within
         # 0..MAX_GAP reuse saved latents; BasicVSR++ gap fill is still tracked in ``job``.

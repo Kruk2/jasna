@@ -509,6 +509,9 @@ def splice_source(config: SessionConfig, source: Path, output: Path) -> SpliceSo
         # Copied parts keep the source size, so they cannot sit next to upscaled ones.
         raise SmartRenderCompatibilityError("Smart rendering cannot be combined with upscaling")
     metadata = restoration_metadata(str(source), config.deinterlace)
+    if metadata.field_rate:
+        # Copied parts keep the source frame rate, so they cannot sit next to doubled ones.
+        raise SmartRenderCompatibilityError("Smart rendering cannot be combined with double frame rate deinterlacing")
     codec = canonical_codec(metadata.codec_name)
     validate_smart_render(
         metadata,

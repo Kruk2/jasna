@@ -12,6 +12,7 @@ import torch
 from factories import session_config, video_metadata
 from jasna import job_resume
 from jasna.job_resume import ResumeJob, ResumeMismatchError, changed_inputs, fingerprints, job_inputs
+from jasna.media.probe import field_rate_metadata
 from jasna.media.splice import KeyframeIndex, build_splice_plan
 from jasna.os_utils import atomic_write
 from jasna.session_factory import find_resume_output
@@ -298,6 +299,16 @@ def test_find_saved_output_before_file_conflict_even_after_auto_rename(job, rena
     with patch("jasna.media.probe.get_video_meta_data", return_value=metadata), patch("jasna.media.probe.restoration_metadata", return_value=metadata):
         assert find_resume_output(config, source, output, ()) == saved
         assert find_resume_output(replace(config, ltx_seed=42), source, output, ()) is None
+
+
+def test_resume_lookup_finds_a_double_rate_deinterlace_job_from_the_plain_probe(job):
+    config, source, output, metadata = job
+    config = replace(config, deinterlace="double")
+    fields = field_rate_metadata(replace(metadata, interlaced_field_order="tff"))
+    ResumeJob(config, source, output, fields, None).prepare()
+    output.touch()
+    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata), patch("jasna.media.probe.restoration_metadata", return_value=fields):
+        assert find_resume_output(config, source, output, ()) == output
 
 
 @pytest.mark.parametrize("input_change", [None, "size", "mtime"])

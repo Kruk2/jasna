@@ -210,8 +210,8 @@ def source_bitrate_cap_options(
     vendor: AcceleratorVendor,
     frame_generation: bool,
 ) -> dict[str, str]:
-    """With ``frame_generation`` the output has twice the frames, so the ceiling doubles to
-    keep each frame's share of it."""
+    """With ``frame_generation`` or a field-rate (double-rate deinterlaced) source the output has
+    twice the frames per source frame, so the ceiling doubles for each to keep every frame's share."""
     if metadata.video_bitrate <= 0:
         logger.warning(
             "No source bitrate for %s; encoding without a source-tied bitrate ceiling",
@@ -224,7 +224,8 @@ def source_bitrate_cap_options(
         factor = SOURCE_BITRATE_CAP_FACTORS.get(
             metadata.codec_name.lower(), DEFAULT_SOURCE_BITRATE_CAP_FACTOR
         )
-    maxrate = int(metadata.video_bitrate * factor * (2 if frame_generation else 1))
+    frames_per_source_frame = (2 if frame_generation else 1) * (2 if metadata.field_rate else 1)
+    maxrate = int(metadata.video_bitrate * factor * frames_per_source_frame)
     return {
         "maxrate": str(maxrate),
         "bufsize": str(maxrate * SOURCE_BITRATE_CAP_BUFFER_RATIO),

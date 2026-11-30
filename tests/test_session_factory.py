@@ -224,12 +224,14 @@ def test_a_session_without_a_restoration_model_loads_no_model() -> None:
         ({"sharpen_strength": 0.3}, {}, True),
         ({"deinterlace": "fast"}, {"interlaced_field_order": "tff"}, True),
         ({"deinterlace": "fast"}, {}, False),
+        ({"deinterlace": "double"}, {"interlaced_field_order": "tff"}, True),
+        ({"deinterlace": "double"}, {}, False),
         ({"retarget_high_fps": True}, {"fps": 60}, True),
         ({"retarget_high_fps": True}, {}, False),
     ],
     ids=[
         "nothing", "frame-generation", "upscale", "already-tall", "lut", "sharpen", "interlaced", "progressive",
-        "60-fps", "24-fps",
+        "interlaced-double", "progressive-double", "60-fps", "24-fps",
     ],
 )
 def test_changes_whole_video(overrides, metadata, changes) -> None:
@@ -260,7 +262,7 @@ def _auto_split(config, *, samples, validate=None, plan_error=None, max_b_frames
     progress = MagicMock()
     with (
         TemporaryDirectory() as temp,
-        patch("jasna.media.probe.restoration_metadata", return_value=MagicMock(codec_name="h264" if max_b_frames else "hevc", duration=6.0, num_frames=180, time_base=Fraction(1,30), interlaced_field_order=None)),
+        patch("jasna.media.probe.restoration_metadata", return_value=MagicMock(codec_name="h264" if max_b_frames else "hevc", duration=6.0, num_frames=180, time_base=Fraction(1,30), interlaced_field_order=None, field_rate=False)),
         patch("jasna.media.splice.validate_smart_render", side_effect=validate),
         patch(
             "jasna.media.splice.probe_keyframes",

@@ -77,7 +77,13 @@ jasna --input input.mp4 --output output.mp4 --fmp4
 jasna --input old_tape.mkv --output out.mkv --deinterlace fast
 ```
 
-通常の（プログレッシブ）動画は変更されません。フレームレートも変わりません。
+`高速・フレームレート2倍`（`double`）は各フィールドを1フレームにします。動きが滑らかになり、フレーム数は2倍（25 fps が 50 fps）になり、処理時間も約2倍かかります。[選択した区間](segments.md)とは併用できません。
+
+```bash
+jasna --input old_tape.mkv --output out.mkv --deinterlace double
+```
+
+通常の（プログレッシブ）動画は変更されません。`高速` ではフレームレートも変わりません。
 映像の確認のため、ジョブの開始が 1〜2 秒遅くなります。細い線が動く CG はインターレースと判断されることがあります。その場合は `オフ` にしてください。
 
 ## カラー LUT

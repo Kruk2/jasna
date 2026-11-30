@@ -91,7 +91,7 @@ Jasna は指定した区間を復元し、残りをコピーします。動画�
   区間だけです。CPU の[ビデオエンコーダー](advanced_processing.md#ビデオエンコーダー)では
   すべてのファイルがそうなり、LTX の区間は使えません。
 - `--restoration-model-name ltx` を指定すると、すべての区間が LTX を使います。
-- `--retarget-high-fps`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--upscale` とは併用できません。
+- `--retarget-high-fps`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--deinterlace double`、`--upscale` とは併用できません。
 
 入力が使えない場合、Jasna は処理を始める前にエラーで止まります。
 
@@ -108,7 +108,7 @@ jasna --input videos/ --output restored/ --restoration-model-name ltx --ltx-auto
 数値はモザイクの大きさで、動画の高さに対する % です。出力は元動画の
 コーデックのままです。それが `--codec` と違う場合、`--cq` と `--encoder-settings`
 は使われません。一部だけを処理できない動画は、全体を LTX で復元します。
-`--segments`、`--fmp4`、`--frame-generation`、`--upscale` とは併用できません。
+`--segments`、`--fmp4`、`--frame-generation`、`--deinterlace double`、`--upscale` とは併用できません。
 
 ## 作業ディレクトリ
 

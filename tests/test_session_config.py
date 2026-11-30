@@ -61,6 +61,14 @@ def test_gui_defaults_match_cli_defaults() -> None:
     assert build_parser().parse_args(["--input", "a.mp4"]).video_encoder == AppSettings().video_encoder
 
 
+def test_gui_and_cli_map_double_rate_deinterlacing_alike() -> None:
+    cli = _cli_config(["--deinterlace", "double"])
+    gui = gui_session_config(AppSettings(deinterlace="double"))
+
+    assert cli.deinterlace == "double"
+    assert replace(cli, disable_progress=True) == gui
+
+
 def test_gui_image_defaults_match_cli_defaults() -> None:
     args = build_parser().parse_args(["--input", "a.png", "--output", "b.png"])
     gui = AppSettings()

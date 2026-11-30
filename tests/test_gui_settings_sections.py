@@ -124,6 +124,7 @@ _NON_DEFAULT_SETTINGS = AppSettings(
             encoder_cq=28,
             upscale_model="span",
             upscale_height=1080,
+            deinterlace="double",
         ),
         replace(AppSettings(), restoration_model="none", frame_generation="2x", encoder_cq=28),
     ],

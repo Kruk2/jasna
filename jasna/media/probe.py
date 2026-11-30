@@ -59,6 +59,22 @@ class VideoMetadata:
     spherical_projection: str = ""
     video_bitrate: int = 0
     interlaced_field_order: FieldOrder | None = None
+    field_rate: bool = False
+    """Each field of the interlaced picture is a frame of its own (double-rate deinterlacing):
+    ``time_base`` is half the file's, so ``start_pts``, the frame rates and ``num_frames`` count
+    fields. The ``coded_*`` properties give the file's own values."""
+
+    @property
+    def coded_time_base(self) -> Fraction:
+        return self.time_base * 2 if self.field_rate else self.time_base
+
+    @property
+    def coded_start_pts(self) -> int:
+        return self.start_pts // 2 if self.field_rate else self.start_pts
+
+    @property
+    def coded_num_frames(self) -> int:
+        return self.num_frames // 2 if self.field_rate else self.num_frames
 
     @property
     def mean_fps(self) -> float:
@@ -222,7 +238,7 @@ def combed_field_order(path: str, start_pts: int, time_base: Fraction, duration:
                     left = max(0, (luma.shape[1] - _COMB_SAMPLE_WIDTH) // 2)
                     lumas.append(luma[:, left:left + _COMB_SAMPLE_WIDTH])
                 for index in range(1, len(lumas) - 1):
-                    rebuilt = bwdif_plane(lumas[index - 1], lumas[index], lumas[index + 1], 0, 255, 1)
+                    rebuilt = bwdif_plane(lumas[index - 1], lumas[index], lumas[index + 1], 0, False, False, 255, 1)
                     helped += _comb_ratio(lumas[index]) - _comb_ratio(rebuilt) > _COMB_RATIO_DROP
                     judged += 1
         finally:
@@ -302,9 +318,25 @@ def get_video_meta_data(path: str) -> VideoMetadata:
 
 def restoration_metadata(path: str, deinterlace: DeinterlaceName) -> VideoMetadata:
     """The probe result a restoration job reads the video with: with deinterlacing on, it also
-    says whether the picture is interlaced, which takes a second or two of decoding."""
+    says whether the picture is interlaced, which takes a second or two of decoding. With
+    ``double`` an interlaced video counts in fields (``VideoMetadata.field_rate``)."""
     metadata = get_video_meta_data(path)
     if deinterlace == "off" or metadata.video_height > _INTERLACED_MAX_HEIGHT:
         return metadata
     field_order = combed_field_order(path, metadata.start_pts, metadata.time_base, metadata.duration)
-    return replace(metadata, interlaced_field_order=field_order)
+    metadata = replace(metadata, interlaced_field_order=field_order)
+    return field_rate_metadata(metadata) if deinterlace == "double" and field_order is not None else metadata
+
+
+def field_rate_metadata(metadata: VideoMetadata) -> VideoMetadata:
+    """``metadata`` of an interlaced video counted in fields, one frame each."""
+    return replace(
+        metadata,
+        field_rate=True,
+        time_base=metadata.time_base / 2,
+        start_pts=metadata.start_pts * 2,
+        video_fps=metadata.video_fps * 2,
+        average_fps=metadata.average_fps * 2,
+        video_fps_exact=metadata.video_fps_exact * 2,
+        num_frames=metadata.num_frames * 2,
+    )

@@ -183,29 +183,39 @@ def _deinterlaced_batches(
     converter: YuvToRgbConverter,
     batch_size: int,
     frame_stride: int,
+    field_rate: bool,
     device: torch.device,
     stream,
     new_batch,
 ) -> Iterator[tuple[torch.Tensor, list[int]]]:
     """RGB batches of the deinterlaced frames. ``written_pts`` writes every decoded frame into
     ``deinterlacer.slot()`` on ``stream`` and then yields its pts; every ``frame_stride``th frame
-    is rebuilt and converted, one frame behind the decoder."""
+    is rebuilt and converted, one frame behind the decoder. With ``field_rate`` each field is a
+    frame of its own, at FFmpeg's ``send_field`` pts in half the time base: ``2 * pts``, then the
+    sum of the frame's and the next frame's pts, so the last field ends where the source does."""
     height, width = deinterlacer.height, deinterlacer.width
+    output_index = 0
+
+    def rebuilt(pts: int, next_pts: int) -> Iterator[int]:
+        nonlocal output_index
+        for field, field_pts in enumerate((2 * pts, pts + next_pts) if field_rate else (pts,)):
+            if output_index % frame_stride == 0:
+                with stream_context(stream):
+                    deinterlacer.rebuild(field)
+                yield field_pts
+            output_index += 1
 
     def shown_pts() -> Iterator[int]:
-        previous = None
-        index = -1
-        for index, pts in enumerate(written_pts):
-            # Pushing frame ``index`` rebuilds frame ``index - 1``.
+        before = previous = None
+        for pts in written_pts:
             with stream_context(stream):
-                rebuilt = deinterlacer.push((index - 1) % frame_stride == 0)
-            if rebuilt:
-                yield previous
-            previous = pts
-        if index >= 0 and index % frame_stride == 0:
-            with stream_context(stream):
-                deinterlacer.finish()
-            yield previous
+                ready = deinterlacer.push()
+            if ready:
+                yield from rebuilt(previous, pts)
+            before, previous = previous, pts
+        if deinterlacer.finish():
+            # FFmpeg's next pts after the last frame: one more step of the last interval.
+            yield from rebuilt(previous, 2 * previous - (previous if before is None else before))
 
     shown = shown_pts()
     output = deinterlacer.output
@@ -324,7 +334,7 @@ class _ValiFrameSource:
         self.metadata = metadata
         self.frame_stride = frame_stride
         self.field_order = field_order
-        self.start_pts = metadata.start_pts
+        self.start_pts = metadata.coded_start_pts
         self._last_pts: int | None = None
         self.decoder = None
         self.surface = None
@@ -375,7 +385,7 @@ class _ValiFrameSource:
             return self._last_pts
         if details.info == self._vali.TaskExecInfo.END_OF_STREAM:
             return None
-        position = _position_in_file(self._last_pts, self.start_pts, self.metadata.time_base)
+        position = _position_in_file(self._last_pts, self.start_pts, self.metadata.coded_time_base)
         raise VideoDecodeError(
             f"Failed to decode {self.file}{position} ({details.info.name}): "
             f"{details.message or details.info.name}"
@@ -430,7 +440,7 @@ class _ValiFrameSource:
 
         yield from _deinterlaced_batches(
             written_pts(), deinterlacer, converter, self.batch_size, self.frame_stride,
-            self.device, self.stream, _empty_batch,
+            self.metadata.field_rate, self.device, self.stream, _empty_batch,
         )
 
     def _shown_pts(self, seek_ts: float | None, frame_stride: int) -> Iterator[int]:
@@ -445,7 +455,7 @@ class _ValiFrameSource:
         if seek_ts == 0 and self._first_pts is not None:
             seek_ts = None
         if seek_ts is not None:
-            start_pts, time_base = self.metadata.start_pts, self.metadata.time_base
+            start_pts, time_base = self.metadata.coded_start_pts, self.metadata.coded_time_base
             with av.open(self.file, metadata_errors="replace") as container:
                 seek_pts = keyframe_seek_pts(
                     container, container.streams.video[0], _first_shown_pts(seek_ts, start_pts, time_base)
@@ -456,7 +466,7 @@ class _ValiFrameSource:
         return _shown_frames(
             self._decoded_pts(seek_ctx),
             lambda pts: pts,
-            _first_shown_pts(seek_ts, self.metadata.start_pts, self.metadata.time_base),
+            _first_shown_pts(seek_ts, self.metadata.coded_start_pts, self.metadata.coded_time_base),
             frame_stride,
         )
 
@@ -540,7 +550,7 @@ class _PyAvFrameSource:
     def start_pts(self) -> int:
         return resolve_video_start_pts(
             self.video_stream.start_time,
-            self.metadata.start_pts,
+            self.metadata.coded_start_pts,
         )
 
     def _setup_amf_decoder(self, source_ctx) -> None:
@@ -801,7 +811,7 @@ class _PyAvFrameSource:
         new_batch = _empty_batch_on if self.vendor is AcceleratorVendor.AMD else _empty_batch
         yield from _deinterlaced_batches(
             written_pts(), deinterlacer, converter, self.batch_size, self.frame_stride,
-            self.device, stream, new_batch,
+            self.metadata.field_rate, self.device, stream, new_batch,
         )
 
     def _frames_hardware(self, decoded, group: list) -> Iterator[tuple[torch.Tensor, list[int]]]:
@@ -1018,7 +1028,8 @@ class VideoReader:
 
     @property
     def start_pts(self) -> int:
-        return self._source.start_pts
+        """In the units of the pts ``frames()`` yields, which count fields with ``field_rate``."""
+        return self._source.start_pts * (2 if self.metadata.field_rate else 1)
 
     def __exit__(self, exc_type, exc_value, traceback):
         if isinstance(self._source, _PyAvFrameSource):

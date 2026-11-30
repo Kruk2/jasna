@@ -65,7 +65,13 @@ Jasna 会查看画面本身来找到这类视频（即使文件标记为逐行�
 jasna --input old_tape.mkv --output out.mkv --deinterlace fast
 ```
 
-普通（逐行）视频不会被改动，帧率也保持不变。
+`快速，帧率翻倍`（`double`）会把每一场变成一帧：动作更流畅，帧数翻倍（25 fps 变成 50 fps），任务耗时约为两倍。不能与[选定区间](segments.md)一起使用。
+
+```bash
+jasna --input old_tape.mkv --output out.mkv --deinterlace double
+```
+
+普通（逐行）视频不会被改动。选 `快速` 时帧率保持不变。
 检查画面会让任务晚一两秒开始。带有细线移动的电脑图形可能被误判为隔行视频，这时请选 `关闭`。
 
 ## 色彩 LUT

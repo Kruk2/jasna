@@ -80,8 +80,17 @@ while it reads them, so detection and restoration see a clean picture. It is
 jasna --input old_tape.mkv --output out.mkv --deinterlace fast
 ```
 
-Normal (progressive) videos are not changed. The frame rate stays the same.
-Checking the picture adds a second or two before a job starts. Computer
+`Fast, double frame rate` (`double`) turns each half-picture (field) into a
+frame of its own: motion looks smoother, the video gets twice the frames (25 fps becomes 50 fps)
+and the job takes about twice as long. It can't be used with
+[selected ranges](segments.md).
+
+```bash
+jasna --input old_tape.mkv --output out.mkv --deinterlace double
+```
+
+Normal (progressive) videos are not changed. With `Fast` the frame rate stays
+the same. Checking the picture adds a second or two before a job starts. Computer
 graphics with thin moving lines can be taken for interlaced video; set `Off`
 for those.
 

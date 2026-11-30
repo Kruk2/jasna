@@ -1,9 +1,10 @@
 """Deinterlacing of NV12/P010 frames on the GPU with bwdif.
 
-bwdif is FFmpeg's "Bob Weaver" deinterlacer (LGPL, by Thomas Mundt), ported here at one output
-frame per input frame: each frame keeps its first field and rebuilds the other one from the
-fields before and after it. Every rebuilt sample reads only its own column, so the interleaved
-UV plane of NV12/P010 is filtered like the planar U and V planes FFmpeg sees.
+bwdif is FFmpeg's "Bob Weaver" deinterlacer (LGPL, by Thomas Mundt), ported here: each output
+frame keeps one field of a decoded frame and rebuilds the other one from the fields before and
+after it. Single rate keeps each frame's first field; double rate makes a frame of each field.
+Every rebuilt sample reads only its own column, so the interleaved UV plane of NV12/P010 is
+filtered like the planar U and V planes FFmpeg sees.
 
 GPUs with precompiled kernels run ``deinterlace.cu``; others use the Torch implementation here,
 which gives identical results.
@@ -40,16 +41,24 @@ def bwdif_plane(
     cur: torch.Tensor,
     next_: torch.Tensor,
     kept_parity: int,
+    second_field: bool,
+    intra: bool,
     peak: int,
     sample_bytes: int,
 ) -> torch.Tensor:
     """One int32 plane of ``cur`` with the rows of parity ``1 - kept_parity`` rebuilt from ``prev``,
-    ``cur`` and ``next_``, bit-exact with FFmpeg's ``bwdif=mode=send_frame:deint=all``.
+    ``cur`` and ``next_``, bit-exact with FFmpeg's ``bwdif`` with ``deint=all``.
 
-    The last frame passes itself as ``next_``. The first frame has no ``prev``: FFmpeg then
-    interpolates from ``cur`` alone, except within three rows of the top and bottom, which it
-    filters with ``cur`` as ``prev``. FFmpeg's row bounds count ``sample_bytes`` (1 for 8-bit,
-    2 for 16-bit storage) as rows; that quirk is kept so the output matches it exactly."""
+    ``second_field`` says that the kept rows are ``cur``'s second field in time: the rebuilt field
+    then lies between ``cur``'s and ``next_``'s copy of it instead of ``prev``'s and ``cur``'s.
+    Single-rate output (``mode=send_frame``) keeps the first field; double-rate output
+    (``mode=send_field``) also keeps the second one in a frame of its own.
+
+    The last frame passes itself as ``next_``; the first frame has no ``prev`` and filters with
+    ``cur`` in its place. ``intra`` (FFmpeg's first field of the first frame, and the second field
+    of the last one at double rate) interpolates from ``cur`` alone, except within three rows of
+    the top and bottom. FFmpeg's row bounds count ``sample_bytes`` (1 for 8-bit, 2 for 16-bit
+    storage) as rows; that quirk is kept so the output matches it exactly."""
     height = cur.shape[0]
     out = cur.clone()
     y = torch.arange(1 - kept_parity, height, 2, device=cur.device)
@@ -65,22 +74,21 @@ def bwdif_plane(
     edge = ((y < 4) | (y + 5 > height))[:, None]
     spatial = (~((y < 2) | (y + 3 > height)))[:, None]
     sp0, sp1 = _COEF_SP
-    first_frame = prev is None
-    if first_frame:
+    if prev is None:
         prev = cur
+    # The two copies of the rebuilt field around it in time: FFmpeg's prev2 and next2.
+    early, late = (cur, next_) if second_field else (prev, cur)
 
-    # In single-rate output the rebuilt field lies between the previous frame's and this
-    # frame's copy of it: FFmpeg's prev2/next2 are prev and cur.
     c, e = _rows(m1, cur), _rows(p1, cur)
-    prev0, cur0 = _rows(y, prev), _rows(y, cur)
-    d = (prev0 + cur0) >> 1
-    temporal_diff0 = (prev0 - cur0).abs()
+    early0, late0 = _rows(y, early), _rows(y, late)
+    d = (early0 + late0) >> 1
+    temporal_diff0 = (early0 - late0).abs()
     temporal_diff1 = ((_rows(m1, prev) - c).abs() + (_rows(p1, prev) - e).abs()) >> 1
     temporal_diff2 = ((_rows(m1, next_) - c).abs() + (_rows(p1, next_) - e).abs()) >> 1
     diff = torch.maximum(torch.maximum(temporal_diff0 >> 1, temporal_diff1), temporal_diff2)
 
-    above2 = _rows(m2, prev) + _rows(m2, cur)
-    below2 = _rows(p2, prev) + _rows(p2, cur)
+    above2 = _rows(m2, early) + _rows(m2, late)
+    below2 = _rows(p2, early) + _rows(p2, late)
     b = (above2 >> 1) - c
     f = (below2 >> 1) - e
     dc, de = d - c, d - e
@@ -93,9 +101,9 @@ def bwdif_plane(
     lf0, lf1 = _COEF_LF
     hf0, hf1, hf2 = _COEF_HF
     high_frequency = (
-        hf0 * (prev0 + cur0)
+        hf0 * (early0 + late0)
         - hf1 * (above2 + below2)
-        + hf2 * (_rows(m4, prev) + _rows(m4, cur) + _rows(p4, prev) + _rows(p4, cur))
+        + hf2 * (_rows(m4, early) + _rows(m4, late) + _rows(p4, early) + _rows(p4, late))
     ) >> 2
     line = torch.where(
         (c - e).abs() > temporal_diff0,
@@ -106,7 +114,7 @@ def bwdif_plane(
     interpol = torch.minimum(torch.maximum(interpol, d - bound), d + bound).clamp(0, peak)
     rebuilt = torch.where(diff == 0, d, interpol)
 
-    if first_frame:
+    if intra:
         intra_m3 = torch.where(y > 3 * reach - 1, y - 3, y + 1).clamp(0, last)
         intra_p3 = torch.where(y + 3 * reach < height, y + 3, y - 1).clamp(0, last)
         intra = (sp0 * (c + e) - sp1 * (_rows(intra_m3, cur) + _rows(intra_p3, cur))) >> 13
@@ -118,17 +126,19 @@ def bwdif_plane(
 
 _DEINTERLACE_ARG_TYPES = (
     ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64,
-    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
 )
 
 
 class Deinterlacer:
     """bwdif over a run of decoded NV12/P010 frames, one frame behind the input.
 
-    Each decoded frame is written into ``slot()``, then ``push()`` rebuilds the frame before it
-    into ``output``; ``finish()`` rebuilds the last one. ``output`` holds one frame at a time, so
-    use it before the next ``push()``. Everything runs on the current stream: keep the writes,
-    the pushes and the reads of ``output`` on one stream."""
+    Each decoded frame is written into ``slot()``, then ``push()`` takes it; once the frame
+    before it is complete, ``rebuild(field)`` rebuilds that frame into ``output`` keeping its
+    first (0) or second (1) field in time. ``finish()`` makes the last pushed frame the one to
+    rebuild. ``output`` holds one frame at a time, so use it before the next ``rebuild()``.
+    Everything runs on the current stream: keep the writes, the rebuilds and the reads of
+    ``output`` on one stream."""
 
     def __init__(
         self, height: int, width: int, is_10bit: bool, field_order: FieldOrder, device: torch.device
@@ -140,8 +150,9 @@ class Deinterlacer:
         rows = height + height // 2
         self._frames = torch.empty((3, rows, width), dtype=dtype, device=device)
         self.output = torch.empty((rows, width), dtype=dtype, device=device)
-        self._kept_parity = 0 if field_order == "tff" else 1
+        self._first_parity = 0 if field_order == "tff" else 1
         self._pushed = 0
+        self._finished = False
         self._kernel = (
             Kernel(_KERNEL_MODULE, "bwdif_p010" if is_10bit else "bwdif_nv12", _DEINTERLACE_ARG_TYPES)
             if has_precompiled_kernels(device)
@@ -152,35 +163,35 @@ class Deinterlacer:
         """Where the next decoded frame goes: the luma rows, then the interleaved chroma rows."""
         return self._frames[self._pushed % 3]
 
-    def push(self, produce: bool) -> bool:
-        """Take the frame written into ``slot()``. True when ``output`` now holds the frame
-        before it and ``produce`` is set; a frame nobody reads is not rebuilt."""
+    def push(self) -> bool:
+        """Take the frame written into ``slot()``. True when the frame before it can be rebuilt."""
         self._pushed += 1
-        if self._pushed < 2:
-            return False
-        if produce:
-            self._rebuild(self._pushed - 2, self._pushed - 1)
-        return produce
+        return self._pushed >= 2
 
     def finish(self) -> bool:
-        """Rebuild the last pushed frame into ``output``; False when nothing was pushed."""
-        if self._pushed == 0:
-            return False
-        self._rebuild(self._pushed - 1, self._pushed - 1)
-        return True
+        """Make the last pushed frame the one to rebuild; False when nothing was pushed."""
+        self._finished = True
+        return self._pushed > 0
 
-    def _rebuild(self, index: int, next_index: int) -> None:
+    def rebuild(self, field: int) -> None:
+        """Rebuild the frame before the last pushed one (after ``finish()``, the last one) into
+        ``output``, keeping its ``field``: 0 for its first field in time, 1 for its second."""
+        index = self._pushed - 1 if self._finished else self._pushed - 2
         first_frame = index == 0
-        prev = self._frames[(index - 1) % 3]
+        second_field = field == 1
+        # FFmpeg interpolates within the field where no copy of the other field lies on one side.
+        intra = (first_frame and not second_field) or (self._finished and second_field)
         cur = self._frames[index % 3]
-        next_ = self._frames[next_index % 3]
+        prev = cur if first_frame else self._frames[(index - 1) % 3]
+        next_ = self._frames[min(index + 1, self._pushed - 1) % 3]
+        kept_parity = self._first_parity ^ field
         if self._kernel is not None:
             self._kernel.launch(
                 (grid_size(self.width, _BLOCK_WIDTH), grid_size(cur.shape[0], _BLOCK_HEIGHT), 1),
                 (_BLOCK_WIDTH, _BLOCK_HEIGHT, 1),
                 (
                     prev.data_ptr(), cur.data_ptr(), next_.data_ptr(), self.output.data_ptr(),
-                    self.output.stride(0), self.height, self.width, self._kept_parity, int(first_frame),
+                    self.output.stride(0), self.height, self.width, kept_parity, int(second_field), int(intra),
                 ),
                 torch.cuda.current_stream(cur.device).cuda_stream,
             )
@@ -189,7 +200,5 @@ class Deinterlacer:
         peak, sample_bytes = (1023, 2) if self.is_10bit else (255, 1)
         for rows in (slice(0, self.height), slice(self.height, None)):
             planes = [frame[rows].to(torch.int32) >> shift for frame in (prev, cur, next_)]
-            rebuilt = bwdif_plane(
-                None if first_frame else planes[0], planes[1], planes[2], self._kept_parity, peak, sample_bytes
-            )
+            rebuilt = bwdif_plane(*planes, kept_parity, second_field, intra, peak, sample_bytes)
             self.output[rows].copy_(rebuilt << shift)
