@@ -129,6 +129,7 @@ def test_unreadable_saved_queue_restores_nothing(user_config_dir, tmp_path, cont
 def test_queue_comes_back_in_a_new_window(make_jasna_app, tmp_path) -> None:
     first = make_jasna_app()
     first._preset_manager.create_preset("Night", AppSettings(restoration_model="none"))
+    first._offer_presets()
     videos = [_video(tmp_path / name) for name in ("b.mp4", "a.mp4", "c.mp4")]
     segments = (SegmentRange(1, 2, SegmentRestoration("ltx", 3)),)
     first._queue_panel.add_jobs([

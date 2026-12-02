@@ -120,6 +120,15 @@ def test_preset_for_all_pending_leaves_running_and_finished_videos_alone(tk_root
     assert panel._job_widgets[1]._preset_menu.get() == "Night"
 
 
+def test_a_video_queued_with_a_deleted_preset_uses_the_current_settings(tk_root) -> None:
+    panel = _queue(tk_root)
+
+    panel.add_jobs([JobItem(Path("/tmp/a.mp4"), preset="Gone"), JobItem(Path("/tmp/b.mp4"), preset="Night")])
+
+    assert [job.preset for job in panel.get_jobs()] == [None, "Night"]
+    assert panel._job_widgets[0]._preset_menu.get() == t("queue_preset_current")
+
+
 def test_deleting_a_preset_moves_its_videos_back_to_the_current_settings(jasna_app, tmp_path, monkeypatch) -> None:
     video = tmp_path / "a.mp4"
     video.write_bytes(b"")

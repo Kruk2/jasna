@@ -329,6 +329,7 @@ class QueuePanel(ctk.CTkFrame):
         added = self._queue.add_unique(jobs)
         if not added:
             return added
+        self._unpin_unknown_presets(added)
         first_index = len(self._queue) - len(added)
         for index, job in enumerate(added, first_index):
             output_path = self._get_output_path(job.path)
@@ -395,15 +396,20 @@ class QueuePanel(ctk.CTkFrame):
         """Offer these presets on every row; rows pinned to a preset that is gone follow the
         settings panel again."""
         self._preset_names = list(names)
+        orphaned = self._unpin_unknown_presets(self._queue)
+        self._render_page()
+        if orphaned and self._on_jobs_changed:
+            self._on_jobs_changed()
+
+    def _unpin_unknown_presets(self, jobs: Iterable[JobItem]) -> int:
+        """Jobs pinned to a preset that is gone follow the settings panel again; returns how many."""
         orphaned = [
-            job for job in self._queue
+            job for job in jobs
             if job.preset is not None and job.preset not in self._preset_names and job.try_set_preset(None)
         ]
-        self._render_page()
         if orphaned:
             logger.info("%d queued videos use the current settings again: their preset is gone", len(orphaned))
-            if self._on_jobs_changed:
-                self._on_jobs_changed()
+        return len(orphaned)
 
     def _set_job_preset(self, job: JobItem, preset: str | None) -> None:
         pinned = job.status is JobStatus.PENDING and job.try_set_preset(preset)

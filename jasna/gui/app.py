@@ -477,7 +477,6 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         """Runs once the log panel shows logs, before anything may save over the saved queue."""
         self._queue_restored = True
         self._queue_panel.add_jobs(saved_queue.load_queue())
-        self._offer_presets()
 
     def _offer_presets(self):
         factory, user = self._preset_manager.get_all_preset_names()
