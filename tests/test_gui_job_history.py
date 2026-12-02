@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime
 from pathlib import Path
 
 import customtkinter as ctk
+import pytest
 
 from jasna.gui import job_history
 from jasna.gui.components import ConfirmDialog
@@ -90,6 +92,41 @@ def test_unreadable_history_reads_as_empty_with_a_warning(user_config_dir, caplo
     with caplog.at_level(logging.WARNING):
         assert load_history() == []
     assert "Could not read the job history" in caplog.text
+
+
+def test_a_bad_entry_is_dropped_and_the_others_kept(user_config_dir, tmp_path, caplog) -> None:
+    kept = _entry(tmp_path, "a.mp4")
+    add_to_history(kept)
+    data = json.loads(get_history_path().read_text(encoding="utf-8"))
+    data["entries"].append({"input": "b.mp4"})
+    get_history_path().write_text(json.dumps(data), encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING):
+        assert load_history() == [kept]
+    assert "Dropped an unreadable job history entry" in caplog.text
+
+
+@pytest.mark.parametrize("content", ["{not json", '{"format": 99, "entries": []}'], ids=["broken", "newer-format"])
+def test_an_unreadable_history_is_moved_aside_before_the_next_job_is_saved(user_config_dir, tmp_path, content) -> None:
+    path = get_history_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(content, encoding="utf-8")
+    entry = _entry(tmp_path, "a.mp4")
+
+    add_to_history(entry)
+
+    assert load_history() == [entry]
+    assert path.with_name("history.json.bad").read_text(encoding="utf-8") == content
+
+
+def test_a_history_folder_that_cannot_be_made_is_only_logged(user_config_dir, tmp_path, caplog) -> None:
+    user_config_dir.parent.mkdir(parents=True)
+    user_config_dir.write_bytes(b"")
+
+    with caplog.at_level(logging.WARNING):
+        add_to_history(_entry(tmp_path, "a.mp4"))
+
+    assert "Could not save the job history" in caplog.text
 
 
 def test_failed_job_keeps_the_first_error_line_and_its_log_only_when_written(tmp_path) -> None:

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -96,27 +97,42 @@ def format_period(started_at: float, ended_at: float) -> str:
     return f"{start:%Y-%m-%d %H:%M} → {end:{end_format}}"
 
 
+_UNREADABLE = (OSError, ValueError, KeyError, TypeError)
+
+
+def _read_history(path: Path) -> list[HistoryEntry]:
+    """Newest first, without the entries that cannot be read (logged); raises one of ``_UNREADABLE``
+    when the file cannot be read as a whole."""
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if data["format"] != HISTORY_FORMAT:
+        raise ValueError(f"unknown history format {data['format']!r}")
+    entries = []
+    for raw in data["entries"]:
+        try:
+            entries.append(entry_from_dict(raw))
+        except _UNREADABLE as e:
+            logger.warning("Dropped an unreadable job history entry in %s: %s", path, e)
+    return entries
+
+
 def load_history() -> list[HistoryEntry]:
     """Newest first; empty when nothing was saved or the file cannot be read."""
     path = get_history_path()
     if not path.exists():
         return []
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if data["format"] != HISTORY_FORMAT:
-            raise ValueError(f"unknown history format {data['format']!r}")
-        return [entry_from_dict(entry) for entry in data["entries"]]
-    except (OSError, ValueError, KeyError, TypeError) as e:
+        return _read_history(path)
+    except _UNREADABLE as e:
         logger.warning("Could not read the job history from %s, starting with an empty history: %s", path, e)
         return []
 
 
 def _save_history(entries: list[HistoryEntry]) -> None:
     path = get_history_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
     data = {"format": HISTORY_FORMAT, "entries": [entry_to_dict(entry) for entry in entries]}
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         with os_utils.atomic_write(path, "wb") as f:
             f.write(json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"))
     except OSError as e:
@@ -124,7 +140,21 @@ def _save_history(entries: list[HistoryEntry]) -> None:
 
 
 def add_to_history(entry: HistoryEntry) -> None:
-    _save_history([entry, *load_history()][:HISTORY_LIMIT])
+    """Puts ``entry`` first; a history file that cannot be read is moved aside to history.json.bad first."""
+    path = get_history_path()
+    entries = []
+    if path.exists():
+        try:
+            entries = _read_history(path)
+        except _UNREADABLE as e:
+            kept = path.with_name(path.name + ".bad")
+            try:
+                os.replace(path, kept)
+            except OSError as move_error:
+                logger.warning("Could not save the job history: %s cannot be read (%s) or moved: %s", path, e, move_error)
+                return
+            logger.warning("Could not read the job history from %s (%s); it was moved to %s", path, e, kept)
+    _save_history([entry, *entries][:HISTORY_LIMIT])
 
 
 def clear_history() -> None:
