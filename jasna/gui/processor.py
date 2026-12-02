@@ -287,10 +287,12 @@ class Processor:
         
         try:
             resumed_output = None
+            config = None  # a video job's job_config, made once so the saved-work lookup and the run pick one encoder
             if not is_image:
                 root = Path(settings.working_directory) if settings.working_directory else output_path.parent
                 if resume_directories(root, output_path):
-                    resumed_output = find_resume_output(job_config(settings), input_path, output_path, segments)
+                    config = job_config(settings)
+                    resumed_output = find_resume_output(config, input_path, output_path, segments)
             if resumed_output is not None:
                 output_path = resumed_output
             # Handle file conflict based on settings
@@ -323,7 +325,9 @@ class Processor:
             else:
                 self._close_image_session()
             job.unfinished_output = output_path
-            self._run_pipeline(job, input_path, output_path, segments=segments, settings=settings)
+            if not is_image and config is None:
+                config = job_config(settings)
+            self._run_pipeline(job, input_path, output_path, segments=segments, settings=settings, config=config)
             if not is_image:
                 self._run_post_export_video_command(input_path, output_path, settings.post_export_video_command)
 
@@ -393,12 +397,14 @@ class Processor:
         *,
         segments: tuple,
         settings: AppSettings,
+        config: SessionConfig | None,
     ):
-        """Run one job; raises ProcessingStopped when the user stopped it."""
-        if media_files.is_image(input_path):
+        """Run one job (``config``: a video job's ``job_config``, None for an image); raises ProcessingStopped when
+        the user stopped it."""
+        if config is None:
             self._run_image_job(job.id, input_path, output_path, settings)
         else:
-            self._run_video_job(job, input_path, output_path, segments=segments, settings=settings)
+            self._run_video_job(job, input_path, output_path, segments=segments, settings=settings, config=config)
 
     def _ensure_video_session(self, settings: AppSettings) -> RestorationSession:
         """Compile engines + build the BasicVSR++ (and optional secondary) restorer
@@ -411,7 +417,7 @@ class Processor:
 
         return self._video_sessions.get(settings, build)
 
-    def _run_video_job(self, job: JobItem, input_path, output_path, *, segments, settings):
+    def _run_video_job(self, job: JobItem, input_path, output_path, *, segments, settings, config):
         def replaces_outdated_progress(error: ResumeMismatchError) -> bool:
             if not self._replaces_outdated_progress(error, settings.saved_progress_conflict):
                 return False
@@ -419,7 +425,9 @@ class Processor:
             return True
 
         run_with_resume_prompt(
-            lambda: self._run_video_pipeline(job.id, input_path, output_path, segments=segments, settings=settings),
+            lambda: self._run_video_pipeline(
+                job.id, input_path, output_path, segments=segments, settings=settings, config=config
+            ),
             replaces_outdated_progress,
         )
 
@@ -456,10 +464,10 @@ class Processor:
         *,
         segments: tuple,
         settings: AppSettings,
+        config: SessionConfig,
     ):
         if self._stop_event.is_set():
             raise ProcessingStopped("Processing stopped")
-        config = job_config(settings)
         segment_job = (
             plan_segment_job(config, input_path, splice_source(config, input_path, output_path), segments)
             if segments else None

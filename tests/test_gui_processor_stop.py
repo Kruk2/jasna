@@ -1,4 +1,5 @@
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -353,3 +354,25 @@ def test_overwrite_never_writes_over_the_input(tmp_path, fake_job_pipelines):
 
     assert [pipeline.output_path for pipeline in fake_job_pipelines.built] == [tmp_path / "clip (1).mp4"]
     assert job.status is JobStatus.COMPLETED
+
+
+def test_the_saved_work_lookup_and_the_run_use_the_same_job_config(tmp_path, fake_job_pipelines, monkeypatch):
+    from jasna.gui import processor as processor_module
+
+    real_job_config = processor_module.job_config
+    monkeypatch.setattr(processor_module, "job_config", lambda settings: replace(real_job_config(settings)))
+    monkeypatch.setattr(processor_module, "resume_directories", lambda _root, _output: True)
+    looked_up, built = [], []
+    monkeypatch.setattr(
+        processor_module, "find_resume_output", lambda config, *_args: looked_up.append(config)
+    )
+    build = fake_job_pipelines.build
+    monkeypatch.setattr(
+        processor_module, "build_job_pipeline", lambda config, *args, **kwargs: (built.append(config), build(config, *args, **kwargs))[1]
+    )
+    job = JobItem(path=tmp_path / "clip.mp4")
+
+    _run_queue(gui_processor(), [job], tmp_path, AppSettings())
+
+    assert job.status is JobStatus.COMPLETED
+    assert looked_up[0] is built[0]
