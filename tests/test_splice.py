@@ -303,8 +303,11 @@ def test_validation_accepts_supported_source_matched_codecs(codec: str) -> None:
     (AcceleratorVendor.AMD, "h264", 2160, 4320, True),
     (AcceleratorVendor.CPU, "h264", 4320, 2160, False),
     (AcceleratorVendor.NVIDIA, "hevc", 8192, 4096, False),
+    (AcceleratorVendor.NVIDIA, "hevc", 8640, 4320, True),
+    (AcceleratorVendor.AMD, "av1", 4320, 8640, True),
+    (AcceleratorVendor.CPU, "hevc", 8640, 4320, False),
 ])
-def test_validation_refuses_h264_past_the_gpu_encoder_size(vendor, codec, width, height, refused) -> None:
+def test_validation_refuses_sources_past_the_gpu_encoder_size(vendor, codec, width, height, refused) -> None:
     metadata = _metadata(codec, video_width=width, video_height=height)
     with pytest.raises(SmartRenderCompatibilityError, match="Restore the whole video") if refused else nullcontext():
         validate_smart_render(
