@@ -900,13 +900,15 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
 
 def limit_cuda_to_chosen_gpu() -> str | None:
     """Show CUDA only the graphics card picked in Options, so everything Jasna runs uses it as cuda:0.
-    Must run before CUDA starts. Returns the picked UUID when that card is gone (CUDA left as it is)."""
+    Must run before CUDA starts. Returns why that card can't be used (gone, or left out of the user's
+    ``CUDA_VISIBLE_DEVICES``), with CUDA left as it is."""
     chosen = read_settings().get(GPU_SETTING, AUTOMATIC_GPU)
     if chosen == AUTOMATIC_GPU:
         return None
-    if chosen not in (gpu.uuid for gpu in nvidia_gpus.read_nvidia_gpus(timeout=5.0)):
-        return chosen
-    os.environ["CUDA_VISIBLE_DEVICES"] = chosen
+    try:
+        nvidia_gpus.limit_cuda_to(chosen)
+    except nvidia_gpus.MissingGpuError as error:
+        return str(error)
     return None
 
 
@@ -914,7 +916,7 @@ def run_gui():
     """Entry point to run the GUI application."""
     from jasna.bootstrap import configure_process
     configure_process()
-    missing_gpu = limit_cuda_to_chosen_gpu()
+    unusable_gpu = limit_cuda_to_chosen_gpu()
 
     # Set up basic logging - will be connected to GUI after app creation
     logging.basicConfig(
@@ -943,8 +945,8 @@ def run_gui():
         return
     
     install_gui_logging(app._main_thread, app._log_panel)
-    if missing_gpu is not None:
-        logger.warning("The graphics card picked in Options (%s) was not found; Jasna picks one itself", missing_gpu)
+    if unusable_gpu is not None:
+        logger.warning("The graphics card picked in Options can't be used (%s); Jasna picks one itself", unusable_gpu)
 
     app.mainloop()
 

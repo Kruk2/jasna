@@ -106,16 +106,26 @@ def test_options_dialog_offers_a_gpu_choice_only_with_two_gpus(tk_root, user_con
 
 
 @pytest.mark.parametrize(
-    ("saved", "missing", "visible"),
-    [(None, None, None), ("GPU-4090", None, "GPU-4090"), ("GPU-gone", "GPU-gone", None)],
+    ("saved", "user_visible", "refused", "visible"),
+    [
+        (None, None, False, None),
+        ("GPU-4090", None, False, "GPU-4090"),
+        ("GPU-gone", None, True, None),
+        ("GPU-4090", "GPU-4090,GPU-5090", False, "GPU-4090"),
+        ("GPU-4090", "GPU-5090", True, "GPU-5090"),
+    ],
+    ids=["automatic", "picked", "gone", "inside-user-choice", "outside-user-choice"],
 )
-def test_limit_cuda_to_chosen_gpu(monkeypatch, user_config_dir, saved, missing, visible):
+def test_limit_cuda_to_chosen_gpu(monkeypatch, user_config_dir, saved, user_visible, refused, visible):
     if saved is not None:
         update_settings(gpu=saved)
-    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    if user_visible is None:
+        monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    else:
+        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", user_visible)
     monkeypatch.setattr(nvidia_gpus, "read_nvidia_gpus", lambda timeout: TWO_GPUS)
 
-    assert limit_cuda_to_chosen_gpu() == missing
+    assert (limit_cuda_to_chosen_gpu() is not None) is refused
     assert os.environ.get("CUDA_VISIBLE_DEVICES") == visible
 
 
