@@ -66,8 +66,8 @@ def test_options_dialog_disables_what_the_desktop_cannot_do(tk_root, user_config
 
 
 TWO_GPUS = (
-    NvidiaGpu("GPU-5090", "NVIDIA GeForce RTX 5090", 0, 0),
-    NvidiaGpu("GPU-4090", "NVIDIA GeForce RTX 4090", 0, 0),
+    NvidiaGpu("GPU-5090", "NVIDIA GeForce RTX 5090", 0, 0, 32),
+    NvidiaGpu("GPU-4090", "NVIDIA GeForce RTX 4090", 0, 0, 24),
 )
 
 
@@ -83,17 +83,19 @@ def test_options_dialog_saves_the_picked_gpu_and_shows_it_again(tk_root, user_co
     reopened.destroy()
 
 
-def test_the_gpu_menu_tells_cards_of_the_same_name_apart_by_their_uuid():
+def test_the_gpu_menu_shows_vram_and_tells_identical_cards_apart_by_their_uuid():
     gpus = (
-        NvidiaGpu("GPU-1111-aaaaaa", "NVIDIA GeForce RTX 4090", 0, 0),
-        NvidiaGpu("GPU-2222-bbbbbb", "NVIDIA GeForce RTX 4090", 0, 0),
-        NvidiaGpu("GPU-3333-cccccc", "NVIDIA GeForce RTX 5090", 0, 0),
+        NvidiaGpu("GPU-1111-aaaaaa", "NVIDIA GeForce RTX 4090", 0, 0, 24),
+        NvidiaGpu("GPU-2222-bbbbbb", "NVIDIA GeForce RTX 4090", 0, 0, 24),
+        NvidiaGpu("GPU-3333-cccccc", "NVIDIA GeForce RTX 4090", 0, 0, 48),
+        NvidiaGpu("GPU-4444-dddddd", "Tesla K80", 0, 0, 0),
     )
 
     assert gpu_labels(gpus) == {
-        "GPU-1111-aaaaaa": "NVIDIA GeForce RTX 4090 (aaaaaa)",
-        "GPU-2222-bbbbbb": "NVIDIA GeForce RTX 4090 (bbbbbb)",
-        "GPU-3333-cccccc": "NVIDIA GeForce RTX 5090",
+        "GPU-1111-aaaaaa": "NVIDIA GeForce RTX 4090, 24 GB (aaaaaa)",
+        "GPU-2222-bbbbbb": "NVIDIA GeForce RTX 4090, 24 GB (bbbbbb)",
+        "GPU-3333-cccccc": "NVIDIA GeForce RTX 4090, 48 GB",
+        "GPU-4444-dddddd": "Tesla K80",
     }
 
 

@@ -14,6 +14,8 @@ class NvidiaGpu:
     name: str
     gpu_util: int
     vram_util: int
+    vram_gb: int
+    """Total VRAM, rounded to whole GB; 0 when nvidia-smi can't read it."""
 
 
 def clamp_pct(value: float) -> int:
@@ -32,6 +34,13 @@ def _usage_pct(compute) -> int:
         return 0  # nvidia-smi prints [N/A] for usage some GPUs cannot report
 
 
+def _vram_gb(mem_total_mib: str) -> int:
+    try:
+        return round(float(mem_total_mib) / 1024)
+    except ValueError:
+        return 0
+
+
 def parse_nvidia_smi(stdout: str) -> tuple[NvidiaGpu, ...]:
     """The GPUs in ``nvidia-smi --query-gpu=uuid,name,utilization.gpu,memory.used,memory.total
     --format=csv,noheader,nounits`` output, in its (PCI bus) order. A GPU whose usage is unreadable
@@ -47,6 +56,7 @@ def parse_nvidia_smi(stdout: str) -> tuple[NvidiaGpu, ...]:
             name,
             _usage_pct(lambda: float(gpu_util)),
             _usage_pct(lambda: float(mem_used) / float(mem_total) * 100.0),
+            _vram_gb(mem_total),
         ))
     return tuple(gpus)
 

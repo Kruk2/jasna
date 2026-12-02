@@ -15,9 +15,9 @@ TWO_GPUS = (
 def test_parse_nvidia_smi_keeps_every_gpu_in_order_with_unreadable_usage_as_zero() -> None:
     unreadable = "GPU-old, Tesla K80, [N/A], [N/A], [N/A]\n\n"
     assert parse_nvidia_smi(unreadable + TWO_GPUS) == (
-        NvidiaGpu("GPU-old", "Tesla K80", 0, 0),
-        NvidiaGpu("GPU-5090", "NVIDIA GeForce RTX 5090", 85, 50),
-        NvidiaGpu("GPU-4090", "NVIDIA GeForce RTX 4090", 10, 25),
+        NvidiaGpu("GPU-old", "Tesla K80", 0, 0, 0),
+        NvidiaGpu("GPU-5090", "NVIDIA GeForce RTX 5090", 85, 50, 2),
+        NvidiaGpu("GPU-4090", "NVIDIA GeForce RTX 4090", 10, 25, 2),
     )
 
 

@@ -675,10 +675,16 @@ AUTOMATIC_GPU = ""
 
 
 def gpu_labels(nvidia_gpus) -> dict[str, str]:
-    """Menu label per GPU UUID: its name, with the end of its UUID when another GPU has the same name.
-    No index: nvidia-smi and CUDA number the GPUs differently."""
-    names = Counter(gpu.name for gpu in nvidia_gpus)
-    return {gpu.uuid: gpu.name if names[gpu.name] == 1 else f"{gpu.name} ({gpu.uuid[-6:]})" for gpu in nvidia_gpus}
+    """Menu label per GPU UUID: its name and VRAM, with the end of its UUID when another GPU has the
+    same name and VRAM. No index: nvidia-smi and CUDA number the GPUs differently."""
+    def described(gpu) -> str:
+        return f"{gpu.name}, {gpu.vram_gb} GB" if gpu.vram_gb else gpu.name
+
+    counts = Counter(described(gpu) for gpu in nvidia_gpus)
+    return {
+        gpu.uuid: described(gpu) if counts[described(gpu)] == 1 else f"{described(gpu)} ({gpu.uuid[-6:]})"
+        for gpu in nvidia_gpus
+    }
 
 
 class OptionsDialog(_Dialog):
