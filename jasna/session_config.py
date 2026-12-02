@@ -190,6 +190,10 @@ class SessionConfig:
             measured_fps=metadata.average_fps,
         )
 
+    def deinterlace_for(self, metadata: "VideoMetadata") -> DeinterlaceName:
+        """The deinterlacing that runs on ``metadata``'s video: off for a progressive source."""
+        return self.deinterlace if metadata.interlaced_field_order is not None else "off"
+
     def __post_init__(self) -> None:
         if (self.restoration_model_name == "none") != (self.restoration_model_path is None):
             raise ValueError("Only restoration model none has no restoration model path")

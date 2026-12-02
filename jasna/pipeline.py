@@ -384,7 +384,8 @@ class Pipeline:
         return frame_rate
 
     def _job_settings(
-        self, models: frozenset[RestorationModelName], *, ltx_large_canvas: bool | None, frame_rate: FrameRateRetarget
+        self, models: frozenset[RestorationModelName], metadata, *, ltx_large_canvas: bool | None,
+        frame_rate: FrameRateRetarget,
     ) -> dict[str, object]:
         default = job_restoration(self.config.restoration_model_name, self.config.ltx_seed)
         return job_settings(
@@ -395,6 +396,7 @@ class Pipeline:
             ltx_weights=self.ltx_files.transformer_name if "ltx" in models else None,
             ltx_large_canvas=ltx_large_canvas,
             frame_rate=frame_rate,
+            deinterlace=self.config.deinterlace_for(metadata),
         )
 
     def _video_encoder(self, metadata, frame_rate, settings: dict[str, object]) -> VideoEncoder:
@@ -456,6 +458,7 @@ class Pipeline:
             frame_rate,
             self._job_settings(
                 job_models(self.config.restoration_model_name, self.segments),
+                metadata,
                 ltx_large_canvas=None,
                 frame_rate=frame_rate,
             ),
@@ -505,7 +508,9 @@ class Pipeline:
             self.config.ltx_large_canvas, self._free_bytes_before_ltx, resume_dir,
             encoder_bytes=self._encoder_vram_bytes(metadata, smart_fragment=False),
         )
-        settings = self._job_settings(frozenset({"ltx"}), ltx_large_canvas=large_canvas, frame_rate=frame_rate)
+        settings = self._job_settings(
+            frozenset({"ltx"}), metadata, ltx_large_canvas=large_canvas, frame_rate=frame_rate
+        )
         encoder = self._video_encoder(metadata, frame_rate, settings)
         try:
             restore_video(
@@ -715,6 +720,7 @@ class Pipeline:
         comment = settings_comment(
             self._job_settings(
                 frozenset(segments[0].restoration.model for segments in segments_of.values()),
+                metadata,
                 ltx_large_canvas=None if ltx_render is None else ltx_render.large_canvas,
                 frame_rate=frame_rate,
             ),

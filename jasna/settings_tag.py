@@ -16,7 +16,7 @@ from jasna import __version__
 from jasna.ltx.model_files import LTX_MODEL_BRANCH, resolved_vaes
 from jasna.media.frame_rate import FrameRateRetarget
 from jasna.segments import SegmentRange
-from jasna.session_config import RestorationModelName, SessionConfig
+from jasna.session_config import DeinterlaceName, RestorationModelName, SessionConfig
 
 if TYPE_CHECKING:
     from jasna.vr180 import VrModeResolution
@@ -90,10 +90,11 @@ def job_settings(
     ltx_weights: str | None,
     ltx_large_canvas: bool | None,
     frame_rate: FrameRateRetarget,
+    deinterlace: DeinterlaceName,
 ) -> dict[str, object]:
     """Everything that shapes the restored picture, except the encoder options, which
     ``settings_comment`` adds. ``segments`` carry their resolved restorations;
-    ``ltx_large_canvas`` and ``frame_rate`` are what the run did, not the request."""
+    ``ltx_large_canvas``, ``frame_rate`` and ``deinterlace`` are what the run did, not the request."""
     settings: dict[str, object] = {"jasna": __version__, "schema": SETTINGS_TAG_SCHEMA}
     if models == {"none"}:
         settings["restoration"] = "none"
@@ -144,7 +145,7 @@ def job_settings(
         settings["segments"] = _segments_summary(segments)
     settings["output"] = {
         "codec": config.codec,
-        "deinterlace": config.deinterlace,
+        "deinterlace": deinterlace,
         "lut": Path(config.lut_path).name if config.lut_path else None,
         "sharpen": config.sharpen_strength,
         "retarget_high_fps": frame_rate.active,

@@ -225,7 +225,7 @@ def changes_whole_video(config: SessionConfig, metadata: "VideoMetadata") -> boo
         or frame_upscale_size(config, int(metadata.video_width), int(metadata.video_height)) is not None
         or config.lut_path is not None
         or config.sharpen_strength > 0
-        or (config.deinterlace != "off" and metadata.interlaced_field_order is not None)
+        or config.deinterlace_for(metadata) != "off"
         or config.frame_rate(metadata, keeps_source_rate=False).active
     )
 
@@ -572,8 +572,7 @@ def plan_segment_job(
     if "ltx" in job_models(config.restoration_model_name, segments):
         _require_ltx_cuts(config, spliced)
     plan = build_splice_plan(segments, spliced.index, duration=spliced.metadata.duration)
-    deinterlaced = config.deinterlace != "off" and spliced.metadata.interlaced_field_order is not None
-    if config.lut_path is not None or config.sharpen_strength > 0 or deinterlaced:
+    if config.lut_path is not None or config.sharpen_strength > 0 or config.deinterlace_for(spliced.metadata) != "off":
         logger.info(
             "%s: a color LUT, sharpening or deinterlacing applies, so the parts without ranges are encoded again",
             source.name,

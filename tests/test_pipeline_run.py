@@ -329,6 +329,15 @@ def test_double_rate_deinterlacing_keeps_every_field_when_60_fps_is_retargeted()
     assert encoder_cls.call_args.kwargs["output_fps"] == Fraction(60, 1)
 
 
+@pytest.mark.parametrize(("field_order", "recorded"), [(None, "off"), ("tff", "fast")], ids=["progressive", "interlaced"])
+def test_the_settings_tag_records_the_deinterlacing_that_ran(field_order, recorded):
+    metadata = video_metadata(interlaced_field_order=field_order)
+
+    _, encoder_cls, _ = _run(_pipeline(deinterlace="fast"), metadata=metadata)
+
+    assert encoder_cls.call_args.kwargs["settings"]["output"]["deinterlace"] == recorded
+
+
 def test_frame_generation_doubles_the_frames_and_rate_before_the_encoder():
     generator = FakeFrameGeneration(lambda previous, current: previous)
     with patch("jasna.frame_generation.RtxFrameGeneration", return_value=generator):
