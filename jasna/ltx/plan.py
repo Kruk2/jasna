@@ -14,6 +14,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from jasna.crop_buffer import compute_enlarged_bbox, restoration_resize_shapes
 from jasna.ltx.camera import (
     PLAN_CANVAS,
     Box,
@@ -121,17 +122,17 @@ def handover_presence(frames: int, lead_in: int, lead_out: int) -> tuple[float, 
     return tuple([0.0] * (lead_in - blend_in) + ramp_in + [1.0] * frames + ramp_out)
 
 
-def basicvsrpp_crop(crop_box: tuple[int, int, int, int]) -> CropFrame:
-    """``crop_box`` on the BasicVSR++ input the way its own pipeline crops: shrunk to fit,
-    never enlarged, reflect-padded to ``BASICVSRPP_CANVAS``."""
-    x1, y1, x2, y2 = crop_box
-    width, height = x2 - x1, y2 - y1
-    if max(width, height) > BASICVSRPP_CANVAS:
-        return letterbox(crop_box, BASICVSRPP_CANVAS)
-    top, left = (BASICVSRPP_CANVAS - height) // 2, (BASICVSRPP_CANVAS - width) // 2
-    return CropFrame(
-        crop_box, (height, width), (top, BASICVSRPP_CANVAS - height - top, left, BASICVSRPP_CANVAS - width - left)
-    )
+def basicvsrpp_crops(crop_boxes: Sequence[tuple[int, int, int, int]]) -> tuple[CropFrame, ...]:
+    """One window's crops on the BasicVSR++ input, resized as its own pipeline resizes a clip
+    and reflect-padded to ``BASICVSRPP_CANVAS``."""
+    shapes = [(y2 - y1, x2 - x1) for x1, y1, x2, y2 in crop_boxes]
+    crops = []
+    for crop_box, (height, width) in zip(crop_boxes, restoration_resize_shapes(shapes, BASICVSRPP_CANVAS)):
+        top, left = (BASICVSRPP_CANVAS - height) // 2, (BASICVSRPP_CANVAS - width) // 2
+        crops.append(
+            CropFrame(crop_box, (height, width), (top, BASICVSRPP_CANVAS - height - top, left, BASICVSRPP_CANVAS - width - left))
+        )
+    return tuple(crops)
 
 
 def track_canvas(camera: Sequence[CropFrame], *, large_canvas: bool) -> int:
@@ -157,25 +158,24 @@ def plan_track(
     groups = [own[0]] * lead_in + own + [own[-1]] * lead_out
     polygons = [group.polygons for group in groups]
     start = track.first - lead_in
-    boxes = [support_box(group, frame_w, frame_h) for group in groups]
-    feather = feather_pixels(frame_h)
     if restorer == "basicvsrpp":
-        camera = [
-            basicvsrpp_crop(crop.crop_box)
-            for crop in track_camera(boxes, frame_w=frame_w, frame_h=frame_h, feather=feather, canvas=BASICVSRPP_CANVAS)
-        ]
+        # Crops of the BasicVSR++ pipeline: the wider LTX camera would shrink the mosaic on the 256 px input.
+        crop_boxes = [compute_enlarged_bbox(group.box, frame_h, frame_w) for group in groups]
+        window_crops = lambda local: basicvsrpp_crops(crop_boxes[local : local + WINDOW_FRAMES])
     else:
-        camera = track_camera(boxes, frame_w=frame_w, frame_h=frame_h, feather=feather, canvas=PLAN_CANVAS)
+        boxes = [support_box(group, frame_w, frame_h) for group in groups]
+        camera = track_camera(boxes, frame_w=frame_w, frame_h=frame_h, feather=feather_pixels(frame_h))
         canvas = track_canvas(camera, large_canvas=large_canvas)
         if canvas != PLAN_CANVAS:
             camera = [letterbox(crop.crop_box, canvas) for crop in camera]
+        window_crops = lambda local: tuple(camera[local : local + WINDOW_FRAMES])
     windows = tuple(
         Window(
             index=first_index + offset,
             track_id=track.track_id,
             start=start + local,
             real_frames=min(WINDOW_FRAMES, len(polygons) - local),
-            crops=tuple(camera[local : local + WINDOW_FRAMES]),
+            crops=window_crops(local),
         )
         for offset, local in enumerate(window_starts(len(polygons), window_hop))
     )

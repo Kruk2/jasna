@@ -60,7 +60,7 @@ def letterbox(crop_box: tuple[int, int, int, int], canvas: int) -> CropFrame:
     )
 
 
-def _lada_crop_box(box: Box, frame_w: int, frame_h: int, canvas: int) -> tuple[int, int, int, int]:
+def _lada_crop_box(box: Box, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
     x1 = max(0, min(int(math.floor(box[0])), frame_w))
     y1 = max(0, min(int(math.floor(box[1])), frame_h))
     x2 = max(0, min(int(math.ceil(box[2])), frame_w))
@@ -73,9 +73,9 @@ def _lada_crop_box(box: Box, frame_w: int, frame_h: int, canvas: int) -> tuple[i
     x2, y2 = min(frame_w, x2 + border), min(frame_h, y2 + border)
 
     width, height = x2 - x1, y2 - y1
-    down_scale = min(canvas / width, canvas / height, 1.0)
-    missing_w = int((canvas - width * down_scale) / down_scale)
-    missing_h = int((canvas - height * down_scale) / down_scale)
+    down_scale = min(PLAN_CANVAS / width, PLAN_CANVAS / height, 1.0)
+    missing_w = int((PLAN_CANVAS - width * down_scale) / down_scale)
+    missing_h = int((PLAN_CANVAS - height * down_scale) / down_scale)
 
     def expand(available_low: int, available_high: int, missing: int, budget: int) -> tuple[int, int, int]:
         both = min(available_low, available_high, missing // 2, budget)
@@ -93,8 +93,8 @@ def _lada_crop_box(box: Box, frame_w: int, frame_h: int, canvas: int) -> tuple[i
     )
 
 
-def lada_crop_boxes(boxes: Sequence[Box], frame_w: int, frame_h: int, canvas: int) -> np.ndarray:
-    return np.asarray([_lada_crop_box(box, frame_w, frame_h, canvas) for box in boxes], dtype=np.int64)
+def lada_crop_boxes(boxes: Sequence[Box], frame_w: int, frame_h: int) -> np.ndarray:
+    return np.asarray([_lada_crop_box(box, frame_w, frame_h) for box in boxes], dtype=np.int64)
 
 
 def gaussian_smooth(values: np.ndarray, sigma: float) -> np.ndarray:
@@ -145,11 +145,11 @@ def _feasible_interval(lower: float, upper: float, side: int, extent: int, margi
 
 
 def follow_camera(
-    boxes: Sequence[Box], sides: np.ndarray, *, frame_w: int, frame_h: int, margin: int, canvas: int
+    boxes: Sequence[Box], sides: np.ndarray, *, frame_w: int, frame_h: int, margin: int
 ) -> list[CropFrame]:
     """Place a crop of ``sides[i]`` on every frame, centred on the smoothed Lada crop and
     clamped so the mosaic box (plus ``margin`` where it fits) stays inside."""
-    raw = lada_crop_boxes(boxes, frame_w, frame_h, canvas)
+    raw = lada_crop_boxes(boxes, frame_w, frame_h)
     support = np.asarray(boxes, dtype=np.float64)
     widths = np.minimum(sides, frame_w).astype(int)
     heights = np.minimum(sides, frame_h).astype(int)
@@ -160,15 +160,15 @@ def follow_camera(
     lefts = _eased_offsets(
         _offsets_inside_frame(target_x, widths, frame_w),
         [_feasible_interval(x1, x2, int(w), frame_w, margin) for (x1, _, x2, _), w in zip(support, widths)],
-        widths / canvas,
+        widths / PLAN_CANVAS,
     )
     tops = _eased_offsets(
         _offsets_inside_frame(target_y, heights, frame_h),
         [_feasible_interval(y1, y2, int(h), frame_h, margin) for (_, y1, _, y2), h in zip(support, heights)],
-        heights / canvas,
+        heights / PLAN_CANVAS,
     )
     return [
-        letterbox((left, top, left + int(width), top + int(height)), canvas)
+        letterbox((left, top, left + int(width), top + int(height)), PLAN_CANVAS)
         for left, top, width, height in zip(lefts, tops, widths, heights)
     ]
 
@@ -206,17 +206,15 @@ def _edge_gap(crop: tuple[int, int, int, int], box: Box, frame_w: int, frame_h: 
     )
 
 
-def track_camera(
-    boxes: Sequence[Box], *, frame_w: int, frame_h: int, feather: int, canvas: int
-) -> list[CropFrame]:
-    """The zooming track camera on a ``canvas`` px model input, widened by a feather per side
-    (with a feather margin) when the tight one brings the mask within a feather of an inner crop edge."""
-    raw = lada_crop_boxes(boxes, frame_w, frame_h, canvas)
+def track_camera(boxes: Sequence[Box], *, frame_w: int, frame_h: int, feather: int) -> list[CropFrame]:
+    """The zooming track camera, widened by a feather per side (with a feather margin)
+    when the tight one brings the mask within a feather of an inner crop edge."""
+    raw = lada_crop_boxes(boxes, frame_w, frame_h)
     sides = zoom_crop_sides(np.maximum(raw[:, 2] - raw[:, 0], raw[:, 3] - raw[:, 1]))
-    tight = follow_camera(boxes, sides, frame_w=frame_w, frame_h=frame_h, margin=0, canvas=canvas)
+    tight = follow_camera(boxes, sides, frame_w=frame_w, frame_h=frame_h, margin=0)
     if all(_edge_gap(crop.crop_box, box, frame_w, frame_h) >= feather for crop, box in zip(tight, boxes)):
         return tight
-    return follow_camera(boxes, sides + 2 * feather, frame_w=frame_w, frame_h=frame_h, margin=feather, canvas=canvas)
+    return follow_camera(boxes, sides + 2 * feather, frame_w=frame_w, frame_h=frame_h, margin=feather)
 
 
 def feather_pixels(frame_h: int) -> int:

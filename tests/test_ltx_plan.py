@@ -5,8 +5,10 @@ import numpy as np
 import pytest
 import torch
 
+from jasna.crop_buffer import extract_crop, prepare_crops_for_restoration
 from jasna.ltx.camera import PLAN_CANVAS, ZOOM_PER_WINDOW, CropFrame, letterbox, track_camera, zoom_crop_sides
-from jasna.ltx.plan import BASICVSRPP_CANVAS, LARGE_CANVAS, basicvsrpp_crop, TrackPlan, handover_presence, plan_summary, plan_video, plan_window_lines, track_restorer
+from jasna.ltx.compose import crop_to_canvas
+from jasna.ltx.plan import BASICVSRPP_CANVAS, LARGE_CANVAS, TrackPlan, handover_presence, plan_summary, plan_video, plan_window_lines, track_restorer
 from jasna.ltx.tracks import BLEND_FRAMES, LEAD_IN_FRAMES, MAX_GAP, Region, RegionGroup, Track, build_tracks, filled_frames, group_regions, handover_leads, merge_continuations, rejoin_across_cover, restart_cameras, track_max_gap
 from jasna.ltx.windows import WINDOW_HOP, Window, crossfade_weights, shared_latents, window_hop, window_starts
 from jasna.ltx import regions as ltx_regions
@@ -343,27 +345,36 @@ def test_zoom_sides_cover_raw_and_respect_rate():
     assert max(span.max(), (1 / span).max()) <= ZOOM_PER_WINDOW * (1 + 1 / raw.min())
 
 
-@pytest.mark.parametrize("canvas", [BASICVSRPP_CANVAS, PLAN_CANVAS])
-def test_track_camera_contains_support_and_letterboxes(canvas):
+def test_track_camera_contains_support_and_letterboxes():
     boxes = [(100.0 + 3 * t, 200.0, 400.0 + 3 * t, 500.0) for t in range(150)]
-    camera = track_camera(boxes, frame_w=1920, frame_h=1080, feather=30, canvas=canvas)
+    camera = track_camera(boxes, frame_w=1920, frame_h=1080, feather=30)
     for crop, box in zip(camera, boxes):
         x1, y1, x2, y2 = crop.crop_box
         assert x1 <= box[0] and y1 <= box[1] and x2 >= box[2] and y2 >= box[3]
-        assert crop.canvas == canvas
+        assert crop.canvas == PLAN_CANVAS
 
 
-@pytest.mark.parametrize(
-    ("crop_box", "resize_hw", "pad"),
-    [
-        ((100, 200, 288, 388), (188, 188), (34, 34, 34, 34)),
-        ((0, 0, 100, 61), (61, 100), (97, 98, 78, 78)),
-        ((0, 0, 512, 400), (200, 256), (28, 28, 0, 0)),
-    ],
-)
-def test_basicvsrpp_crops_are_padded_but_never_enlarged(crop_box, resize_hw, pad):
-    crop = basicvsrpp_crop(crop_box)
-    assert (crop.resize_hw, crop.pad, crop.canvas) == (resize_hw, pad, BASICVSRPP_CANVAS)
+def _dilated_mosaic(x: float, y: float, width: float, height: float) -> Region:
+    """A model box with the outline of its mask dilated by 20 px, as ``regions_per_frame`` traces it."""
+    x1, y1, x2, y2 = x - 20, y - 20, x + width + 20, y + height + 20
+    return Region(box=(x, y, x + width, y + height), polygon=np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.int32))
+
+
+def test_a_routed_track_feeds_basicvsrpp_the_crops_of_its_own_pipeline():
+    frame = torch.randint(0, 256, (3, 1080, 1920), dtype=torch.uint8, generator=torch.Generator().manual_seed(0))
+    boxes = [(600.0 + 2 * t, 560.0 + t % 7, 800.0 + 2 * t, 806.0 + t % 7) for t in range(90)]
+    (plan,) = plan_video(
+        [[_dilated_mosaic(x1, y1, x2 - x1, y2 - y1)] for x1, y1, x2, y2 in boxes], set(), frame_w=1920, frame_h=1080,
+        stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=0.25,
+    )
+    (window,) = plan.windows
+    routed = torch.stack([crop_to_canvas(frame, crop, None) for crop in window.crops[: window.real_frames]]).float()
+
+    raw = [extract_crop(frame, np.asarray(box), 1080, 1920) for box in boxes]
+    plain = torch.stack(prepare_crops_for_restoration(raw, torch.device("cpu"), torch.float32)[0])
+
+    assert plan.restorer == "basicvsrpp"
+    assert (routed - plain.round()).abs().max() <= 1
 
 
 @pytest.mark.parametrize(
@@ -394,7 +405,7 @@ def test_routing_gives_small_tracks_basicvsrpp_on_its_canvas_and_big_ones_ltx():
 def test_track_camera_eases_around_a_brief_box_spike():
     boxes = [(833.0, 235.0, 1059.0, 731.0)] * 95 + [(833.0, 295.0, 1059.0, 761.0)] * 10 + [(833.0, 235.0, 1059.0, 731.0)] * 95
     boxes[100] = (833.0, 295.0, 1059.0, 784.0)
-    camera = track_camera(boxes, frame_w=1920, frame_h=1080, feather=30, canvas=PLAN_CANVAS)
+    camera = track_camera(boxes, frame_w=1920, frame_h=1080, feather=30)
     tops = np.array([crop.crop_box[1] for crop in camera])
     assert np.abs(np.diff(tops, 2)).max() <= 2
     for crop, box in zip(camera, boxes):
@@ -406,7 +417,7 @@ def test_track_camera_moves_steadily_while_the_mosaic_leaves_the_frame():
     """The box edges advance in 20 px steps, as a coarse detection mask gives them on 4K."""
     box_lefts = [1000.0 + 20 * (frame * 3 // 4) for frame in range(180)]
     boxes = [(left, 600.0, min(left + 900.0, 3840.0), 1600.0) for left in box_lefts]
-    camera = track_camera(boxes, frame_w=3840, frame_h=2160, feather=60, canvas=PLAN_CANVAS)
+    camera = track_camera(boxes, frame_w=3840, frame_h=2160, feather=60)
     lefts_before_the_border = np.array([crop.crop_box[0] for crop in camera if crop.crop_box[2] < 3840])
     assert np.abs(np.diff(lefts_before_the_border, 2)).max() <= 2
     for crop, box in zip(camera, boxes):

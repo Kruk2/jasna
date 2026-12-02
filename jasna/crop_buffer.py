@@ -179,32 +179,31 @@ class CropBuffer:
         return new_buf
 
 
+def restoration_resize_shapes(
+    crop_shapes: list[tuple[int, int]], restoration_size: int = RESTORATION_SIZE
+) -> list[tuple[int, int]]:
+    """Each ``(h, w)`` crop of a clip resized for BasicVSR++: the clip's tallest crop height and
+    widest crop width scaled to ``restoration_size``, left as they are when both already fit."""
+    scale_h = restoration_size / max(h for h, _ in crop_shapes)
+    scale_w = restoration_size / max(w for _, w in crop_shapes)
+    if scale_h > 1.0 and scale_w > 1.0:
+        scale_h = scale_w = 1.0
+    return [(int(h * scale_h), int(w * scale_w)) for h, w in crop_shapes]
+
+
 def prepare_crops_for_restoration(
     raw_crops: list[RawCrop],
     device: torch.device,
     dtype: torch.dtype,
     restoration_size: int = RESTORATION_SIZE,
 ) -> tuple[list[torch.Tensor], list[tuple[int, int]], list[tuple[int, int]]]:
-    crop_shapes = [c.crop_shape for c in raw_crops]
-    max_h = max(s[0] for s in crop_shapes)
-    max_w = max(s[1] for s in crop_shapes)
-
-    scale_h = restoration_size / max_h
-    scale_w = restoration_size / max_w
-    if scale_h > 1.0 and scale_w > 1.0:
-        scale_h = scale_w = 1.0
-
+    resize_shapes = restoration_resize_shapes([c.crop_shape for c in raw_crops], restoration_size)
     resized_crops: list[torch.Tensor] = []
-    resize_shapes: list[tuple[int, int]] = []
     pad_offsets: list[tuple[int, int]] = []
 
-    for raw_crop in raw_crops:
+    for raw_crop, (new_h, new_w) in zip(raw_crops, resize_shapes):
         if raw_crop.crop.device != device:
             raw_crop.crop = raw_crop.crop.to(device, non_blocking=True)
-        crop_h, crop_w = raw_crop.crop_shape
-        new_h = int(crop_h * scale_h)
-        new_w = int(crop_w * scale_w)
-        resize_shapes.append((new_h, new_w))
 
         pad_top = (restoration_size - new_h) // 2
         pad_left = (restoration_size - new_w) // 2
