@@ -1,3 +1,4 @@
+import errno
 import io
 import os
 import subprocess
@@ -86,6 +87,23 @@ def test_a_closed_reader_stops_the_job_once_and_drops_later_frames():
     output.write(b"x" * (1 << 20))
     output.write(FRAME_MARKER)
     output.flush()
+
+    assert (output.closed, stop.is_set()) == (True, True)
+
+
+class _WindowsClosedPipe(io.FileIO):
+    """A pipe whose reader exited, as Windows reports it: EINVAL instead of EPIPE."""
+
+    def write(self, data):
+        raise OSError(errno.EINVAL, "Invalid argument")
+
+
+def test_a_reader_closed_on_windows_stops_the_job(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    stop = threading.Event()
+    output = Y4mOutput(_WindowsClosedPipe(tmp_path / "pipe", "wb"), stop)
+
+    output.write(FRAME_MARKER)
 
     assert (output.closed, stop.is_set()) == (True, True)
 

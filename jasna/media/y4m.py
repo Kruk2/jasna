@@ -1,6 +1,7 @@
 """Uncompressed Y4M (YUV4MPEG2) video on stdout, for piping Jasna into another encoder."""
 from __future__ import annotations
 
+import errno
 import functools
 import os
 import sys
@@ -64,6 +65,11 @@ class VideoPipeClosedError(RuntimeError):
     pass
 
 
+def _reader_exited(error: OSError) -> bool:
+    """Writing to a pipe whose reader exited fails with EPIPE, or with EINVAL on Windows."""
+    return isinstance(error, BrokenPipeError) or (sys.platform == "win32" and error.errno == errno.EINVAL)
+
+
 class Y4mOutput:
     """Y4M video written to ``stream``. When the program reading it exits (a broken pipe), ``stop``
     is set so the job stops, later writes are dropped and ``closed`` turns true."""
@@ -85,7 +91,9 @@ class Y4mOutput:
             return
         try:
             action(*args)
-        except BrokenPipeError:
+        except OSError as error:
+            if not _reader_exited(error):
+                raise
             self.closed = True
             self._stop.set()
             # What is still buffered goes nowhere, instead of failing again when Python exits.
