@@ -18,7 +18,7 @@ from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, sav
 from jasna.media.container_utils import MOV_SUFFIXES
 from jasna.media.encoder_options import nvenc_vram_beside_ltx, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
-from jasna.media.probe import UnsupportedVideoError, restoration_metadata
+from jasna.media.probe import UnsupportedVideoError, VideoMetadata, restoration_metadata
 from jasna.media.video_encoder import VideoEncoder, require_output_file_type
 from jasna.media.y4m import (
     STDOUT_OUTPUT,
@@ -209,8 +209,12 @@ class Pipeline:
         progress_callback: ProgressCallback | None,
         segments: tuple[SegmentRange, ...] | None,
         splice_plan: SplicePlan | None,
+        source_metadata: VideoMetadata | None = None,
     ) -> None:
+        """``source_metadata``: the input's restoration metadata when the job's plan already
+        probed it (interlace detection is slow); otherwise the run probes it."""
         self.config = config
+        self._source_metadata = source_metadata
         self.resume: ResumeJob | None = None
         self.input_video = input_video
         self.output_video = output_video
@@ -852,7 +856,7 @@ class Pipeline:
             self._ltx_runtime.start_ahead()
 
     def _run_restorations(self) -> None:
-        metadata = restoration_metadata(str(self.input_video), self.config.deinterlace)
+        metadata = self._source_metadata or restoration_metadata(str(self.input_video), self.config.deinterlace)
         if self.config.restoration_model_name == "none" and not changes_whole_video(self.config, metadata):
             raise UnsupportedVideoError(NOTHING_TO_DO)
         self.prepare(metadata)

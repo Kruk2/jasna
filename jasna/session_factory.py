@@ -525,11 +525,12 @@ def splice_source(config: SessionConfig, source: Path, output: Path) -> SpliceSo
 
 @dataclass(frozen=True)
 class SegmentJob:
-    """A job that restores ranges and copies the rest: its config in the source codec and
-    the plan of its ranges."""
+    """A job that restores ranges and copies the rest: its config in the source codec, the
+    plan of its ranges and the source's restoration metadata, probed once for both."""
 
     config: SessionConfig
     splice_plan: "SplicePlan"
+    metadata: "VideoMetadata"
 
     @property
     def reencodes_whole_video(self) -> bool:
@@ -584,7 +585,7 @@ def plan_segment_job(
             "Fragmented MP4 is not available with segment processing; the output is assembled after processing finishes"
         )
         job_config = replace(job_config, fmp4=False)
-    return SegmentJob(job_config, plan)
+    return SegmentJob(job_config, plan, spliced.metadata)
 
 
 def scan_video(
@@ -752,8 +753,10 @@ def build_pipeline(
     progress_callback: Callable | None = None,
     segments: "tuple[SegmentRange, ...] | None" = None,
     splice_plan: "SplicePlan | None" = None,
+    source_metadata: "VideoMetadata | None" = None,
 ) -> "Pipeline":
-    """A per-video ``Pipeline``; the session first loads any model the segments ask for."""
+    """A per-video ``Pipeline``; the session first loads any model the segments ask for.
+    ``source_metadata`` is the restoration metadata a plan already probed."""
     from jasna.pipeline import Pipeline
     from jasna.segments import job_models
 
@@ -768,6 +771,7 @@ def build_pipeline(
         progress_callback=progress_callback,
         segments=segments,
         splice_plan=splice_plan,
+        source_metadata=source_metadata,
     )
 
 
@@ -791,4 +795,5 @@ def build_job_pipeline(
         progress_callback=progress_callback,
         segments=segment_job.splice_plan.segments,
         splice_plan=segment_job.splice_plan,
+        source_metadata=segment_job.metadata,
     )

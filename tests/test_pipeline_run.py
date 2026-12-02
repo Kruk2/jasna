@@ -339,7 +339,7 @@ def test_frame_generation_doubles_the_frames_and_rate_before_the_encoder():
     assert generator.calls == 1 and generator.closed
 
 
-def _pipeline_without_restoration_model(**overrides) -> Pipeline:
+def _pipeline_without_restoration_model(*, source_metadata=None, **overrides) -> Pipeline:
     return Pipeline(
         config=session_config(
             restoration_model_name="none", restoration_model_path=None, batch_size=2, disable_progress=True, **overrides
@@ -350,6 +350,7 @@ def _pipeline_without_restoration_model(**overrides) -> Pipeline:
         progress_callback=None,
         segments=None,
         splice_plan=None,
+        source_metadata=source_metadata,
     )
 
 
@@ -369,6 +370,15 @@ def test_a_job_without_a_restoration_model_generates_frames_and_restores_no_mosa
 def test_a_job_without_a_restoration_model_and_nothing_to_change_is_refused():
     with pytest.raises(UnsupportedVideoError, match=NOTHING_TO_DO):
         _run(_pipeline_without_restoration_model(deinterlace="off"))
+
+
+def test_a_job_runs_on_the_metadata_its_plan_probed_without_probing_again():
+    planned = video_metadata(interlaced_field_order="tff")
+    pipeline = _pipeline_without_restoration_model(deinterlace="fast", source_metadata=planned)
+
+    _run(pipeline, metadata=video_metadata(), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert pipeline.completed
 
 
 def test_ltx_loads_frame_generation_only_when_compose_opens_the_writer(tmp_path):
