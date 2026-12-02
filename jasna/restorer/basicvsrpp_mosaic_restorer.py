@@ -8,6 +8,7 @@ from torch import Tensor
 
 from jasna.accelerator import is_amd_device, is_nvidia_device
 from jasna.models.basicvsrpp.inference import load_model
+from jasna.upscale.nvvfx_effects import on_default_stream
 
 AMD_GRAPHS_ENV = "JASNA_AMD_GRAPHS"
 
@@ -98,12 +99,18 @@ class BasicvsrppMosaicRestorer:
         """
         with torch.inference_mode():
             stacked = torch.stack(video).to(device=self.device, dtype=self.input_dtype, memory_format=torch.contiguous_format).div_(255.0)
+            if self.device.type != "cuda":
+                return self._forward(stacked.unsqueeze(0)).squeeze(0)
+            # The TensorRT sub-engines return wrong frames when called from a non-default stream.
+            caller = torch.cuda.current_stream(self.device)
+            with on_default_stream(self.device):
+                result = self._forward(stacked.unsqueeze(0)).squeeze(0)
+            result.record_stream(caller)
+            return result
 
-            clip = stacked.unsqueeze(0)
-            if self._clip_graph is not None and self._clip_graph.fits(clip):
-                result = self._clip_graph(clip)
-            elif self._split_forward is not None:
-                result = self._split_forward(clip)
-            else:
-                result = self.model(clip)
-            return result.squeeze(0)
+    def _forward(self, clip: torch.Tensor) -> torch.Tensor:
+        if self._clip_graph is not None and self._clip_graph.fits(clip):
+            return self._clip_graph(clip)
+        if self._split_forward is not None:
+            return self._split_forward(clip)
+        return self.model(clip)

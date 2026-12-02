@@ -78,3 +78,36 @@ def test_amd_graph_replay_matches_the_eager_forward(monkeypatch) -> None:
     for length in (6, 6, 4):
         frames = [torch.randint(0, 256, (3, 256, 256), dtype=torch.uint8, device="cuda") for _ in range(length)]
         torch.testing.assert_close(graphed.raw_process(frames), eager.raw_process(frames), atol=1e-2, rtol=0)
+
+
+RESTORATION_WEIGHTS = "model_weights/lada_mosaic_restoration_model_generic_v1.2.pth"
+
+
+def _has_tensorrt_sub_engines() -> bool:
+    from jasna.accelerator import cuda_arch_name, is_nvidia_device
+    from jasna.engine_paths import all_basicvsrpp_sub_engines_exist
+
+    device = torch.device("cuda")
+    return (
+        torch.cuda.is_available()
+        and is_nvidia_device(device)
+        and all_basicvsrpp_sub_engines_exist(RESTORATION_WEIGHTS, True, cuda_arch_name(device))
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _has_tensorrt_sub_engines(), reason="needs an NVIDIA GPU with the BasicVSR++ sub-engines")
+def test_tensorrt_restoration_is_the_same_from_a_side_stream() -> None:
+    """The LTX encode thread restores routed mosaics on its own CUDA stream."""
+    restorer = br.BasicvsrppMosaicRestorer(
+        checkpoint_path=RESTORATION_WEIGHTS, device=torch.device("cuda"), max_clip_size=30, use_tensorrt=True, fp16=True,
+    )
+    generator = torch.Generator().manual_seed(0)
+    coarse = torch.randint(0, 256, (12, 3, 16, 16), dtype=torch.uint8, generator=generator)
+    frames = list(torch.nn.functional.interpolate(coarse.float(), size=(256, 256), mode="nearest").to(torch.uint8).cuda())
+
+    expected = restorer.raw_process(frames).float().cpu()
+    with torch.cuda.stream(torch.cuda.Stream()):
+        from_side_stream = restorer.raw_process(frames).float().cpu()
+
+    torch.testing.assert_close(from_side_stream, expected, atol=2e-3, rtol=0)
