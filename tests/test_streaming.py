@@ -22,6 +22,7 @@ from jasna.streaming import (
     HlsStreamingServer,
     SegmentTimeline,
     _generate_vod_playlist,
+    names_this_server,
     reachable_from_other_devices,
 )
 from jasna.streaming_encoder import StreamingEncodeError, StreamingEncoder, _browser_audio_args
@@ -45,7 +46,7 @@ def _finalize_segments(segments_dir: Path, *numbers: int) -> None:
 
 
 def _server(tmp_path=None, segment_duration: float = 4.0) -> HlsStreamingServer:
-    server = HlsStreamingServer(segment_duration=segment_duration, port=0)
+    server = HlsStreamingServer(host="127.0.0.1", segment_duration=segment_duration, port=0)
     server.segments_dir = tmp_path
     return server
 
@@ -713,8 +714,8 @@ def serve():
     """Start an HLS server on a free port: ``serve(video=..., metadata=..., **server_options)`` -> (server, port)."""
     started = []
 
-    def start(*, video: Path | None = None, metadata=None, **server_options):
-        server = HlsStreamingServer(port=0, **server_options)
+    def start(*, video: Path | None = None, metadata=None, host: str = "127.0.0.1", **server_options):
+        server = HlsStreamingServer(host=host, port=0, **server_options)
         if video is not None:
             server.select_video(video, 0.0)
         if metadata is not None:
@@ -785,6 +786,30 @@ def test_other_websites_get_no_cross_origin_permission(serve, method, path, stat
     response_status, _, headers = _http(port, path, method)
 
     assert (response_status, "access-control-allow-origin" in headers) == (status, False)
+
+
+@pytest.mark.parametrize(
+    ("host_header", "named"),
+    [(None, True), ("localhost:8765", True), ("LOCALHOST", True), ("127.0.0.1:8765", True), ("[::1]:8765", True),
+     ("192.168.1.20:8765", True), ("jasna-pc.lan:8765", True), ("attacker.example:8765", False),
+     ("localhost.attacker.example", False)],
+)
+def test_only_a_host_header_that_names_this_server_is_accepted(host_header, named):
+    assert names_this_server(host_header, frozenset({"localhost", "jasna-pc.lan"})) is named
+
+
+@pytest.mark.parametrize(("method", "path"), [("GET", "/status"), ("POST", "/open"), ("DELETE", "/open")])
+def test_a_page_that_rebinds_its_domain_to_this_pc_is_refused(serve, method, path):
+    _, port = serve()
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}", method=method, data=b"{}" if method == "POST" else None,
+        headers={"Host": f"attacker.example:{port}", "Content-Type": "application/json"},
+    )
+
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(request, timeout=5)
+
+    assert refused.value.code == 403
 
 
 @pytest.mark.parametrize(

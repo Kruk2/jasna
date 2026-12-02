@@ -104,6 +104,24 @@ def reachable_from_other_devices(host: str) -> bool:
     return not ipaddress.ip_address(host).is_loopback
 
 
+def names_this_server(host_header: str | None, server_names: frozenset[str]) -> bool:
+    """Whether a request's ``Host`` names this server: one of ``server_names``, or an IP address
+    (LAN players). A web page that points its own domain at this PC (DNS rebinding) sends that
+    domain, so it cannot use the player's commands. Clients without a ``Host`` are let in."""
+    if host_header is None:
+        return True
+    name = urlparse(f"//{host_header}").hostname
+    if name is None:
+        return False
+    if name in server_names:
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
 @dataclass(frozen=True)
 class SegmentTimeline:
     """Segments as the encoder cuts them: one GOP of whole frames each, so at 29.97 fps a 4 s
@@ -170,19 +188,31 @@ class _StreamRequestHandler(SimpleHTTPRequestHandler):
         self._state = server_state
         super().__init__(*args, **kwargs)
 
+    def _refuse_foreign_host(self) -> bool:
+        if names_this_server(self.headers.get("Host"), self._state.server_names):
+            return False
+        self.send_error(403)
+        return True
+
     def do_GET(self):
+        if self._refuse_foreign_host():
+            return
         try:
             self._handle_get()
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             pass
 
     def do_POST(self):
+        if self._refuse_foreign_host():
+            return
         try:
             self._handle_post()
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             pass
 
     def do_DELETE(self):
+        if self._refuse_foreign_host():
+            return
         if self.path.split("?")[0] != "/open":
             self.send_error(404)
             return
@@ -388,13 +418,14 @@ class _StreamRequestHandler(SimpleHTTPRequestHandler):
 class HlsStreamingServer:
     def __init__(
         self,
+        host: str,
         segment_duration: float = 4.0,
-        host: str = "0.0.0.0",
         port: int = 8765,
     ):
         self.segment_duration = float(segment_duration)
         self.host = host
         self.port = int(port)
+        self.server_names = frozenset({"localhost", host.lower()})
 
         self.metadata: VideoMetadata | None = None
         self.segments_dir: Path | None = None
