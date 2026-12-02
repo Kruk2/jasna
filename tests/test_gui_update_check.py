@@ -3,9 +3,12 @@ import webbrowser
 
 import pytest
 
-from jasna import license_status, update_check
+from jasna import license_status, update_check, updater
 from jasna.gui.components import OptionsDialog
+from jasna.gui.locales import t
+from jasna.gui.update_dialog import UpdateDialog, update_offer
 from jasna.gui.tray import TraySupport
+from jasna.updater import UpdateError
 from jasna.user_settings import read_settings, update_settings
 
 TRAY = TraySupport(available=True, has_menu=True)
@@ -19,7 +22,15 @@ def refuse_to_answer():
     pytest.fail("the update check asked the release service")
 
 
-def test_a_newer_release_shows_a_header_chip_that_opens_its_release_page(make_jasna_app, settle_activation, monkeypatch):
+def open_update_dialog(app, settle) -> UpdateDialog:
+    app._header_bar._update_chip.invoke()
+    settle(app)
+    return next(child for child in app.winfo_children() if isinstance(child, UpdateDialog))
+
+
+def test_a_newer_release_shows_a_header_chip_whose_dialog_opens_its_release_page(
+    make_jasna_app, settle_activation, monkeypatch
+):
     monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
     opened = []
     monkeypatch.setattr(webbrowser, "open", opened.append)
@@ -29,8 +40,92 @@ def test_a_newer_release_shows_a_header_chip_that_opens_its_release_page(make_ja
 
     assert chip_shown(app)
     assert "99.0.0" in app._header_bar._update_chip.cget("text")
-    app._header_bar._update_chip.invoke()
+    open_update_dialog(app, settle_activation).release_notes_button.invoke()
     assert opened == [update_check.release_page_url("99.0.0")]
+
+
+@pytest.mark.parametrize(
+    ("payload", "error", "processing", "expected"),
+    [
+        (None, None, False, ("update_needs_full_download", "hidden")),
+        ({"to": "99.0.0"}, UpdateError("offline"), False, ("update_needs_full_download", "hidden")),
+        ({"to": "99.0.0"}, None, True, ("update_busy", "disabled")),
+        ({"to": "99.0.0"}, None, False, ("update_ready", "normal")),
+    ],
+)
+def test_update_offer(payload, error, processing, expected):
+    assert update_offer(payload, error, processing) == expected
+
+
+def test_an_install_that_cannot_update_itself_offers_only_the_release_page(
+    make_jasna_app, settle_activation, monkeypatch
+):
+    monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
+    monkeypatch.setattr(updater, "find_update", lambda version: None)
+    app = make_jasna_app()
+    settle_activation(app)
+
+    dialog = open_update_dialog(app, settle_activation)
+
+    assert dialog.message.cget("text") == t("update_needs_full_download")
+    assert not dialog.update_button.winfo_manager()
+
+
+def test_update_now_waits_while_a_job_is_processing(make_jasna_app, settle_activation, monkeypatch):
+    monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
+    monkeypatch.setattr(updater, "find_update", lambda version: {"to": version})
+    app = make_jasna_app()
+    settle_activation(app)
+    monkeypatch.setattr(app._processor, "is_running", lambda: True)
+
+    dialog = open_update_dialog(app, settle_activation)
+
+    assert dialog.message.cget("text") == t("update_busy")
+    assert dialog.update_button.cget("state") == "disabled"
+
+
+def test_a_failed_download_shows_the_error_and_keeps_jasna_open(make_jasna_app, settle_activation, monkeypatch):
+    monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
+    monkeypatch.setattr(updater, "find_update", lambda version: {"to": version})
+
+    def fail(payload, progress):
+        raise UpdateError("no space left")
+
+    monkeypatch.setattr(updater, "stage_update", fail)
+    app = make_jasna_app()
+    settle_activation(app)
+    dialog = open_update_dialog(app, settle_activation)
+
+    dialog.update_button.invoke()
+    settle_activation(app)
+
+    assert dialog.message.cget("text") == t("update_failed", error="no space left")
+    assert not dialog.update_button.winfo_manager()
+    assert app.children
+
+
+def test_update_now_starts_the_staged_update_and_closes_jasna(
+    make_jasna_app, settle_activation, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
+    monkeypatch.setattr(updater, "find_update", lambda version: {"to": version})
+
+    def stage(payload, progress):
+        progress(50, 100)
+        return tmp_path / payload["to"]
+
+    started = []
+    monkeypatch.setattr(updater, "stage_update", stage)
+    monkeypatch.setattr(updater, "start_update_helper", lambda folder, relaunch: started.append((folder, relaunch)))
+    app = make_jasna_app()
+    settle_activation(app)
+    dialog = open_update_dialog(app, settle_activation)
+
+    dialog.update_button.invoke()
+    settle_activation(app)
+
+    assert started == [(tmp_path / "99.0.0", True)]
+    assert not app.children
 
 
 def test_no_chip_without_a_newer_release(make_jasna_app, settle_activation):

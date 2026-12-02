@@ -560,13 +560,20 @@ def _main() -> None:
     escape_unencodable_output(sys.stdout, sys.stderr)
     parser = build_parser()
     args = parser.parse_args()
+    if args.update:
+        from jasna.cli_update import run_update
+
+        run_update()
+        return
     if run_activation_options(parser, args, _configure_logging):
         return
 
     if not args.benchmark:
+        from jasna.cli_update import show_update_notice
         from jasna.license_status import start_pc_license_refresh
 
         start_pc_license_refresh()
+        show_update_notice()
     if args.benchmark:
         from jasna.benchmark import run_benchmark_cli
 

@@ -72,6 +72,7 @@ class _ShortErrorParser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(prog="jasna")
     parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--update", action="store_true", help=CLI_HELP["update"])
     parser.add_argument("--benchmark", action="store_true", help=CLI_HELP["benchmark"])
     parser.add_argument("--input", required=False, type=str, default=None, help=CLI_HELP["input"])
     parser.add_argument(

@@ -51,6 +51,14 @@ def fetch_latest_release() -> str | None:
         return None
 
 
+def remembered_newer_release(settings: dict, current: str) -> str | None:
+    """The newer release the last check found, without asking the service; None when the user turned the check off."""
+    latest = _remembered_release(settings)
+    if settings.get(ENABLED_SETTING, True) and latest is not None and is_newer(latest, current):
+        return latest
+    return None
+
+
 def newer_release(now: float) -> str | None:
     """The release to tell the user about, or None. Asks the service when a check is due (only an answer counts as a
     check); otherwise uses the version the last check found. Never asks when the user turned the check off."""

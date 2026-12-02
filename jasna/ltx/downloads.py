@@ -1,4 +1,5 @@
-"""Downloads of the published LTX model files (``model_files.LTX_DOWNLOADS``), with a mirror fallback."""
+"""Resumable, sha256-verified downloads with source fallback; used for the LTX model files (``model_files.LTX_DOWNLOADS``)
+and for updates."""
 from __future__ import annotations
 
 import hashlib
@@ -7,7 +8,7 @@ import logging
 import ssl
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import certifi
@@ -19,13 +20,17 @@ logger = logging.getLogger(__name__)
 
 LTX_DOWNLOAD_URL = f"https://huggingface.co/Kruk2/ltx-restore/resolve/{LTX_MODEL_BRANCH}"
 LTX_MIRROR_URL = f"https://hf-mirror.com/Kruk2/ltx-restore/resolve/{LTX_MODEL_BRANCH}"
-_NETWORK_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
+NETWORK_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
 
 DownloadProgressCallback = Callable[[int, int], None]
 
 
 def download_size_text(files: list[DownloadableFile]) -> str:
     return f"{sum(f.size_bytes for f in files) / 1e9:.1f} GB"
+
+
+def ltx_sources(mirror_first: bool) -> tuple[str, str]:
+    return (LTX_MIRROR_URL, LTX_DOWNLOAD_URL) if mirror_first else (LTX_DOWNLOAD_URL, LTX_MIRROR_URL)
 
 
 def _open_download(url: str, offset: int, context: ssl.SSLContext):
@@ -44,14 +49,13 @@ def download_files(
     files: list[DownloadableFile],
     progress_callback: DownloadProgressCallback | None,
     *,
-    mirror_first: bool,
+    sources: Sequence[str],
 ) -> None:
     """Download ``files`` into ``directory``, verifying each sha256 before it replaces
-    anything. Each file falls back to the other source when the first is unreachable;
-    ``mirror_first`` tries the mirror first. An interrupted download resumes from its ``.part``
-    file. ``progress_callback(done_bytes, total_bytes)`` covers all files together."""
+    anything. Each file is fetched from ``{source}/{name}``, trying the next source when one is
+    unreachable. An interrupted download resumes from its ``.part`` file.
+    ``progress_callback(done_bytes, total_bytes)`` covers all files together."""
     context = ssl.create_default_context(cafile=certifi.where())
-    sources = (LTX_MIRROR_URL, LTX_DOWNLOAD_URL) if mirror_first else (LTX_DOWNLOAD_URL, LTX_MIRROR_URL)
     directory.mkdir(parents=True, exist_ok=True)
     total = sum(f.size_bytes for f in files)
     done = 0
@@ -82,7 +86,7 @@ def download_files(
                                 if progress_callback is not None:
                                     progress_callback(done + received, total)
                     break
-                except _NETWORK_ERRORS as error:
+                except NETWORK_ERRORS as error:
                     if fallback is None:
                         raise RuntimeError(f"Could not download {file.name} ({error}). {manual_hint}.") from error
                     logger.warning("Downloading %s failed (%s); trying %s", url, error, fallback)

@@ -12,6 +12,10 @@ CLI_HELP: dict[str, str] = {
         "computer that is not activated yet."
     ),
     "online": "With --license-code or JASNA_LICENSE_CODE: check the license online instead of working offline. Use it on rented or shared PCs, where an offline activation would keep one of your 3 devices.",
+    "update": (
+        "Check for a new Jasna version now and download it. The update finishes when Jasna closes. "
+        "When this version can't be updated, it shows the download page instead."
+    ),
     "activation_status": "Show whether Jasna is activated and how many of your devices are in use, then exit.",
     "restoration_model_name": (
         "Restoration model for video: basicvsrpp (fast), ltx-basic (Basic Quality LTX: about 1.7x faster than ltx, "

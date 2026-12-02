@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import customtkinter as ctk
 
-from jasna import __version__, license_status, update_check
+from jasna import __version__, license_status
 from jasna.gui import activation_worker
 from jasna.gui.branding import HEADER_LOGO_SIZE, create_header_logo
 from jasna.gui.components import (
@@ -37,10 +37,12 @@ class HeaderBar(ctk.CTkFrame):
         on_options: Callable[[], None],
         on_open_player: Callable[[], None],
         on_system_check: Callable[[], None],
+        on_update: Callable[[str], None],
     ):
         super().__init__(master, fg_color=Colors.BG_PANEL, height=Sizing.HEADER_HEIGHT, corner_radius=0)
         self.pack_propagate(False)
         self._main_thread = main_thread
+        self._on_update = on_update
 
         # Left: Logo and title
         left = ctk.CTkFrame(self, fg_color="transparent")
@@ -213,7 +215,7 @@ class HeaderBar(ctk.CTkFrame):
             return
         self._update_chip.configure(
             text=t("update_available", version=version),
-            command=lambda: webbrowser.open(update_check.release_page_url(version)),
+            command=lambda: self._on_update(version),
         )
         self._update_chip.pack(side="left", padx=(8, 0), after=self._help_btn)
 

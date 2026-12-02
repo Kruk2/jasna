@@ -39,6 +39,7 @@ $env:TEMP = 'Z:\Temp'
 | Option | Default | Notes |
 | ------ | ------- | ----- |
 | `--version` | — | Print the Jasna version and exit. |
+| `--update` | — | Download the new Jasna version and exit. The update finishes a few seconds after Jasna closes. Works only from the version just before the new one; otherwise it shows the page to download the full release. |
 | `--input` | — | Video, image, or folder. |
 | `--output` | — | Output file, or output folder when `--input` is a folder. |
 | `--output-pattern` | `{original}_out` | Name for each output in a folder job; `{original}` is the input name. |

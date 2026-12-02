@@ -16,7 +16,9 @@ from jasna import license_status, os_utils, startup_timing, system_requirements,
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.branding import install_window_icon
 from jasna.gui import scaling, system_checks, system_stats
-from jasna.gui import activation_worker
+from jasna import updater
+from jasna.gui import activation_worker, update_worker
+from jasna.gui.update_dialog import UpdateDialog
 from jasna.gui.theme import Colors, Sizing, apply_ui_fonts
 from jasna.gui.components import XianyuQrDialog, Toast, ShutdownCountdownDialog, CloseWhileProcessingDialog, OptionsDialog
 from jasna.gui.header_bar import HeaderBar
@@ -97,6 +99,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._closing_after_player = False
         self._queue_restored = False
         self._preset_manager = PresetManager()
+        self._staged_update = None
         self._tray = tray.TrayIcon(
             on_open=lambda: self._main_thread.post(self._show_from_tray),
             on_quit=lambda: self._main_thread.post(self._quit_from_tray),
@@ -121,6 +124,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self.after_idle(self._warn_if_installed_on_hard_disk)
         self.after_idle(self._warn_if_older_version_files_left)
         self.after_idle(self._start_update_check)
+        self.after_idle(update_worker.start_clean_finished_updates)
         self.after_idle(license_status.start_pc_license_refresh)
 
         if self._preset_manager.get_system_check_passed_version() != __version__:
@@ -148,6 +152,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             on_options=self._show_options,
             on_open_player=self._open_video_player,
             on_system_check=lambda: self._show_system_check(quit_when_blocked=False),
+            on_update=self._show_update,
         )
         self._header_bar.pack(fill="x")
         self._build_footer()
@@ -351,6 +356,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self._tray.hide()
             self._stop_system_stats_poller()
             self._main_thread.close()
+            if self._staged_update is not None:
+                updater.start_update_helper(self._staged_update, relaunch=True)
             self.destroy()
         
     def _show_options(self):
@@ -365,6 +372,19 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         if error is not None:
             logger.warning("Could not check for a new version: %s", error)
         self._header_bar.show_update(version if read_settings().get(update_check.ENABLED_SETTING, True) else None)
+
+    def _show_update(self, version: str):
+        UpdateDialog(
+            self,
+            version,
+            self._main_thread,
+            is_processing=lambda: self._processor is not None and self._processor.is_running(),
+            on_installed=self._close_for_update,
+        )
+
+    def _close_for_update(self, folder):
+        self._staged_update = folder
+        self._on_close()
 
     def _on_update_check_changed(self, enabled: bool):
         if enabled:

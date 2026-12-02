@@ -161,9 +161,9 @@ class LtxModels:
             return False
         self.percent = 0
         self._on_change()
-        mirror_first = get_locale().current_language == "zh"
+        sources = downloads.ltx_sources(get_locale().current_language == "zh")
         start_download(
-            lambda progress: downloads.download_files(self.directory, list(files), progress, mirror_first=mirror_first),
+            lambda progress: downloads.download_files(self.directory, list(files), progress, sources=sources),
             lambda percent: self._main_thread.post(lambda: self._set_percent(percent)),
             lambda error: self._main_thread.post(lambda: self._finish(error, on_ready)),
         )

@@ -229,13 +229,19 @@ def gui_language(user_config_dir):
 
 @pytest.fixture
 def settle_activation(monkeypatch):
-    """Return ``settle(window)``: finish every activation worker thread, then run what the
-    workers posted to ``window``'s main-thread queue, until no worker is left."""
-    from jasna.gui import activation_worker
+    """Return ``settle(window)``: finish every activation and update worker thread, then run what
+    the workers posted to ``window``'s main-thread queue, until no worker is left."""
+    from jasna.gui import activation_worker, download_worker, update_worker
 
     threads = []
     start = activation_worker.run_in_background
-    monkeypatch.setattr(activation_worker, "run_in_background", lambda *args: threads.append(start(*args)) or threads[-1])
+
+    def tracked(*args, **kwargs):
+        threads.append(start(*args, **kwargs))
+        return threads[-1]
+
+    for module in (activation_worker, download_worker, update_worker):
+        monkeypatch.setattr(module, "run_in_background", tracked)
 
     def settle(window) -> None:
         while threads:
