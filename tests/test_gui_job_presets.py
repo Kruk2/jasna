@@ -99,6 +99,15 @@ def test_row_menu_pins_a_waiting_video_and_shows_plain_text_once_it_runs(tk_root
     assert (job.preset, requeued._preset_menu.winfo_ismapped(), requeued._preset_menu.get()) == ("Night", True, "Night")
 
 
+def test_the_row_context_menu_preset_shows_on_the_row(tk_root) -> None:
+    panel = _queue(tk_root, "/tmp/a.mp4")
+    row = panel._job_widgets[0]
+
+    row._on_preset_picked("Night")
+
+    assert (panel.get_jobs()[0].preset, row._preset_menu.get()) == ("Night", "Night")
+
+
 def test_preset_for_all_pending_leaves_running_and_finished_videos_alone(tk_root) -> None:
     panel = _queue(tk_root, "/tmp/a.mp4", "/tmp/b.mp4", "/tmp/c.mp4", "/tmp/d.mp4")
     running, waiting, finished, last = panel.get_jobs()

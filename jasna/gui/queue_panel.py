@@ -406,7 +406,12 @@ class QueuePanel(ctk.CTkFrame):
                 self._on_jobs_changed()
 
     def _set_job_preset(self, job: JobItem, preset: str | None) -> None:
-        if job.status is JobStatus.PENDING and job.try_set_preset(preset) and self._on_jobs_changed:
+        pinned = job.status is JobStatus.PENDING and job.try_set_preset(preset)
+        index = self._queue.index_of(job.id)
+        widget = None if index is None else self._job_widgets[index]
+        if widget is not None:
+            widget.set_preset(job.preset, editable=job.status is JobStatus.PENDING)
+        if pinned and self._on_jobs_changed:
             self._on_jobs_changed()
 
     def _set_pending_presets(self, preset: str | None) -> None:
