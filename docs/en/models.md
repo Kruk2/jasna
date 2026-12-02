@@ -198,7 +198,8 @@ doesn't look for mosaics or restore them, so it loads no restoration model.
 jasna --input input.mp4 --output output.mkv --restoration-model-name none --frame-generation 2x
 ```
 
-Turn on at least one of those, or the job stops with "Nothing to do". Ranges and
+Deinterlacing an interlaced video and 60 → 30 FPS count too. Turn on at least
+one of those, or the job stops with "Nothing to do". Ranges and
 streaming need a restoration model.
 
 ## Secondary restoration

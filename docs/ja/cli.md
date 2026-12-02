@@ -1,7 +1,8 @@
 # CLI リファレンス
 
 コマンドラインでは、GUI でできることのほとんどができます。GUI だけの機能は、
-動画プレーヤー、LTX のシードのプレビュー、マスクの提案、対話型画像復元です。
+動画プレーヤー、LTX のシードのプレビュー、マスクの提案、対話型画像復元、ジョブの履歴、
+キューの動画ごとのプリセットです。
 `jasna --help` で常にすべてのオプションを表示できます。このページでは説明と
 例を紹介します。
 
@@ -62,7 +63,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-vae-decoder` | `auto` | LTX：LTX の結果を動画に戻す方法。`full`、`half`、`max`（上と同じ）。`auto`: `ltx-basic` は `max`、それ以外は `full`。アプリの **LTX デコーダー**と同じです。 |
 | `--ltx-seed` | `20260923` | LTX：シードを変えると結果が少し変わります。同じシードなら同じ結果になります。 |
 | `--ltx-trial` / `--no-ltx-trial` | オフ | LTX：モデルやライセンスなしで速度を試します。動画は復元されません。 |
-| `--ltx-auto-split` | — | LTX：大きなモザイク（動画の高さのこの割合以上、例 `12`）を LTX、小さなものを BasicVSR++ で復元します。フォルダーにも使えます。`--segments`、`--fmp4`、`--frame-generation`、`--upscale` とは併用できません。[区間](segments.md#cli---ltx-auto-split)を参照。 |
+| `--ltx-auto-split` | — | LTX：大きなモザイク（動画の高さのこの割合以上、例 `12`）を LTX、小さなものを BasicVSR++ で復元します。フォルダーにも使えます。`--segments`、`--fmp4`、`--frame-generation`、`--deinterlace double`、`--upscale` とは併用できません。[区間](segments.md#cli---ltx-auto-split)を参照。 |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | オン | BasicVSR++ をお使いの GPU 向けに準備します。約 3 倍速く、VRAM はほとんど増えません。初回は 15～60 分かかります。NVIDIA のみ。詳しくは[調整ガイド](tuning.md)。 |
 | `--max-clip-size` | `90` | 一度に復元するフレーム数。大きいほど安定して速くなりますが、VRAM を多く使います。収まる最大の値を使ってください。 |
 | `--temporal-overlap` | `8` | 隣り合うクリップが共有するフレーム数で、つなぎ目のちらつきを隠します。`8`～`20` が目安で、`--max-clip-size` の半分未満にしてください。 |
@@ -171,7 +172,7 @@ Ctrl+C、エラー、アプリ終了後は、同じコマンドを実行する�
 | `--retarget-high-fps` | auto | 1 フレームおきに残して 60 → 30 FPS（および 59.94 → 29.97）に変換。`auto`：LTX のときだけ、`on`：すべてのモデル、`off`：元のレートのまま。他のレートは変わらず、音声もずれません。`--segments` や `--ltx-auto-split` では `auto` は元のレートのままで、`on` は使えません。`--stream` では使えません。 |
 | `--frame-generation` | `none` | `2x` で NVIDIA RTX Video Frame Generation によりフレームレートを 2 倍にし、動きを滑らかにします。RTX 40 シリーズ以降の GPU が必要です。音声と長さは変わりません。`--stream`、`--segments`、`--ltx-auto-split` とは併用できません。 |
 | `--fmp4` | オフ | 作成中の `.mp4` / `.mov` 出力をそのまま再生できます。中断してもファイルは再生可能なままです。`--stream`、`--segments`、`--ltx-auto-split` とは併用できません。詳しくは[高度な処理](advanced_processing.md)。 |
-| `--segments` | — | 1 本の動画のこの区間だけを復元します。秒または `mm:ss` で指定。例: `10-25,01:10-01:30.5`。`--stream`、`--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--upscale` とは併用できず、画像やフォルダーの入力にも使えません。詳しくは[区間](segments.md)。 |
+| `--segments` | — | 1 本の動画のこの区間だけを復元します。秒または `mm:ss` で指定。例: `10-25,01:10-01:30.5`。`--stream`、`--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--deinterlace double`、`--upscale` とは併用できず、画像やフォルダーの入力にも使えません。詳しくは[区間](segments.md)。 |
 | `--working-directory` | 出力ディレクトリ | 一時ファイルと保存済み進行状況の書き込み先。詳しくは[区間](segments.md)。 |
 
 ### コーデックの選び方
@@ -340,11 +341,18 @@ jasna --input in.mp4 --output - | x265 --y4m - -o out.hevc
 ```
 
 動画は元動画のフレームレート、8 ビットまたは 10 ビット、色範囲のままです。
-メッセージと進行状況はこれまでどおりターミナルに表示されます。
+メッセージと進行状況はこれまでどおりターミナルに表示されます。アップスケール、
+フレーム生成、LUT、シャープネスはそのまま使えます。
 
-制限：映像のみ（音声は mux するときに元動画から取ってください）、固定フレームレートの
-動画のみ、入力は動画ファイル 1 つ、`--segments`、`--ltx-auto-split`、`--stream`、
-`--fmp4`、`--codec`、`--video-encoder`、`--cq`、`--encoder-settings` は使えません。
+パイプには音声が入りません。音声を残すには、FFmpeg で元動画から取ります：
+
+```bash
+jasna --input in.mp4 --output - | ffmpeg -i - -i in.mp4 -map 0:v -map 1:a? -c:v libx265 -crf 20 -c:a copy out.mkv
+```
+
+制限：固定フレームレートの動画のみ、入力は動画ファイル 1 つ、`--segments`、
+`--ltx-auto-split`、`--stream`、`--fmp4`、`--codec`、`--video-encoder`、`--cq`、
+`--encoder-settings`、`--post-export-video-command` は使えません。
 LTX の保存済みの作業は入力動画の名前で、現在のフォルダー、または `--working-directory` に置かれます。
 
 ## ストリーミング

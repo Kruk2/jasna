@@ -148,18 +148,22 @@ fail, install the driver and AMF from [Quick start](../../README.md#quick-start)
   tray icon to open it again; on Windows, right-click it to quit. On Linux it
   needs a tray that shows app icons (KDE, Ubuntu); **Close to tray** is
   Windows only.
-- **Updates**: about once a day Jasna checks for a new version. When one is
-  out, a small **New version** notice shows at the right end of the header.
-  Click it and choose **Update now**: Jasna downloads the update, closes and
-  starts again by itself. This works only from the version just before the new
-  one; otherwise **Release notes** opens the page to download the full release.
-  You can also update with `jasna --update` ([CLI](cli.md)). The check sends no
-  personal data. To turn it off, click the gear in the header and turn off
-  **Check for updates**.
 - **GPU**: on a PC with two or more NVIDIA cards, click the gear in the header,
   pick the card under **GPU** and restart Jasna. **Automatic** lets the system
   choose, usually the fastest card. DLSS 5 and Topaz Video may still use the
   first card.
+
+## Updates
+
+About once a day Jasna checks for a new version. When one is out, **New
+version** shows at the right end of the header. Click it and choose **Update
+now**: Jasna downloads the update, closes and starts again.
+
+- This works only from the version just before the new one. Otherwise
+  **Release notes** opens the page to download the full release.
+- From the command line: `jasna --update` ([CLI](cli.md)).
+- The check sends no personal data. To turn it off, click the gear in the
+  header and turn off **Check for updates**.
 
 ## Activate supporter models
 

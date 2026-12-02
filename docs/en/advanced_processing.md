@@ -46,9 +46,9 @@ For 60 (or 59.94) FPS video, **Reduce 60 FPS to 30 FPS**
 FPS. That is half the work. Audio and speed stay correct. Other frame rates
 are not changed.
 
-- **Auto** (default): only with LTX, where it saves the most time.
-- **Always**: with every model.
-- **Never**: keep the full frame rate.
+- **Auto** (`auto`, default): only with LTX, where it saves the most time.
+- **Always** (`on`): with every model.
+- **Never** (`off`): keep the full frame rate.
 
 ```bash
 jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
@@ -89,10 +89,6 @@ jasna --input old_tape.mkv --output out.mkv --deinterlace fast
 frame of its own: motion looks smoother, the video gets twice the frames (25 fps becomes 50 fps)
 and the job takes about twice as long. It can't be used with
 [selected ranges](segments.md).
-
-```bash
-jasna --input old_tape.mkv --output out.mkv --deinterlace double
-```
 
 Normal (progressive) videos are not changed. With `Fast` the frame rate stays
 the same. Checking the picture adds a second or two before a job starts. Computer

@@ -1,7 +1,8 @@
 # CLI Reference
 
 The command line does almost everything the GUI does. Only the Video Player,
-LTX seed previews, mask suggestions and interactive image mode are GUI-only.
+LTX seed previews, mask suggestions, interactive image mode, the job history
+and a preset per queued video are GUI-only.
 `jasna --help` always shows all options. This page explains them and gives
 examples.
 
@@ -62,7 +63,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-vae-decoder` | `auto` | LTX: how LTX turns its result back into video: `full`, `half` or `max`, as above. `auto`: `max` for `ltx-basic`, `full` for the others. Same as **LTX Decoder** in the app. |
 | `--ltx-seed` | `20260923` | LTX: another seed gives a slightly different result; the same seed repeats it. |
 | `--ltx-trial` / `--no-ltx-trial` | off | LTX: test the speed without the model or a license. The video is not restored. |
-| `--ltx-auto-split` | — | LTX: big mosaics (at least this percent of the video height, e.g. `12`) with LTX, smaller ones with BasicVSR++. Works on folders. Cannot be combined with `--segments`, `--fmp4`, `--frame-generation` or `--upscale`. See [Segments](segments.md#cli---ltx-auto-split). |
+| `--ltx-auto-split` | — | LTX: big mosaics (at least this percent of the video height, e.g. `12`) with LTX, smaller ones with BasicVSR++. Works on folders. Cannot be combined with `--segments`, `--fmp4`, `--frame-generation`, `--deinterlace double` or `--upscale`. See [Segments](segments.md#cli---ltx-auto-split). |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | on | Prepares BasicVSR++ for your GPU: about 3x faster, almost no extra VRAM. The first run takes 15–60 minutes. NVIDIA only. See [Tuning](tuning.md). |
 | `--max-clip-size` | `90` | Frames restored together. Bigger is steadier and faster but uses more VRAM. Use the biggest that fits. |
 | `--temporal-overlap` | `8` | Frames shared by neighboring clips, to hide flicker where they meet. `8`–`20` works well; must be less than half of `--max-clip-size`. |
@@ -171,7 +172,7 @@ continue an LTX job or a job with `--segments` from saved work. See [Pause and c
 | `--retarget-high-fps` | auto | 60 → 30 FPS (and 59.94 → 29.97) by keeping every second frame. `auto`: only with LTX; `on`: every model; `off`: keep the full rate. Other rates unchanged; audio stays in sync. With `--segments` or `--ltx-auto-split`, `auto` keeps the full rate and `on` is not allowed. Not with `--stream`. |
 | `--frame-generation` | `none` | `2x` doubles the frame rate for smoother motion with NVIDIA RTX Video Frame Generation. Needs an RTX 40-series or newer GPU. Audio and length stay the same. Not available with `--stream`, `--segments` or `--ltx-auto-split`. |
 | `--fmp4` | off | Play `.mp4`/`.mov` output while it is still being made; it also survives an interrupted job. Not available with `--stream`, `--segments` or `--ltx-auto-split`. See [Advanced processing](advanced_processing.md). |
-| `--segments` | — | Restore only these ranges of one video, in seconds or `mm:ss`, e.g. `10-25,01:10-01:30.5`. Cannot be combined with `--stream`, `--retarget-high-fps on`, `--fmp4`, `--ltx-auto-split`, `--frame-generation` or `--upscale`, or with image or folder input. See [Segments](segments.md). |
+| `--segments` | — | Restore only these ranges of one video, in seconds or `mm:ss`, e.g. `10-25,01:10-01:30.5`. Cannot be combined with `--stream`, `--retarget-high-fps on`, `--fmp4`, `--ltx-auto-split`, `--frame-generation`, `--deinterlace double` or `--upscale`, or with image or folder input. See [Segments](segments.md). |
 | `--working-directory` | output dir | Where temporary files and saved progress are written. See [Segments](segments.md). |
 
 ### Choosing a codec
@@ -338,13 +339,20 @@ jasna --input in.mp4 --output - | x265 --y4m - -o out.hevc
 ```
 
 The video keeps the frame rate, 8 or 10 bits and color range of the source.
-Messages and progress still show in the terminal.
+Messages and progress still show in the terminal. Upscaling, frame generation,
+LUT and sharpening still work.
 
-Limits: video only (take the audio from the source when you mux), constant
-frame rate videos only, one video file as input, and no `--segments`,
-`--ltx-auto-split`, `--stream`, `--fmp4`, `--codec`, `--video-encoder`, `--cq`
-or `--encoder-settings`. LTX keeps its saved work in the current folder, or in
-`--working-directory`, named after the input video.
+The pipe carries no audio. To keep it, let FFmpeg take it from the source:
+
+```bash
+jasna --input in.mp4 --output - | ffmpeg -i - -i in.mp4 -map 0:v -map 1:a? -c:v libx265 -crf 20 -c:a copy out.mkv
+```
+
+Limits: constant frame rate videos only, one video file as input, and no
+`--segments`, `--ltx-auto-split`, `--stream`, `--fmp4`, `--codec`,
+`--video-encoder`, `--cq`, `--encoder-settings` or `--post-export-video-command`.
+LTX keeps its saved work in the current folder, or in `--working-directory`,
+named after the input video.
 
 ## Streaming
 

@@ -111,7 +111,7 @@ and a command line, and runs on your GPU.
 your exact GPU. This takes about **15–60 minutes**, only once. Close other
 apps and don't use the PC during this time. From the previous version, click
 the **New version** notice in the header to update in place (see
-[GUI](docs/en/gui.md)). Otherwise, extract the new version
+[Updates](docs/en/gui.md#updates)). Otherwise, extract the new version
 into a new, empty folder (not over the old one) and copy the `model_weights`
 folder there, so you don't wait again. LTX may
 still ask to download its model again after an update. On AMD, only UNet 4x

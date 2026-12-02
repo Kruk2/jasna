@@ -36,9 +36,9 @@
 每两帧处理一帧，并保存为 30（或 29.97）FPS。工作量减半。音频和速度保持正确。
 其他帧率不会改变。
 
-- **自动**（默认）：仅在使用 LTX 时，最能节省时间。
-- **始终**：所有模型。
-- **从不**：保持原帧率。
+- **自动**（`auto`，默认）：仅在使用 LTX 时，最能节省时间。
+- **始终**（`on`）：所有模型。
+- **从不**（`off`）：保持原帧率。
 
 ```bash
 jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
@@ -71,10 +71,6 @@ jasna --input old_tape.mkv --output out.mkv --deinterlace fast
 ```
 
 `快速，帧率翻倍`（`double`）会把每一场变成一帧：动作更流畅，帧数翻倍（25 fps 变成 50 fps），任务耗时约为两倍。不能与[选定区间](segments.md)一起使用。
-
-```bash
-jasna --input old_tape.mkv --output out.mkv --deinterlace double
-```
 
 普通（逐行）视频不会被改动。选 `快速` 时帧率保持不变。
 检查画面会让任务晚一两秒开始。带有细线移动的电脑图形可能被误判为隔行视频，这时请选 `关闭`。

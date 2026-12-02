@@ -169,7 +169,7 @@ Jasna 不会查找或修复马赛克，也不会加载修复模型。
 jasna --input input.mp4 --output output.mkv --restoration-model-name none --frame-generation 2x
 ```
 
-至少打开其中一项，否则任务会以 "Nothing to do" 停止。区间和串流需要修复模型。
+隔行视频的去隔行和 60 → 30 FPS 也算。至少打开其中一项，否则任务会以 "Nothing to do" 停止。区间和串流需要修复模型。
 
 ## 二次修复
 

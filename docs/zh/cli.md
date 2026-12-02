@@ -1,7 +1,7 @@
 # CLI 参考
 
-命令行几乎能做 GUI 能做的所有事。只有视频播放器、LTX 种子预览、遮罩建议和交互式图片处理
-仅限 GUI。`jasna --help` 总是显示所有选项。本页解释这些选项并给出示例。
+命令行几乎能做 GUI 能做的所有事。只有视频播放器、LTX 种子预览、遮罩建议、交互式图片处理、任务历史
+和队列中每个视频的预设仅限 GUI。`jasna --help` 总是显示所有选项。本页解释这些选项并给出示例。
 
 安装或更新后的首次启动需要更长时间，因为 Jasna 要先检查它的文件。
 
@@ -59,7 +59,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-vae-decoder` | `auto` | LTX：LTX 把结果转回视频的方式：`full`、`half` 或 `max`，同上。`auto`：`ltx-basic` 用 `max`，其他用 `full`。与应用里的 **LTX 解码器**相同。 |
 | `--ltx-seed` | `20260923` | LTX：换一个种子，结果会略有不同；同一个种子会重复同样的结果。 |
 | `--ltx-trial` / `--no-ltx-trial` | 关闭 | LTX：不需要模型和许可证即可测试速度。视频不会被修复。 |
-| `--ltx-auto-split` | — | LTX：大马赛克（达到视频高度的这个百分比，例如 `12`）用 LTX，较小的用 BasicVSR++。可用于文件夹。不能与 `--segments`、`--fmp4`、`--frame-generation` 或 `--upscale` 一起使用。见[区间](segments.md#cli---ltx-auto-split)。 |
+| `--ltx-auto-split` | — | LTX：大马赛克（达到视频高度的这个百分比，例如 `12`）用 LTX，较小的用 BasicVSR++。可用于文件夹。不能与 `--segments`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 一起使用。见[区间](segments.md#cli---ltx-auto-split)。 |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | 开启 | 为你的 GPU 准备 BasicVSR++：快约 3 倍，几乎不多占显存。首次运行需要 15–60 分钟。仅限 NVIDIA。见[调优](tuning.md)。 |
 | `--max-clip-size` | `90` | 一起修复的帧数。越大越稳定、越快，但占用更多显存。在显存允许的范围内用最大的值。 |
 | `--temporal-overlap` | `8` | 相邻片段共享的帧数，用于隐藏拼接处的闪烁。`8`–`20` 效果好；必须小于 `--max-clip-size` 的一半。 |
@@ -166,7 +166,7 @@ jasna --input video.mp4 --scan-output video.scan.json
 | `--retarget-high-fps` | auto | 每两帧保留一帧，实现 60 → 30 FPS（以及 59.94 → 29.97）。`auto`：仅在使用 LTX 时；`on`：所有模型；`off`：保持原帧率。其他帧率不变；音频保持同步。使用 `--segments` 或 `--ltx-auto-split` 时，`auto` 保持原帧率，不能用 `on`。不能与 `--stream` 同时使用。 |
 | `--frame-generation` | `none` | `2x` 用 NVIDIA RTX Video Frame Generation 把帧率翻倍，画面更流畅。需要 RTX 40 系列或更新的显卡。音频和时长不变。不能与 `--stream`、`--segments` 或 `--ltx-auto-split` 同时使用。 |
 | `--fmp4` | 关闭 | `.mp4`/`.mov` 输出在生成过程中即可播放，任务中断后仍可播放。不能与 `--stream`、`--segments` 或 `--ltx-auto-split` 同时使用。见[高级处理](advanced_processing.md)。 |
-| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。见[区间](segments.md)。 |
+| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。见[区间](segments.md)。 |
 | `--working-directory` | 输出目录 | 临时文件和保存进度的写入位置。见[区间](segments.md)。 |
 
 ### 选择编解码器
@@ -325,10 +325,17 @@ jasna --input in.mp4 --output - | x265 --y4m - -o out.hevc
 ```
 
 视频保持源视频的帧率、8 位或 10 位以及色彩范围。消息和进度仍显示在终端里。
+放大、补帧、LUT 和锐化仍然可用。
 
-限制：只有视频（封装时从源视频取音频），只支持恒定帧率的视频，输入只能是一个视频文件，
-不能使用 `--segments`、`--ltx-auto-split`、`--stream`、`--fmp4`、`--codec`、
-`--video-encoder`、`--cq` 或 `--encoder-settings`。LTX 的已保存进度以输入视频命名，放在当前文件夹，
+管道里没有音频。要保留音频，让 FFmpeg 从源视频取：
+
+```bash
+jasna --input in.mp4 --output - | ffmpeg -i - -i in.mp4 -map 0:v -map 1:a? -c:v libx265 -crf 20 -c:a copy out.mkv
+```
+
+限制：只支持恒定帧率的视频，输入只能是一个视频文件，不能使用 `--segments`、
+`--ltx-auto-split`、`--stream`、`--fmp4`、`--codec`、`--video-encoder`、`--cq`、
+`--encoder-settings` 或 `--post-export-video-command`。LTX 的已保存进度以输入视频命名，放在当前文件夹，
 或 `--working-directory` 中。
 
 ## 流媒体

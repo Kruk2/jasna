@@ -196,7 +196,7 @@ BasicVSR++ を使います。
 jasna --input input.mp4 --output output.mkv --restoration-model-name none --frame-generation 2x
 ```
 
-これらのどれか 1 つをオンにしてください。何もオンでないと「Nothing to do」で止まります。
+インターレース動画のインターレース解除と 60 → 30 FPS も含まれます。これらのどれか 1 つをオンにしてください。何もオンでないと「Nothing to do」で止まります。
 区間とストリーミングには復元モデルが必要です。
 
 ## 二次復元
