@@ -214,7 +214,10 @@ def frame_upscale_size(config: SessionConfig, width: int, height: int) -> "Size 
     return upscaled_size(width, height, config.upscale_height)
 
 
-NOTHING_TO_DO = "Nothing to do: turn on Frame Generation, Upscale, LUT or Sharpen"
+NOTHING_TO_DO = (
+    "Nothing to do: turn on Frame Generation, Upscale, LUT, Sharpen, Deinterlace (for interlaced video) "
+    "or Reduce 60 FPS to 30 FPS"
+)
 
 
 def changes_whole_video(config: SessionConfig, metadata: "VideoMetadata") -> bool:

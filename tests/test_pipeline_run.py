@@ -1,3 +1,4 @@
+import re
 import threading
 from contextlib import ExitStack
 from fractions import Fraction
@@ -377,7 +378,7 @@ def test_a_job_without_a_restoration_model_generates_frames_and_restores_no_mosa
 
 
 def test_a_job_without_a_restoration_model_and_nothing_to_change_is_refused():
-    with pytest.raises(UnsupportedVideoError, match=NOTHING_TO_DO):
+    with pytest.raises(UnsupportedVideoError, match=re.escape(NOTHING_TO_DO)):
         _run(_pipeline_without_restoration_model(deinterlace="off"))
 
 
