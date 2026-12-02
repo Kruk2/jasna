@@ -1,5 +1,3 @@
-import gc
-import inspect
 import logging
 from unittest.mock import MagicMock
 
@@ -13,7 +11,6 @@ from jasna.media import video_decoder
 from jasna.media.probe import get_video_meta_data
 from jasna.media.video_decoder import (
     CORRUPT_PACKET_TOLERANCE,
-    VideoReader,
     VideoDecodeError,
 )
 
@@ -81,26 +78,6 @@ def test_other_ffmpeg_errors_raise_video_decode_error(tmp_path):
 
     with pytest.raises(VideoDecodeError, match=r"broken\.mp4"):
         source._decode_packet(packet, 0)
-
-
-def test_backend_dispatch_releases_outer_first_group_reference(monkeypatch, tmp_path):
-    source = write_dated_source(tmp_path / "source.mp4")
-    monkeypatch.setattr(video_decoder, "vendor_for_device", lambda _device: AcceleratorVendor.NVIDIA)
-    monkeypatch.setattr(video_decoder, "current_stream", lambda _device: None)
-    reader = VideoReader(str(source), 4, torch.device("cuda:0"), get_video_meta_data(str(source)), decode_backend="pyav-sw", deinterlace="off")
-
-    def software_backend(_source, decoded, group):
-        dispatchers = [
-            holder for holder in gc.get_referrers(group)
-            if inspect.isgenerator(holder) and holder.gi_code is video_decoder._PyAvFrameSource.frames.__code__
-        ]
-        yield not dispatchers, []
-
-    monkeypatch.setattr(video_decoder._PyAvFrameSource, "_frames_software", software_backend)
-    with reader:
-        released, _ = next(reader.frames())
-
-    assert released, "outer dispatch retained the first decoded group"
 
 
 @pytest.mark.parametrize(

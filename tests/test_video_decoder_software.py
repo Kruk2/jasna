@@ -196,10 +196,10 @@ def test_hardware_input_never_enters_software_path(tmp_path, monkeypatch):
     _write_video(path, "libx264", "yuv420p", frames)
     metadata = _metadata(path, w, h, n, codec_name="h264")
 
-    def _boom(self, decoded, group):
+    def _boom(self, decoded, first):
         raise AssertionError("hardware-decodable input entered the software path")
 
-    monkeypatch.setattr(_PyAvFrameSource, "_frames_software", _boom)
+    monkeypatch.setattr(_PyAvFrameSource, "_software_planes", _boom)
     with VideoReader(str(path), batch_size=6, device=DEVICE, metadata=metadata, deinterlace="off") as reader:
         total = sum(len(pts) for _, pts in reader.frames())
     assert total == n
@@ -233,10 +233,10 @@ def test_av1_decodes_on_nvdec_not_software(tmp_path, monkeypatch):
     _write_video(path, "libsvtav1", "yuv420p", frames, options={"preset": "8", "crf": "40"})
     metadata = _metadata(path, w, h, n, codec_name="av1")
 
-    def _boom(self, decoded, group):
+    def _boom(self, decoded, first):
         raise AssertionError("AV1 input entered the software path instead of NVDEC")
 
-    monkeypatch.setattr(_PyAvFrameSource, "_frames_software", _boom)
+    monkeypatch.setattr(_PyAvFrameSource, "_software_planes", _boom)
     with VideoReader(str(path), batch_size=6, device=DEVICE, metadata=metadata, deinterlace="off") as reader:
         batches = [(batch, pts) for batch, pts in reader.frames()]
     assert batches
