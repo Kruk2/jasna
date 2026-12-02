@@ -8,7 +8,7 @@ from jasna import system_requirements
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.download_worker import start_download
 from jasna.license_status import read_license_info
-from jasna.gui.locales import get_locale, t
+from jasna.gui.locales import t
 from jasna.gui.queues import MainThreadCalls
 from jasna.ltx import downloads, model_files
 from jasna.ltx.model_files import LTX_MODELS, DownloadableFile
@@ -161,7 +161,7 @@ class LtxModels:
             return False
         self.percent = 0
         self._on_change()
-        sources = downloads.ltx_sources(get_locale().current_language == "zh")
+        sources = downloads.ltx_sources(downloads.mirror_preferred())
         start_download(
             lambda progress: downloads.download_files(self.directory, list(files), progress, sources=sources),
             lambda percent: self._main_thread.post(lambda: self._set_percent(percent)),
