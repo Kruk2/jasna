@@ -8,7 +8,7 @@ from pathlib import Path
 import customtkinter as ctk
 import pytest
 
-from factories import gui_processor, job_queue
+from factories import gui_processor, job_queue, widgets_of
 from jasna.gui import job_history
 from jasna.gui.components import ConfirmDialog
 from jasna.gui.history_dialog import HistoryDialog
@@ -36,13 +36,6 @@ def _started_job(path: Path, **options) -> JobItem:
     job = JobItem(path=path, **options)
     job.begin_processing(datetime(2026, 12, 2, 1, 14).timestamp())
     return job
-
-
-def _widgets(widget, kind) -> list:
-    found = [widget] if isinstance(widget, kind) else []
-    for child in widget.winfo_children():
-        found += _widgets(child, kind)
-    return found
 
 
 def _entry(tmp_path: Path, name: str, **fields) -> HistoryEntry:
@@ -191,7 +184,7 @@ def test_queue_again_adds_a_finished_job_back_once_it_left_the_queue(jasna_app, 
 
     jasna_app._show_history()
     [dialog] = [w for w in jasna_app.winfo_children() if isinstance(w, HistoryDialog)]
-    [queue_again] = [b for b in _widgets(dialog, ctk.CTkButton) if b.cget("text") == t("history_queue_again")]
+    [queue_again] = [b for b in widgets_of(dialog, ctk.CTkButton) if b.cget("text") == t("history_queue_again")]
     queue_again.invoke()
     assert jasna_app._queue_panel.get_jobs() == [job]
     assert (queue_again.cget("text"), queue_again.cget("state")) == (t("history_queue_again"), "normal")
@@ -215,8 +208,8 @@ def test_dialog_rows_show_the_job_and_offer_a_log_only_when_it_exists(tk_root, t
 
     dialog = HistoryDialog(tk_root, entries, on_queue_again=lambda entry: True, on_clear=lambda: None)
 
-    labels = [label.cget("text") for label in _widgets(dialog, ctk.CTkLabel)]
-    buttons = [button.cget("text") for button in _widgets(dialog, ctk.CTkButton)]
+    labels = [label.cget("text") for label in widgets_of(dialog, ctk.CTkLabel)]
+    buttons = [button.cget("text") for button in widgets_of(dialog, ctk.CTkButton)]
     assert "b.mp4 → restored_b.mp4" in labels
     assert "CUDA out of memory" in labels
     assert t(
@@ -231,10 +224,10 @@ def test_dialog_shows_long_histories_in_steps(tk_root, tmp_path) -> None:
     )
 
     def button_texts():
-        return [button.cget("text") for button in _widgets(dialog, ctk.CTkButton) if button.winfo_manager()]
+        return [button.cget("text") for button in widgets_of(dialog, ctk.CTkButton) if button.winfo_manager()]
 
     assert button_texts().count(t("history_open_folder")) == 50
-    [show_more] = [b for b in _widgets(dialog, ctk.CTkButton) if b.cget("text") == t("history_show_more")]
+    [show_more] = [b for b in widgets_of(dialog, ctk.CTkButton) if b.cget("text") == t("history_show_more")]
     show_more.invoke()
     assert button_texts().count(t("history_open_folder")) == 51
     assert t("history_show_more") not in button_texts()
@@ -244,12 +237,12 @@ def test_dialog_keeps_its_grab_after_clearing(tk_root, tmp_path) -> None:
     cleared = []
     dialog = HistoryDialog(tk_root, [_entry(tmp_path, "a.mp4")], lambda entry: True, lambda: cleared.append(True))
 
-    [clear] = [b for b in _widgets(dialog, ctk.CTkButton) if b.cget("text") == t("btn_clear_history")]
+    [clear] = [b for b in widgets_of(dialog, ctk.CTkButton) if b.cget("text") == t("btn_clear_history")]
     clear.invoke()
     [confirm] = [w for w in dialog.winfo_children() if isinstance(w, ConfirmDialog)]
-    [delete] = [b for b in _widgets(confirm, ctk.CTkButton) if b.cget("text") == t("btn_delete_confirm")]
+    [delete] = [b for b in widgets_of(confirm, ctk.CTkButton) if b.cget("text") == t("btn_delete_confirm")]
     delete.invoke()
 
     assert cleared == [True]
     assert dialog.grab_current() is dialog
-    assert t("history_empty") in [label.cget("text") for label in _widgets(dialog, ctk.CTkLabel)]
+    assert t("history_empty") in [label.cget("text") for label in widgets_of(dialog, ctk.CTkLabel)]

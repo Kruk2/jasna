@@ -1074,11 +1074,21 @@ def write_interlaced_source(path: Path, field_order: str, *, coded_interlaced: b
     return path
 
 
+def widgets_of(widget, kind) -> list:
+    """``widget`` and its descendants that are a ``kind``, in tree order."""
+    found = [widget] if isinstance(widget, kind) else []
+    for child in widget.winfo_children():
+        found += widgets_of(child, kind)
+    return found
+
+
 def label_texts(widget) -> list[str]:
     """The text of every CTkLabel in ``widget`` and its descendants."""
     import customtkinter as ctk
 
-    texts = [widget.cget("text")] if isinstance(widget, ctk.CTkLabel) else []
-    for child in widget.winfo_children():
-        texts += label_texts(child)
-    return texts
+    return [label.cget("text") for label in widgets_of(widget, ctk.CTkLabel)]
+
+
+def pick(menu, value: str) -> None:
+    """Choose ``value`` in a ``ValueOptionMenu`` the way a click in its dropdown does: shown, then passed to its command."""
+    menu._dropdown_callback(menu._value_to_label[value])

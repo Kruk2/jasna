@@ -19,7 +19,7 @@ from jasna.gui.settings_sections.restoration_model import RestorationModelSectio
 from jasna.gui.settings_sections.secondary import SecondarySection
 from jasna.gui.settings_sections.widgets import ValueOptionMenu
 from jasna.gui import ltx_models as ltx_models_module
-from factories import ltx_models
+from factories import ltx_models, pick
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
@@ -32,7 +32,7 @@ def test_value_option_menu_maps_values_to_labels_and_falls_back_to_the_first(tk_
     assert (menu.get(), menu.get_value()) == ("低", "low")
     menu.set_value("bogus")
     assert menu.get_value() == "none"
-    menu._dropdown_callback("低")
+    pick(menu, "low")
     assert picked == ["low"]
 
 
@@ -202,8 +202,6 @@ def test_upscale_options_show_for_the_chosen_model(
 
 
 def test_a_custom_upscale_height_is_typed_into_an_entry_shown_only_for_custom(panel_factory, show_window) -> None:
-    from jasna.gui.locales import t
-
     panel = panel_factory()
     panel.winfo_toplevel().geometry("700x900")
     panel.show_tab("upscale")
@@ -216,12 +214,12 @@ def test_a_custom_upscale_height_is_typed_into_an_entry_shown_only_for_custom(pa
         return bool(entry.winfo_ismapped())
 
     assert not entry_shown()
-    menu._dropdown_callback(t("upscale_height_custom"))
+    pick(menu, "custom")
     assert entry_shown() and entry.get() == "1440"
     entry.delete(0, "end")
     entry.insert(0, "1600")
     assert panel.get_settings().upscale_height == 1600
-    menu._dropdown_callback(t("upscale_height_1080"))
+    pick(menu, "1080")
     assert not entry_shown() and panel.get_settings().upscale_height == 1080
 
 

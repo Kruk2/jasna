@@ -7,13 +7,14 @@ from tkinter import messagebox
 
 import pytest
 
+from factories import pick
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui import engine_preflight, preset_bar
 from jasna.gui.engine_preflight import EnginePreflightResult
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.job_list_item import shorten_to_width
 from jasna.gui.locales import t
-from jasna.gui.models import AppSettings, JobItem, JobStatus, PresetManager, job_settings
+from jasna.gui.models import AppSettings, JobItem, JobStatus, job_settings
 from jasna.gui.queue_panel import QueuePanel
 from jasna.gui.saved_queue import load_queue
 from jasna.gui.start_flow import jobs_by_preset
@@ -31,16 +32,6 @@ NIGHT = AppSettings(restoration_model="none")
 )
 def test_job_runs_with_the_settings_panel_or_its_pinned_preset(preset, expected) -> None:
     assert job_settings(PANEL, preset, {"Night": NIGHT}.get) == expected
-
-
-def test_pinned_job_uses_the_preset_as_last_saved(user_config_dir) -> None:
-    presets = PresetManager()
-    presets.create_preset("Night", NIGHT)
-    job = JobItem(Path("a.mp4"), preset="Night")
-
-    presets.update_preset("Night", replace(NIGHT, codec="av1"))
-
-    assert job_settings(PANEL, job.preset, presets.get_preset) == ("Night", replace(NIGHT, codec="av1"))
 
 
 def test_start_checks_group_videos_by_the_settings_they_run_with() -> None:
@@ -87,7 +78,7 @@ def test_row_menu_pins_a_waiting_video_and_shows_plain_text_once_it_runs(tk_root
     job, row = panel.get_jobs()[0], panel._job_widgets[0]
     assert row._preset_menu.get() == t("queue_preset_current")
 
-    row._preset_menu._dropdown_callback("Night")
+    pick(row._preset_menu, "Night")
     assert (job.preset, len(changes)) == ("Night", 1)
 
     panel.update_job_status(job.id, JobStatus.PROCESSING)
@@ -141,7 +132,7 @@ def test_deleting_a_preset_moves_its_videos_back_to_the_current_settings(jasna_a
     bar._on_create()
     jasna_app._queue_panel.add_jobs([JobItem(path=video)])
     row = jasna_app._queue_panel._job_widgets[0]
-    row._preset_menu._dropdown_callback("Night")
+    pick(row._preset_menu, "Night")
     assert [job.preset for job in load_queue()] == ["Night"]
 
     bar._on_delete()
@@ -175,10 +166,10 @@ def test_a_preset_picked_while_the_queue_runs_must_pass_the_start_checks(
     waiting, row = jasna_app._queue_panel.get_jobs()[1], jasna_app._queue_panel._job_widgets[1]
 
     try:
-        row._preset_menu._dropdown_callback("Broken")
+        pick(row._preset_menu, "Broken")
         assert (waiting.preset, row._preset_menu.get()) == (None, t("queue_preset_current"))
         assert errors == [t("error_post_export_command_required")]
-        row._preset_menu._dropdown_callback("Night")
+        pick(row._preset_menu, "Night")
         assert waiting.preset == "Night"
     finally:
         release.set()

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from factories import tk_event, video_metadata
+from factories import pick, tk_event, video_metadata
 from jasna.gui import raw_player
 from jasna.gui import video_player as video_player_module
 from jasna.gui import windows_playback
@@ -203,7 +203,7 @@ def test_setting_change_reloads_at_current_position_with_the_standard_model(play
     dialog, worker, _closed = _playing_dialog(player, AppSettings(restoration_model="ltx"))
     dialog._seek_relative(30.0)
 
-    dialog._settings_card._secondary._on_label_selected(t("secondary_none"))
+    pick(dialog._settings_card._secondary, "none")
 
     assert worker.positions[-1] == 30.0
     assert worker.settings.restoration_model == "basicvsrpp"
@@ -391,8 +391,7 @@ def test_player_settings_card_picks_model_threshold_and_falls_back_to_known_choi
     assert card.apply_to(AppSettings()).secondary_restoration == "none"
 
     last_model = detection_model_choices()[-1]
-    card._model.set(last_model)
-    card._model._on_label_selected(last_model)
+    pick(card._model, last_model)
 
     settings = card.apply_to(AppSettings())
     assert settings.detection_model == last_model

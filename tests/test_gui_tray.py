@@ -10,7 +10,7 @@ from jasna import nvidia_gpus
 from jasna.nvidia_gpus import NvidiaGpu
 from jasna.user_settings import read_settings, update_settings
 from jasna.gui.tray import TraySupport
-from factories import label_texts
+from factories import label_texts, pick
 
 
 class FakeTrayIcon:
@@ -74,7 +74,7 @@ TWO_GPUS = (
 def test_options_dialog_saves_the_picked_gpu_and_shows_it_again(tk_root, user_config_dir):
     dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS)
     assert dialog.gpu_menu.get() == t("option_gpu_automatic")
-    dialog.gpu_menu._on_label_selected("NVIDIA GeForce RTX 4090")
+    pick(dialog.gpu_menu, "GPU-4090")
     dialog.destroy()
 
     assert read_settings() == {"gpu": "GPU-4090"}
