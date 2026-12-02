@@ -133,6 +133,23 @@ def _shown_frames(
         index += 1
 
 
+def _shown_frames_led_by_the_one_before(
+    decoded: Iterator[T], pts_of: Callable[[T], int | None], start_pts: int, first_pts: int
+) -> Iterator[T]:
+    """The frames from ``first_pts`` on, led by the last one from ``start_pts`` on that comes
+    before them: after a seek, deinterlacing reads it as the first shown frame's previous one."""
+    before = None
+    for frame in _shown_frames(decoded, pts_of, start_pts, 1):
+        pts = pts_of(frame)
+        if pts is not None and pts < first_pts:
+            before = frame
+            continue
+        if before is not None:
+            yield before
+            before = None
+        yield frame
+
+
 def _first_shown_pts(seek_ts: float | None, start_pts: int, time_base: Fraction) -> int:
     """The pts ``frames(seek_ts)`` starts at: ``seek_ts`` seconds past the stream start."""
     if seek_ts is None:
@@ -177,23 +194,39 @@ def _write_planes(slot: torch.Tensor, height: int, y: torch.Tensor, uv: torch.Te
     slot[height:].copy_(uv)
 
 
+def _pts_after_last_frame(last: int, before: int | None, frame_interval: int) -> int:
+    """FFmpeg's next pts after the last frame: one more step of the last interval; after a lone
+    frame, one ``frame_interval``."""
+    return last + (frame_interval if before is None else last - before)
+
+
+def _coded_frame_interval(metadata: VideoMetadata) -> int:
+    """One frame of the file, in its own time base."""
+    coded_fps = metadata.video_fps_exact / 2 if metadata.field_rate else metadata.video_fps_exact
+    return round(1 / (coded_fps * metadata.coded_time_base))
+
+
 def _deinterlaced_batches(
     written_pts: Iterator[int],
+    first_pts: int,
     deinterlacer: Deinterlacer,
     converter: YuvToRgbConverter,
     batch_size: int,
     frame_stride: int,
-    field_rate: bool,
+    metadata: VideoMetadata,
     device: torch.device,
     stream,
     new_batch,
 ) -> Iterator[tuple[torch.Tensor, list[int]]]:
-    """RGB batches of the deinterlaced frames. ``written_pts`` writes every decoded frame into
-    ``deinterlacer.slot()`` on ``stream`` and then yields its pts; every ``frame_stride``th frame
-    is rebuilt and converted, one frame behind the decoder. With ``field_rate`` each field is a
-    frame of its own, at FFmpeg's ``send_field`` pts in half the time base: ``2 * pts``, then the
-    sum of the frame's and the next frame's pts, so the last field ends where the source does."""
+    """RGB batches of the deinterlaced frames from ``first_pts`` on. ``written_pts`` writes every
+    decoded frame into ``deinterlacer.slot()`` on ``stream`` and then yields its pts; frames before
+    ``first_pts`` (from a seek's keyframe on) only fill the ring, so the first shown frame is
+    filtered as in a pass from the start. Every ``frame_stride``th shown frame is rebuilt and
+    converted, one frame behind the decoder. At field rate each field is a frame of its own, at
+    FFmpeg's ``send_field`` pts in half the time base: ``2 * pts``, then the sum of the frame's and
+    the next frame's pts, so the last field ends where the source does."""
     height, width = deinterlacer.height, deinterlacer.width
+    field_rate = metadata.field_rate
     output_index = 0
 
     def rebuilt(pts: int, next_pts: int) -> Iterator[int]:
@@ -210,12 +243,11 @@ def _deinterlaced_batches(
         for pts in written_pts:
             with stream_context(stream):
                 ready = deinterlacer.push()
-            if ready:
+            if ready and previous >= first_pts:
                 yield from rebuilt(previous, pts)
             before, previous = previous, pts
-        if deinterlacer.finish():
-            # FFmpeg's next pts after the last frame: one more step of the last interval.
-            yield from rebuilt(previous, 2 * previous - (previous if before is None else before))
+        if deinterlacer.finish() and previous >= first_pts:
+            yield from rebuilt(previous, _pts_after_last_frame(previous, before, _coded_frame_interval(metadata)))
 
     shown = shown_pts()
     output = deinterlacer.output
@@ -432,19 +464,34 @@ class _ValiFrameSource:
         y = _device_plane(self._y_ptr, self.height, self.width, self._pitch, dtype, self.device)
         uv = _device_plane(self._uv_ptr, self.height // 2, self.width, self._pitch, dtype, self.device)
 
+        # VALI starts at the seek target itself, so the frame before it needs a seek one frame earlier.
+        frame_seconds = float(_coded_frame_interval(self.metadata) * self.metadata.coded_time_base)
+        lead_seek_ts = None if seek_ts is None else max(0.0, seek_ts - frame_seconds)
+
         def written_pts() -> Iterator[int]:
-            for frame_pts in self._shown_pts(seek_ts, 1):
+            for frame_pts in _shown_frames(self._decoded_pts_from(lead_seek_ts), lambda pts: pts, self.start_pts, 1):
                 with stream_context(self.stream):
                     _write_planes(deinterlacer.slot(), self.height, y, uv)
                 yield frame_pts
 
+        first_pts = _first_shown_pts(seek_ts, self.start_pts, self.metadata.coded_time_base)
         yield from _deinterlaced_batches(
-            written_pts(), deinterlacer, converter, self.batch_size, self.frame_stride,
-            self.metadata.field_rate, self.device, self.stream, _empty_batch,
+            written_pts(), first_pts, deinterlacer, converter, self.batch_size, self.frame_stride,
+            self.metadata, self.device, self.stream, _empty_batch,
         )
 
     def _shown_pts(self, seek_ts: float | None, frame_stride: int) -> Iterator[int]:
         """The pts of each shown frame while that frame is in ``self.surface``."""
+        return _shown_frames(
+            self._decoded_pts_from(seek_ts),
+            lambda pts: pts,
+            _first_shown_pts(seek_ts, self.metadata.coded_start_pts, self.metadata.coded_time_base),
+            frame_stride,
+        )
+
+    def _decoded_pts_from(self, seek_ts: float | None) -> Iterator[int]:
+        """The pts of each frame decoded from the keyframe before ``seek_ts`` on, while that frame
+        is in ``self.surface``."""
         # VALI seeks in absolute stream seconds while the reader contract is
         # seconds past the stream start, so shift by the start offset. VALI's
         # own StartTime is unreliable (wrong scale), use the probed metadata.
@@ -463,12 +510,7 @@ class _ValiFrameSource:
             seek_ctx = self._vali.SeekContext(
                 seek_ts=_vali_seek_seconds(float((seek_pts - start_pts) * time_base), start_pts, time_base)
             )
-        return _shown_frames(
-            self._decoded_pts(seek_ctx),
-            lambda pts: pts,
-            _first_shown_pts(seek_ts, self.metadata.coded_start_pts, self.metadata.coded_time_base),
-            frame_stride,
-        )
+        return self._decoded_pts(seek_ctx)
 
     def _decoded_pts(self, seek_ctx) -> Iterator[int]:
         """The pts of each decoded frame, while that frame is in ``self.surface``."""
@@ -748,11 +790,9 @@ class _PyAvFrameSource:
         return False
 
     def _deinterlaced_frames(self, seek_ts: float | None) -> Iterator[tuple[torch.Tensor, list[int]]]:
-        decoded = _shown_frames(
-            self._decoded_frames(seek_ts),
-            lambda frame: frame.pts,
-            _first_shown_pts(seek_ts, self.start_pts, self.video_stream.time_base),
-            1,
+        first_pts = _first_shown_pts(seek_ts, self.start_pts, self.video_stream.time_base)
+        decoded = _shown_frames_led_by_the_one_before(
+            self._decoded_frames(seek_ts), lambda frame: frame.pts, self.start_pts, first_pts
         )
         first = next(decoded, None)
         if first is None:
@@ -810,8 +850,8 @@ class _PyAvFrameSource:
 
         new_batch = _empty_batch_on if self.vendor is AcceleratorVendor.AMD else _empty_batch
         yield from _deinterlaced_batches(
-            written_pts(), deinterlacer, converter, self.batch_size, self.frame_stride,
-            self.metadata.field_rate, self.device, stream, new_batch,
+            written_pts(), first_pts, deinterlacer, converter, self.batch_size, self.frame_stride,
+            self.metadata, self.device, stream, new_batch,
         )
 
     def _frames_hardware(self, decoded, group: list) -> Iterator[tuple[torch.Tensor, list[int]]]:

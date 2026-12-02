@@ -101,3 +101,14 @@ def test_backend_dispatch_releases_outer_first_group_reference(monkeypatch, tmp_
         released, _ = next(reader.frames())
 
     assert released, "outer dispatch retained the first decoded group"
+
+
+@pytest.mark.parametrize(
+    ("last", "before", "expected"),
+    [
+        (7200, 3600, 10800),  # one more step of the last interval
+        (3600, None, 5400),  # a lone frame: one frame interval from the metadata
+    ],
+)
+def test_pts_after_the_last_frame(last, before, expected):
+    assert video_decoder._pts_after_last_frame(last, before, frame_interval=1800) == expected

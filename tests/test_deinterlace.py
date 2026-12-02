@@ -232,12 +232,14 @@ def test_probe_ignores_an_interlaced_flag_on_a_progressive_picture(tmp_path) -> 
     assert metadata.interlaced_field_order is None
 
 
-def _read(path, metadata, backend: str, deinterlace: str, frame_stride: int = 1) -> tuple[torch.Tensor, list[int]]:
+def _read(
+    path, metadata, backend: str, deinterlace: str, frame_stride: int = 1, seek_ts: float | None = None
+) -> tuple[torch.Tensor, list[int]]:
     with VideoReader(
         str(path), 4, torch.device("cuda:0"), metadata,
         frame_stride=frame_stride, decode_backend=backend, deinterlace=deinterlace,
     ) as reader:
-        batches = [(batch.cpu(), pts) for batch, pts in reader.frames()]
+        batches = [(batch.cpu(), pts) for batch, pts in reader.frames(seek_ts)]
     return torch.cat([batch for batch, _ in batches]), [p for _, pts in batches for p in pts]
 
 
@@ -310,6 +312,21 @@ def test_a_frame_stride_keeps_every_nth_deinterlaced_frame(tmp_path, backend: st
 
     assert strided_pts == every_pts[::3]
     assert torch.equal(strided, every[::3])
+
+
+@needs_gpu
+@pytest.mark.parametrize("backend", ["vali", "pyav-hw", "pyav-sw"])
+@pytest.mark.parametrize("deinterlace", ["fast", "double"])
+def test_a_seek_deinterlaces_like_a_pass_from_the_start(tmp_path, backend: str, deinterlace: str) -> None:
+    source = write_interlaced_source(tmp_path / "interlaced.mp4", "tff", coded_interlaced=True)
+    metadata = restoration_metadata(str(source), deinterlace)
+    every, every_pts = _read(source, metadata, backend, deinterlace)
+    sought, sought_pts = _read(source, metadata, backend, deinterlace, seek_ts=1.0)
+
+    first = every_pts.index(sought_pts[0])
+    assert first > 0
+    assert sought_pts == every_pts[first:]
+    assert torch.equal(sought, every[first:])
 
 
 def test_smart_rendering_is_refused_at_double_frame_rate_only_for_interlaced_video(tmp_path) -> None:
