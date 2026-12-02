@@ -376,7 +376,10 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self._stop_system_stats_poller()
             self._main_thread.close()
             if self._staged_update is not None:
-                updater.start_update_helper(self._staged_update, relaunch=True)
+                try:
+                    updater.start_update_helper(self._staged_update, relaunch=True)
+                except OSError:
+                    logger.warning("Could not start the update to %s", self._staged_update, exc_info=True)
             self.destroy()
         return True
 

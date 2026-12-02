@@ -135,6 +135,26 @@ def test_update_now_starts_the_staged_update_and_closes_jasna(
     assert not app.children
 
 
+def test_an_update_helper_that_cannot_start_still_closes_jasna(
+    make_jasna_app, settle_activation, monkeypatch, tmp_path, caplog
+):
+    stage_updates(monkeypatch, tmp_path / "99.0.0")
+
+    def refuse(folder, relaunch):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(updater, "start_update_helper", refuse)
+    app = make_jasna_app()
+    settle_activation(app)
+    dialog = open_update_dialog(app, settle_activation)
+
+    dialog.update_button.invoke()
+    settle_activation(app)
+
+    assert not app.children
+    assert "Could not start the update" in caplog.text
+
+
 def test_a_close_kept_open_installs_the_update_on_the_next_close(
     make_jasna_app, settle_activation, monkeypatch, tmp_path
 ):
