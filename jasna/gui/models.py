@@ -4,6 +4,7 @@ import itertools
 import json
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, asdict
 from enum import Enum
@@ -90,6 +91,7 @@ class JobItem:
     vr_projection: str | None = None
     preset: str | None = None  # None: the job follows the settings panel
     active_seconds: float = 0.0
+    started_at: float | None = None  # wall-clock time of the first run since the job was queued
     _running_since: float | None = field(default=None, repr=False, compare=False)
     _state_lock: threading.Lock = field(
         default_factory=threading.Lock,
@@ -170,6 +172,8 @@ class JobItem:
             if self.status is not JobStatus.PENDING:
                 return None
             self.status = JobStatus.PROCESSING
+            if self.started_at is None:
+                self.started_at = time.time()
             return JobProcessingSnapshot(
                 segments=self.segments,
                 detection_model=self.detection_model,

@@ -40,6 +40,11 @@ models slowly, and it warns you at startup.
 - Closing the window while a video is processing asks first: **Minimize** keeps
   it running, **Stop and quit** ends it.
 - **Clear done** removes finished items. **Clear** removes everything.
+- **History** lists the last 500 finished, failed or skipped videos, newest first,
+  with start and end time, processing time (pauses not counted), preset and the
+  error, if any. **Open folder**, **Open log** (only when the video wrote a log) and
+  **Queue again** work from there. Clearing the queue keeps the history; **Clear
+  history** empties it.
 - Jasna keeps the queue when you close it or restart the PC. Next time it comes back
   without finished items, with each video's ranges and settings. Paused LTX or range
   jobs continue where they stopped. Files that were moved or deleted are left out.

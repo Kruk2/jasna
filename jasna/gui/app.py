@@ -30,7 +30,9 @@ from jasna.gui.gui_logging import install_gui_logging
 from jasna.gui.processor import Processor, ProgressUpdate
 from jasna.user_settings import read_settings
 from jasna.gui.queues import MainThreadCalls
-from jasna.gui import saved_queue, tray
+from jasna.gui import job_history, saved_queue, tray
+from jasna.gui.history_dialog import HistoryDialog
+from jasna.gui.job_queue import FINISHED_STATUSES
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.models import AppSettings, JobStatus, PresetManager
 from jasna.gui.start_flow import StartBlock, StartBlocked, jobs_by_preset, read_ltx_license, start_blocker
@@ -216,6 +218,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         )
         self._queue_panel.set_on_output_changed(self._on_output_changed)
         self._queue_panel.set_on_play(self._open_video_player)
+        self._queue_panel.set_on_show_history(self._show_history)
         if self.TkdndVersion is not None:
             self._queue_panel.enable_file_drop()
         
@@ -462,6 +465,14 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
     def _save_queue(self):
         if self._queue_restored:
             saved_queue.save_queue(self._queue_panel.get_jobs())
+
+    def _show_history(self):
+        HistoryDialog(
+            self,
+            job_history.load_history(),
+            on_queue_again=lambda entry: bool(self._queue_panel.add_jobs([saved_queue.job_from_dict(entry.job)])),
+            on_clear=job_history.clear_history,
+        )
 
     def _on_output_changed(self, folder: str, pattern: str):
         self._preset_manager.set_last_output_folder(folder)
@@ -777,8 +788,12 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self._tray.set_title(f"Jasna - {update.progress:.0f}% ({queue_current}/{len(jobs)})")
             self._queue_panel.set_running(True, processing_job_id=job_id)
         job_elapsed: float | None = None
-        if job is not None and update.status == JobStatus.COMPLETED:
-            job_elapsed = job.finish_timing(time.time())
+        if job is not None and update.status in FINISHED_STATUSES:
+            ended_at = time.time()
+            job_elapsed = job.finish_timing(ended_at)
+            job_history.add_to_history(
+                job_history.entry_from_job(job, update.status, update.message, ended_at, job_elapsed)
+            )
         elif job is not None and update.status is not JobStatus.PROCESSING:
             job.pause_timing(time.time())
         self._queue_panel.update_job_status(

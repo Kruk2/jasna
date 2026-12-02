@@ -59,6 +59,7 @@ class QueuePanel(ctk.CTkFrame):
         self._running = False
         self._processing_job_id: int | None = None
         self._on_edit_segments: callable = None
+        self._on_show_history: callable = None
         self._preset_names: list[str] = []
         
         self._build_toolbar()
@@ -184,6 +185,19 @@ class QueuePanel(ctk.CTkFrame):
             command=self._on_clear_completed,
         )
         self._clear_completed_btn.pack(side="right", padx=(0, 6))
+
+        self._history_btn = ctk.CTkButton(
+            actions_row,
+            text=t("btn_history"),
+            font=(Fonts.FAMILY, Fonts.SIZE_SMALL),
+            fg_color=Colors.BG_CARD,
+            hover_color=Colors.BORDER_LIGHT,
+            text_color=Colors.TEXT_PRIMARY,
+            height=28,
+            width=80,
+            command=lambda: self._on_show_history(),
+        )
+        self._history_btn.pack(side="right", padx=(0, 6))
         
         self._output_bar = OutputLocationBar(
             footer, on_edited=self._on_output_edited, on_folder_set=self._on_output_folder_set
@@ -310,11 +324,11 @@ class QueuePanel(ctk.CTkFrame):
         if job.has_conflict and job.status is JobStatus.PENDING:
             widget.set_conflict(True)
 
-    def add_jobs(self, jobs: Iterable[JobItem]) -> None:
-        """Append the jobs whose input is not queued yet, keeping their own options."""
+    def add_jobs(self, jobs: Iterable[JobItem]) -> list[JobItem]:
+        """Append the jobs whose input is not queued yet, keeping their own options; returns the added jobs."""
         added = self._queue.add_unique(jobs)
         if not added:
-            return
+            return added
         first_index = len(self._queue) - len(added)
         for index, job in enumerate(added, first_index):
             output_path = self._get_output_path(job.path)
@@ -327,6 +341,7 @@ class QueuePanel(ctk.CTkFrame):
         self._update_count()
         if self._on_jobs_changed:
             self._on_jobs_changed()
+        return added
 
     def _play_job(self, job: JobItem) -> None:
         if not self._running and self._on_play:
@@ -484,6 +499,9 @@ class QueuePanel(ctk.CTkFrame):
 
     def set_on_play(self, callback: callable) -> None:
         self._on_play = callback
+
+    def set_on_show_history(self, callback: callable) -> None:
+        self._on_show_history = callback
 
     def set_initial_output(self, folder: str = "", pattern: str = ""):
         self._output_bar.set_folder(folder)
