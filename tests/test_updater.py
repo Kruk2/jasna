@@ -213,6 +213,21 @@ def test_the_helper_restores_the_previous_files_when_a_move_fails(installed):
     assert "restoring the previous files" in (folder / "update.log").read_text()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the Linux helper")
+def test_a_retry_restores_an_interrupted_update_before_applying_it_again(installed):
+    root, folder = installed
+    (folder / "backup").mkdir()
+    os.replace(root / "jasna", folder / "backup/jasna")
+    (folder / "backed-up.txt").write_text("jasna\n")
+    (root / "jasna").write_bytes((folder / "files/jasna").read_bytes())
+    (folder / "installed.txt").write_text("jasna\n")
+    subprocess.run(updater.helper_command(folder, root, _exited_pid(), None), check=True, timeout=60)
+    assert (folder / "result").read_text() == "ok\n"
+    assert _tree(root) == {"jasna": b"new binary", "kept.txt": b"kept", "lib/a.so": b"new library",
+                           "lib/new.so": b"added"}
+    assert _tree(folder / "backup") == {"jasna": b"old binary", "lib/a.so": b"old library", "old.dll": b"leftover"}
+
+
 @pytest.fixture
 def updates(user_config_dir):
     folder = updater.updates_dir()
@@ -226,20 +241,36 @@ def updates(user_config_dir):
     return staged
 
 
-def test_startup_cleanup_removes_finished_updates_and_reports_a_failed_one(updates, monkeypatch, caplog):
+def test_startup_cleanup_removes_finished_and_older_updates_and_reports_a_failed_one(updates, monkeypatch, caplog):
     monkeypatch.setattr(updater, "__version__", "0.13.0")
     updates("0.13.1", "failed\n")
     updates("0.13.2", "ok\n")
+    updates("0.12.9", None)
     updates("0.13.0", None)
     updates("0.14.0", None)
     with caplog.at_level(logging.WARNING, logger=updater.__name__):
         updater.clean_finished_updates()
     folder = updater.updates_dir()
-    assert sorted(p.name for p in folder.iterdir()) == ["0.14.0", "update-0.13.1.log"]
+    assert sorted(p.name for p in folder.iterdir()) == ["0.13.0", "0.14.0", "update-0.13.1.log"]
     assert (folder / "update-0.13.1.log").read_text() == "log of 0.13.1"
     assert [record.getMessage() for record in caplog.records] == [
         f"The update to Jasna 0.13.1 failed and the previous version was kept. Details: {folder / 'update-0.13.1.log'}"
     ]
+
+
+def test_startup_cleanup_warns_about_a_stalled_update_and_a_failed_one_without_a_log(updates, monkeypatch, caplog):
+    monkeypatch.setattr(updater, "__version__", "0.13.1")
+    folder = updater.updates_dir()
+    updates("0.13.1", None)
+    os.utime(folder / "0.13.1/update.log", (0, 0))
+    updates("0.13.2", "failed\n")
+    (folder / "0.13.2/update.log").unlink()
+    with caplog.at_level(logging.WARNING, logger=updater.__name__):
+        updater.clean_finished_updates()
+    assert sorted(p.name for p in folder.iterdir()) == ["0.13.1"]
+    stalled, failed = sorted(record.getMessage() for record in caplog.records)
+    assert stalled.startswith("The update to Jasna 0.13.1 did not finish.")
+    assert failed.startswith("The update to Jasna 0.13.2 failed and the previous version was kept (no log:")
 
 
 @pytest.mark.parametrize(("settings", "notice"), [

@@ -19,6 +19,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -268,8 +269,6 @@ root=${1:?} staging=${2:?} pid=${3:?} relaunch=$4
 exec >>"$staging/update.log" 2>&1
 while kill -0 "$pid" 2>/dev/null; do sleep 1; done
 echo "$(date) updating $root"
-: >"$staging/backed-up.txt"
-: >"$staging/installed.txt"
 move() { mkdir -p "$(dirname "$2")" && mv -f "$1" "$2"; }
 apply() {
     for list in replace.txt delete.txt; do
@@ -286,22 +285,34 @@ apply() {
     done <"$staging/replace.txt"
 }
 roll_back() {
+    restored=0
     while IFS= read -r path; do
-        rm -f -- "${root:?}/${path:?}" || echo "could not remove $path"
+        rm -f -- "${root:?}/${path:?}" || { echo "could not remove $path"; restored=1; }
     done <"$staging/installed.txt"
     while IFS= read -r path; do
-        move "$staging/backup/$path" "$root/$path" || echo "could not restore $path"
+        move "$staging/backup/$path" "$root/$path" || { echo "could not restore $path"; restored=1; }
     done <"$staging/backed-up.txt"
+    return $restored
 }
-if apply; then
-    result=ok
-else
-    echo "update failed; restoring the previous files"
-    roll_back
-    result=failed
+result=
+if [ -s "$staging/backed-up.txt" ] || [ -s "$staging/installed.txt" ]; then
+    echo "an earlier update was interrupted; restoring its files first"
+    roll_back || result=stopped
+fi
+if [ -z "$result" ]; then
+    rm -rf -- "$staging/backup"
+    : >"$staging/backed-up.txt"
+    : >"$staging/installed.txt"
+    if apply; then
+        result=ok
+    else
+        echo "update failed; restoring the previous files"
+        roll_back
+        result=failed
+    fi
+    echo "$result" >"$staging/result"
 fi
 echo "$(date) $result"
-echo "$result" >"$staging/result"
 if [ -n "$relaunch" ]; then nohup "$relaunch" >/dev/null 2>&1 & fi
 """
 
@@ -310,8 +321,15 @@ _WINDOWS_HELPER = r"""param([string]$Root, [string]$Staging, [int]$JasnaPid, [st
 # Applies a staged Jasna update once Jasna has exited; files still locked are retried for a minute.
 $ErrorActionPreference = "Stop"
 $log = Join-Path $Staging "update.log"
+$backup = Join-Path $Staging "backup"
+$new = Join-Path $Staging "files"
+$backedUpList = Join-Path $Staging "backed-up.txt"
+$installedList = Join-Path $Staging "installed.txt"
 function Write-Log($text) { Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) $text" -Encoding UTF8 }
-function Read-List($name) { @(Get-Content -LiteralPath (Join-Path $Staging $name) -Encoding UTF8 | Where-Object { $_ }) }
+function Read-List($path) {
+    if (-not [IO.File]::Exists($path)) { return @() }
+    @(Get-Content -LiteralPath $path -Encoding UTF8 | Where-Object { $_ })
+}
 function Move-File($from, $to) {
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
     for ($attempt = 0; ; $attempt++) {
@@ -319,35 +337,51 @@ function Move-File($from, $to) {
         catch { if ($attempt -ge 120) { throw }; Start-Sleep -Milliseconds 500 }
     }
 }
-$backup = Join-Path $Staging "backup"
-$new = Join-Path $Staging "files"
-$backedUp = New-Object System.Collections.Generic.List[string]
-$installed = New-Object System.Collections.Generic.List[string]
+function Undo-Update {
+    $restored = $true
+    foreach ($path in @(Read-List $installedList)) {
+        try { [IO.File]::Delete([IO.Path]::Combine($Root, $path)) }
+        catch { Write-Log "could not remove $path ($_)"; $restored = $false }
+    }
+    foreach ($path in @(Read-List $backedUpList)) {
+        try { Move-File ([IO.Path]::Combine($backup, $path)) ([IO.Path]::Combine($Root, $path)) }
+        catch { Write-Log "could not restore $path ($_)"; $restored = $false }
+    }
+    $restored
+}
 Get-Process -Id $JasnaPid -ErrorAction SilentlyContinue | Wait-Process
 Write-Log "updating $Root"
-try {
-    $replace = Read-List "replace.txt"
-    foreach ($path in $replace + (Read-List "delete.txt")) {
-        $target = [IO.Path]::Combine($Root, $path)
-        if ([IO.File]::Exists($target)) { Move-File $target ([IO.Path]::Combine($backup, $path)); $backedUp.Add($path) }
+$result = ""
+if (@(Read-List $backedUpList).Count -or @(Read-List $installedList).Count) {
+    Write-Log "an earlier update was interrupted; restoring its files first"
+    if (-not (Undo-Update)) { $result = "stopped" }
+}
+if (-not $result) {
+    if ([IO.Directory]::Exists($backup)) { [IO.Directory]::Delete($backup, $true) }
+    [IO.File]::WriteAllText($backedUpList, "")
+    [IO.File]::WriteAllText($installedList, "")
+    try {
+        $replace = @(Read-List (Join-Path $Staging "replace.txt"))
+        foreach ($path in $replace + @(Read-List (Join-Path $Staging "delete.txt"))) {
+            $target = [IO.Path]::Combine($Root, $path)
+            if ([IO.File]::Exists($target)) {
+                Move-File $target ([IO.Path]::Combine($backup, $path))
+                Add-Content -LiteralPath $backedUpList -Value $path -Encoding UTF8
+            }
+        }
+        foreach ($path in $replace) {
+            Move-File ([IO.Path]::Combine($new, $path)) ([IO.Path]::Combine($Root, $path))
+            Add-Content -LiteralPath $installedList -Value $path -Encoding UTF8
+        }
+        $result = "ok"
+    } catch {
+        Write-Log "update failed ($_); restoring the previous files"
+        [void](Undo-Update)
+        $result = "failed"
     }
-    foreach ($path in $replace) {
-        Move-File ([IO.Path]::Combine($new, $path)) ([IO.Path]::Combine($Root, $path)); $installed.Add($path)
-    }
-    $result = "ok"
-} catch {
-    Write-Log "update failed ($_); restoring the previous files"
-    foreach ($path in $installed) {
-        try { [IO.File]::Delete([IO.Path]::Combine($Root, $path)) } catch { Write-Log "could not remove $path ($_)" }
-    }
-    foreach ($path in $backedUp) {
-        try { Move-File ([IO.Path]::Combine($backup, $path)) ([IO.Path]::Combine($Root, $path)) }
-        catch { Write-Log "could not restore $path ($_)" }
-    }
-    $result = "failed"
+    Set-Content -LiteralPath (Join-Path $Staging "result") -Value $result -Encoding ASCII
 }
 Write-Log $result
-Set-Content -LiteralPath (Join-Path $Staging "result") -Value $result -Encoding ASCII
 if ($Relaunch) { Start-Process -FilePath $Relaunch }
 """
 
@@ -374,33 +408,71 @@ def start_update_helper(folder: Path, relaunch: bool) -> None:
     from jasna.os_utils import get_application_executable, host_program_environment, subprocess_no_window_kwargs
 
     executable = get_application_executable()
-    subprocess.Popen(
-        helper_command(folder, install_root(), os.getpid(), executable if relaunch else None),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        env=host_program_environment(),
-        start_new_session=sys.platform != "win32",
-        **subprocess_no_window_kwargs(),
-    )
+    command = helper_command(folder, install_root(), os.getpid(), executable if relaunch else None)
+    kwargs = subprocess_no_window_kwargs()
+
+    def start(**creation) -> None:
+        subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=host_program_environment(),
+            start_new_session=sys.platform != "win32",
+            **{**kwargs, **creation},
+        )
+
+    if sys.platform != "win32":
+        start()
+        return
+    detached = kwargs["creationflags"] | subprocess.DETACHED_PROCESS
+    try:
+        # Out of Jasna's job object, so a launcher that ends its job's processes with Jasna leaves the helper.
+        start(creationflags=detached | subprocess.CREATE_BREAKAWAY_FROM_JOB)
+    except PermissionError:
+        logger.debug("Jasna's job object forbids breaking away; the update helper stays in it")
+        start(creationflags=detached)
+
+
+UNFINISHED_UPDATE_SECONDS = 10 * 60
 
 
 def clean_finished_updates() -> None:
     """Remove the staging of applied or outdated updates. A failed update keeps its log in ``updates_dir()`` and logs
-    a warning naming it."""
+    a warning naming it; an update whose helper started over ``UNFINISHED_UPDATE_SECONDS`` ago and did not finish
+    logs a warning too."""
     for folder in updates_dir().glob("*"):
         if not folder.is_dir():
             continue
-        result = folder / _RESULT
-        finished = result.is_file()
-        if finished and result.read_text(encoding="ascii", errors="replace").strip() != "ok":
-            kept_log = folder.with_name(f"update-{folder.name}.log")
-            shutil.copyfile(folder / _LOG, kept_log)
-            logger.warning(
-                "The update to Jasna %s failed and the previous version was kept. Details: %s", folder.name, kept_log
-            )
-        if finished or not RELEASE_VERSION.fullmatch(folder.name) or not is_newer(folder.name, __version__):
-            try:
-                shutil.rmtree(folder)
-            except OSError as error:
-                logger.warning("Could not remove the update files in %s: %s", folder, error)
+        result_file = folder / _RESULT
+        result = result_file.read_text(encoding="ascii", errors="replace").strip() if result_file.is_file() else None
+        if result not in (None, "ok"):
+            _keep_failed_update_log(folder)
+        if result is None and RELEASE_VERSION.fullmatch(folder.name) and not is_newer(__version__, folder.name):
+            # Its helper may still run, or a power loss stopped it and its backup is all that is left (this run
+            # may already be the new version).
+            log = folder / _LOG
+            if log.is_file() and time.time() - log.stat().st_mtime > UNFINISHED_UPDATE_SECONDS:
+                logger.warning(
+                    "The update to Jasna %s did not finish. If Jasna does not work, download the full release. "
+                    "Details: %s", folder.name, log,
+                )
+            continue
+        try:
+            shutil.rmtree(folder)
+        except OSError as error:
+            logger.warning("Could not remove the update files in %s: %s", folder, error)
+
+
+def _keep_failed_update_log(folder: Path) -> None:
+    kept_log = folder.with_name(f"update-{folder.name}.log")
+    try:
+        shutil.copyfile(folder / _LOG, kept_log)
+    except OSError as error:
+        logger.warning(
+            "The update to Jasna %s failed and the previous version was kept (no log: %s)", folder.name, error
+        )
+        return
+    logger.warning(
+        "The update to Jasna %s failed and the previous version was kept. Details: %s", folder.name, kept_log
+    )
