@@ -110,11 +110,14 @@ def test_a_reader_closed_on_windows_stops_the_job(tmp_path, monkeypatch):
 
 _CLAIM_STDOUT = """
 import os
+import subprocess
+import sys
 from jasna.media.y4m import video_stdout
 video = video_stdout()
 print("printed")
 os.write(1, b"native ")
 os.system("echo child")
+subprocess.run([sys.executable, "-c", "print('python child')"], check=True)
 video.write(b"VIDEO")
 video.flush()
 """
@@ -124,7 +127,7 @@ def test_claiming_stdout_sends_every_other_writer_to_stderr():
     result = subprocess.run([sys.executable, "-c", _CLAIM_STDOUT], capture_output=True, check=True, timeout=120)
 
     assert result.stdout == b"VIDEO"
-    assert result.stderr.split() == [b"printed", b"native", b"child"]
+    assert result.stderr.split() == [b"printed", b"native", b"child", b"python", b"child"]
 
 
 needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")

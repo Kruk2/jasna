@@ -133,15 +133,21 @@ def _redirect_std_streams_to_null() -> None:
     sys.stdin = null_r
     sys.stdout = null_w
     sys.stderr = null_w
+    set_os_std_handle(STD_INPUT_HANDLE, null_r.fileno())
+    set_os_std_handle(STD_OUTPUT_HANDLE, null_w.fileno())
+    set_os_std_handle(STD_ERROR_HANDLE, null_w.fileno())
+
+
+def set_os_std_handle(which: int, fd: int) -> None:
+    """Point the Windows standard handle ``which`` (``STD_*_HANDLE``) at file descriptor ``fd``.
+    Children started without that stream set, and native code, use this handle, not fd 0-2.
+    Nothing to do elsewhere: there the file descriptors are the standard streams."""
     if os.name != "nt":
         return
     import ctypes
     import msvcrt
 
-    kernel32 = ctypes.windll.kernel32
-    kernel32.SetStdHandle(STD_INPUT_HANDLE, ctypes.c_void_p(msvcrt.get_osfhandle(null_r.fileno())))
-    kernel32.SetStdHandle(STD_OUTPUT_HANDLE, ctypes.c_void_p(msvcrt.get_osfhandle(null_w.fileno())))
-    kernel32.SetStdHandle(STD_ERROR_HANDLE, ctypes.c_void_p(msvcrt.get_osfhandle(null_w.fileno())))
+    ctypes.windll.kernel32.SetStdHandle(which, ctypes.c_void_p(msvcrt.get_osfhandle(fd)))
 
 
 def drop_console_window() -> None:

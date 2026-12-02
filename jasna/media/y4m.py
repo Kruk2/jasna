@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from jasna.media.probe import UnsupportedVideoError, VideoMetadata
+from jasna.os_utils import STD_OUTPUT_HANDLE, set_os_std_handle
 
 STDOUT_OUTPUT = Path("-")
 """The ``--output`` that writes Y4M to stdout."""
@@ -21,12 +22,13 @@ _VFR_DRIFT_FRAMES = 2
 
 @functools.cache
 def video_stdout() -> BinaryIO:
-    """The process's stdout, kept for the video alone. From the first call on, file descriptor 1
-    and ``sys.stdout`` write to stderr, so prints, progress bars, native libraries and child
-    processes cannot write into the video."""
+    """The process's stdout, kept for the video alone. From the first call on, file descriptor 1,
+    ``sys.stdout`` and Windows' standard output handle write to stderr, so prints, progress bars,
+    native libraries and child processes cannot write into the video."""
     sys.stdout.flush()
     video = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+    set_os_std_handle(STD_OUTPUT_HANDLE, sys.stderr.fileno())
     sys.stdout = sys.stderr
     return video
 
