@@ -51,6 +51,17 @@ def _measured_rate_confirms(source_fps: Fraction, measured_fps: float) -> bool:
     return abs(measured_fps - nominal) / nominal <= _MEASURED_RATE_TOLERANCE
 
 
+def retarget_requested(mode: str, restoration_model: str, *, keeps_source_rate: bool, field_rate: bool) -> bool:
+    """Whether a job asks to restore 60 fps at 30: ``on`` always, ``auto`` for LTX (about twice
+    BasicVSR++'s time per frame) unless the job keeps the source rate (copied parts, streaming).
+    Field-rate video (double-rate deinterlacing) never: halving it would drop every second field."""
+    if field_rate:
+        return False
+    if mode == "auto":
+        return restoration_model == "ltx" and not keeps_source_rate
+    return mode == "on"
+
+
 def resolve_frame_rate_retarget(
     source_fps: Fraction,
     *,

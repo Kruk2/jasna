@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from jasna import __version__
 from jasna.ltx.model_files import LTX_MODEL_BRANCH, resolved_vaes
+from jasna.media.frame_rate import FrameRateRetarget
 from jasna.segments import SegmentRange
 from jasna.session_config import RestorationModelName, SessionConfig
 
@@ -88,10 +89,11 @@ def job_settings(
     vr: VrModeResolution,
     ltx_weights: str | None,
     ltx_large_canvas: bool | None,
+    frame_rate: FrameRateRetarget,
 ) -> dict[str, object]:
     """Everything that shapes the restored picture, except the encoder options, which
     ``settings_comment`` adds. ``segments`` carry their resolved restorations;
-    ``ltx_large_canvas`` is the 768 px decision the run made, not the request."""
+    ``ltx_large_canvas`` and ``frame_rate`` are what the run did, not the request."""
     settings: dict[str, object] = {"jasna": __version__, "schema": SETTINGS_TAG_SCHEMA}
     if models == {"none"}:
         settings["restoration"] = "none"
@@ -145,7 +147,7 @@ def job_settings(
         "deinterlace": config.deinterlace,
         "lut": Path(config.lut_path).name if config.lut_path else None,
         "sharpen": config.sharpen_strength,
-        "retarget_high_fps": config.retargets_high_fps,
+        "retarget_high_fps": frame_rate.active,
         "frame_generation": config.frame_generation,
         "upscale": _upscale_settings(config),
     }

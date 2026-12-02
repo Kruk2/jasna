@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import json
+from fractions import Fraction
 
 import pytest
 
 from factories import session_config
+from jasna.media.frame_rate import FrameRateRetarget
 from jasna.segments import SegmentRange, SegmentRestoration
 from jasna.settings_tag import job_settings, settings_comment, with_source_comment
 from jasna.vr180 import VrModeResolution
 
 FLAT = VrModeResolution("auto", "off", "", 16 / 9, "raw")
+SOURCE_RATE = FrameRateRetarget(Fraction(24), Fraction(24))
 WEIGHTS = "ltx-restore-alpha1-distill2-int8.safetensors"
 
 
@@ -24,7 +27,8 @@ def test_whole_video_ltx_records_the_canvas_the_run_used_and_no_basicvsrpp():
     )
 
     settings = job_settings(
-        config, models=frozenset({"ltx"}), segments=None, vr=FLAT, ltx_weights=WEIGHTS, ltx_large_canvas=False
+        config, models=frozenset({"ltx"}), segments=None, vr=FLAT, ltx_weights=WEIGHTS,
+        ltx_large_canvas=False, frame_rate=SOURCE_RATE
     )
 
     assert "basicvsrpp" not in settings and "segments" not in settings
@@ -39,7 +43,8 @@ def test_ltx_records_the_vae_sizes_auto_resolved_to():
     config = session_config(restoration_model_name="ltx", ltx_model="distilled1", ltx_vae_decoder="full")
 
     ltx = job_settings(
-        config, models=frozenset({"ltx"}), segments=None, vr=FLAT, ltx_weights=WEIGHTS, ltx_large_canvas=False
+        config, models=frozenset({"ltx"}), segments=None, vr=FLAT, ltx_weights=WEIGHTS,
+        ltx_large_canvas=False, frame_rate=SOURCE_RATE
     )["ltx"]
 
     assert (ltx["vae_encoder"], ltx["vae_decoder"]) == ("half", "full")
@@ -67,6 +72,7 @@ def test_mixed_job_sums_ranges_per_model_with_every_ltx_seed():
         vr=FLAT,
         ltx_weights=WEIGHTS,
         ltx_large_canvas=True,
+        frame_rate=SOURCE_RATE,
     )
 
     assert settings["segments"] == {
@@ -89,7 +95,7 @@ def test_sbs_basicvsrpp_records_the_resolved_projection():
         segments=None,
         vr=VrModeResolution("auto", "sbs", "", 2.0, "fisheye"),
         ltx_weights=None,
-        ltx_large_canvas=None,
+        ltx_large_canvas=None, frame_rate=SOURCE_RATE,
     )
 
     assert (settings["basicvsrpp"]["vr"], settings["basicvsrpp"]["vr_projection"]) == ("sbs", "fisheye")
@@ -99,7 +105,7 @@ def test_sbs_basicvsrpp_records_the_resolved_projection():
 def test_comment_is_one_json_line_led_by_the_jasna_version_with_the_encoder_options():
     settings = job_settings(
         session_config(), models=frozenset({"basicvsrpp"}), segments=None, vr=FLAT, ltx_weights=None,
-        ltx_large_canvas=None,
+        ltx_large_canvas=None, frame_rate=SOURCE_RATE,
     )
 
     comment = settings_comment(settings, encoder="hevc_nvenc", options={"cq": "28", "preset": "p5"})
@@ -122,6 +128,7 @@ def test_hundreds_of_ranges_keep_the_comment_short():
         vr=FLAT,
         ltx_weights=WEIGHTS,
         ltx_large_canvas=True,
+        frame_rate=SOURCE_RATE,
     )
 
     assert len(settings_comment(settings, encoder="h264_nvenc", options={"cq": "25"})) < 2000
@@ -131,7 +138,8 @@ def test_output_records_frame_generation():
     config = session_config(frame_generation="2x")
 
     settings = job_settings(
-        config, models=frozenset({"basicvsrpp"}), segments=None, vr=FLAT, ltx_weights=None, ltx_large_canvas=None
+        config, models=frozenset({"basicvsrpp"}), segments=None, vr=FLAT, ltx_weights=None,
+        ltx_large_canvas=None, frame_rate=SOURCE_RATE
     )
 
     assert settings["output"]["frame_generation"] == "2x"
@@ -141,7 +149,8 @@ def test_a_job_without_a_restoration_model_records_none_and_no_detection():
     config = session_config(restoration_model_name="none", restoration_model_path=None, frame_generation="2x")
 
     settings = job_settings(
-        config, models=frozenset({"none"}), segments=None, vr=FLAT, ltx_weights=None, ltx_large_canvas=None
+        config, models=frozenset({"none"}), segments=None, vr=FLAT, ltx_weights=None,
+        ltx_large_canvas=None, frame_rate=SOURCE_RATE
     )
 
     assert settings["restoration"] == "none"
@@ -177,7 +186,7 @@ def test_basicvsrpp_records_tensorrt_only_where_it_runs(monkeypatch, hip, cuda, 
         segments=None,
         vr=FLAT,
         ltx_weights=None,
-        ltx_large_canvas=None,
+        ltx_large_canvas=None, frame_rate=SOURCE_RATE,
     )
 
     assert settings["basicvsrpp"]["tensorrt"] is tensorrt

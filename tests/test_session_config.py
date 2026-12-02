@@ -4,8 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from factories import GUI_WEIGHTS_DIR, gui_session_config
+from factories import GUI_WEIGHTS_DIR, gui_session_config, video_metadata
 from jasna.engine_paths import default_restoration_model_path
+from jasna.media.probe import field_rate_metadata
 from jasna.gui.models import AppSettings
 from jasna.gui.video_session import build_image_session
 from jasna.cli_parser import build_parser
@@ -129,14 +130,28 @@ def test_ltx_needs_auto_split_for_options_of_the_basicvsrpp_parts(auto_split, se
 
 
 @pytest.mark.parametrize(
-    ("mode_args", "model", "halves"),
+    ("mode_args", "model", "keeps_source_rate", "halves"),
     [
-        ([], "ltx", True),
-        ([], "basicvsrpp", False),
-        (["--retarget-high-fps", "on"], "basicvsrpp", True),
-        (["--retarget-high-fps", "off"], "ltx", False),
+        ([], "ltx", False, True),
+        ([], "ltx", True, False),
+        ([], "basicvsrpp", False, False),
+        (["--retarget-high-fps", "on"], "basicvsrpp", False, True),
+        (["--retarget-high-fps", "on"], "basicvsrpp", True, True),
+        (["--retarget-high-fps", "off"], "ltx", False, False),
     ],
-    ids=["default-ltx", "default-basicvsrpp", "on", "off"],
+    ids=["default-ltx", "default-ltx-ranges", "default-basicvsrpp", "on", "on-ranges", "off"],
 )
-def test_60_fps_is_reduced_to_30_by_default_only_for_ltx(mode_args, model, halves) -> None:
-    assert _cli_config([*mode_args, "--restoration-model-name", model]).retargets_high_fps is halves
+def test_60_fps_is_reduced_to_30_by_default_only_for_whole_video_ltx(
+    mode_args, model, keeps_source_rate, halves
+) -> None:
+    config = _cli_config([*mode_args, "--restoration-model-name", model])
+
+    assert config.frame_rate(video_metadata(fps=60), keeps_source_rate=keeps_source_rate).active is halves
+
+
+@pytest.mark.parametrize("mode", ["auto", "on"])
+def test_double_rate_deinterlacing_is_never_reduced_to_30_fps(mode) -> None:
+    config = _cli_config(["--retarget-high-fps", mode, "--restoration-model-name", "ltx"])
+    fields = field_rate_metadata(video_metadata(fps=30, interlaced_field_order="tff"))
+
+    assert not config.frame_rate(fields, keeps_source_rate=False).active

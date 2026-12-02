@@ -27,7 +27,7 @@ from jasna.media.y4m import (
     require_constant_frame_rate,
     video_stdout,
 )
-from jasna.media.frame_rate import FrameRateRetarget, resolve_frame_rate_retarget
+from jasna.media.frame_rate import FrameRateRetarget
 from jasna.media.lut import CubeLut, parse_cube_file
 from jasna.media.splice import (
     H264_SMART_MAX_B_FRAMES,
@@ -353,11 +353,7 @@ class Pipeline:
             )
 
     def _resolve_frame_rate(self, metadata) -> FrameRateRetarget:
-        frame_rate = resolve_frame_rate_retarget(
-            metadata.video_fps_exact,
-            enabled=self.config.retargets_high_fps,
-            measured_fps=metadata.average_fps,
-        )
+        frame_rate = self.config.frame_rate(metadata, keeps_source_rate=bool(self.segments))
         if frame_rate.active:
             log.info(
                 "Retargeting frame rate: %s fps -> %s fps (keeping every %dth frame)",
@@ -374,6 +370,8 @@ class Pipeline:
                 frame_rate.source_fps,
                 metadata.average_fps,
             )
+        elif self.config.retarget_high_fps == "on" and metadata.field_rate:
+            log.info("Frame-rate retargeting skipped: double frame rate deinterlacing keeps every field")
         elif self.config.retarget_high_fps == "on":
             log.info(
                 "Frame-rate retargeting requested, but %s fps is not a supported source rate; keeping source rate",
@@ -382,7 +380,7 @@ class Pipeline:
         return frame_rate
 
     def _job_settings(
-        self, models: frozenset[RestorationModelName], *, ltx_large_canvas: bool | None
+        self, models: frozenset[RestorationModelName], *, ltx_large_canvas: bool | None, frame_rate: FrameRateRetarget
     ) -> dict[str, object]:
         default = job_restoration(self.config.restoration_model_name, self.config.ltx_seed)
         return job_settings(
@@ -392,6 +390,7 @@ class Pipeline:
             vr=self.vr_resolution,
             ltx_weights=self.ltx_files.transformer_name if "ltx" in models else None,
             ltx_large_canvas=ltx_large_canvas,
+            frame_rate=frame_rate,
         )
 
     def _video_encoder(self, metadata, frame_rate, settings: dict[str, object]) -> VideoEncoder:
@@ -451,7 +450,11 @@ class Pipeline:
         encoder_ctx = self._video_encoder(
             metadata,
             frame_rate,
-            self._job_settings(job_models(self.config.restoration_model_name, self.segments), ltx_large_canvas=None),
+            self._job_settings(
+                job_models(self.config.restoration_model_name, self.segments),
+                ltx_large_canvas=None,
+                frame_rate=frame_rate,
+            ),
         )
         finished = False
         try:
@@ -498,7 +501,7 @@ class Pipeline:
             self.config.ltx_large_canvas, self._free_bytes_before_ltx, resume_dir,
             encoder_bytes=self._encoder_vram_bytes(metadata, smart_fragment=False),
         )
-        settings = self._job_settings(frozenset({"ltx"}), ltx_large_canvas=large_canvas)
+        settings = self._job_settings(frozenset({"ltx"}), ltx_large_canvas=large_canvas, frame_rate=frame_rate)
         encoder = self._video_encoder(metadata, frame_rate, settings)
         try:
             restore_video(
@@ -709,6 +712,7 @@ class Pipeline:
             self._job_settings(
                 frozenset(segments[0].restoration.model for segments in segments_of.values()),
                 ltx_large_canvas=None if ltx_render is None else ltx_render.large_canvas,
+                frame_rate=frame_rate,
             ),
             encoder=smart_spec.encoder_name,
             options=smart_encoder_options,

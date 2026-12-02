@@ -9,7 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Mapping
+from typing import TYPE_CHECKING, Literal, Mapping
+
+from jasna.media.frame_rate import FrameRateRetarget, resolve_frame_rate_retarget, retarget_requested
+
+if TYPE_CHECKING:
+    from jasna.media.probe import VideoMetadata
 
 RestorationModelName = Literal["basicvsrpp", "ltx", "none"]
 """"none" restores no mosaics: the job only changes the whole video (frame generation, upscale, LUT...)."""
@@ -171,10 +176,18 @@ class SessionConfig:
             return self.restoration_model_path
         return default_restoration_model_path(name)
 
-    @property
-    def retargets_high_fps(self) -> bool:
-        return self.retarget_high_fps == "on" or (
-            self.retarget_high_fps == "auto" and self.restoration_model_name == "ltx"
+    def frame_rate(self, metadata: "VideoMetadata", *, keeps_source_rate: bool) -> FrameRateRetarget:
+        """The frame rate the job restores ``metadata``'s video at; ``keeps_source_rate`` for a job
+        whose copied parts keep the source rate."""
+        return resolve_frame_rate_retarget(
+            metadata.video_fps_exact,
+            enabled=retarget_requested(
+                self.retarget_high_fps,
+                self.restoration_model_name,
+                keeps_source_rate=keeps_source_rate,
+                field_rate=metadata.field_rate,
+            ),
+            measured_fps=metadata.average_fps,
         )
 
     def __post_init__(self) -> None:

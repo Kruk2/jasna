@@ -318,6 +318,17 @@ def test_retarget_high_fps_halves_the_rate_for_readers_encoder_and_progress():
     assert progress_cls.call_args.kwargs["video_fps"] == 30.0
 
 
+def test_double_rate_deinterlacing_keeps_every_field_when_60_fps_is_retargeted():
+    from jasna.media.probe import field_rate_metadata
+
+    fields = field_rate_metadata(video_metadata(fps=30, num_frames=5, interlaced_field_order="tff"))
+
+    reader_cls, encoder_cls, _ = _run(_pipeline(retarget_high_fps="on", deinterlace="double"), metadata=fields)
+
+    assert [call.kwargs["frame_stride"] for call in reader_cls.call_args_list] == [1, 1]
+    assert encoder_cls.call_args.kwargs["output_fps"] == Fraction(60, 1)
+
+
 def test_frame_generation_doubles_the_frames_and_rate_before_the_encoder():
     generator = FakeFrameGeneration(lambda previous, current: previous)
     with patch("jasna.frame_generation.RtxFrameGeneration", return_value=generator):

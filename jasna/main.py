@@ -19,6 +19,7 @@ from jasna.cli_parser import (
 )
 from jasna.engine_paths import default_restoration_model_path
 from jasna.license_api import LicenseCheckStopped
+from jasna.media.frame_rate import retarget_requested
 from jasna.media.probe import UnsupportedVideoError
 from jasna.media.y4m import STDOUT_OUTPUT, VideoPipeClosedError, video_stdout
 from jasna.os_utils import check_amd_amf_runtime, confirm_in_terminal, escape_unencodable_output
@@ -485,7 +486,9 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
             parser.error("--scan-output only scans and writes no video; leave out --output")
         _reject_given_options(parser, args, _RESTORES_VIDEO, "does not work with --scan-output, which only scans")
     is_streaming = bool(args.stream)
-    if is_streaming and args.retarget_high_fps == "on":
+    if is_streaming and retarget_requested(
+        args.retarget_high_fps, args.restoration_model_name, keeps_source_rate=True, field_rate=False
+    ):
         parser.error("--retarget-high-fps on is only supported for offline exports")
     if is_streaming and args.fmp4:
         parser.error("--fmp4 is only supported for offline exports")
