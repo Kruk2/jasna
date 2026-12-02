@@ -8,10 +8,8 @@ from factories import video_metadata
 import numpy as np
 
 from jasna.gui.mosaic_scan import MosaicScanResult, _ScanTensorCollector
-from jasna.media.splice import KeyframeIndex, build_splice_plan
 from jasna.mosaic_scan import (
     MosaicSamples,
-    ltx_auto_segments,
     mosaic_boxes,
     mosaic_sizes,
     scan_report,
@@ -76,7 +74,6 @@ def test_mask_lookup_only_returns_exact_sample():
         times=(0.0, 1.0, 2.0),
         scores=(0.1, 0.9, 0.2),
         masks=["m0", "m1", "m2"],
-        sizes=(0.0,) * 3,
         stride=1.0,
         completed_until=2.0,
     )
@@ -173,49 +170,6 @@ def test_top_bottom_vr_mosaic_size_counts_in_eye_heights():
 
 
 LTX = SegmentRestoration("ltx", 7)
-
-
-def _auto(sizes, *, keyframes=(0.0, 2.0, 4.0, 6.0, 8.0), min_size=0.12):
-    times = tuple(float(t) for t in range(len(sizes)))
-    scores = tuple(0.9 if size else 0.0 for size in sizes)
-    return ltx_auto_segments(
-        times,
-        scores,
-        sizes,
-        threshold=0.5,
-        ltx_min_size=min_size,
-        stride=1.0,
-        duration=10.0,
-        keyframes=keyframes,
-        ltx_seed=7,
-    )
-
-
-def test_auto_split_gives_big_mosaics_ltx_across_their_keyframe_interval():
-    segments = _auto((0.0, 0.05, 0.05, 0.3, 0.05, 0.05, 0.05, 0.0, 0.0, 0.0))
-    assert segments == (
-        SegmentRange(0.5, 2.0, STANDARD),
-        SegmentRange(2.0, 6.0, LTX),
-        SegmentRange(6.0, 7.5, STANDARD),
-    )
-
-
-def test_auto_split_without_big_mosaics_keeps_one_standard_range():
-    assert _auto((0.0, 0.05, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)) == (SegmentRange(0.5, 3.5, STANDARD),)
-
-
-def test_auto_split_ltx_stays_inside_detected_ranges():
-    segments = _auto((0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), keyframes=(0.0, 8.0))
-    assert segments == (SegmentRange(2.5, 4.5, LTX),)
-
-
-def test_auto_split_ranges_smart_render_with_one_model_per_span():
-    keyframes = (0, 60, 120, 180, 240)
-    segments = _auto((0.0, 0.05, 0.3, 0.05, 0.05, 0.05, 0.3, 0.05, 0.0, 0.0))
-    plan = build_splice_plan(segments, KeyframeIndex(keyframes, Fraction(1, 30), 0, 300), duration=10.0)
-    models = [{segment.restoration.model for segment in owners} for owners in plan.render_span_segments()]
-    assert all(len(span_models) == 1 for span_models in models)
-    assert {"ltx", "basicvsrpp"} == set().union(*models)
 
 
 def test_add_many_keeps_a_scanned_range_model():

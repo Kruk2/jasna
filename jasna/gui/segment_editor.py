@@ -333,12 +333,6 @@ class SegmentEditor(ctk.CTkToplevel):
         if self._restore.active:
             self._restore.request()
 
-    def _keyframe_seconds(self) -> tuple[float, ...] | None:
-        index = self._keyframe_index
-        if index is None:
-            return None
-        return index.keyframe_seconds()
-
     def _claim_gpu_for_seed(self) -> None:
         self._restore.close_worker()
         self._set_playing(False)
@@ -384,8 +378,6 @@ class SegmentEditor(ctk.CTkToplevel):
                 else settings.detection_score_threshold
             ),
             stereo=self._preview_stereo,
-            ltx_seed=None if self._ltx_unavailable_reason is not None else self._job_ltx_seed,
-            keyframes=self._keyframe_seconds,
             base_settings=self._get_settings,
             current_seconds=lambda: self._current,
             is_gpu_busy=self._is_gpu_busy,

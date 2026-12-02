@@ -22,14 +22,14 @@ LtxModelName = Literal["distilled1", "distilled2", "distilled4", "distilled", "u
 LTX_DEFAULT_MODEL: LtxModelName = "distilled2"
 
 LTX_DEFAULT_SEED = 20260923
-LTX_AUTO_DEFAULT_PERCENT = 12
+LTX_AUTO_DEFAULT_PERCENT = 10
 # Frames two neighbouring LTX windows share: the hop stays whole latents and leaves room for
 # the crossfade after a window's unfused lead frames.
 LTX_OVERLAP_CHOICES = (17, 25, 33, 41, 49)
 LTX_DEFAULT_OVERLAP = 17
 SecondaryRestorationName = Literal["none", "unet-4x", "tvai", "rtx-super-res"]
 LTX_SECONDARY_RESTORATIONS: tuple[SecondaryRestorationName, ...] = ("none", "rtx-super-res")
-"""What LTX restoration supports without auto split; the others need BasicVSR++ parts."""
+"""What LTX restoration supports; the small mosaics it routes to BasicVSR++ get none."""
 
 DenoiseStrengthName = Literal["none", "low", "medium", "high"]
 VrModeName = Literal["auto", "off", "sbs", "sbs-fisheye", "tb"]
@@ -223,15 +223,13 @@ class SessionConfig:
             raise ValueError("DLSS 5 intensity must be in [0, 2]")
 
 
-def ltx_unsupported_options(*, auto_split: bool, secondary_restoration: str, denoise_strength: str) -> tuple[str, ...]:
-    """The chosen options, as ``SessionConfig`` field names, that an LTX job cannot use: without
-    auto split it has no BasicVSR++ parts for denoise or a secondary restoration other than
-    ``LTX_SECONDARY_RESTORATIONS``."""
-    if auto_split:
-        return ()
+def ltx_unsupported_options(*, routing: bool, secondary_restoration: str, denoise_strength: str) -> tuple[str, ...]:
+    """The chosen options, as ``SessionConfig`` field names, that an LTX job cannot use: a
+    secondary restoration other than ``LTX_SECONDARY_RESTORATIONS``, and denoise unless
+    ``routing`` sends small mosaics to BasicVSR++, which it applies to."""
     return tuple(
         name for name, unsupported in (
             ("secondary_restoration", secondary_restoration not in LTX_SECONDARY_RESTORATIONS),
-            ("denoise_strength", denoise_strength != "none"),
+            ("denoise_strength", denoise_strength != "none" and not routing),
         ) if unsupported
     )

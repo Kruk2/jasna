@@ -7,10 +7,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from factories import cli_args, cli_environment, run_cli, session_config, video_metadata
+from factories import cli_args, cli_environment, run_cli, video_metadata
 from jasna import main
-from jasna.segments import SegmentRange, SegmentRestoration
-from jasna.session_factory import SegmentJob
+from jasna.segments import SegmentRange
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
@@ -69,37 +68,17 @@ def test_ltx_accepts_segments(tmp_path):
     assert (config.restoration_model_name, config.ltx_seed) == ("ltx", 3)
 
 
-def test_ltx_auto_split_reaches_pipeline_with_the_split_source_codec(tmp_path):
-    segments = (SegmentRange(1, 2, SegmentRestoration("ltx", 3)),)
-    split = SegmentJob(
-        session_config(codec="h264"), MagicMock(segments=segments, index=MagicMock(max_b_frames=0)), video_metadata()
-    )
-    with patch("jasna.session_factory.ltx_auto_split", return_value=split) as auto_split, _ltx_installed():
+def test_ltx_auto_split_runs_the_whole_video_with_fmp4_and_the_options_of_its_small_mosaics(tmp_path):
+    with _ltx_installed():
         pipeline_cls = run_cli(cli_args(
-            tmp_path, "--restoration-model-name", "ltx", "--ltx-seed", "3", "--ltx-auto-split", "12", "--codec", "av1",
-        ))
-
-    assert auto_split.call_args.args[0].ltx_auto_split_percent == 12.0
-    kwargs = pipeline_cls.call_args.kwargs
-    assert (kwargs["config"], kwargs["segments"], kwargs["splice_plan"]) == (split.config, segments, split.splice_plan)
-
-
-def test_ltx_auto_split_without_a_split_runs_the_whole_video(tmp_path):
-    with patch("jasna.session_factory.ltx_auto_split", return_value=None), _ltx_installed():
-        pipeline_cls = run_cli(cli_args(tmp_path, "--restoration-model-name", "ltx", "--ltx-auto-split", "12"))
-
-    assert pipeline_cls.call_args.kwargs["segments"] is None
-    assert pipeline_cls.call_args.kwargs["config"].codec == "hevc"
-
-
-def test_ltx_auto_split_takes_the_options_of_its_basicvsrpp_parts(tmp_path):
-    with patch("jasna.session_factory.ltx_auto_split", return_value=None), _ltx_installed():
-        pipeline_cls = run_cli(cli_args(
-            tmp_path, "--restoration-model-name", "ltx", "--ltx-auto-split", "12",
+            tmp_path, "--restoration-model-name", "ltx", "--ltx-auto-split", "10", "--fmp4",
             "--secondary-restoration", "rtx-super-res", "--denoise", "low", "--no-compile-basicvsrpp",
         ))
 
-    config = pipeline_cls.call_args.kwargs["config"]
+    kwargs = pipeline_cls.call_args.kwargs
+    config = kwargs["config"]
+    assert kwargs["segments"] is None
+    assert (config.ltx_auto_split_percent, config.fmp4, config.codec) == (10.0, True, "hevc")
     assert (config.secondary_restoration, config.denoise_strength, config.compile_basicvsrpp) == (
         "rtx-super-res", "low", False
     )
@@ -167,9 +146,9 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
         (["--segments", "1-2", "--codec", "av1"], (), "with --segments output codec must match input; pass --codec h264"),
         (["--segments", "1-2", "--codec", "hevc"], (), "with --segments output codec must match input; pass --codec h264"),
         (["--segments", "1-2", "--codec=hevc"], (), "with --segments output codec must match input; pass --codec h264"),
-        (["--ltx-auto-split", "12"], (), f"--ltx-auto-split {LTX_NEEDED}"),
-        (["--restoration-model-name", "ltx", "--ltx-auto-split", "12", "--segments", "1-2"], (),
-         "--segments cannot be combined with --ltx-auto-split"),
+        (["--ltx-auto-split", "10"], (), f"--ltx-auto-split {LTX_NEEDED}"),
+        (["--restoration-model-name", "ltx", "--ltx-auto-split", "0"], (),
+         "--ltx-auto-split must be a percentage above 0 and at most 100"),
         (["--ltx-trial"], (), f"--ltx-trial {LTX_NEEDED}"),
         (["--ltx-fast"], (), LTX_NEEDED),
         (["--ltx-large-canvas"], (), LTX_NEEDED),
@@ -192,13 +171,9 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
         (["--segments", "10-20", "--fmp4"], (), "--fmp4 cannot be combined with --segments"),
         (["--stream", "--frame-generation", "2x"], (), "--frame-generation is only supported for offline exports"),
         (["--segments", "10-20", "--frame-generation", "2x"], (), "--frame-generation cannot be combined with --segments"),
-        (["--restoration-model-name", "ltx", "--ltx-auto-split", "12", "--frame-generation", "2x"], (),
-         "--frame-generation cannot be combined with --ltx-auto-split"),
         (["--frame-generation", "4x"], (), "argument --frame-generation: invalid choice"),
         (["--stream", "--upscale", "span"], (), "--upscale is only supported for offline exports"),
         (["--segments", "10-20", "--upscale", "rtx-super-res"], (), "--upscale cannot be combined with --segments"),
-        (["--restoration-model-name", "ltx", "--ltx-auto-split", "12", "--upscale", "span"], (),
-         "--upscale cannot be combined with --ltx-auto-split"),
         (["--upscale", "span", "--upscale-height", "1081"], (), "Upscale height must be an even number from 480 to 4320"),
         (["--upscale", "span", "--upscale-height", "478"], (), "Upscale height must be an even number"),
         (["--upscale", "span", "--upscale-height", "4322"], (), "Upscale height must be an even number"),
@@ -244,7 +219,6 @@ def test_video_to_stdout_skips_the_gpu_encoder(tmp_path):
     ("option", "args"),
     [
         ("--segments", ["--segments", "1-2"]),
-        ("--ltx-auto-split", ["--restoration-model-name", "ltx", "--ltx-auto-split", "12"]),
         ("--stream", ["--stream"]),
         ("--fmp4", ["--fmp4"]),
         ("--codec", ["--codec", "h264"]),
@@ -303,8 +277,8 @@ def test_ltx_on_an_old_linux_kernel_is_a_usage_error(tmp_path, capsys, model):
     [
         (["--restoration-model-name", "ltx-undistilled", "--denoise", "low"], (),
          "--restoration-model-name ltx-undistilled supports --denoise only with --ltx-auto-split"),
-        (["--restoration-model-name", "ltx", "--secondary-restoration", "unet-4x"], (),
-         "--restoration-model-name ltx supports --secondary-restoration unet-4x only with --ltx-auto-split"),
+        (["--restoration-model-name", "ltx", "--ltx-auto-split", "10", "--secondary-restoration", "unet-4x"], (),
+         "--restoration-model-name ltx does not support --secondary-restoration unet-4x"),
         ([], ("--input",), "input not found"),
     ],
 )

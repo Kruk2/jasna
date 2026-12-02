@@ -46,12 +46,6 @@
 
 - **プレビューにマスクを表示**: 見つかったモザイクを赤で描き、大きさ
   （最も長い辺が動画の高さの何 % か）を表示します。
-- **大きなモザイクだけ LTX**: お使いの PC で LTX が使える場合、スキャン後に
-  表示されます。モザイクが大きい部分を LTX の区間、それ以外を BasicVSR++ の
-  区間にするので、遅い LTX は効果の大きい部分だけで動きます。「大きい」とは、
-  最も長い辺が動画の高さに対してスライダーの値 % 以上であることです。
-  12% から始めるのがおすすめです。区間を確認し、気に入らないものは変更して
-  ください。
 
 検出モデルと検出しきい値はこの動画用に保存され、最終処理でも使われます。他の動画は
 それぞれの設定のままです。
@@ -91,24 +85,9 @@ Jasna は指定した区間を復元し、残りをコピーします。動画�
   区間だけです。CPU の[ビデオエンコーダー](advanced_processing.md#ビデオエンコーダー)では
   すべてのファイルがそうなり、LTX の区間は使えません。
 - `--restoration-model-name ltx` を指定すると、すべての区間が LTX を使います。
-- `--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--deinterlace double`、`--upscale` とは併用できません。
+- `--retarget-high-fps on`、`--fmp4`、`--frame-generation`、`--deinterlace double`、`--upscale` とは併用できません。
 
 入力が使えない場合、Jasna は処理を始める前にエラーで止まります。
-
-## CLI: `--ltx-auto-split`
-
-**大きなモザイクだけ LTX** のコマンドライン版です。Jasna は各動画を先に
-スキャンし、大きなモザイクを LTX、それ以外を BasicVSR++ で復元します。
-フォルダーにも使えます:
-
-```bash
-jasna --input videos/ --output restored/ --restoration-model-name ltx --ltx-auto-split 12
-```
-
-数値はモザイクの大きさで、動画の高さに対する % です。出力は元動画の
-コーデックのままです。それが `--codec` と違う場合、`--cq` と `--encoder-settings`
-は使われません。一部だけを処理できない動画は、全体を LTX で復元します。
-`--segments`、`--fmp4`、`--frame-generation`、`--deinterlace double`、`--upscale` とは併用できません。
 
 ## 作業ディレクトリ
 

@@ -9,6 +9,7 @@ import torch
 
 from factories import NullProgressBar, track_plan
 from jasna.ltx.compose import masked_median
+from jasna.ltx.resume_files import LatentStore
 from jasna.media.cuda_kernel import has_precompiled_kernels
 
 pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
@@ -78,7 +79,7 @@ def test_compose_span_reads_and_decodes_on_threads_of_their_own_below_the_frame_
     monkeypatch.setattr(compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: source)
     span = ltx_spans.LtxSpan(frames, (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 0),), Writer)
     compose_pass.compose_span(
-        span, [[plan]], None, [_latents(tmp_path, 1)], frame_h=64, batch_size=6,
+        span, [[plan]], None, [_latents(tmp_path, 1)], [LatentStore(tmp_path, "reference")], frame_h=64, batch_size=6,
         budget=lambda canvas: 0, device=device, bar=NullProgressBar(), cancel=threading.Event(), super_res=None,
         projector=None,
     )
@@ -125,7 +126,7 @@ def test_frames_take_decoded_windows_without_waiting_for_the_gpu(monkeypatch, tm
     decodes = ThreadPoolExecutor(max_workers=1)
     try:
         composer = compose_pass._SegmentComposer(
-            [plan], None, _latents(tmp_path, 1), seed=0, feather=1,
+            [plan], None, _latents(tmp_path, 1), LatentStore(tmp_path, "reference"), seed=0, feather=1,
             budget=lambda canvas: budget, device=device, bar=NullProgressBar(), decodes=decodes, receives=decodes, latent_reads=decodes,
             stream=torch.cuda.Stream(device), super_res=None, projector=None,
         )
@@ -160,7 +161,7 @@ def test_composer_decodes_further_ahead_once_windows_wait_on_the_gpu(monkeypatch
     monkeypatch.setattr(compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: source)
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
     plans = [
-        TrackPlan(index, 0, ((),) * 103, (1.0,) * 103, (Window(index, index, start, 13, (crop,) * 13),), 10)
+        TrackPlan(index, 0, ((),) * 103, (1.0,) * 103, (Window(index, index, start, 13, (crop,) * 13),), 10, "ltx")
         for index, start in enumerate(range(0, 100, 10))
     ]
     read = []
@@ -175,7 +176,7 @@ def test_composer_decodes_further_ahead_once_windows_wait_on_the_gpu(monkeypatch
     decodes = ThreadPoolExecutor(max_workers=1)
     try:
         composer = compose_pass._SegmentComposer(
-            plans, None, _latents(tmp_path, len(plans)), seed=0, feather=1, budget=lambda canvas: 0,
+            plans, None, _latents(tmp_path, len(plans)), LatentStore(tmp_path, "reference"), seed=0, feather=1, budget=lambda canvas: 0,
             device=device, bar=NullProgressBar(), decodes=decodes, receives=decodes, latent_reads=LatentReads(), stream=torch.cuda.Stream(device),
             super_res=None, projector=None,
         )

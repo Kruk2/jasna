@@ -6,7 +6,7 @@ import pytest
 import torch
 
 from jasna.ltx.camera import PLAN_CANVAS, ZOOM_PER_WINDOW, CropFrame, letterbox, track_camera, zoom_crop_sides
-from jasna.ltx.plan import LARGE_CANVAS, TrackPlan, handover_presence, plan_summary, plan_video, plan_window_lines
+from jasna.ltx.plan import BASICVSRPP_CANVAS, LARGE_CANVAS, basicvsrpp_crop, TrackPlan, handover_presence, plan_summary, plan_video, plan_window_lines, track_restorer
 from jasna.ltx.tracks import BLEND_FRAMES, LEAD_IN_FRAMES, MAX_GAP, Region, RegionGroup, Track, build_tracks, filled_frames, group_regions, handover_leads, merge_continuations, rejoin_across_cover, restart_cameras, track_max_gap
 from jasna.ltx.windows import WINDOW_HOP, Window, crossfade_weights, shared_latents, window_hop, window_starts
 from jasna.ltx import regions as ltx_regions
@@ -52,7 +52,7 @@ def test_a_wider_max_gap_keeps_a_longer_dropout_in_one_filled_track():
     regions[100:106] = [[] for _ in range(6)]
 
     def spans(cuts, max_gap):
-        plans = plan_video(regions, cuts, frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=max_gap, min_duration=0)
+        plans = plan_video(regions, cuts, frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=max_gap, min_duration=0, basicvsrpp_below=None)
         return [(p.start, p.stop) for p in plans], plans
 
     assert spans(set(), MAX_GAP)[0] == [(0, 100), (106, 200)]
@@ -105,7 +105,7 @@ def _split_video() -> list[list[Region]]:
 
 
 def test_a_lasting_split_gets_its_own_camera_with_a_handover():
-    plans = plan_video(_split_video(), set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0)
+    plans = plan_video(_split_video(), set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
     assert [(p.start, p.stop) for p in plans] == [(0, 130), (100 - LEAD_IN_FRAMES, 500)]
     piece = plans[1]
     assert len(piece.presence) == len(piece.polygons) == piece.stop - piece.start
@@ -129,7 +129,7 @@ def _outline(*points: tuple[int, int]) -> Region:
 
 
 def _plan(frames: list[list[Region]]):
-    return plan_video(frames, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0)
+    return plan_video(frames, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
 
 
 def _widest_crop(plan) -> int:
@@ -251,7 +251,7 @@ def test_min_duration_drops_short_tracks_but_not_a_short_size_run_of_a_long_one(
     regions[400] = [*regions[400], _square(1500, 700, 100)]
 
     def spans(min_duration):
-        plans = plan_video(regions, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=min_duration)
+        plans = plan_video(regions, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=min_duration, basicvsrpp_below=None)
         return [(p.start, p.stop) for p in plans]
 
     assert (400, 401) in spans(0)
@@ -307,13 +307,13 @@ def test_shared_latents_encode_the_same_frames(hop):
 
 def test_plan_windows_follow_the_hop():
     regions = [[_square(300, 300, 120)] for _ in range(300)]
-    (plan,) = plan_video(regions, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=window_hop(17), max_gap=MAX_GAP, min_duration=0)
+    (plan,) = plan_video(regions, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=window_hop(17), max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
     assert [w.start for w in plan.windows] == [0, 104, 208]
     assert plan.window_hop == window_hop(17)
 
 
 def test_crossfade_weights_partition_unity():
-    plans = plan_video([[_square(300 + t, 300, 120)] for t in range(300)], set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=True, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0)
+    plans = plan_video([[_square(300 + t, 300, 120)] for t in range(300)], set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=True, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
     windows = plans[0].windows
     total = np.zeros(300)
     for window, weight in zip(windows, crossfade_weights(windows)):
@@ -325,7 +325,7 @@ def test_crossfade_weights_partition_unity():
 def test_crossfade_hides_a_later_windows_unfused_lead_frames(hop):
     """A later window's free latent 0 sits in front of fused latents, and the decoder
     garbles the colour of that latent and the next one (#580): its first 9 frames get no weight."""
-    plans = plan_video([[_square(300, 300, 120)] for _ in range(400)], set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=hop, max_gap=MAX_GAP, min_duration=0)
+    plans = plan_video([[_square(300, 300, 120)] for _ in range(400)], set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=hop, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
     windows = plans[0].windows
     weights = crossfade_weights(windows)
     overlap = windows[0].stop - windows[1].start
@@ -343,19 +343,58 @@ def test_zoom_sides_cover_raw_and_respect_rate():
     assert max(span.max(), (1 / span).max()) <= ZOOM_PER_WINDOW * (1 + 1 / raw.min())
 
 
-def test_track_camera_contains_support_and_letterboxes():
+@pytest.mark.parametrize("canvas", [BASICVSRPP_CANVAS, PLAN_CANVAS])
+def test_track_camera_contains_support_and_letterboxes(canvas):
     boxes = [(100.0 + 3 * t, 200.0, 400.0 + 3 * t, 500.0) for t in range(150)]
-    camera = track_camera(boxes, frame_w=1920, frame_h=1080, feather=30)
+    camera = track_camera(boxes, frame_w=1920, frame_h=1080, feather=30, canvas=canvas)
     for crop, box in zip(camera, boxes):
         x1, y1, x2, y2 = crop.crop_box
         assert x1 <= box[0] and y1 <= box[1] and x2 >= box[2] and y2 >= box[3]
-        assert crop.canvas == PLAN_CANVAS
+        assert crop.canvas == canvas
+
+
+@pytest.mark.parametrize(
+    ("crop_box", "resize_hw", "pad"),
+    [
+        ((100, 200, 288, 388), (188, 188), (34, 34, 34, 34)),
+        ((0, 0, 100, 61), (61, 100), (97, 98, 78, 78)),
+        ((0, 0, 512, 400), (200, 256), (28, 28, 0, 0)),
+    ],
+)
+def test_basicvsrpp_crops_are_padded_but_never_enlarged(crop_box, resize_hw, pad):
+    crop = basicvsrpp_crop(crop_box)
+    assert (crop.resize_hw, crop.pad, crop.canvas) == (resize_hw, pad, BASICVSRPP_CANVAS)
+
+
+@pytest.mark.parametrize(
+    ("sides", "below", "expected"),
+    [
+        ((100, 120), 0.12, "basicvsrpp"),
+        ((100, 130), 0.12, "ltx"),
+        ((129, 50), 0.12, "basicvsrpp"),
+        ((100, 120), None, "ltx"),
+        ((100, 120), 0.09, "ltx"),
+    ],
+)
+def test_a_track_goes_to_basicvsrpp_while_its_largest_mosaic_side_stays_under_the_share(sides, below, expected):
+    boxes = [(10.0, 20.0, 10.0 + side, 20.0 + side / 2) for side in sides]
+    assert track_restorer(boxes, frame_h=1080, basicvsrpp_below=below) == expected
+
+
+def test_routing_gives_small_tracks_basicvsrpp_on_its_canvas_and_big_ones_ltx():
+    regions = [[_square(100, 100, 80), _square(1000, 300, 400)] for _ in range(150)]
+    plans = plan_video(
+        regions, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP,
+        max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=0.12,
+    )
+    routed = {plan.restorer: {w.canvas for w in plan.windows} for plan in plans}
+    assert routed == {"basicvsrpp": {BASICVSRPP_CANVAS}, "ltx": {PLAN_CANVAS}}
 
 
 def test_track_camera_eases_around_a_brief_box_spike():
     boxes = [(833.0, 235.0, 1059.0, 731.0)] * 95 + [(833.0, 295.0, 1059.0, 761.0)] * 10 + [(833.0, 235.0, 1059.0, 731.0)] * 95
     boxes[100] = (833.0, 295.0, 1059.0, 784.0)
-    camera = track_camera(boxes, frame_w=1920, frame_h=1080, feather=30)
+    camera = track_camera(boxes, frame_w=1920, frame_h=1080, feather=30, canvas=PLAN_CANVAS)
     tops = np.array([crop.crop_box[1] for crop in camera])
     assert np.abs(np.diff(tops, 2)).max() <= 2
     for crop, box in zip(camera, boxes):
@@ -367,7 +406,7 @@ def test_track_camera_moves_steadily_while_the_mosaic_leaves_the_frame():
     """The box edges advance in 20 px steps, as a coarse detection mask gives them on 4K."""
     box_lefts = [1000.0 + 20 * (frame * 3 // 4) for frame in range(180)]
     boxes = [(left, 600.0, min(left + 900.0, 3840.0), 1600.0) for left in box_lefts]
-    camera = track_camera(boxes, frame_w=3840, frame_h=2160, feather=60)
+    camera = track_camera(boxes, frame_w=3840, frame_h=2160, feather=60, canvas=PLAN_CANVAS)
     lefts_before_the_border = np.array([crop.crop_box[0] for crop in camera if crop.crop_box[2] < 3840])
     assert np.abs(np.diff(lefts_before_the_border, 2)).max() <= 2
     for crop, box in zip(camera, boxes):
@@ -376,9 +415,9 @@ def test_track_camera_moves_steadily_while_the_mosaic_leaves_the_frame():
 
 
 def test_large_crops_use_the_large_canvas():
-    plans = plan_video([[_square(200, 100, 700)] for _ in range(50)], set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=True, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0)
+    plans = plan_video([[_square(200, 100, 700)] for _ in range(50)], set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=True, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
     assert plans[0].windows[0].canvas == LARGE_CANVAS
-    capped = plan_video([[_square(200, 100, 700)] for _ in range(50)], set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0)
+    capped = plan_video([[_square(200, 100, 700)] for _ in range(50)], set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
     assert capped[0].windows[0].canvas == PLAN_CANVAS
     assert letterbox((0, 0, 900, 900), LARGE_CANVAS).resize_hw == (LARGE_CANVAS, LARGE_CANVAS)
 
@@ -485,7 +524,7 @@ def _plan_digest(plans) -> str:
 
 def test_plan_video_output_matches_the_recorded_plan():
     regions, cuts = _random_video(0, 4000)
-    plans = plan_video(regions, cuts, frame_w=1920, frame_h=1080, stereo=None, large_canvas=True, window_hop=window_hop(17), max_gap=MAX_GAP, min_duration=0)
+    plans = plan_video(regions, cuts, frame_w=1920, frame_h=1080, stereo=None, large_canvas=True, window_hop=window_hop(17), max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
     assert _plan_digest(plans) == "427a36aed023fcb82ce6497980899613e21e223116e20c8f3d357b6281515fc3"
 
 
@@ -494,7 +533,7 @@ def test_gap_fill_keeps_outlines_inside_the_frame_when_boxes_leave_it():
     tall = Region(box=(0.0, -800.0, 100.0, 100.0), polygon=outline)
     hugging = Region(box=(0.0, -5.0, 100.0, 100.0), polygon=outline)
     regions = [[tall], [], [], []] + [[hugging] for _ in range(200)]
-    (plan,) = plan_video(regions, set(), frame_w=1280, frame_h=720, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0)
+    (plan,) = plan_video(regions, set(), frame_w=1280, frame_h=720, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
     points = np.concatenate([polygon for polygons in plan.polygons for polygon in polygons])
     assert points.min() >= 0
 
@@ -514,7 +553,7 @@ def test_stereo_mosaics_too_far_apart_for_one_subject_are_planned_per_eye(kind):
         [_eye_square(stereo, 0, *np.roll((eye - 160 + t % 3, 300), axis), 150), _eye_square(stereo, 1, *np.roll((5 + t % 3, 300), axis), 150)]
         for t in range(250)
     ]
-    settings = dict(frame_w=stereo.frame_w, frame_h=stereo.frame_h, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0)
+    settings = dict(frame_w=stereo.frame_w, frame_h=stereo.frame_h, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
 
     flat = plan_video(regions, set(), stereo=None, **settings)
     plans = plan_video(regions, set(), stereo=stereo, **settings)
@@ -541,7 +580,7 @@ def test_stereo_right_eye_detections_the_twin_missed_get_no_second_track():
     ]
     plans = plan_video(
         regions, set(), frame_w=stereo.frame_w, frame_h=stereo.frame_h, stereo=stereo, large_canvas=False,
-        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0,
+        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None,
     )
     assert [p.track_id for p in plans] == [0, 1]
 
@@ -561,7 +600,7 @@ def test_stereo_right_eye_mosaic_in_a_twins_notch_keeps_its_own_track():
     ]
     plans = plan_video(
         regions, set(), frame_w=stereo.frame_w, frame_h=stereo.frame_h, stereo=stereo, large_canvas=False,
-        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0,
+        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None,
     )
     assert len(plans) == 3
 
@@ -573,9 +612,24 @@ def test_stereo_twin_paints_the_right_eye_mosaic_its_shift_misses():
     regions = [[_eye_square(stereo, 0, 300, 400, 150), wider] for _ in range(250)]
     left, twin = plan_video(
         regions, set(), frame_w=stereo.frame_w, frame_h=stereo.frame_h, stereo=stereo, large_canvas=False,
-        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0,
+        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None,
     )
     assert all(not (_mask((wider.polygon,)) & ~_mask(frame)).any() for frame in twin.polygons)
+
+
+def test_a_twin_takes_its_left_tracks_restorer_and_a_right_only_track_gets_its_own():
+    eye = 1000
+    stereo = StereoLayout("sbs", 2 * eye, eye)
+    regions = [
+        [_eye_square(stereo, 0, 300, 400, 150), _eye_square(stereo, 1, 260, 400, 150), _eye_square(stereo, 1, 600, 650, 250)]
+        for _ in range(250)
+    ]
+    left, twin, right_only = plan_video(
+        regions, set(), frame_w=stereo.frame_w, frame_h=stereo.frame_h, stereo=stereo, large_canvas=False,
+        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=0.2,
+    )
+    assert (left.restorer, twin.restorer, right_only.restorer) == ("basicvsrpp", "basicvsrpp", "ltx")
+    assert {w.canvas for w in twin.windows} == {BASICVSRPP_CANVAS}
 
 
 def test_stereo_right_eye_detection_merging_two_twins_gets_no_track():
@@ -588,7 +642,7 @@ def test_stereo_right_eye_detection_merging_two_twins_gets_no_track():
     ]
     plans = plan_video(
         regions, set(), frame_w=stereo.frame_w, frame_h=stereo.frame_h, stereo=stereo, large_canvas=False,
-        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0,
+        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None,
     )
     assert len(plans) == 4
 
@@ -607,7 +661,7 @@ def test_stereo_right_eye_restores_each_left_track_as_a_twin(kind):
     ]
     left, twin, right_only = plan_video(
         regions, set(), frame_w=stereo.frame_w, frame_h=stereo.frame_h, stereo=stereo, large_canvas=False,
-        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0,
+        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None,
     )
 
     windows = [w for plan in (left, twin, right_only) for w in plan.windows]
@@ -619,21 +673,27 @@ def test_stereo_right_eye_restores_each_left_track_as_a_twin(kind):
             assert twin_crop.crop_box == (x1 + dx + disparity, y1 + dy, x2 + dx + disparity, y2 + dy)
 
 
-def _track_plan(track_id: int, canvas: int, windows: list[tuple[int, int, int]]) -> TrackPlan:
+def _track_plan(
+    track_id: int, canvas: int, windows: list[tuple[int, int, int]], restorer: str = "ltx"
+) -> TrackPlan:
     crop = CropFrame((0, 0, 10, 10), (canvas, canvas), (0, 0, 0, 0))
     return TrackPlan(
         track_id, windows[0][1], (), (),
         tuple(Window(index, track_id, start, frames, (crop,) * frames) for index, start, frames in windows),
         WINDOW_HOP,
+        restorer,
     )
 
 
 _TWO_TRACKS = [_track_plan(4, 512, [(0, 0, 121), (1, 104, 121)]), _track_plan(9, 768, [(2, 30, 50)])]
 
 
-def test_plan_summary_counts_the_windows_of_each_canvas():
-    assert plan_summary(300, 1, _TWO_TRACKS) == "LTX plan: 300 frames, 1 scene cuts, 2 tracks, 3 windows: 2 at 512, 1 at 768"
-    assert plan_summary(50, 0, []) == "LTX plan: 50 frames, 0 scene cuts, 0 tracks, 0 windows"
+def test_plan_summary_counts_the_tracks_of_each_restorer_and_the_windows_of_each_canvas():
+    plans = [*_TWO_TRACKS, _track_plan(11, 256, [(3, 40, 60)], "basicvsrpp")]
+    assert plan_summary(300, 1, plans) == (
+        "LTX plan: 300 frames, 1 scene cuts, 3 tracks (2 LTX, 1 BasicVSR++), 4 windows: 1 at 256, 2 at 512, 1 at 768"
+    )
+    assert plan_summary(50, 0, []) == "LTX plan: 50 frames, 0 scene cuts, 0 tracks (0 LTX, 0 BasicVSR++), 0 windows"
 
 
 def test_plan_window_lines_give_each_window_in_frames_of_the_whole_input():

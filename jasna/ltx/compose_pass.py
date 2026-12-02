@@ -1,5 +1,6 @@
 """The compose pass: windows decoded ahead on a thread of their own while each frame composites the
-decoded windows covering it and goes to the span's writer."""
+decoded windows covering it and goes to the span's writer. A BasicVSR++ track's windows are read
+back restored from the references and blended the same way."""
 
 from __future__ import annotations
 
@@ -105,6 +106,7 @@ class _SegmentComposer:
         plans: list[TrackPlan],
         decoder,
         finals: LatentStore,
+        references: LatentStore,
         *,
         seed: int,
         feather: int,
@@ -125,15 +127,17 @@ class _SegmentComposer:
                 self._weights[window.index] = weight
                 self._tracks[window.index] = plan
         windows = sorted((w for plan in plans for w in plan.windows), key=lambda w: w.start)
+        ltx_windows = [w for w in windows if self._tracks[w.index].restorer == "ltx"]
         self._super_res = super_res
         self._projector = projector
-        self._upscaled = enlarged_windows(windows) if super_res is not None else set()
+        self._upscaled = enlarged_windows(ltx_windows) if super_res is not None else set()
         self._pending = iter(windows)
         self._upcoming = next(self._pending, None)
         self._covering: list[Window] = []
         self._decoded: dict[int, torch.Tensor] = {}
         self._decoder = decoder
         self._finals = finals
+        self._references = references
         self._seed = seed
         self._feather = feather
         self._budget = budget
@@ -146,7 +150,7 @@ class _SegmentComposer:
         self._window_thread = receives if isinstance(decoder, WorkerDecoder) else decodes
         self._stream = stream
         self._decode_order = iter(windows)
-        self._decode_shares = _decode_shares(windows)
+        self._decode_shares = _decode_shares(ltx_windows)
         self._decoding: dict[int, Future[tuple[torch.Tensor, torch.cuda.Event | None]]] = {}
         self._ahead = DECODE_AHEAD
 
@@ -200,12 +204,19 @@ class _SegmentComposer:
         and their frames come back on the receive thread, so the next window decodes in the worker
         while the last one's frames cross the pipe."""
         while len(self._decoding) < self._ahead and (window := next(self._decode_order, None)) is not None:
+            if self._tracks[window.index].restorer == "basicvsrpp":
+                self._decoding[window.index] = self._latent_reads.submit(self._restored_window, window.index)
+                continue
             latent = self._latent_reads.submit(self._finals.get, window.index)
             if isinstance(self._decoder, WorkerDecoder):
                 sent = self._decodes.submit(self._send_decode, window, latent)
                 self._decoding[window.index] = self._receives.submit(self._receive_decode, sent)
             else:
                 self._decoding[window.index] = self._decodes.submit(self._decode, window, latent)
+
+    def _restored_window(self, index: int) -> tuple[torch.Tensor, None]:
+        """A BasicVSR++ window's uint8 ``[F, 3, 256, 256]`` frames, in host memory."""
+        return self._references.get(index), None
 
     def _decoded_window(self, window: Window) -> torch.Tensor:
         with self._bar.waiting():
@@ -216,7 +227,8 @@ class _SegmentComposer:
             # decoded on the decode stream, read by this stream's frames: keep its memory from the
             # next decode until they ran
             video.record_stream(torch.cuda.current_stream(video.device))
-        self._ahead = GPU_DECODE_AHEAD if video.is_cuda else DECODE_AHEAD
+        if self._tracks[window.index].restorer == "ltx":
+            self._ahead = GPU_DECODE_AHEAD if video.is_cuda else DECODE_AHEAD
         self._decode_ahead()
         return video
 
@@ -229,8 +241,15 @@ class _SegmentComposer:
         if not isinstance(self._decoder, WorkerDecoder):
             for decoding in self._decoding.values():
                 decoding.cancel()
-        self._window_thread.submit(self._decoded.clear)
-        self._window_thread.submit(self._decoding.clear)
+        held = {*self._decoded, *self._decoding}
+        routed = {index for index in held if self._tracks[index].restorer == "basicvsrpp"}
+        self._latent_reads.submit(self._drop_windows, routed)
+        self._window_thread.submit(self._drop_windows, held - routed)
+
+    def _drop_windows(self, indices: set[int]) -> None:
+        for index in indices:
+            self._decoded.pop(index, None)
+            self._decoding.pop(index, None)
 
     def frame(self, frame: torch.Tensor) -> torch.Tensor:
         frame_idx = self._frame_idx
@@ -243,7 +262,8 @@ class _SegmentComposer:
             self._covering.remove(window)
             if window.index in self._decoded and not self._decoded[window.index].is_cuda:
                 # Windows' allocator keeps host memory committed when another thread frees it
-                self._window_thread.submit(self._drop_window, window.index)
+                made_on = self._latent_reads if self._tracks[window.index].restorer == "basicvsrpp" else self._window_thread
+                made_on.submit(self._drop_window, window.index)
             else:
                 self._decoded.pop(window.index, None)
         candidates = []
@@ -276,6 +296,7 @@ def compose_span(
     plans: Sequence[list[TrackPlan]],
     decoder,
     finals: Sequence[LatentStore],
+    references: Sequence[LatentStore],
     *,
     frame_h: int,
     batch_size: int,
@@ -301,11 +322,11 @@ def compose_span(
     decode_stream = torch.cuda.Stream(device) if cuda else None
     composers = [
         _SegmentComposer(
-            p, decoder, store, seed=segment.seed, feather=feather, budget=budget, device=device, bar=bar,
-            decodes=decodes, receives=receives, latent_reads=latent_reads, stream=decode_stream,
+            p, decoder, store, restored, seed=segment.seed, feather=feather, budget=budget, device=device,
+            bar=bar, decodes=decodes, receives=receives, latent_reads=latent_reads, stream=decode_stream,
             super_res=super_res, projector=projector,
         )
-        for p, store, segment in zip(plans, finals, span.segments)
+        for p, store, restored, segment in zip(plans, finals, references, span.segments)
     ]
     try:
         with torch.cuda.stream(torch.cuda.Stream(device, priority=-1) if cuda else None):

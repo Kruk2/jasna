@@ -138,9 +138,13 @@ def job_settings(
             ltx["super_res"] = _rtx_settings(config)
         if config.ltx_trial:
             ltx["trial"] = True
+        if config.ltx_auto_split_percent is not None:
+            ltx["basicvsrpp_below"] = {
+                "percent": config.ltx_auto_split_percent,
+                "model": config.model_path("basicvsrpp").name,
+                "denoise": config.denoise_strength,
+            }
         settings["ltx"] = ltx
-    if config.restoration_model_name == "ltx" and config.ltx_auto_split_percent is not None:
-        settings["auto_split_percent"] = config.ltx_auto_split_percent
     if segments:
         settings["segments"] = _segments_summary(segments)
     settings["output"] = {

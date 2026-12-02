@@ -48,11 +48,6 @@ The editor can find the mosaic scenes for you.
 
 - **Show masks in preview** draws the found mosaics in red, with their size
   (longest side as % of the video height).
-- **LTX only for big mosaics** appears after a scan if LTX can run on your
-  PC. It makes LTX ranges where a mosaic is big and BasicVSR++ ranges for the
-  rest, so the slow LTX runs only where it helps most. "Big" means the longest
-  side is at least the slider value, as % of the video height. 12% is a good
-  start. Check the ranges and change the ones you don't like.
 
 The detection model and detection threshold are saved for this video and used for the
 final job. Other videos keep their own settings.
@@ -91,24 +86,9 @@ Limits:
   restored. The same happens to every file with the CPU [video encoder](advanced_processing.md#video-encoder),
   and LTX ranges can't be used with it.
 - With `--restoration-model-name ltx`, every range uses LTX.
-- Cannot be used with `--retarget-high-fps on`, `--fmp4`, `--ltx-auto-split`, `--frame-generation`, `--deinterlace double` or `--upscale`.
+- Cannot be used with `--retarget-high-fps on`, `--fmp4`, `--frame-generation`, `--deinterlace double` or `--upscale`.
 
 If the input can't be used, Jasna stops with an error before it starts.
-
-## CLI: `--ltx-auto-split`
-
-The same as **LTX only for big mosaics**, for the command line. Jasna scans
-each video first. Then it restores big mosaics with LTX and the rest with
-BasicVSR++. It works on folders too:
-
-```bash
-jasna --input videos/ --output restored/ --restoration-model-name ltx --ltx-auto-split 12
-```
-
-The number is the mosaic size, as % of the video height. The output keeps
-the codec of the source video. If that is not `--codec`, `--cq` and
-`--encoder-settings` are not used for it. If a video can't be processed in parts, it is
-restored whole with LTX. Cannot be used with `--segments`, `--fmp4`, `--frame-generation`, `--deinterlace double` or `--upscale`.
 
 ## Working Directory
 

@@ -1,6 +1,5 @@
 import os
 import pickle
-from contextlib import contextmanager
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
@@ -56,11 +55,11 @@ def _save_work(checkpoint: ResumeJob) -> None:
     (checkpoint.directory / "ltx" / "000000.0-1-0.reference.pt").write_bytes(b"latent")
 
 
-def test_plans_round_trip_preserves_crops_float64_polygons_and_weights(tmp_path):
+def test_plans_round_trip_preserves_crops_float64_polygons_weights_and_restorer(tmp_path):
     crop = CropFrame((1, 2, 640, 480), (384, 512), (64, 64, 0, 0))
     integer = np.array([[1, 2], [3, 4], [5, 6]], dtype=np.int32)
     floating = integer.astype(np.float64) + 0.1234567890123456
-    plans = [TrackPlan(7, 12, ((integer,), (floating, integer)), (0.1, 1.0), (Window(3, 7, 12, 2, (crop, crop)),), 104)]
+    plans = [TrackPlan(7, 12, ((integer,), (floating, integer)), (0.1, 1.0), (Window(3, 7, 12, 2, (crop, crop)),), 104, "basicvsrpp")]
     path = tmp_path / "plans.npz"
     np.savez(path, **plans_to_arrays([[], plans]))
     with np.load(path, allow_pickle=False) as arrays:
@@ -68,7 +67,7 @@ def test_plans_round_trip_preserves_crops_float64_polygons_and_weights(tmp_path)
     assert empty == []
     assert restored.windows == plans[0].windows
     assert restored.presence == plans[0].presence
-    assert (restored.track_id, restored.start, restored.window_hop) == (7, 12, 104)
+    assert (restored.track_id, restored.start, restored.window_hop, restored.restorer) == (7, 12, 104, "basicvsrpp")
     assert [len(frame) for frame in restored.polygons] == [1, 2]
     for expected, actual in zip((integer, floating, integer), (*restored.polygons[0], *restored.polygons[1])):
         assert actual.dtype == expected.dtype
@@ -100,6 +99,13 @@ def test_latents_ignore_part_files_and_load_only_weights(tmp_path):
     torch.save({"latent": _NotAWeight()}, tmp_path / "000003.reference.pt")
     with pytest.raises(pickle.UnpicklingError):
         store.get(3)
+
+
+def test_latents_keep_restored_uint8_frames_exact(tmp_path):
+    store = LatentStore(tmp_path, "reference")
+    frames = torch.arange(24, dtype=torch.uint8).view(2, 3, 2, 2)
+    store.put(0, frames)
+    assert torch.equal(store.get(0), frames)
 
 
 def job_fingerprints(config, source, output, metadata, splice_plan):
@@ -365,19 +371,22 @@ def _splice_patches(metadata):
     )
 
 
-def test_find_auto_split_checkpoint_with_effective_codec_and_ranges(job):
-    from jasna.session_factory import segment_job_config
-
+def test_find_routing_job_checkpoint_as_a_whole_video_job(job):
     config, source, output, metadata = job
-    config = replace(config, ltx_auto_split_percent=12.0, codec="av1", vr_mode="off")
-    segments = (SegmentRange(1, 2, SegmentRestoration("ltx", 0)),)
-    ResumeJob(config, source, output, metadata, None).save_split(segments)
-    checkpoint = ResumeJob(segment_job_config(config, "hevc", source), source, output, metadata, _plan(segments))
-    checkpoint.prepare()
-    probe, restoration_probe, validate, keyframes = _splice_patches(metadata)
-    with probe, restoration_probe, validate, keyframes:
+    config = replace(config, ltx_auto_split_percent=10.0, vr_mode="off")
+    ResumeJob(config, source, output, metadata, None).prepare()
+    with patch("jasna.media.probe.get_video_meta_data", return_value=metadata):
         assert find_resume_output(config, source, output, ()) == output
-        assert find_resume_output(replace(config, ltx_seed=3), source, output, ()) is None
+        assert find_resume_output(replace(config, ltx_auto_split_percent=9.0), source, output, ()) is None
+
+
+@pytest.mark.parametrize(("percent", "kept"), [(10.0, False), (None, True)])
+def test_denoise_keeps_ltx_latents_unless_routed_mosaics_were_restored_with_it(job, percent, kept):
+    config, source, output, metadata = job
+    config = replace(config, ltx_auto_split_percent=percent)
+    low = ResumeJob(replace(config, denoise_strength="low"), source, output, metadata, None)
+    high = ResumeJob(replace(config, denoise_strength="high"), source, output, metadata, None)
+    assert (low.latents == high.latents) is kept
 
 
 def test_find_ranges_checkpoint_with_effective_codec(job):
@@ -391,20 +400,6 @@ def test_find_ranges_checkpoint_with_effective_codec(job):
     with probe, restoration_probe, validate, keyframes:
         assert find_resume_output(config, source, output, segments) == output
         assert find_resume_output(config, source, output, (SegmentRange(1, 3),)) is None
-
-
-def test_auto_split_that_could_not_split_finds_its_whole_video_checkpoint(job):
-    from jasna.media.splice import SmartRenderCompatibilityError
-
-    config, source, output, metadata = job
-    config = replace(config, ltx_auto_split_percent=12.0, vr_mode="off")
-    ResumeJob(config, source, output, metadata, None).prepare()
-    with (
-        patch("jasna.media.probe.get_video_meta_data", return_value=metadata),
-        patch("jasna.media.probe.restoration_metadata", return_value=metadata),
-        patch("jasna.media.splice.validate_smart_render", side_effect=SmartRenderCompatibilityError("VFR")),
-    ):
-        assert find_resume_output(config, source, output, ()) == output
 
 
 @pytest.mark.parametrize("answer", ["yes", "no", None, EOFError])
@@ -428,58 +423,6 @@ def test_cli_asks_before_replacing_progress(job, answer):
                 run_with_resume_prompt(run, _ask_to_replace_progress)
             assert checkpoint.matches()
         assert prompt.called is (answer is not None)
-
-
-@contextmanager
-def _auto_split_video():
-    """A 6 s video whose second sampled mosaic is big enough for LTX; yields its metadata and the mosaic scan."""
-    from jasna.mosaic_scan import MosaicSamples
-
-    metadata = video_metadata(fps=30, num_frames=180, video_width=1920, video_height=1080)
-    samples = MosaicSamples(times=(1.0, 3.0), scores=(0.9, 0.9), sizes=(0.05, 0.3), stride=1.0)
-    with (
-        patch("jasna.media.probe.get_video_meta_data", return_value=metadata),
-        patch("jasna.media.probe.restoration_metadata", return_value=metadata),
-        patch("jasna.media.splice.validate_smart_render"),
-        patch("jasna.media.splice.probe_keyframes", return_value=KeyframeIndex((0, 60, 120), Fraction(1, 30), 0, 180)),
-        patch("jasna.mosaic_scan.scan_mosaic_sizes", return_value=samples) as scan,
-    ):
-        yield metadata, scan
-
-
-@pytest.mark.parametrize("render_started", [False, True])
-def test_auto_split_reuses_saved_detection_and_rejects_changed_settings(job, render_started):
-    from jasna.session_factory import ltx_auto_split
-
-    config, source, output, _metadata = job
-    config = replace(config, ltx_auto_split_percent=12.0, vr_mode="off")
-    with _auto_split_video() as (metadata, scan):
-        first = ltx_auto_split(config, MagicMock(), source, output, progress_callback=None)
-        second = ltx_auto_split(config, MagicMock(), source, output, progress_callback=None)
-        assert first == second
-        assert first is not None
-        scan.assert_called_once()
-        checkpoint = ResumeJob(first.config, source, output, metadata, first.splice_plan)
-        if render_started:
-            checkpoint.prepare()
-        saved_split = (checkpoint.root / "split.json").read_bytes()
-        with pytest.raises(ResumeMismatchError):
-            ltx_auto_split(replace(config, ltx_seed=42), MagicMock(), source, output, progress_callback=None)
-        scan.assert_called_once()
-        assert (checkpoint.root / "split.json").read_bytes() == saved_split
-        if render_started:
-            assert checkpoint.matches()
-
-
-def test_auto_split_scans_past_a_checkpoint_without_saved_work(job):
-    from jasna.session_factory import ltx_auto_split
-
-    config, source, output, _metadata = job
-    config = replace(config, ltx_auto_split_percent=12.0, vr_mode="off")
-    with _auto_split_video() as (metadata, scan):
-        ResumeJob(replace(config, ltx_seed=42), source, output, metadata, None).prepare()
-        assert ltx_auto_split(config, MagicMock(), source, output, progress_callback=None) is not None
-    scan.assert_called_once()
 
 
 def test_changed_settings_replace_a_checkpoint_without_saved_work(job):

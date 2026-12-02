@@ -44,7 +44,7 @@ def validate_gui_start(settings: AppSettings, jobs: list[JobItem], *, ltx_availa
         return errors
 
     ltx_drops_secondary = settings.restoration_model == "ltx" and "secondary_restoration" in ltx_unsupported_options(
-        auto_split=settings.ltx_auto_split,
+        routing=settings.ltx_auto_split,
         secondary_restoration=settings.secondary_restoration,
         denoise_strength=settings.denoise_strength,
     )

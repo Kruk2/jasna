@@ -95,7 +95,7 @@ adds a new frame between every two. Audio and length stay the same.
 
 - It needs an NVIDIA RTX 40-series or newer GPU. On other GPUs it is greyed out.
 - The whole video is restored: it doesn't work with ranges from the Segment
-  Editor, and **LTX only for big mosaics** is skipped.
+  Editor.
 
 ## Video Player
 

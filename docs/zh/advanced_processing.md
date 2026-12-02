@@ -7,7 +7,7 @@
 修复区域可能会有一些噪点。**降噪强度**（`--denoise low|medium|high`）只清理
 修复区域。画面的其余部分不会改变。请从 `low` 开始，噪点仍然明显时再调高。
 
-使用 LTX 时，只用于**仅大马赛克用 LTX** 中由 BasicVSR++ 修复的部分。
+使用 LTX 时，只用于**仅大马赛克用 LTX** 中的小马赛克。
 
 ## 检测稳定性
 
@@ -44,7 +44,7 @@
 jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
 ```
 
-使用[选定区间](segments.md)或“仅大马赛克用 LTX”时，自动会保持原帧率，且不能选择始终。
+使用[选定区间](segments.md)时，自动会保持原帧率，且不能选择始终。
 不能用于流媒体。帧率翻倍的[去隔行](#隔行视频)会保留所有帧。
 
 ## 处理过程中即可播放（fMP4）
@@ -117,8 +117,7 @@ jasna --input in.mp4 --output out.mp4 --restoration-model-name ltx --upscale spa
 ```
 
 **强度**（`--upscale-strength`，0–1）调低后会混入普通缩放，画面更柔和自然。BasicVSR++ 和
-LTX 都可以使用。会处理整个视频，所以不能与[选定区间](segments.md)、流媒体或
-`--ltx-auto-split` 一起使用；在应用中会跳过**仅大马赛克用 LTX**。预览中不显示。
+LTX 都可以使用。会处理整个视频，所以不能与[选定区间](segments.md)或流媒体一起使用。预览中不显示。
 
 ## 视频编码器
 

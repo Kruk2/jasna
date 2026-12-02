@@ -80,8 +80,8 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
 
 LTX does not work with streaming. Denoising is
 turned off with LTX, and of the secondary restorations only RTX Super Res works.
-With **LTX only for big mosaics** (`--ltx-auto-split`), the smaller mosaics
-restored by BasicVSR++ still use any secondary restoration and denoising.
+With **LTX only for big mosaics** (`--ltx-auto-split`), denoising works on
+the smaller mosaics that BasicVSR++ restores.
 
 Using ESET? If LTX won't start and the message names `ebehmonl.dll` or
 `ebehmoni.dll`, add the Jasna folder to ESET's Deep Behavioral Inspection
@@ -155,9 +155,10 @@ including `.enc`. Start the LTX job again; Jasna will not ask to download.
 - **Trial mode**: runs LTX at full speed without the model or a license, so
   you can see how fast it is on your PC. The video is **not** restored.
   CLI: `--ltx-trial`.
-- **LTX only for big mosaics**: big mosaics get LTX, the rest the faster
-  BasicVSR++. Saves a lot of time on long videos. See
-  [Restoring only parts of a video](segments.md#cli---ltx-auto-split).
+- **LTX only for big mosaics**: big mosaics get LTX, the small ones the faster
+  BasicVSR++. A mosaic is big when its longest side, at its biggest, is at least
+  this share of the video height. 10% is a good start. Saves time on videos with
+  many small mosaics. CLI: `--ltx-auto-split 10`.
 - **LTX Encoder** and **LTX Decoder** (**Expert** view): leave them on **Auto**. **Max** is
   faster but a little softer. If Basic Quality looks too soft, set both to **Full**. Another
   choice is downloaded when you press Start. CLI: `--ltx-vae-encoder` and `--ltx-vae-decoder`.

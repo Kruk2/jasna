@@ -439,7 +439,7 @@ def test_ltx_hides_standard_only_settings_and_restores_them(panel_factory) -> No
     assert _shown(processing) and _shown(overlap_row)
     assert not _shown(panel._model_section._ltx_options)
 
-def test_ltx_offers_only_rtx_super_res_unless_auto_split(panel_factory) -> None:
+def test_ltx_offers_only_rtx_super_res_also_with_routing(panel_factory) -> None:
     panel = panel_factory(True)
     radios = panel._secondary_section._engine_radios
     _select_ltx(panel)
@@ -452,25 +452,25 @@ def test_ltx_offers_only_rtx_super_res_unless_auto_split(panel_factory) -> None:
     assert panel._secondary_section._ltx_only_note.winfo_manager()
 
     _widget(panel, "ltx_auto_split")._toggle()
-    assert radios["tvai"].cget("state") == _widget(panel, "rtx_scale").cget("state") == "normal"
-    assert not panel._secondary_section._ltx_only_note.winfo_manager()
+    assert radios["tvai"].cget("state") == _widget(panel, "rtx_scale").cget("state") == "disabled"
+    assert panel._secondary_section._ltx_only_note.winfo_manager()
 
 
-@pytest.mark.parametrize("auto_split,expected", [(False, "none"), (True, "unet-4x")])
-def test_ltx_clears_an_unavailable_secondary_restorer(panel_factory, monkeypatch, tmp_path, auto_split, expected) -> None:
+@pytest.mark.parametrize("routing", [False, True])
+def test_ltx_clears_an_unavailable_secondary_restorer(panel_factory, monkeypatch, tmp_path, routing) -> None:
     from jasna import engine_paths
 
     model = tmp_path / "unet-4x.onnx"
     model.touch()
     monkeypatch.setattr(engine_paths, "UNET4X_ONNX_PATH", model)
     panel = panel_factory(True)
-    if auto_split:
+    if routing:
         _widget(panel, "ltx_auto_split")._toggle()
     panel._secondary_section._engine_radios["unet-4x"].invoke()
 
     _select_ltx(panel)
 
-    assert panel.get_settings().secondary_restoration == expected
+    assert panel.get_settings().secondary_restoration == "none"
 
 
 def test_applying_ltx_with_an_unavailable_secondary_restorer_clears_it(panel_factory, monkeypatch, tmp_path) -> None:

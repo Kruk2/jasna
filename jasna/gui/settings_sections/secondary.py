@@ -222,7 +222,7 @@ class SecondarySection:
         self.set_enabled(self._enabled)
 
     def set_ltx_only(self, ltx_only: bool) -> None:
-        """LTX without auto split: only RTX Super Res, always 2x."""
+        """LTX: only RTX Super Res, always 2x."""
         self._ltx_only = ltx_only
         if ltx_only:
             self._ltx_only_note.pack(fill="x", after=self._engines_frame)

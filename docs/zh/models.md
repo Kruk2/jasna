@@ -68,7 +68,7 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   下载中断后再次开始，会从中断处继续。
   仍然下载失败？见[手动下载 LTX](#手动下载-ltx)。
 
-LTX 不支持流媒体。使用 LTX 时降噪会关闭，二次修复只能用 RTX Super Res。使用**仅大马赛克用 LTX**（`--ltx-auto-split`）时，由 BasicVSR++ 修复的较小马赛克仍会使用所有二次修复和降噪。
+LTX 不支持流媒体。使用 LTX 时降噪会关闭，二次修复只能用 RTX Super Res。使用**仅大马赛克用 LTX**（`--ltx-auto-split`）时，降噪作用于由 BasicVSR++ 修复的较小马赛克。
 
 使用 ESET？如果 LTX 启动不了，并且消息里提到 `ebehmonl.dll` 或 `ebehmoni.dll`，
 请在 ESET 的深度行为检查（Deep Behavioral Inspection）排除项里加入 Jasna
@@ -132,8 +132,9 @@ Jasna 0.11.3 或更早版本请使用 `main` 分支。
   CLI：`--ltx-seed 7`。
 - **试用模式（速度测试）**：不需要模型和许可证，以全速运行 LTX，让你看看它在
   你的电脑上有多快。视频**不会**被修复。CLI：`--ltx-trial`。
-- **仅大马赛克用 LTX**：大马赛克用 LTX，其余用更快的 BasicVSR++。长视频能省很多
-  时间。见[只修复视频的一部分](segments.md#cli---ltx-auto-split)。
+- **仅大马赛克用 LTX**：大马赛克用 LTX，小马赛克用更快的 BasicVSR++。马赛克最大时的
+  最长边达到视频高度的这个比例即算大。建议从 10% 开始。小马赛克多的视频能省时间。
+  CLI：`--ltx-auto-split 10`。
 - **LTX 编码器**和 **LTX 解码器**（**专家**视图）：保持**自动**即可。**极速**更快，但画面稍柔和。
   如果基础画质看起来太柔和，两个都选**完整**。选了别的选项，点击开始时会下载它。
   CLI：`--ltx-vae-encoder`、`--ltx-vae-decoder`。

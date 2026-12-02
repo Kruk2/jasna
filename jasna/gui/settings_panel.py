@@ -165,10 +165,10 @@ class SettingsPanel(ctk.CTkFrame):
             section.apply(preset)
         self._detection_section.limit_to_clip_size(self._processing_section.max_clip_size())
 
-    def _on_restoration_model_changed(self, model: str, auto_split: bool):
+    def _on_restoration_model_changed(self, model: str, routing: bool):
         self._uses_ltx = model == "ltx"
-        self._uses_standard = model == "basicvsrpp" or (self._uses_ltx and auto_split)
-        self._secondary_section.set_ltx_only(self._uses_ltx and not self._uses_standard)
+        self._uses_standard = model == "basicvsrpp" or (self._uses_ltx and routing)
+        self._secondary_section.set_ltx_only(self._uses_ltx)
         self._layout_sections()
 
     def ltx_unavailable_reason(self) -> str | None:

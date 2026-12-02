@@ -136,14 +136,13 @@ def _load_keyframes(editor: SegmentEditor, index: KeyframeIndex = KeyframeIndex(
     editor._poll_workers()
 
 
-def _scan_result(scores: tuple[float, ...], *, sizes: tuple[float, ...] | None = None, masks=None) -> MosaicScanResult:
+def _scan_result(scores: tuple[float, ...], *, masks=None) -> MosaicScanResult:
     """A scan sampled once a second from 0 s with ``scores``."""
     count = len(scores)
     return MosaicScanResult(
         times=tuple(float(second) for second in range(count)),
         scores=scores,
         masks=torch.zeros((count, 90, 160), dtype=torch.uint8) if masks is None else masks,
-        sizes=sizes or (0.0,) * count,
         stride=1.0,
         completed_until=float(count - 1),
     )
@@ -511,51 +510,6 @@ def test_scan_completed_populates_detections_and_add_button(build_editor, finish
     assert editor._state.segments[0].end == pytest.approx(3.5)
     assert editor._scan_panel._add_btn.cget("state") == "disabled"
     assert not editor._scan_panel._add_btn.winfo_ismapped()
-
-
-def test_scan_ltx_auto_split_adds_big_mosaics_as_ltx(build_editor, finish_scan) -> None:
-    editor = build_editor(settings=AppSettings(ltx_seed=5))
-    _load_keyframes(editor, KeyframeIndex((0, 45, 120, 180), Fraction(1, 30), 0, 1800))
-    panel = editor._scan_panel
-    finish_scan(editor, _scan_result((0.0, 0.8, 0.9, 0.0), sizes=(0.0, 0.05, 0.3, 0.0)))
-    editor.geometry("900x640")
-    editor.update()
-    assert panel._ltx_auto_row.winfo_ismapped()
-
-    panel._ltx_auto_toggle.select()
-    panel._toggle_ltx_auto()
-    panel._add_detected_ranges()
-
-    assert editor._state.segments == (
-        SegmentRange(0.5, 1.5, SegmentRestoration("basicvsrpp", None)),
-        SegmentRange(1.5, 3.5, SegmentRestoration("ltx", 5)),
-    )
-
-
-def test_scan_ltx_auto_split_is_hidden_when_ltx_cannot_run(build_editor, finish_scan) -> None:
-    editor = build_editor(ltx_unavailable_reason="model_ltx_not_downloaded")
-    panel = editor._scan_panel
-    finish_scan(editor, _scan_result((0.9, 0.9)))
-    editor.update_idletasks()
-    assert panel._add_btn.winfo_ismapped()
-    assert not panel._ltx_auto_row.winfo_ismapped()
-
-
-def test_scan_finishes_without_ltx_split_when_ltx_cannot_run(build_editor, finish_scan) -> None:
-    editor = build_editor(
-        settings=AppSettings(ltx_auto_split=True),
-        ltx_unavailable_reason="model_ltx_not_downloaded",
-    )
-    _load_keyframes(editor, KeyframeIndex((0, 45, 120, 180), Fraction(1, 30), 0, 1800))
-    panel = editor._scan_panel
-
-    finish_scan(editor, _scan_result((0.0, 0.8, 0.9, 0.0), sizes=(0.0, 0.05, 0.3, 0.0)))
-    editor.update_idletasks()
-
-    assert not panel.active
-    assert panel._status.cget("text") == t("segments_scan_result", count=1, duration="00:00:03")
-    panel._add_detected_ranges()
-    assert editor._state.segments == (SegmentRange(0.5, 3.5, SegmentRestoration("basicvsrpp", None)),)
 
 
 def test_scan_threshold_updates_ranges_and_add_button(build_editor, finish_scan) -> None:
@@ -1107,22 +1061,17 @@ def test_scan_says_it_loads_the_detection_model(build_editor, monkeypatch) -> No
     assert panel._status.cget("text") == t("segments_scan_loading_model")
 
 
-@pytest.mark.parametrize(("auto", "percent", "color"), [(False, 12, "BG_PANEL"), (True, 12, "MODEL_LTX"), (True, 60, "PRIMARY")])
-def test_scan_overlay_tags_each_mosaic_with_its_size(build_editor, finish_scan, auto, percent, color) -> None:
+def test_scan_overlay_tags_each_mosaic_with_its_size(build_editor, finish_scan) -> None:
     editor = build_editor()
     panel = editor._scan_panel
     editor._seek(1.0)
     masks = torch.zeros((2, 90, 160), dtype=torch.uint8)
     masks[1, 45:90, 80:120] = 1
-    finish_scan(editor, _scan_result((0.0, 0.9), sizes=(0.0, 0.5), masks=masks))
-    if auto:
-        panel._ltx_auto_toggle.select()
-        panel._toggle_ltx_auto()
-    panel._on_ltx_percent(percent)
+    finish_scan(editor, _scan_result((0.0, 0.9), masks=masks))
 
     overlaid = panel.apply_overlay(Image.new("RGB", (1600, 900), "black"))
 
-    expected = Image.new("RGB", (1, 1), getattr(segment_editor.Colors, color)).getpixel((0, 0))
+    expected = Image.new("RGB", (1, 1), segment_editor.Colors.BG_PANEL).getpixel((0, 0))
     assert overlaid.getpixel((802, 447)) == expected
 
 

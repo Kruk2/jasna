@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from jasna.ltx.camera import (
+    PLAN_CANVAS,
     WINDOW_FRAMES,
     Box,
     feather_pixels,
@@ -399,7 +400,7 @@ def _fold(into: dict[int, RegionGroup], frames: dict[int, RegionGroup]) -> dict[
 def camera_sides(frames: dict[int, RegionGroup], frame_w: int, frame_h: int) -> np.ndarray:
     """The track camera's crop side on every frame of a gap-free track."""
     boxes = [support_box(group, frame_w, frame_h) for group in frames.values()]
-    camera = track_camera(boxes, frame_w=frame_w, frame_h=frame_h, feather=feather_pixels(frame_h))
+    camera = track_camera(boxes, frame_w=frame_w, frame_h=frame_h, feather=feather_pixels(frame_h), canvas=PLAN_CANVAS)
     return np.asarray([crop.side for crop in camera])
 
 
@@ -424,7 +425,7 @@ def _size_runs(frames: dict[int, RegionGroup], frame_w: int, frame_h: int) -> li
     crop size, keeping only runs of at least a window (neighbours of similar median size
     with at most ``LEAD_IN_FRAMES`` between count as one: a cut there would cost more
     than it gains); the frames between two runs join the one whose median size is closer."""
-    boxes = lada_crop_boxes([support_box(group, frame_w, frame_h) for group in frames.values()], frame_w, frame_h)
+    boxes = lada_crop_boxes([support_box(group, frame_w, frame_h) for group in frames.values()], frame_w, frame_h, PLAN_CANVAS)
     sizes = np.log(np.maximum(boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1]))
     bounds = [0, *(np.flatnonzero(np.abs(np.diff(sizes)) >= np.log(SEPARATE_GAIN)) + 1), len(sizes)]
     lasting: list[tuple[int, int]] = []

@@ -38,10 +38,6 @@
 
 - **在预览中显示遮罩**用红色画出找到的马赛克，并标出大小（最长边占视频高度的
   百分比）。
-- 如果你的电脑能运行 LTX，扫描后会出现**仅大马赛克用 LTX**。它把有大马赛克的
-  地方设为 LTX 区间，其余设为 BasicVSR++ 区间，让较慢的 LTX 只用在最有帮助的
-  地方。“大”是指最长边至少达到滑块的数值（占视频高度的百分比）。建议从 12%
-  开始。检查这些区间，不满意的可以修改。
 
 检测模型和检测阈值会保存给这个视频，并用于最终任务。其他视频保留各自的设置。
 
@@ -74,22 +70,9 @@ Jasna 会修复列出的区间，并复制其余部分。每个区间前后会�
   相同时，才会使用 `--cq` 和 `--encoder-settings`。
 - 在 AMD 上，部分 H.264 文件会整体重新编码。只有区间会被修复。使用 CPU [视频编码器](advanced_processing.md#视频编码器)时，所有文件都会这样，并且不能使用 LTX 区间。
 - 使用 `--restoration-model-name ltx` 时，所有区间都用 LTX。
-- 不能与 `--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 一起使用。
+- 不能与 `--retarget-high-fps on`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 一起使用。
 
 如果输入无法使用，Jasna 会在开始前报错停止。
-
-## CLI: `--ltx-auto-split`
-
-和**仅大马赛克用 LTX**相同，用于命令行。Jasna 先扫描每个视频，然后用 LTX 修复
-大马赛克，其余用 BasicVSR++。也可用于文件夹：
-
-```bash
-jasna --input videos/ --output restored/ --restoration-model-name ltx --ltx-auto-split 12
-```
-
-这个数字是马赛克大小，占视频高度的百分比。输出保留源视频的编解码器。如果它不是
-`--codec`，`--cq` 和 `--encoder-settings` 不会用于它。如果某个视频无法按区间处理，
-会整段用 LTX 修复。不能与 `--segments`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 一起使用。
 
 ## 工作目录
 

@@ -35,7 +35,7 @@ and a command line, and runs on your GPU.
 - **Restore mosaics in videos.** Only the mosaic areas change. [Quick start](#quick-start)
 - **Pick fast or detailed.** BasicVSR++ is fast and free; LTX is slower with more detail (supporters). [Choosing models](docs/en/models.md#restoration-model)
 - **Test LTX for free.** Trial mode shows how fast LTX runs on your PC. [LTX options](docs/en/models.md#ltx-options)
-- **Use LTX only where it helps.** Big mosaics get LTX, the rest BasicVSR++. [Mosaic scanning](docs/en/segments.md#mosaic-scanning)
+- **Use LTX only where it helps.** Big mosaics get LTX, the rest BasicVSR++. [LTX options](docs/en/models.md#ltx-options)
 - **Restore only some scenes.** Choose ranges with a preview in the Segment Editor. [Segment Editor](docs/en/segments.md#segment-editor-gui)
 - **Pause and continue.** Long LTX jobs keep their progress. [Pause and continue](docs/en/models.md#pause-and-continue)
 - **Sharpen restored areas.** UNet 4x, RTX Super Res or Topaz. [Secondary restoration](docs/en/models.md#secondary-restoration)
@@ -207,7 +207,7 @@ jasna --input input_folder --output output_folder
 - [Choosing models](docs/en/models.md): detection models, BasicVSR++ or LTX,
   secondary restoration, SD 1.5 for images.
 - [Restoring only parts of a video](docs/en/segments.md): Segment Editor,
-  mosaic scan, LTX only for big mosaics.
+  mosaic scan.
 - [VR180 videos](docs/en/vr180.md): how side-by-side and top/bottom VR are handled.
 - [Tuning VRAM and GPU usage](docs/en/tuning.md): clip size, overlap, what to
   do when VRAM runs out.

@@ -23,7 +23,6 @@ from jasna.gui.models import AppSettings
 from jasna.media.probe import VideoMetadata
 from jasna.mosaic_scan import (
     SCAN_MASK_HW,
-    mosaic_sizes,
     sampled_batches,
     scan_batch,
     scan_batches,
@@ -42,7 +41,7 @@ class MosaicScanResult:
     Sample ``i`` was taken at ``times[i]`` seconds. ``scores`` holds the best
     detection score per sample (0.0 when nothing was detected), ``masks`` a
     uint8 [N, H, W] tensor of merged detection masks downscaled to
-    ``mask_size``, and ``sizes`` each sample's biggest mosaic (``mosaic_sizes``).
+    ``mask_size``.
     ``completed_until`` is the last scanned timestamp; earlier than the video's end
     when the scan was stopped.
     """
@@ -50,7 +49,6 @@ class MosaicScanResult:
     times: tuple[float, ...]
     scores: tuple[float, ...]
     masks: object
-    sizes: tuple[float, ...]
     stride: float
     completed_until: float
 
@@ -560,12 +558,6 @@ class MosaicScanWorker(CommandWorker):
             times=tuple(times),
             scores=tuple(scores),
             masks=masks,
-            sizes=mosaic_sizes(
-                masks.numpy(),
-                frame_width=int(metadata.video_width),
-                frame_height=int(metadata.video_height),
-                stereo=self.vr_resolution.layout(metadata),
-            ),
             stride=sample_stride_seconds,
             completed_until=completed_until,
         )

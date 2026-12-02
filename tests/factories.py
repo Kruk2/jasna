@@ -975,14 +975,14 @@ class NullProgressBar:
         return False
 
 
-def track_plan(windows, *, window_hop: int = 3):
-    """An LTX ``TrackPlan`` of track 0 from frame 0 to the end of its last window, with no
+def track_plan(windows, *, window_hop: int = 3, restorer: str = "ltx"):
+    """A ``TrackPlan`` of track 0 from frame 0 to the end of its last window, with no
     polygons and the track owning every frame."""
     from jasna.ltx.plan import TrackPlan
 
     windows = tuple(windows)
     frames = max(window.stop for window in windows)
-    return TrackPlan(0, 0, ((),) * frames, (1.0,) * frames, windows, window_hop)
+    return TrackPlan(0, 0, ((),) * frames, (1.0,) * frames, windows, window_hop, restorer)
 
 
 def ltx_block_weights(dim: int, heads: int, generator: torch.Generator, linear_weights=None) -> dict[str, torch.Tensor]:

@@ -63,7 +63,7 @@ from jasna.vr_projection import build_vr_projector
 
 if TYPE_CHECKING:
     from jasna.ltx.inference import ModelRuntime
-    from jasna.ltx.restore import LtxRender
+    from jasna.ltx.restore import BasicvsrppRouting, LtxRender
     from jasna.ltx.spans import FrameWriter, LtxSpan
     from jasna.session_factory import RestorationSession
 
@@ -542,6 +542,7 @@ class Pipeline:
                 super_res=self.ltx_super_res,
                 vr_projector=self.vr_projector,
                 frame_numbers=FrameNumbers.of_video(metadata),
+                routing=self._ltx_routing(),
                 runtime=self._ltx_runtime,
             )
         except Cancelled:
@@ -579,7 +580,16 @@ class Pipeline:
             super_res=self.ltx_super_res,
             vr_projector=self.vr_projector,
             frame_numbers=FrameNumbers.of_video(metadata),
+            routing=self._ltx_routing(),
         )
+
+    def _ltx_routing(self) -> "BasicvsrppRouting | None":
+        """Small mosaics to BasicVSR++ (``--ltx-auto-split``); the session loaded it for that."""
+        from jasna.ltx.restore import BasicvsrppRouting
+
+        if self.config.ltx_auto_split_percent is None:
+            return None
+        return BasicvsrppRouting(self.config.ltx_auto_split_percent / 100, self.restoration_pipeline.restore_crops)
 
     def ltx_span(
         self,

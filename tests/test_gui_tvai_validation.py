@@ -122,7 +122,7 @@ def test_validate_gui_start_needs_a_restoration_model_for_ranges() -> None:
         ("basicvsrpp", False, True),
         ("basicvsrpp", True, True),
         ("ltx", False, False),
-        ("ltx", True, True),
+        ("ltx", True, False),
     ],
 )
 def test_validate_gui_start_checks_tvai_only_when_the_job_keeps_it(

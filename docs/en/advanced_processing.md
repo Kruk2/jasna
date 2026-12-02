@@ -10,7 +10,7 @@ Restored areas can have some noise. **Denoise Strength**
 frame is not changed. Start with `low`, and go higher only if the noise is
 still visible.
 
-With LTX it only works on the BasicVSR++ parts of **LTX only for big mosaics**.
+With LTX it only works on the small mosaics of **LTX only for big mosaics**.
 
 ## Detection stability
 
@@ -54,7 +54,7 @@ are not changed.
 jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
 ```
 
-With [selected ranges](segments.md) or LTX only for big mosaics, Auto keeps the
+With [selected ranges](segments.md), Auto keeps the
 full frame rate and Always can't be used. Not with streaming. Double frame rate
 [deinterlacing](#interlaced-video) keeps all its frames.
 
@@ -146,8 +146,7 @@ jasna --input in.mp4 --output out.mp4 --restoration-model-name ltx --upscale spa
 
 **Strength** (`--upscale-strength`, 0–1) mixes in a plain resize for a softer,
 more natural look. Works with BasicVSR++ and LTX. The whole video is restored,
-so it is not available with [selected ranges](segments.md), streaming or
-`--ltx-auto-split`; in the app, **LTX only for big mosaics** is skipped. The
+so it is not available with [selected ranges](segments.md) or streaming. The
 preview does not show it.
 
 ## Video encoder

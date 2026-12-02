@@ -38,7 +38,6 @@ from jasna.session_factory import (
     RestorationSession,
     build_job_pipeline,
     find_resume_output,
-    plan_job,
     plan_segment_job,
     splice_source,
 )
@@ -495,7 +494,6 @@ class Processor:
                 stage=stage,
             ))
 
-        segment_job = plan_job(config, s, input_path, output_path, segment_job, progress_callback=progress_callback)
         if segment_job is not None and segment_job.reencodes_whole_video:
             self._progress(ProgressUpdate(job_id=job_id, status=JobStatus.PROCESSING, resumable=False))
 

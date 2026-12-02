@@ -128,11 +128,6 @@ def test_stream_copy_starts_at_the_first_keyframe_past_a_hidden_lead_in(points, 
     assert KeyframeIndex(points, Fraction(1, 30), 0, 180).first_copyable_pts == first_copyable
 
 
-def test_keyframe_seconds_put_a_mid_gop_cuts_lead_in_keyframe_at_the_stream_start() -> None:
-    index = KeyframeIndex((870, 930, 990), Fraction(1, 30), 900, 1080)
-    assert index.keyframe_seconds() == (0.0, 1.0, 3.0)
-
-
 def test_plan_rejects_when_only_full_reencode_is_possible() -> None:
     with pytest.raises(SmartRenderCompatibilityError, match="entire video"):
         build_splice_plan([SegmentRange(2, 3)], _index(points=(0,)), duration=6)

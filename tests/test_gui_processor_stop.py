@@ -121,7 +121,7 @@ def test_outdated_progress_never_holds_up_videos_queued_after_it(
 
 
 @pytest.mark.parametrize("file_conflict", ["auto_rename", "skip"])
-@pytest.mark.parametrize("ranges", ["editor", "auto_split", "none", "basicvsrpp_editor"])
+@pytest.mark.parametrize("ranges", ["editor", "routing", "none", "basicvsrpp_editor"])
 def test_saved_progress_wins_over_file_conflict(tmp_path, monkeypatch, file_conflict, ranges):
     """The processor's saved-work lookup derives the job exactly as running it does, also
     when ranges keep a source codec other than the chosen one."""
@@ -132,7 +132,6 @@ def test_saved_progress_wins_over_file_conflict(tmp_path, monkeypatch, file_conf
     import torch
 
     from jasna.media.splice import KeyframeIndex
-    from jasna.mosaic_scan import MosaicSamples
     from jasna.pipeline import Pipeline
     from jasna.segments import SegmentRange
 
@@ -143,9 +142,6 @@ def test_saved_progress_wins_over_file_conflict(tmp_path, monkeypatch, file_conf
         "jasna.pipeline.restoration_metadata": lambda *_a: metadata,
         "jasna.media.splice.validate_smart_render": lambda *_a, **_k: None,
         "jasna.media.splice.probe_keyframes": lambda *_a: KeyframeIndex((0, 60, 120), Fraction(1, 30), 0, 180),
-        "jasna.mosaic_scan.scan_mosaic_sizes": lambda *_a, **_k: MosaicSamples(
-            times=(1.0, 3.0), scores=(0.9, 0.9), sizes=(0.05, 0.3), stride=1.0
-        ),
         "jasna.mosaic.detection_registry.require_detection_model_weights": lambda name: tmp_path / "det.onnx",
         "jasna.session_factory.provide_restoration_models": lambda *_a, **_k: None,
         "jasna.pipeline.require_encodable_size": lambda *_a: None,
@@ -180,7 +176,7 @@ def test_saved_progress_wins_over_file_conflict(tmp_path, monkeypatch, file_conf
     if ranges in ("editor", "basicvsrpp_editor"):
         job.segments = (SegmentRange(2.5, 3.0),)
     settings = AppSettings(
-        restoration_model="basicvsrpp" if ranges == "basicvsrpp_editor" else "ltx", ltx_auto_split=ranges == "auto_split", codec="av1", encoder_cq=38,
+        restoration_model="basicvsrpp" if ranges == "basicvsrpp_editor" else "ltx", ltx_auto_split=ranges == "routing", codec="av1", encoder_cq=38,
         vr_mode="off", file_conflict=file_conflict,
     )
     processor = gui_processor()

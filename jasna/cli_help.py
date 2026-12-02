@@ -24,14 +24,14 @@ CLI_HELP: dict[str, str] = {
         "ltx-8step (High Quality: more detail, about 2.5x slower than ltx), ltx-undistilled (Top Quality: "
         "slightly better, about 5x slower than ltx) or none (restores no mosaics, only improves the whole video: "
         "use it with --frame-generation, --upscale, --lut or --sharpen). LTX doesn't "
-        "support streaming; secondary restoration and denoise work only on the "
-        "BasicVSR++ parts of --ltx-auto-split. A missing "
+        "support streaming; of the secondary restorations it supports only rtx-super-res, and denoise works only "
+        "on the small mosaics of --ltx-auto-split. A missing "
         "LTX model is offered for download. (default: %(default)s)"
     ),
     "frame_generation": (
         "2x: double the frame rate with NVIDIA RTX Video Frame Generation for smoother motion. "
         "Needs an RTX 40-series or newer GPU. Audio and length stay the same. "
-        "Restores the whole video, so it can't be combined with --segments, --ltx-auto-split or --stream. "
+        "Restores the whole video, so it can't be combined with --segments or --stream. "
         "When 60 FPS is reduced to 30 FPS (--retarget-high-fps), it is doubled back to 60. "
         "(default: %(default)s)"
     ),
@@ -42,7 +42,7 @@ CLI_HELP: dict[str, str] = {
         "NVIDIA and AMD. rtx-super-res: NVIDIA RTX Video Super Resolution, very fast, NVIDIA only. "
         "dlss5: NVIDIA DLSS 5, reworks lighting and surfaces while it upscales, slow, Windows with an RTX 40 or 50 GPU "
         "only (RTX 30 works but is very slow); Jasna offers to download the unofficial DLSS 5 runtime (467 MB) the first time. "
-        "Restores the whole video, so it can't be combined with --segments, --ltx-auto-split or --stream. "
+        "Restores the whole video, so it can't be combined with --segments or --stream. "
         "(default: %(default)s)"
     ),
     "upscale_height": (
@@ -78,10 +78,8 @@ CLI_HELP: dict[str, str] = {
     ),
     "ltx_auto_split": (
         "ltx: restore only mosaics at least PERCENT of the video height with LTX and smaller "
-        "ones with BasicVSR++ (12 is a good start). Finds the mosaics in each video first and "
-        "copies the rest unchanged, keeping the video's own codec (--cq and --encoder-settings apply "
-        "only when that is --codec). Works on folders; a video "
-        "that can't be split is restored whole with LTX."
+        "ones with the faster BasicVSR++ (10 is a good start). Each mosaic is judged by its biggest size "
+        "while it is on screen. --denoise applies to the small ones; secondary restoration does not."
     ),
     "ltx_large_canvas": (
         "ltx: restore large mosaics at 768 px instead of 512 px. More detail; most videos have some, "
@@ -105,7 +103,7 @@ CLI_HELP: dict[str, str] = {
     "max_clip_size": "Frames restored together. Bigger is steadier and faster but uses more VRAM; use the biggest that fits. (default: %(default)s)",
     "temporal_overlap": "Frames shared between neighboring clips, to hide flicker where they meet. 8-20 is a good range; must be less than half of --max-clip-size. (default: %(default)s)",
     "denoise": "Spatial denoising strength applied to restored crops. Reduces noise artifacts. (default: %(default)s)",
-    "secondary_restoration": "Optional second pass that makes restored areas sharper. UNet 4x works on NVIDIA and AMD and needs activation; TVAI and RTX Super Res require NVIDIA. With LTX only RTX Super Res works (others need --ltx-auto-split); it sharpens large mosaics. (default: %(default)s)",
+    "secondary_restoration": "Optional second pass that makes restored areas sharper. UNet 4x works on NVIDIA and AMD and needs activation; TVAI and RTX Super Res require NVIDIA. With LTX only RTX Super Res works; it sharpens large mosaics. (default: %(default)s)",
     "vr_mode": (
         "VR180 video: auto turns on by itself for side-by-side and top/bottom VR videos; off "
         "treats every video as normal; sbs treats every video as side-by-side VR; sbs-fisheye "
@@ -214,7 +212,7 @@ CLI_HELP: dict[str, str] = {
     "retarget_high_fps": (
         'Restore 60 fps video at 30 fps (59.94 at 29.97) by keeping every second frame, which takes about '
         'half as long. Other rates are unchanged. auto: only with LTX; on: every model; off: keep the full '
-        'rate. With --segments or --ltx-auto-split, auto keeps the full rate and on is not allowed. '
+        'rate. With --segments, auto keeps the full rate and on is not allowed. '
         'Not with --stream. (default: %(default)s)'
     ),
     "fmp4": (

@@ -53,7 +53,7 @@ def test_ltx_records_the_vae_sizes_auto_resolved_to():
 def test_mixed_job_sums_ranges_per_model_with_every_ltx_seed():
     config = session_config(
         restoration_model_name="ltx",
-        ltx_auto_split_percent=12,
+        ltx_auto_split_percent=10,
         secondary_restoration="tvai",
         tvai_denoise=True,
         denoise_strength="low",
@@ -81,7 +81,7 @@ def test_mixed_job_sums_ranges_per_model_with_every_ltx_seed():
         "ltx": {"count": 3, "seconds": 3.25, "seeds": [3, 9]},
     }
     assert "seed" not in settings["ltx"]
-    assert settings["auto_split_percent"] == 12
+    assert (settings["ltx"]["basicvsrpp_below"]["percent"], settings["ltx"]["basicvsrpp_below"]["denoise"]) == (10, "low")
     assert settings["basicvsrpp"]["secondary"] == {
         "name": "tvai", "model": "iris-2", "scale": 4, "args": "noise=0", "denoise": True,
     }
@@ -122,7 +122,7 @@ def test_hundreds_of_ranges_keep_the_comment_short():
     ltx, basicvsrpp = SegmentRestoration("ltx", 7), SegmentRestoration("basicvsrpp", None)
     segments = tuple(SegmentRange(i * 2.0, i * 2.0 + 1.0, ltx if i % 2 else basicvsrpp) for i in range(1000))
     settings = job_settings(
-        session_config(restoration_model_name="ltx", ltx_auto_split_percent=12),
+        session_config(restoration_model_name="ltx", ltx_auto_split_percent=10),
         models=frozenset({"ltx", "basicvsrpp"}),
         segments=segments,
         vr=FLAT,

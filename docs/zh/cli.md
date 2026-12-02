@@ -59,7 +59,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-vae-decoder` | `auto` | LTX：LTX 把结果转回视频的方式：`full`、`half` 或 `max`，同上。`auto`：`ltx-basic` 用 `max`，其他用 `full`。与应用里的 **LTX 解码器**相同。 |
 | `--ltx-seed` | `20260923` | LTX：换一个种子，结果会略有不同；同一个种子会重复同样的结果。 |
 | `--ltx-trial` / `--no-ltx-trial` | 关闭 | LTX：不需要模型和许可证即可测试速度。视频不会被修复。 |
-| `--ltx-auto-split` | — | LTX：大马赛克（达到视频高度的这个百分比，例如 `12`）用 LTX，较小的用 BasicVSR++。可用于文件夹。不能与 `--segments`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 一起使用。见[区间](segments.md#cli---ltx-auto-split)。 |
+| `--ltx-auto-split` | — | LTX：大马赛克（达到视频高度的这个百分比，例如 `10`）用 LTX，较小的用 BasicVSR++。`--denoise` 作用于小马赛克。见[LTX 选项](models.md#ltx-选项)。 |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | 开启 | 为你的 GPU 准备 BasicVSR++：快约 3 倍，几乎不多占显存。首次运行需要 15–60 分钟。仅限 NVIDIA。见[调优](tuning.md)。 |
 | `--max-clip-size` | `90` | 一起修复的帧数。越大越稳定、越快，但占用更多显存。在显存允许的范围内用最大的值。 |
 | `--temporal-overlap` | `8` | 相邻片段共享的帧数，用于隐藏拼接处的闪烁。`8`–`20` 效果好；必须小于 `--max-clip-size` 的一半。 |
@@ -82,7 +82,7 @@ $env:TEMP = 'Z:\Temp'
 ### 只查找马赛克，不修复
 
 `--scan-output` 只查找马赛克，并把位置写入 JSON 文件，不做修复。它用你的检测模型和
-`--detection-score-threshold` 每秒检查一帧，与 `--ltx-auto-split` 使用的扫描相同。
+`--detection-score-threshold` 每秒检查一帧。
 
 ```bash
 jasna --input video.mp4 --scan-output video.scan.json
@@ -163,10 +163,10 @@ jasna --input video.mp4 --scan-output video.scan.json
 | `--lut` | — | `.cube` 色彩 LUT（1D 或 3D），在写入视频时应用。也可在应用的**输出**标签页中设置**色彩 LUT (.cube)**。 |
 | `--sharpen` | `0` | 编码前锐化画面，取值 `0`（关闭）到 `1`（最强）。与 ffmpeg 的 `cas` 滤镜一致，无需二次转码。见[高级处理](advanced_processing.md)。 |
 | `--deinterlace` | `off` | `fast` 在读取时去掉隔行视频的梳状条纹；`double` 还会把每一场变成一帧（动作更流畅，帧数翻倍，耗时约为两倍）；`off` 保留条纹。只处理隔行视频。见[高级处理](advanced_processing.md#隔行视频)。 |
-| `--retarget-high-fps` | auto | 每两帧保留一帧，实现 60 → 30 FPS（以及 59.94 → 29.97）。`auto`：仅在使用 LTX 时；`on`：所有模型；`off`：保持原帧率。其他帧率不变；音频保持同步。使用 `--segments` 或 `--ltx-auto-split` 时，`auto` 保持原帧率，不能用 `on`。不能与 `--stream` 同时使用。 |
-| `--frame-generation` | `none` | `2x` 用 NVIDIA RTX Video Frame Generation 把帧率翻倍，画面更流畅。需要 RTX 40 系列或更新的显卡。音频和时长不变。不能与 `--stream`、`--segments` 或 `--ltx-auto-split` 同时使用。 |
-| `--fmp4` | 关闭 | `.mp4`/`.mov` 输出在生成过程中即可播放，任务中断后仍可播放。不能与 `--stream`、`--segments` 或 `--ltx-auto-split` 同时使用。见[高级处理](advanced_processing.md)。 |
-| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。见[区间](segments.md)。 |
+| `--retarget-high-fps` | auto | 每两帧保留一帧，实现 60 → 30 FPS（以及 59.94 → 29.97）。`auto`：仅在使用 LTX 时；`on`：所有模型；`off`：保持原帧率。其他帧率不变；音频保持同步。使用 `--segments` 时，`auto` 保持原帧率，不能用 `on`。不能与 `--stream` 同时使用。 |
+| `--frame-generation` | `none` | `2x` 用 NVIDIA RTX Video Frame Generation 把帧率翻倍，画面更流畅。需要 RTX 40 系列或更新的显卡。音频和时长不变。不能与 `--stream` 或 `--segments` 同时使用。 |
+| `--fmp4` | 关闭 | `.mp4`/`.mov` 输出在生成过程中即可播放，任务中断后仍可播放。不能与 `--stream` 或 `--segments` 同时使用。见[高级处理](advanced_processing.md)。 |
+| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。见[区间](segments.md)。 |
 | `--working-directory` | 输出目录 | 临时文件和保存进度的写入位置。见[区间](segments.md)。 |
 
 ### 选择编解码器
@@ -334,7 +334,7 @@ jasna --input in.mp4 --output - | ffmpeg -i - -i in.mp4 -map 0:v -map 1:a? -c:v 
 ```
 
 限制：只支持恒定帧率的视频，输入只能是一个视频文件，不能使用 `--segments`、
-`--ltx-auto-split`、`--stream`、`--fmp4`、`--codec`、`--video-encoder`、`--cq`、
+`--stream`、`--fmp4`、`--codec`、`--video-encoder`、`--cq`、
 `--encoder-settings` 或 `--post-export-video-command`。LTX 的已保存进度以输入视频命名，放在当前文件夹，
 或 `--working-directory` 中。
 

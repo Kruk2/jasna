@@ -91,14 +91,15 @@ def test_gui_config_trims_the_lut_path_and_hides_the_terminal_progress_bar() -> 
     assert gui_session_config(AppSettings(lut_path="   ")).lut_path is None
 
 
-@pytest.mark.parametrize(("secondary", "auto_split", "expected"), [
+@pytest.mark.parametrize(("secondary", "routing", "expected"), [
     ("rtx-super-res", False, "rtx-super-res"),
     ("unet-4x", False, "none"),
     ("tvai", False, "none"),
-    ("unet-4x", True, "unet-4x"),
+    ("unet-4x", True, "none"),
+    ("rtx-super-res", True, "rtx-super-res"),
 ])
-def test_gui_ltx_keeps_only_the_secondary_restoration_it_supports(secondary, auto_split, expected) -> None:
-    settings = AppSettings(restoration_model="ltx", secondary_restoration=secondary, ltx_auto_split=auto_split)
+def test_gui_ltx_keeps_only_the_secondary_restoration_it_supports(secondary, routing, expected) -> None:
+    settings = AppSettings(restoration_model="ltx", secondary_restoration=secondary, ltx_auto_split=routing)
     assert gui_session_config(settings).secondary_restoration == expected
 
 
@@ -113,19 +114,20 @@ def test_gui_image_session_requires_installed_sd15_bundle(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("auto_split", "secondary", "denoise", "expected"),
+    ("routing", "secondary", "denoise", "expected"),
     [
         (False, "rtx-super-res", "none", ()),
         (False, "tvai", "low", ("secondary_restoration", "denoise_strength")),
         (False, "none", "high", ("denoise_strength",)),
-        (True, "unet-4x", "high", ()),
+        (True, "unet-4x", "high", ("secondary_restoration",)),
+        (True, "rtx-super-res", "high", ()),
     ],
 )
-def test_ltx_needs_auto_split_for_options_of_the_basicvsrpp_parts(auto_split, secondary, denoise, expected) -> None:
+def test_ltx_takes_denoise_only_for_routed_mosaics_and_no_basicvsrpp_secondary(routing, secondary, denoise, expected) -> None:
     from jasna.session_config import ltx_unsupported_options
 
     assert ltx_unsupported_options(
-        auto_split=auto_split, secondary_restoration=secondary, denoise_strength=denoise
+        routing=routing, secondary_restoration=secondary, denoise_strength=denoise
     ) == expected
 
 

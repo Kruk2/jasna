@@ -430,14 +430,14 @@ def _ask_to_replace_progress(error) -> bool:
 
 
 def _reject_options_of_other_restoration_backend(
-    parser: argparse.ArgumentParser, args: argparse.Namespace, restoration_backend: str, *, auto_split: bool
+    parser: argparse.ArgumentParser, args: argparse.Namespace, restoration_backend: str, *, routing: bool
 ) -> None:
     ltx_only = (LTX_ONLY_ARG_DESTS, "ltx-basic, ltx, ltx-4step, ltx-8step or ltx-undistilled")
     basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp or --ltx-auto-split")
     restoration_only = (RESTORATION_ONLY_ARG_DESTS, "basicvsrpp or an LTX model")
     foreign = {
         "basicvsrpp": [ltx_only],
-        "ltx": [] if auto_split else [basicvsrpp_only],  # auto split runs BasicVSR++ on smaller mosaics
+        "ltx": [] if routing else [basicvsrpp_only],  # routing runs BasicVSR++ on smaller mosaics
         "none": [ltx_only, basicvsrpp_only, restoration_only],
     }[restoration_backend]
     for foreign_dests, needed in foreign:
@@ -454,7 +454,7 @@ def _reject_given_options(
 
 
 _NEEDS_A_FILE_OUTPUT = (
-    "stream", "segments", "ltx_auto_split", "fmp4", "codec", "video_encoder", "cq", "encoder_settings",
+    "stream", "segments", "fmp4", "codec", "video_encoder", "cq", "encoder_settings",
     "post_export_video_command",
 )
 """Options that need a video file; Y4M to stdout is raw video without a container."""
@@ -527,18 +527,9 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     ):
         parser.error("--output must not be the --input file")
     segments_spec = str(args.segments).strip()
-    auto_split = args.ltx_auto_split is not None
-    if auto_split:
-        if segments_spec:
-            parser.error("--segments cannot be combined with --ltx-auto-split")
-        if not 0 < args.ltx_auto_split <= 100:
-            parser.error("--ltx-auto-split must be a percentage above 0 and at most 100")
-        if args.fmp4:
-            parser.error("--fmp4 cannot be combined with --ltx-auto-split")
-        if args.frame_generation != "none":
-            parser.error("--frame-generation cannot be combined with --ltx-auto-split")
-        if args.upscale != "none":
-            parser.error("--upscale cannot be combined with --ltx-auto-split")
+    routing = args.ltx_auto_split is not None
+    if routing and not 0 < args.ltx_auto_split <= 100:
+        parser.error("--ltx-auto-split must be a percentage above 0 and at most 100")
     if segments_spec:
         if is_streaming:
             parser.error("--segments cannot be combined with --stream")
@@ -573,16 +564,13 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
                 parser.error(f"LTX needs Linux kernel {minimum} or newer; this system runs {kernel}. "
                              "Update the system to use LTX.")
             unsupported = ltx_unsupported_options(
-                auto_split=auto_split, secondary_restoration=args.secondary_restoration, denoise_strength=args.denoise
+                routing=routing, secondary_restoration=args.secondary_restoration, denoise_strength=args.denoise
             )
             if "secondary_restoration" in unsupported:
-                parser.error(
-                    f"{model_option} supports --secondary-restoration {args.secondary_restoration} "
-                    "only with --ltx-auto-split"
-                )
+                parser.error(f"{model_option} does not support --secondary-restoration {args.secondary_restoration}")
             if "denoise_strength" in unsupported:
                 parser.error(f"{model_option} supports --denoise only with --ltx-auto-split")
-        _reject_options_of_other_restoration_backend(parser, args, restoration_backend, auto_split=auto_split)
+        _reject_options_of_other_restoration_backend(parser, args, restoration_backend, routing=routing)
 
     return _CliPaths(input_video, output_video, lut_arg or None, input_is_image, input_is_dir)
 
@@ -813,14 +801,13 @@ def _main() -> None:
     ensure_ltx_model(config, segment_job.splice_plan.segments if segment_job is not None else None)
     ensure_dlss5_runtime(config)
 
-    from jasna.session_factory import build_job_pipeline, build_restoration_session, plan_job
+    from jasna.session_factory import build_job_pipeline, build_restoration_session
 
     with device_context(config.device):
         session = build_restoration_session(config, log_callback=None)
 
         def make_pipeline(vid_input: Path, out_path: Path):
-            job = plan_job(config, session, vid_input, out_path, segment_job, progress_callback=None)
-            return build_job_pipeline(config, session, vid_input, out_path, job, progress_callback=None)
+            return build_job_pipeline(config, session, vid_input, out_path, segment_job, progress_callback=None)
 
         def output_path_for(vid: Path) -> Path:
             if paths.input_is_dir:

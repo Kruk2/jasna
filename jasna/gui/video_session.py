@@ -82,7 +82,7 @@ def video_session_config(
     det_name = coerce_detection_model_name(str(settings.detection_model))
     restores = settings.restoration_model != "none"
     ltx_unsupported = () if settings.restoration_model != "ltx" else ltx_unsupported_options(
-        auto_split=settings.ltx_auto_split,
+        routing=settings.ltx_auto_split,
         secondary_restoration=settings.secondary_restoration,
         denoise_strength=settings.denoise_strength,
     )

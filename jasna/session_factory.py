@@ -37,7 +37,6 @@ if TYPE_CHECKING:
     from jasna.mosaic.yolo import YoloMosaicDetectionModel
     from jasna.mosaic_scan import MosaicSamples
     from jasna.pipeline import Pipeline
-    from jasna.progressbar import ProgressCallback
     from jasna.restorer.restoration_pipeline import RestorationPipeline
     from jasna.restorer.sd15_inpaint_restorer import Sd15InpaintRestorer
     from jasna.segments import SegmentRange
@@ -353,13 +352,13 @@ def build_restoration_session(
     elif config.upscale_model not in upscale_models_for(vendor, sys.platform):
         raise ValueError(UPSCALE_RTX_NEEDS_NVIDIA)
     if config.restoration_model_name == "ltx" and ltx_unsupported_options(
-        auto_split=config.ltx_auto_split_percent is not None,
+        routing=config.ltx_auto_split_percent is not None,
         secondary_restoration=config.secondary_restoration,
         denoise_strength=config.denoise_strength,
     ):
         raise ValueError(
-            "LTX restoration supports Unet 4x, TVAI or denoise only with LTX auto split, "
-            "where they apply to the BasicVSR++ parts"
+            "LTX restoration supports only RTX Super Res as secondary restoration, "
+            "and denoise only with LTX only for big mosaics, where it applies to the small ones"
         )
     session = RestorationSession(device=device, restoration_pipeline=None, log_callback=log_callback)
     provide_restoration_models(
@@ -375,8 +374,10 @@ def provide_restoration_models(
     *,
     log_callback: Callable[[str], None] | None,
 ) -> None:
-    """Load each of ``models`` the session does not hold yet."""
-    if "basicvsrpp" in models and session.restoration_pipeline is None:
+    """Load each of ``models`` the session does not hold yet; LTX with ``ltx_auto_split_percent``
+    also needs BasicVSR++ for the small mosaics."""
+    routed = "ltx" in models and config.ltx_auto_split_percent is not None
+    if ("basicvsrpp" in models or routed) and session.restoration_pipeline is None:
         session.restoration_pipeline = _build_basicvsrpp_pipeline(config, session.device, log_callback=log_callback)
     if "ltx" in models and session.ltx_files is None:
         session.ltx_files = _ltx_model_files(config, session.device)
@@ -598,8 +599,7 @@ def scan_video(
     *,
     on_progress: Callable[[float], None],
 ) -> "MosaicSamples":
-    """The mosaic scan of the LTX auto split and ``--scan-output``: one sample a second,
-    per eye for stereo VR."""
+    """The mosaic scan of ``--scan-output``: one sample a second, per eye for stereo VR."""
     from jasna.mosaic_scan import scan_mosaic_sizes
     from jasna.vr180 import resolve_vr_mode
 
@@ -617,112 +617,13 @@ def scan_video(
     )
 
 
-def ltx_auto_split(
-    config: SessionConfig,
-    session: RestorationSession,
-    input_video: Path,
-    output_video: Path,
-    *,
-    progress_callback: "ProgressCallback | None",
-) -> SegmentJob | None:
-    """For an LTX job with ``ltx_auto_split_percent`` and no ranges of its own: scan the
-    video, give big mosaics LTX and the rest BasicVSR++, copy the parts without mosaics.
-    None when the job does not split, including a video segment processing cannot handle
-    or with no mosaics found; those are logged and restored whole with LTX."""
-    from jasna.mosaic_scan import ltx_auto_segments
-    from jasna.progressbar import StageProgress
-
-    def on_progress(fraction: float) -> None:
-        if progress_callback is not None:
-            progress_callback(0.0, 0.0, 0.0, 0, 0, StageProgress("split", 1, 1, fraction, 0.0))
-
-    def scan(spliced: SpliceSource) -> "tuple[SegmentRange, ...]":
-        samples = scan_video(config, session, input_video, spliced.metadata, on_progress=on_progress)
-        return ltx_auto_segments(
-            samples.times,
-            samples.scores,
-            samples.sizes,
-            threshold=config.detection_score_threshold,
-            ltx_min_size=config.ltx_auto_split_percent / 100,
-            stride=samples.stride,
-            duration=spliced.metadata.duration,
-            keyframes=spliced.index.keyframe_seconds(),
-            ltx_seed=config.ltx_seed,
-        )
-
-    return _auto_split_job(config, input_video, output_video, scan)
-
-
-def plan_job(
-    config: SessionConfig,
-    session: RestorationSession,
-    input_video: Path,
-    output_video: Path,
-    ranges_job: SegmentJob | None,
-    *,
-    progress_callback: "ProgressCallback | None",
-) -> SegmentJob | None:
-    """The job's ranges: the ones the user set win over the LTX auto split."""
-    if ranges_job is not None:
-        return ranges_job
-    return ltx_auto_split(config, session, input_video, output_video, progress_callback=progress_callback)
-
-
-def _auto_split_job(
-    config: SessionConfig,
-    input_video: Path,
-    output_video: Path,
-    scan: "Callable[[SpliceSource], tuple[SegmentRange, ...]] | None",
-) -> SegmentJob | None:
-    """The auto split job from the saved split, else from ``scan``; with ``scan`` None only
-    a saved split counts."""
-    from jasna.job_resume import ResumeJob
-    from jasna.media.splice import SmartRenderCompatibilityError
-
-    if config.ltx_auto_split_percent is None or config.restoration_model_name != "ltx":
-        return None
-    try:
-        spliced = splice_source(config, input_video, output_video)
-        _require_ltx_cuts(config, spliced)
-    except SmartRenderCompatibilityError as exc:
-        logger.warning("%s: LTX auto split skipped (%s); restoring the whole video with LTX", input_video.name, exc)
-        return None
-    checkpoint = ResumeJob(config, input_video, output_video, spliced.metadata, None)
-    segments = checkpoint.saved_split()
-    if segments is not None:
-        logger.info("Reusing saved LTX auto split for %s", input_video.name)
-    elif scan is None:
-        return None
-    else:
-        segments = scan(spliced)
-        checkpoint.save_split(segments)
-    if not segments:
-        logger.warning("%s: LTX auto split found no mosaics; restoring the whole video with LTX", input_video.name)
-        return None
-    try:
-        job = plan_segment_job(config, input_video, spliced, segments)
-    except SmartRenderCompatibilityError as exc:
-        logger.warning("%s: LTX auto split skipped (%s); restoring the whole video with LTX", input_video.name, exc)
-        return None
-    mosaic_seconds = sum(segment.duration for segment in segments)
-    ltx_seconds = sum(segment.duration for segment in segments if segment.restoration.model == "ltx")
-    logger.info(
-        "%s: LTX auto split: %.0f s with mosaics, %.0f s (%.0f%%) of it with LTX",
-        input_video.name,
-        mosaic_seconds,
-        ltx_seconds,
-        ltx_seconds / mosaic_seconds * 100,
-    )
-    return job
-
-
 def find_resume_output(
     config: SessionConfig, source: Path, output: Path, segments: "tuple[SegmentRange, ...]"
 ) -> Path | None:
     """The output whose saved work continues this job, so it wins over GUI file conflicts
     (idea from #415), including an earlier auto-rename. The job is derived as a run derives
     it; ranges that cannot be restored in parts raise as the run would."""
-    from jasna.job_resume import ResumeJob, ResumeMismatchError, saved_outputs
+    from jasna.job_resume import ResumeJob, saved_outputs
     from jasna.media.probe import get_video_meta_data
 
     candidates = saved_outputs(config, output)
@@ -730,13 +631,7 @@ def find_resume_output(
         return None
     metadata = get_video_meta_data(str(source))
     for saved in candidates:
-        try:
-            job = (
-                plan_segment_job(config, source, splice_source(config, source, saved), segments) if segments
-                else _auto_split_job(config, source, saved, None)
-            )
-        except ResumeMismatchError:
-            continue
+        job = plan_segment_job(config, source, splice_source(config, source, saved), segments) if segments else None
         checkpoint = (
             ResumeJob(config, source, saved, metadata, None) if job is None
             else ResumeJob(job.config, source, saved, metadata, job.splice_plan)

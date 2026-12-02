@@ -72,6 +72,21 @@ class _ConstantRestorer:
         return torch.stack([torch.full(crop.shape, value, dtype=torch.float32) for crop in crops])
 
 
+class _FailingSecondary:
+    name = "failing"
+
+    def __getattr__(self, attribute):
+        raise AssertionError(f"secondary restorer used: {attribute}")
+
+
+def test_restore_crops_gives_uint8_frames_without_the_secondary_restorer():
+    pipeline = RestorationPipeline(_ConstantRestorer(0.5), secondary_restorer=_FailingSecondary())
+    restored = pipeline.restore_crops(torch.zeros(4, 3, 256, 256, dtype=torch.uint8))
+    assert (restored.dtype, restored.shape, int(restored.max()), int(restored.min())) == (
+        torch.uint8, (4, 3, 256, 256), 128, 128
+    )
+
+
 def _restore_with(restorer):
     pipeline = RestorationPipeline(restorer=restorer)
 

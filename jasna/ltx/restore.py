@@ -5,6 +5,10 @@
 3. denoise: run each track's windows through the transformer in lockstep;
 4. compose: decode each window's latent when the video reaches it, composite, write.
 
+With routing (``BasicvsrppRouting``) a small mosaic's track is restored by BasicVSR++ in the
+encode pass instead: its windows' restored crops are kept where latents are, skip denoise,
+and compose blends them like decoded windows.
+
 The unit of work is a segment: the frames of one pts range, planned on their own with
 frame indices from the segment's first frame, so a segment restores the same way whatever
 surrounds it. A whole video is one segment. Spans are the decoded stretches holding the
@@ -34,7 +38,7 @@ from jasna.ltx.compose_pass import compose_span
 from jasna.ltx.encode_pass import encode_span
 from jasna.ltx.inference import BrokenResultError, ModelRuntime
 from jasna.ltx.model_files import LtxModelFiles
-from jasna.ltx.plan import TrackPlan, plan_summary, plan_video, plan_window_lines
+from jasna.ltx.plan import TrackPlan, ltx_plans, plan_summary, plan_video, plan_window_lines
 from jasna.ltx.progress import SPEED_TEST_FRAMES, Progress, StageBar, timing_marks
 from jasna.ltx.regions import regions_per_frame
 from jasna.ltx.resume_files import (
@@ -86,6 +90,7 @@ def scan_span(
     max_gap: int,
     min_duration: int,
     frame_numbers: FrameNumbers,
+    basicvsrpp_below: float | None,
 ) -> list[list[TrackPlan]]:
     """The track plans of each segment, frame indices counted from the segment's first frame.
     Each plan is logged, its windows (debug) in ``frame_numbers`` of the whole input."""
@@ -112,6 +117,7 @@ def scan_span(
             window_hop=window_hop,
             max_gap=max_gap,
             min_duration=min_duration,
+            basicvsrpp_below=basicvsrpp_below,
         )
         logger.info(plan_summary(len(segment_regions), len(segment_cuts), segment_plans))
         for line in plan_window_lines(segment_plans, segment_cuts, segment_frames):
@@ -140,6 +146,16 @@ def denoise_track(
 
 
 @dataclass(frozen=True)
+class BasicvsrppRouting:
+    """Tracks whose largest mosaic side stays under ``below`` of the frame height go to
+    BasicVSR++: ``restore`` turns a window's uint8 ``[F, 3, 256, 256]`` crops on the GPU into
+    restored ones."""
+
+    below: float
+    restore: Callable[[torch.Tensor], torch.Tensor]
+
+
+@dataclass(frozen=True)
 class LtxRender:
     """What every pass needs besides the spans: the detector, the model files, the frame
     size, where a stereo VR frame keeps its eyes (None for flat video), detection batch
@@ -148,7 +164,8 @@ class LtxRender:
     the GPU, the speed profile file (``speed.py``), the max detection gap a track bridges
     (``track_max_gap``), the fewest frames a kept track spans, the super resolution of
     windows compose enlarges (``super_res.py``), if any, the VR fisheye/gnomonic
-    projector crops are seen through, if any, and the input's frame numbers the plan logs."""
+    projector crops are seen through, if any, the input's frame numbers the plan logs and
+    the BasicVSR++ routing of small mosaics, if on."""
 
     detector: Callable
     files: LtxModelFiles
@@ -167,12 +184,14 @@ class LtxRender:
     super_res: LtxSuperRes | None
     vr_projector: RegionProjector | None
     frame_numbers: FrameNumbers
+    routing: BasicvsrppRouting | None
 
 
 @dataclass(frozen=True)
 class PreparedSpan:
-    """A span planned and encoded: per segment its track plans and reference latents.
-    Neither depends on the seed, so one prepared span can be denoised with many seeds."""
+    """A span planned and encoded: per segment its track plans and reference latents (a
+    BasicVSR++ window's restored crops). Neither depends on the seed, so one prepared span
+    can be denoised with many seeds. ``windows`` counts the LTX windows, the model work."""
 
     span: LtxSpan
     plans: tuple[list[TrackPlan], ...]
@@ -180,11 +199,13 @@ class PreparedSpan:
 
     @property
     def windows(self) -> int:
-        return sum(len(plan.windows) for segment_plans in self.plans for plan in segment_plans)
+        return sum(len(plan.windows) for segment_plans in self.plans for plan in ltx_plans(segment_plans))
 
     @property
     def largest_canvas(self) -> int:
-        return max(window.canvas for segment_plans in self.plans for plan in segment_plans for window in plan.windows)
+        return max(
+            window.canvas for segment_plans in self.plans for plan in ltx_plans(segment_plans) for window in plan.windows
+        )
 
 
 def prepare_spans(
@@ -215,22 +236,22 @@ def prepare_spans(
                 complete = store.has_track(plan)
                 windows = []
                 for window in plan.windows:
-                    if complete or references.has(window.index):
-                        reused[window.canvas] += 1
-                    else:
+                    if not complete and not references.has(window.index):
                         windows.append(window)
+                    elif plan.restorer == "ltx":
+                        reused[window.canvas] += 1
                 if windows:
                     remaining.append(replace(plan, windows=tuple(windows)))
             segment_plans.append(remaining)
         pending.append(replace(p, plans=tuple(segment_plans)))
-    if any(p.windows for p in pending):
+    if any(_planned_windows(p) for p in pending):
         progress.begin("encode")
         if worker_ready is not None:
             worker_ready.result()
         encoder = runtime.load_encoder()
         try:
             with progress.bar("encode", progress.frames, marks=timing_marks(encoder)) as bar:
-                encoded = [p.windows > 0 or not done.windows for p, done in zip(pending, prepared)]
+                encoded = [_planned_windows(p) > 0 or not _planned_windows(done) for p, done in zip(pending, prepared)]
                 reused_frames = sum(
                     saved_frames(p.span, directory) for p, encode in zip(prepared, encoded) if not encode
                 )
@@ -241,6 +262,7 @@ def prepare_spans(
                             p.span.frames, p.span.segments, p.plans, encoder, p.references,
                             batch_size=render.batch_size, device=render.device, bar=bar, cancel=cancel,
                             projector=render.vr_projector,
+                            basicvsrpp=render.routing.restore if render.routing is not None else None,
                         )
         finally:
             del encoder
@@ -250,6 +272,11 @@ def prepare_spans(
             progress.skip_saved("encode")
         _settle(worker_ready)
     return prepared
+
+
+def _planned_windows(prepared: PreparedSpan) -> int:
+    """Every planned window, BasicVSR++ ones included."""
+    return sum(len(plan.windows) for segment_plans in prepared.plans for plan in segment_plans)
 
 
 def _settle(worker_ready: Future | None) -> None:
@@ -293,6 +320,7 @@ def _scan_spans(
                     batch_size=render.batch_size, frame_h=render.frame_h, frame_w=render.frame_w, stereo=render.stereo,
                     large_canvas=render.large_canvas, window_hop=render.window_hop, bar=bar, cancel=cancel,
                     max_gap=render.max_gap, min_duration=render.min_duration, frame_numbers=render.frame_numbers,
+                    basicvsrpp_below=render.routing.below if render.routing is not None else None,
                 )
                 check_cancel(cancel)
                 with atomic_write(plan_path(span, directory), "wb") as stream:
@@ -302,7 +330,7 @@ def _scan_spans(
         PreparedSpan(span, tuple(span_plans), span_stores(span, directory, "reference"))
         for span, span_plans in zip(spans, plans)
     ]
-    planned = [w for p in prepared for track_plans in p.plans for plan in track_plans for w in plan.windows]
+    planned = [w for p in prepared for track_plans in p.plans for plan in ltx_plans(track_plans) for w in plan.windows]
     crop_pixels = sum(
         (c.crop_box[2] - c.crop_box[0]) * (c.crop_box[3] - c.crop_box[1]) for w in planned for c in w.crops
     )
@@ -336,13 +364,13 @@ def denoise_spans(
             window.canvas
             for p, stores in zip(prepared, finals)
             for plans, store in zip(p.plans, stores)
-            for plan in plans if not keep_references and store.has_track(plan)
+            for plan in ltx_plans(plans) if not keep_references and store.has_track(plan)
             for window in plan.windows
         )
         bar.reuse(sum(reused.values()) * len(transformer.conditions), 0, reused)
         for p, span_finals in zip(prepared, finals):
             for segment, segment_plans, references, store in zip(p.span.segments, p.plans, p.references, span_finals):
-                for plan in segment_plans:
+                for plan in ltx_plans(segment_plans):
                     check_cancel(cancel)
                     if not keep_references and store.has_track(plan):
                         continue
@@ -372,6 +400,7 @@ def compose_spans(
                 p.plans,
                 decoder,
                 span_finals,
+                p.references,
                 frame_h=render.frame_h,
                 batch_size=render.batch_size,
                 budget=render.budget,
@@ -446,7 +475,7 @@ def restore_spans(
         with scratch_folder(work_dir, ".ltx-") as temp:
             _restore_spans(
                 [speed_test],
-                replace(render, detector=_SpeedTestMosaics()),
+                replace(render, detector=_SpeedTestMosaics(), routing=None),
                 temp,
                 progress=progress.speed_test(),
                 cancel=cancel,
@@ -470,7 +499,7 @@ def _restore_spans(
     windows = sum(p.windows for p in prepared)
     pending_tracks = any(
         not store.has_track(plan)
-        for p, stores in zip(prepared, finals) for plans, store in zip(p.plans, stores) for plan in plans
+        for p, stores in zip(prepared, finals) for plans, store in zip(p.plans, stores) for plan in ltx_plans(plans)
     )
     if pending_tracks:
         progress.begin("denoise")
@@ -528,6 +557,7 @@ def restore_video(
     super_res: LtxSuperRes | None,
     vr_projector: RegionProjector | None,
     frame_numbers: FrameNumbers,
+    routing: BasicvsrppRouting | None,
     runtime: ModelRuntime,
 ) -> None:
     """Restore every mosaic of the video ``frames`` yields as one segment. ``large_canvas``
@@ -553,6 +583,7 @@ def restore_video(
             super_res=super_res,
             vr_projector=vr_projector,
             frame_numbers=frame_numbers,
+            routing=routing,
         ),
         work_dir=work_dir,
         progress=progress,

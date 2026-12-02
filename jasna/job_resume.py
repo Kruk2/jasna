@@ -15,21 +15,14 @@ from typing import TYPE_CHECKING, Callable, TypeVar
 from jasna import __version__
 from jasna.media.y4m import STDOUT_OUTPUT
 from jasna.os_utils import atomic_write
-from jasna.segments import (
-    SegmentRange,
-    SegmentRestoration,
-    job_models,
-    job_restoration,
-    normalize_segments,
-    resolve_restorations,
-)
+from jasna.segments import job_models, job_restoration, resolve_restorations
 from jasna.session_config import SessionConfig
 
 if TYPE_CHECKING:
     from jasna.media.splice import SplicePlan
 
 log = logging.getLogger(__name__)
-FORMAT_VERSION = 4
+FORMAT_VERSION = 5
 T = TypeVar("T")
 
 
@@ -82,12 +75,6 @@ def saved_ltx_work(config: SessionConfig, output: Path) -> bool:
     return _has_ltx_work(resume_directory(config, output) / "render")
 
 
-def has_saved_work(root: Path) -> bool:
-    """Whether the checkpoint ``root`` holds finished work: an auto split, track plans,
-    latents or fragments. A checkpoint without any is replaced without asking."""
-    return (root / "split.json").is_file() or _has_render_work(root / "render")
-
-
 def resume_directories(root: Path, output: Path) -> list[Path]:
     """Checkpoint folders in ``root`` that may belong to ``output`` or one of its auto-renamed names."""
     name = re.compile(rf"\.{re.escape(output.stem)}(?: \(\d+\))?(?:\.[0-9a-f]{{8}})?\.jasna-resume")
@@ -117,7 +104,7 @@ def _digest(identity: dict) -> str:
 
 def job_inputs(config: SessionConfig, source: Path, output: Path, metadata, splice_plan: SplicePlan | None) -> dict:
     """Everything a checkpoint depends on, as plain JSON values; ``latents`` holds only what
-    the saved auto split, track plans and latents depend on, so a change to the rest
+    the saved track plans and latents (and the small mosaics LTX routes to BasicVSR++) depend on, so a change to the rest
     (codec, quality, LUT, sharpening, BasicVSR++ settings) keeps them."""
     from jasna.ltx.model_files import bundle_paths
     from jasna.ltx.tracks import track_max_gap
@@ -155,6 +142,10 @@ def job_inputs(config: SessionConfig, source: Path, output: Path, metadata, spli
         "ltx_max_gap": track_max_gap(config.max_detection_gap),
         "segments": [asdict(segment) for segment in ranges],
         "models": latent_models,
+        "ltx_basicvsrpp": (
+            [_model_identity(config.model_path("basicvsrpp")), config.denoise_strength, config.fp16]
+            if "ltx" in models and config.ltx_auto_split_percent is not None else None
+        ),
     }
     inputs = {
         "latents": latents,
@@ -189,16 +180,9 @@ def changed_inputs(saved: dict | None, current: dict) -> list[str]:
     return changes
 
 
-def segments_from_json(data) -> tuple[SegmentRange, ...]:
-    return normalize_segments(tuple(
-        SegmentRange(item["start"], item["end"], SegmentRestoration(**item["restoration"])) for item in data
-    ))
-
-
 class ResumeJob:
     """The checkpoint of one output: the restored work of a job (LTX latents and finished
-    segment fragments), and the LTX auto split it was planned from. ``splice_plan`` None is
-    a job that restores the whole video."""
+    segment fragments). ``splice_plan`` None is a job that restores the whole video."""
 
     def __init__(self, config: SessionConfig, source: Path, output: Path, metadata, splice_plan: SplicePlan | None):
         self.root = resume_directory(config, output)
@@ -230,22 +214,6 @@ class ResumeJob:
         write_json(self.directory / "job.json", {
             "fingerprint": self.fingerprint, "latents": self.latents, "input": str(self.source), "output": str(self.output),
             "inputs": self.inputs,
-        })
-
-    def saved_split(self) -> tuple[SegmentRange, ...] | None:
-        """The LTX auto split saved for this whole-video job's settings; None when it still
-        has to be scanned."""
-        split = read_json(self.root / "split.json")
-        if split is not None and split["fingerprint"] == self.latents:
-            return segments_from_json(split["segments"])
-        self._replace_unless(has_saved_work(self.root), split and split.get("inputs"), self.inputs["latents"])
-        return None
-
-    def save_split(self, segments: tuple[SegmentRange, ...]) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        write_json(self.root / "split.json", {
-            "fingerprint": self.latents, "segments": [asdict(segment) for segment in segments],
-            "inputs": self.inputs["latents"],
         })
 
     def _replace_unless(self, work_saved: bool, saved_inputs: dict | None, inputs: dict) -> None:

@@ -70,11 +70,6 @@ class KeyframeIndex:
     def seconds_for_pts(self, pts: int) -> float:
         return float((int(pts) - self.start_pts) * self.time_base)
 
-    def keyframe_seconds(self) -> tuple[float, ...]:
-        """Keyframe times past the stream start; the lead-in keyframe of an MP4 cut
-        mid-GOP counts as the start, where its render span begins."""
-        return tuple(max(0.0, self.seconds_for_pts(pts)) for pts in self.pts)
-
     @property
     def first_copyable_pts(self) -> int:
         """Where stream copy may start. An MP4 cut mid-GOP shows video from before its

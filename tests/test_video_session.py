@@ -67,7 +67,7 @@ def test_video_session_config_maps_more_ltx_overlap_to_a_shorter_window_hop() ->
     assert config.ltx_window_hop == 88
 
 
-def test_video_session_config_keeps_standard_extras_only_for_ltx_auto_split() -> None:
+def test_video_session_config_keeps_only_denoise_for_ltx_routing() -> None:
     settings = replace(
         AppSettings(),
         restoration_model="ltx",
@@ -81,10 +81,8 @@ def test_video_session_config_keeps_standard_extras_only_for_ltx_auto_split() ->
     assert (config.secondary_restoration, config.tvai_denoise, config.denoise_strength) == ("none", False, "none")
     standard = gui_session_config(replace(settings, restoration_model="basicvsrpp"))
     assert (standard.secondary_restoration, standard.tvai_denoise, standard.denoise_strength) == ("tvai", True, "high")
-    auto_split = gui_session_config(replace(settings, ltx_auto_split=True))
-    assert (auto_split.secondary_restoration, auto_split.tvai_denoise, auto_split.denoise_strength) == (
-        "tvai", True, "high"
-    )
+    routing = gui_session_config(replace(settings, ltx_auto_split=True))
+    assert (routing.secondary_restoration, routing.tvai_denoise, routing.denoise_strength) == ("none", False, "high")
 
 
 def test_video_session_config_without_a_restoration_model_drops_its_restoration_extras() -> None:

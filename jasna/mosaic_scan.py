@@ -1,22 +1,19 @@
-"""Whole-video mosaic sampling shared by the segment editor's scan and the CLI's LTX auto split.
+"""Whole-video mosaic sampling for the segment editor's scan and ``--scan-output``.
 
 A scan samples one frame every ``stride`` seconds and keeps, per sample, the best
-detection score and a low-res mask of every detection. The LTX auto split turns those
-into ranges: LTX where a mosaic is at least a given share of the frame height,
-BasicVSR++ for the rest.
+detection score and a low-res mask of every detection.
 """
 
 from __future__ import annotations
 
-import bisect
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from jasna.segments import SegmentRange, SegmentRestoration, normalize_segments
+from jasna.segments import SegmentRange, normalize_segments
 from jasna.session_config import DecodeBackendName, DeinterlaceName
 
 if TYPE_CHECKING:
@@ -126,55 +123,6 @@ def mosaic_sizes(
     )
 
 
-def ltx_auto_segments(
-    times: tuple[float, ...] | list[float],
-    scores: tuple[float, ...] | list[float],
-    sizes: tuple[float, ...] | list[float],
-    *,
-    threshold: float,
-    ltx_min_size: float,
-    stride: float,
-    duration: float,
-    keyframes: tuple[float, ...],
-    ltx_seed: int,
-) -> tuple[SegmentRange, ...]:
-    """The scan's mosaic ranges, each with its model: LTX across every keyframe interval
-    that holds a mosaic at least ``ltx_min_size`` frame heights big, BasicVSR++ elsewhere.
-    Models change only at ``keyframes`` (seconds, ascending), so each render span keeps one."""
-
-    detected = segments_from_scores(times, scores, threshold=threshold, stride=stride, duration=duration)
-    large = segments_from_scores(
-        times,
-        [score if size >= ltx_min_size else 0.0 for score, size in zip(scores, sizes, strict=True)],
-        threshold=threshold,
-        stride=stride,
-        duration=duration,
-    )
-    ltx_spans = [
-        (_keyframe_at_or_before(keyframes, span.start), _keyframe_at_or_after(keyframes, span.end, duration))
-        for span in large
-    ]
-    ltx = SegmentRestoration("ltx", ltx_seed)
-    basic = [replace(span, restoration=SegmentRestoration("basicvsrpp", None)) for span in detected]
-    ltx_pieces = [
-        SegmentRange(max(span.start, start), min(span.end, end), ltx)
-        for span in detected
-        for start, end in ltx_spans
-        if max(span.start, start) < min(span.end, end)
-    ]
-    return normalize_segments(basic + ltx_pieces, duration=duration)
-
-
-def _keyframe_at_or_before(keyframes: tuple[float, ...], seconds: float) -> float:
-    index = bisect.bisect_right(keyframes, seconds) - 1
-    return keyframes[index] if index >= 0 else 0.0
-
-
-def _keyframe_at_or_after(keyframes: tuple[float, ...], seconds: float, duration: float) -> float:
-    index = bisect.bisect_left(keyframes, seconds)
-    return keyframes[index] if index < len(keyframes) else duration
-
-
 @dataclass(frozen=True)
 class MosaicSamples:
     """One scan: sample times (seconds), best detection score and biggest mosaic size per sample."""
@@ -198,8 +146,8 @@ def scan_mosaic_sizes(
     disable_progress: bool,
     on_progress: Callable[[float], None],
 ) -> MosaicSamples:
-    """Sample the video once a second with ``detector`` (per eye for stereo VR) for the LTX
-    auto split of a job (the editor's scan runs in ``gui.mosaic_scan``); ``on_progress``
+    """Sample the video once a second with ``detector`` (per eye for stereo VR) for
+    ``--scan-output`` (the editor's scan runs in ``gui.mosaic_scan``); ``on_progress``
     gets the fraction done."""
     import torch
     from tqdm import tqdm
