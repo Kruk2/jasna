@@ -1,0 +1,13 @@
+clip,deinterlace,backend,frames,before_commit,before_s,before_fps,after_commit,after_s,after_fps,change_pct
+S610 1080p h264 8bit,off,vali,6056,2422894b,2.20,2747.6,d4eeeb97,2.17,2790.5,+1.6
+S610 1080p h264 8bit,off,pyav-hw,6056,2422894b,2.59,2338.7,d4eeeb97,2.55,2372.4,+1.4
+S610 1080p h264 8bit,off,pyav-sw,6056,2422894b,7.55,801.9,d4eeeb97,3.85,1573.6,+96.2
+S610 1080p h264 8bit,fast,vali,6056,2422894b,2.20,2752.9,d4eeeb97,2.17,2790.7,+1.4
+S610 1080p h264 8bit,fast,pyav-hw,6056,2422894b,2.52,2404.9,d4eeeb97,2.54,2386.9,-0.7
+S610 1080p h264 8bit,fast,pyav-sw,6056,2422894b,3.63,1669.6,d4eeeb97,3.63,1668.3,-0.1
+S610 2160p hevc 10bit,off,vali,6056,2422894b,10.01,604.7,d4eeeb97,9.98,607.0,+0.4
+S610 2160p hevc 10bit,off,pyav-hw,6056,2422894b,11.26,537.8,d4eeeb97,11.23,539.2,+0.3
+S610 2160p hevc 10bit,off,pyav-sw,6056,2422894b,43.05,140.7,d4eeeb97,30.39,199.3,+41.6
+S610 2160p hevc 10bit,fast,vali,6056,2422894b,10.03,603.9,d4eeeb97,9.99,606.3,+0.4
+S610 2160p hevc 10bit,fast,pyav-hw,6056,2422894b,11.40,531.1,d4eeeb97,10.86,557.6,+5.0
+S610 2160p hevc 10bit,fast,pyav-sw,6056,2422894b,27.02,224.1,d4eeeb97,27.88,217.2,-3.1
