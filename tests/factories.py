@@ -256,9 +256,10 @@ def cli_args(tmp_path: Path, *extra: str, missing: tuple[str, ...] = ()) -> list
 
 @contextmanager
 def cli_environment(pipeline=None):
-    """Passing system checks (a working GPU encoder too), no GPU context, no engine builds and a mocked
-    ``Pipeline`` class, which it yields. The root log level ``main`` sets is restored, so later tests
-    still capture warnings."""
+    """Passing system checks (a working GPU encoder too), no GPU context, no engine builds, stdout kept
+    for pytest with ``--output -``, and a mocked ``Pipeline`` class, which it yields. The root log level
+    ``main`` sets is restored, so later tests still capture warnings. CUDA starts first, so the
+    ``CUDA_VISIBLE_DEVICES`` that ``--device`` sets cannot hide this process's GPUs."""
     pipeline_cls = MagicMock(return_value=MagicMock() if pipeline is None else pipeline)
     root_level = logging.getLogger().level
     torch.cuda.device_count()
@@ -268,6 +269,7 @@ def cli_environment(pipeline=None):
         patch("jasna.main.check_gpu_driver_version", return_value=(True, "610.18")),
         patch("jasna.main.check_required_executables"),
         patch("jasna.main.check_windows_nvidia_sysmem_fallback_policy", return_value=(True, "OK")),
+        patch("jasna.main.video_stdout"),
         patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=None),
         patch("jasna.accelerator.device_context", side_effect=lambda _device: nullcontext()),
         patch("jasna.engine_compiler.ensure_engines_compiled", return_value=MagicMock(use_basicvsrpp_tensorrt=False)),

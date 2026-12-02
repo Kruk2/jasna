@@ -14,12 +14,19 @@ import torch
 
 from jasna import startup_timing
 from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes
-from jasna.job_resume import ResumeJob, resume_directory, saved_ltx_work
+from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
 from jasna.media.container_utils import MOV_SUFFIXES
 from jasna.media.encoder_options import nvenc_vram_beside_ltx, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
 from jasna.media.probe import UnsupportedVideoError, restoration_metadata
 from jasna.media.video_encoder import VideoEncoder, require_output_file_type
+from jasna.media.y4m import (
+    STDOUT_OUTPUT,
+    VideoPipeClosedError,
+    Y4mOutput,
+    require_constant_frame_rate,
+    video_stdout,
+)
 from jasna.media.frame_rate import FrameRateRetarget, resolve_frame_rate_retarget
 from jasna.media.lut import CubeLut, parse_cube_file
 from jasna.media.splice import (
@@ -207,6 +214,7 @@ class Pipeline:
         self.resume: ResumeJob | None = None
         self.input_video = input_video
         self.output_video = output_video
+        self._checkpoint_output = checkpoint_output(input_video, output_video)
         self.device = session.device
         self._encoder_vendor = AcceleratorVendor(config.encoder_vendor)
         self.detection_model = session.detection_model_for(config)
@@ -221,6 +229,7 @@ class Pipeline:
         self.vr_projector = None
         self.job_detection_model = self.detection_model
         self._cancel_event = threading.Event()
+        self._video_pipe = Y4mOutput(video_stdout(), self._cancel_event) if output_video == STDOUT_OUTPUT else None
         self._ltx_runtime: ModelRuntime | None = None
         self._free_bytes_before_ltx = 0
         self.completed = False
@@ -392,7 +401,7 @@ class Pipeline:
                 self.output_video.suffix,
             )
         return VideoEncoder(
-            str(self.output_video),
+            str(self.output_video) if self._video_pipe is None else self._video_pipe,
             device=self.device,
             metadata=self._encoder_metadata(metadata),
             encoder_vendor=self._encoder_vendor,
@@ -834,7 +843,7 @@ class Pipeline:
         self._free_bytes_before_ltx = device_free_bytes(self.device)
         self._ltx_runtime = ModelRuntime(self.ltx_files, self.device, self._cancel_event)
         if worker_starts_with_job(
-            models, protected=self._ltx_runtime.protected, resuming=saved_ltx_work(self.config, self.output_video)
+            models, protected=self._ltx_runtime.protected, resuming=saved_ltx_work(self.config, self._checkpoint_output)
         ):
             self._ltx_runtime.start_ahead()
 
@@ -845,13 +854,16 @@ class Pipeline:
         self.prepare(metadata)
         output = self._encoder_metadata(metadata)
         require_encodable_size(self._encoder_vendor, self.config.codec, output.video_width, output.video_height)
-        require_output_file_type(self._encoder_vendor, self.config.codec, self.output_video)
+        if self._video_pipe is None:
+            require_output_file_type(self._encoder_vendor, self.config.codec, self.output_video)
+        else:
+            require_constant_frame_rate(metadata)
         self._prepare_upscale(metadata)
         if (
             self.segments or self.config.restoration_model_name == "ltx"
-            or (resume_directory(self.config, self.output_video) / "render").exists()
+            or (resume_directory(self.config, self._checkpoint_output) / "render").exists()
         ):
-            self.resume = ResumeJob(self.config, self.input_video, self.output_video, metadata, self.splice_plan)
+            self.resume = ResumeJob(self.config, self.input_video, self._checkpoint_output, metadata, self.splice_plan)
             self.resume.prepare()
         if self.segments:
             self._run_smart(metadata)
@@ -861,6 +873,8 @@ class Pipeline:
             self._run_full(metadata, effect_ranges=())
         else:
             self._run_full(metadata)
+        if self._video_pipe is not None and self._video_pipe.closed:
+            raise VideoPipeClosedError("The program reading the video from stdout closed it before the end")
         self.completed = not self._cancel_event.is_set()
         if self.completed and self.resume is not None:
             self.resume.finish()

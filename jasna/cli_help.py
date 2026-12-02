@@ -146,7 +146,7 @@ CLI_HELP: dict[str, str] = {
     ),
     "benchmark": 'Run benchmarks instead of processing video',
     "input": 'Path to input video, image, or folder',
-    "output": 'Path to output file, or output folder when --input is a folder',
+    "output": 'Path to output file, output folder when --input is a folder, or - for Y4M video on stdout',
     "output_pattern": (
         'Filename template for folder input, matching the GUI pattern behavior. Use {original} for the input '
         'stem. Default: {original}_out with each input extension. Images keep their source extension; videos '

@@ -1,6 +1,7 @@
 import argparse
 import re
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -219,6 +220,46 @@ def test_invalid_arguments_are_a_usage_error(tmp_path, capsys, args, missing, er
 
     assert exit_info.value.code == 2
     assert re.search(error, capsys.readouterr().err)
+def test_video_to_stdout_skips_the_gpu_encoder(tmp_path):
+    kwargs = run_cli(cli_args(tmp_path, "--output", "-")).call_args.kwargs
+
+    assert (kwargs["output_video"], kwargs["config"].encoder_vendor) == (Path("-"), "cpu")
+
+
+@pytest.mark.parametrize(
+    ("option", "args"),
+    [
+        ("--segments", ["--segments", "1-2"]),
+        ("--ltx-auto-split", ["--restoration-model-name", "ltx", "--ltx-auto-split", "12"]),
+        ("--stream", ["--stream"]),
+        ("--fmp4", ["--fmp4"]),
+        ("--codec", ["--codec", "h264"]),
+        ("--video-encoder", ["--video-encoder", "cpu"]),
+        ("--cq", ["--cq", "20"]),
+        ("--encoder-settings", ["--encoder-settings", "bf=2"]),
+        ("--post-export-video-command", ["--post-export-video-command", "echo {output}"]),
+    ],
+)
+def test_video_to_stdout_refuses_options_that_need_a_file(tmp_path, capsys, option, args):
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(cli_args(tmp_path, "--output", "-", *args))
+
+    assert exit_info.value.code == 2
+    assert f"{option} needs a video file" in capsys.readouterr().err
+
+
+def test_video_to_stdout_needs_a_pipe_not_a_terminal(tmp_path, capsys):
+    with patch("sys.stdout.isatty", return_value=True), pytest.raises(SystemExit):
+        run_cli(cli_args(tmp_path, "--output", "-"))
+
+    assert "pipe it" in capsys.readouterr().err
+
+
+def test_video_to_stdout_needs_one_video_file(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        run_cli(cli_args(tmp_path, "--input", str(tmp_path), "--output", "-"))
+
+    assert "--input must be a video file" in capsys.readouterr().err
 
 
 def test_usage_error_is_one_short_message(tmp_path, capsys):

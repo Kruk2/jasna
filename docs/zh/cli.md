@@ -38,7 +38,7 @@ $env:TEMP = 'Z:\Temp'
 | `--version` | — | 打印 Jasna 版本并退出。 |
 | `--update` | — | 下载 Jasna 新版本并退出。Jasna 关闭几秒后更新完成。只适用于新版本的上一个版本；否则会显示完整版本的下载页面。 |
 | `--input` | — | 视频、图片或文件夹。 |
-| `--output` | — | 输出文件；当 `--input` 是文件夹时为输出文件夹。 |
+| `--output` | — | 输出文件；当 `--input` 是文件夹时为输出文件夹。设为 `-` 时把视频交给另一个程序，见[交给其他编码器](#交给其他编码器)。 |
 | `--output-pattern` | `{original}_out` | 文件夹任务中每个输出的名称；`{original}` 是输入文件名。 |
 | `--device` | `cuda:0` | GPU 选择。AMD 显卡通过 ROCm 也使用相同的 `cuda:N` 名称。在 NVIDIA 上，Jasna 会对它运行的所有程序隐藏其他显卡。 |
 | `--batch-size` | `4`，AMD 为 `8` | 检测批处理大小。 |
@@ -295,6 +295,22 @@ Jasna 会记录警告，并且不设上限。AMD 默认使用固定 QP，没有�
 | ProRes | 仅支持 `profile`（`proxy`、`lt`、`standard` 或默认的 `hq`）和 `vendor`（例如 `apl0`）。 |
 
 </details>
+
+### 交给其他编码器
+
+`--output -` 不保存文件，而是把未压缩的视频（Y4M）交给另一个程序，
+这样你可以用自己的 x264、x265、SVT-AV1 或 FFmpeg 编码：
+
+```bash
+jasna --input in.mp4 --output - | x265 --y4m - -o out.hevc
+```
+
+视频保持源视频的帧率、8 位或 10 位以及色彩范围。消息和进度仍显示在终端里。
+
+限制：只有视频（封装时从源视频取音频），只支持恒定帧率的视频，输入只能是一个视频文件，
+不能使用 `--segments`、`--ltx-auto-split`、`--stream`、`--fmp4`、`--codec`、
+`--video-encoder`、`--cq` 或 `--encoder-settings`。LTX 的已保存进度以输入视频命名，放在当前文件夹，
+或 `--working-directory` 中。
 
 ## 流媒体
 

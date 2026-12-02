@@ -20,6 +20,7 @@ from jasna.cli_parser import (
 from jasna.engine_paths import default_restoration_model_path
 from jasna.license_api import LicenseCheckStopped
 from jasna.media.probe import UnsupportedVideoError
+from jasna.media.y4m import STDOUT_OUTPUT, VideoPipeClosedError, video_stdout
 from jasna.os_utils import check_amd_amf_runtime, confirm_in_terminal, escape_unencodable_output
 from jasna.system_requirements import (
     AMD_DRIVER_URL,
@@ -448,6 +449,19 @@ def _reject_options_of_other_restoration_backend(
                 parser.error(f"{option} needs --restoration-model-name {needed}")
 
 
+_NEEDS_A_FILE_OUTPUT = (
+    "stream", "segments", "ltx_auto_split", "fmp4", "codec", "video_encoder", "cq", "encoder_settings",
+    "post_export_video_command",
+)
+"""Options that need a video file; Y4M to stdout is raw video without a container."""
+
+
+def _reject_options_needing_a_file(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    for dest in _NEEDS_A_FILE_OUTPUT:
+        if getattr(args, dest) != parser.get_default(dest):
+            parser.error(f"--{dest.replace('_', '-')} needs a video file; it does not work with --output -")
+
+
 @dataclass(frozen=True)
 class _CliPaths:
     input: Path | None
@@ -487,6 +501,10 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     from jasna.media.media_files import is_image, path_collision_key
     input_is_image = input_video is not None and is_image(input_video)
     input_is_dir = input_video is not None and input_video.is_dir()
+    if output_video == STDOUT_OUTPUT:
+        if input_is_image or input_is_dir:
+            parser.error("--output - writes one video to stdout; --input must be a video file")
+        _reject_options_needing_a_file(parser, args)
     if (
         input_video is not None and output_video is not None and not input_is_dir
         and path_collision_key(output_video) == path_collision_key(input_video)
@@ -572,7 +590,7 @@ def main() -> None:
     except KeyboardInterrupt:
         print("Stopped")
         sys.exit(130)
-    except LicenseCheckStopped as exc:
+    except (LicenseCheckStopped, VideoPipeClosedError) as exc:
         print(exc, file=sys.stderr)
         sys.exit(1)
 
@@ -581,6 +599,10 @@ def _main() -> None:
     escape_unencodable_output(sys.stdout, sys.stderr)
     parser = build_parser()
     args = parser.parse_args()
+    if args.output is not None and Path(args.output) == STDOUT_OUTPUT:
+        if sys.stdout.isatty():
+            parser.error("--output - writes video for another program; pipe it, e.g. | x265 --y4m - -o out.hevc")
+        video_stdout()
     if args.update:
         from jasna.cli_update import run_update
 
@@ -670,15 +692,19 @@ def _main() -> None:
     from jasna.accelerator import device_context
 
     with _usage_errors(parser):
+        from jasna.accelerator import AcceleratorVendor
         from jasna.media.video_encoder import resolve_job_encoder
 
-        encoder_vendor, encoder_settings = resolve_job_encoder(
-            str(args.encoder_settings),
-            cq=args.cq,
-            codec=codec,
-            choice=args.video_encoder,
-            device=str(args.device),
-        )
+        if paths.output == STDOUT_OUTPUT:
+            encoder_vendor, encoder_settings = AcceleratorVendor.CPU, {}
+        else:
+            encoder_vendor, encoder_settings = resolve_job_encoder(
+                str(args.encoder_settings),
+                cq=args.cq,
+                codec=codec,
+                choice=args.video_encoder,
+                device=str(args.device),
+            )
         config = _session_config_from_args(
             args,
             codec=codec,

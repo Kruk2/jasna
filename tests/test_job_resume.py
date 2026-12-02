@@ -3,6 +3,7 @@ import pickle
 from contextlib import contextmanager
 from dataclasses import replace
 from fractions import Fraction
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -621,3 +622,21 @@ def test_saved_ltx_work_finds_saved_track_plans_of_the_output(tmp_path):
     ltx.mkdir(parents=True)
     (ltx / "0-1.plans.npz").touch()
     assert job_resume.saved_ltx_work(config, output)
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [("-", ".clip.jasna-resume"), ("out/restored.mkv", "out/.restored.jasna-resume")],
+)
+def test_checkpoint_of_video_on_stdout_is_named_after_the_input(tmp_path, output, expected):
+    config = session_config(working_dir=None)
+    checkpoint = job_resume.checkpoint_output(tmp_path / "videos" / "clip.mp4", Path(output))
+
+    assert job_resume.resume_directory(config, checkpoint) == Path(expected)
+
+
+def test_checkpoint_of_video_on_stdout_in_a_working_directory_takes_the_input_name(tmp_path):
+    config = session_config(working_dir=tmp_path / "work")
+    checkpoint = job_resume.checkpoint_output(tmp_path / "videos" / "clip.mp4", Path("-"))
+
+    assert job_resume.resume_directory(config, checkpoint).name.startswith(".clip.")

@@ -10,9 +10,11 @@ from collections import deque
 from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
+from types import MappingProxyType
 from typing import Mapping
 
 import av
+import numpy as np
 import torch
 from av.codec.hwaccel import HWAccel
 from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
@@ -44,6 +46,7 @@ from jasna.media.lut import CubeLut, GpuLutApplier
 from jasna.media.probe import UnsupportedVideoError, VideoMetadata
 from jasna.media.rgb_to_yuv import RgbToYuvConverter
 from jasna.media.source_streams import SourceStreamCopier
+from jasna.media.y4m import FRAME_MARKER, STDOUT_OUTPUT, Y4mOutput, y4m_header
 from jasna.session_config import VideoEncoderName
 from jasna.settings_tag import settings_comment
 
@@ -101,6 +104,12 @@ def encoder_pix_fmt(encoder_vendor: AcceleratorVendor, spec: EncoderSpec) -> str
     if encoder_vendor is AcceleratorVendor.CPU:
         return _NO_420_ENCODER_FORMATS.get(spec.encoder_name, _PLANAR_FORMATS[spec.frame_format])
     return spec.frame_format
+
+
+def planar_frame(packed: torch.Tensor, height: int, frame_format: str) -> np.ndarray:
+    """The Y, U and V planes of a host NV12/P010 frame, one after another: a Y4M frame's body."""
+    frame = av.VideoFrame.from_dlpack([packed[:height], packed[height:]], format=frame_format)
+    return frame.reformat(format=_PLANAR_FORMATS[frame_format]).to_ndarray()
 
 
 def _hwaccel_kwargs(encoder_vendor: AcceleratorVendor, device: torch.device) -> dict[str, HWAccel]:
@@ -352,7 +361,7 @@ class SlotHandoff:
 class VideoEncoder:
     def __init__(
         self,
-        file: str,
+        file: str | Y4mOutput,
         device: torch.device,
         metadata: VideoMetadata,
         *,
@@ -368,7 +377,9 @@ class VideoEncoder:
         settings: Mapping[str, object] | None = None,
         frame_generation: bool = False,
     ):
-        """``encoder_vendor`` is whose encoder runs: the GPU's (NVENC or AMF) or the CPU's
+        """``file`` is the output path, or a ``Y4mOutput`` that gets the frames uncompressed in the
+        source's bit depth; that needs the CPU ``encoder_vendor`` and ignores ``codec`` and the
+        settings. ``encoder_vendor`` is whose encoder runs: the GPU's (NVENC or AMF) or the CPU's
         (``resolve_encoder_vendor``). ``settings`` (from ``settings_tag.job_settings``) become
         the output's comment tag. ``frame_generation`` doubles ``output_fps`` and takes PTS in
         half the source time base (``jasna.frame_generation.FrameGenerationWriter``)."""
@@ -381,16 +392,21 @@ class VideoEncoder:
         if encoder_vendor not in {self.vendor, AcceleratorVendor.CPU}:
             raise ValueError(f"A {self.vendor.value} GPU cannot run the {encoder_vendor.value} encoder")
         self.encoder_vendor = encoder_vendor
-        spec, self.encoder_options = resolve_encoder_options(
-            encoder_vendor, codec, metadata, encoder_settings, smart_fragment=smart_fragment,
-            frame_generation=frame_generation,
-        )
+        self._y4m = file if isinstance(file, Y4mOutput) else None
+        if self._y4m is not None:
+            spec = EncoderSpec("rawvideo", "p010le" if metadata.is_10bit else "nv12", MappingProxyType({}))
+            self.encoder_options = {}
+        else:
+            spec, self.encoder_options = resolve_encoder_options(
+                encoder_vendor, codec, metadata, encoder_settings, smart_fragment=smart_fragment,
+                frame_generation=frame_generation,
+            )
         color_variant = _COLOR_VARIANTS.get((metadata.color_space, metadata.color_range))
         if color_variant is None:
             raise ValueError(f"Unsupported color space or color range: {metadata.color_space} {metadata.color_range}")
         pixel_format = "p010" if spec.ten_bit else "nv12"
         self.metadata = metadata
-        self.output_path = Path(file)
+        self.output_path = STDOUT_OUTPUT if self._y4m is not None else Path(file)
         self.codec = codec
         self.spec = spec
         self.encoder_name = spec.encoder_name
@@ -419,6 +435,18 @@ class VideoEncoder:
         self._cas_luma: torch.Tensor | None = None
 
     def __enter__(self):
+        if self._y4m is not None:
+            self._y4m.write(y4m_header(
+                self.metadata.video_width, self.metadata.video_height, self.output_fps,
+                self.metadata.sample_aspect_ratio, ten_bit=self.spec.ten_bit,
+                full_range=self.metadata.color_range == AvColorRange.JPEG,
+            ))
+        else:
+            self._open_container()
+        self._start_conversion()
+        return self
+
+    def _open_container(self) -> None:
         try:
             av.Codec(self.encoder_name, "w")
         except ValueError as exc:  # av.codec.codec.UnknownCodecError
@@ -483,6 +511,7 @@ class VideoEncoder:
             smart_fragment=self.smart_fragment,
         )
 
+    def _start_conversion(self) -> None:
         # Wrap torch's already-current primary context.  FFmpeg's primary_ctx
         # mode tries to change its scheduling flags and fails once torch has
         # initialized it; current_ctx leaves the context and its flags alone.
@@ -542,7 +571,6 @@ class VideoEncoder:
         self._encode_queue: queue.Queue = queue.Queue(maxsize=ENCODE_BUFFER_SIZE)
         self._encode_thread = threading.Thread(target=self._encode_worker, name="VideoEncoderWorker", daemon=True)
         self._encode_thread.start()
-        return self
 
     def __exit__(self, exc_type, exc_value, traceback):
         self._close(flush_video=exc_type is None, copy_rest_of_source=exc_type is None)
@@ -565,14 +593,17 @@ class VideoEncoder:
                 if self._worker_error is None:
                     self._worker_error = host_error
 
-            if flush_video and self._worker_error is None and self.out_stream.codec_context.is_open:
+            if self._y4m is not None:
+                self._y4m.flush()
+            elif flush_video and self._worker_error is None and self.out_stream.codec_context.is_open:
                 for packet in self.out_stream.encode(None):
                     self._mux_video(packet)
                 if copy_rest_of_source:
                     self._source_streams.drain()
         finally:
-            self.dst.close()
-            self._src.close()
+            if self._y4m is None:
+                self.dst.close()
+                self._src.close()
         if copy_rest_of_source and self._worker_error is not None:
             raise self._worker_error
 
@@ -705,6 +736,9 @@ class VideoEncoder:
         self._host_ready[slot].synchronize()
         host_yuv = self._host_yuv[slot]
         height = self.metadata.video_height
+        if self._y4m is not None:
+            self._y4m.write(FRAME_MARKER, planar_frame(host_yuv, height, self.spec.frame_format))
+            return
         hw_frame = av.VideoFrame.from_dlpack(
             [host_yuv[:height], host_yuv[height:]],
             format=self.spec.frame_format,

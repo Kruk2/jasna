@@ -41,7 +41,7 @@ $env:TEMP = 'Z:\Temp'
 | `--version` | — | Print the Jasna version and exit. |
 | `--update` | — | Download the new Jasna version and exit. The update finishes a few seconds after Jasna closes. Works only from the version just before the new one; otherwise it shows the page to download the full release. |
 | `--input` | — | Video, image, or folder. |
-| `--output` | — | Output file, or output folder when `--input` is a folder. |
+| `--output` | — | Output file, or output folder when `--input` is a folder. `-` sends the video to another program; see [Piping to another encoder](#piping-to-another-encoder). |
 | `--output-pattern` | `{original}_out` | Name for each output in a folder job; `{original}` is the input name. |
 | `--device` | `cuda:0` | GPU selection. AMD cards use the same `cuda:N` names through ROCm. On NVIDIA, Jasna hides the other cards from everything it runs. |
 | `--batch-size` | `4`, AMD `8` | Detection batch size. |
@@ -306,6 +306,24 @@ Per-codec extras:
 | ProRes | Only `profile` (`proxy`, `lt`, `standard` or `hq`, the default) and `vendor` (e.g. `apl0`). |
 
 </details>
+
+### Piping to another encoder
+
+`--output -` sends the video uncompressed (Y4M) to another program instead of
+saving a file, so you can encode it with your own x264, x265, SVT-AV1 or FFmpeg:
+
+```bash
+jasna --input in.mp4 --output - | x265 --y4m - -o out.hevc
+```
+
+The video keeps the frame rate, 8 or 10 bits and color range of the source.
+Messages and progress still show in the terminal.
+
+Limits: video only (take the audio from the source when you mux), constant
+frame rate videos only, one video file as input, and no `--segments`,
+`--ltx-auto-split`, `--stream`, `--fmp4`, `--codec`, `--video-encoder`, `--cq`
+or `--encoder-settings`. LTX keeps its saved work in the current folder, or in
+`--working-directory`, named after the input video.
 
 ## Streaming
 

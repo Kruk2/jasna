@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, TypeVar
 
 from jasna import __version__
+from jasna.media.y4m import STDOUT_OUTPUT
 from jasna.os_utils import atomic_write
 from jasna.segments import (
     SegmentRange,
@@ -51,6 +52,12 @@ def read_json(path: Path):
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
+
+
+def checkpoint_output(source: Path, output: Path) -> Path:
+    """The output a job's checkpoint is named after. Video on stdout has no file, so its
+    checkpoint takes the input's name, in the current folder."""
+    return Path(source.name) if output == STDOUT_OUTPUT else output
 
 
 def resume_directory(config: SessionConfig, output: Path) -> Path:
