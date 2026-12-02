@@ -45,7 +45,7 @@ jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
 ```
 
 使用[选定区间](segments.md)或“仅大马赛克用 LTX”时，自动会保持原帧率，且不能选择始终。
-不能用于流媒体。
+不能用于流媒体。帧率翻倍的[去隔行](#隔行视频)会保留所有帧。
 
 ## 处理过程中即可播放（fMP4）
 

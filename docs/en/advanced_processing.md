@@ -55,7 +55,8 @@ jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
 ```
 
 With [selected ranges](segments.md) or LTX only for big mosaics, Auto keeps the
-full frame rate and Always can't be used. Not with streaming.
+full frame rate and Always can't be used. Not with streaming. Double frame rate
+[deinterlacing](#interlaced-video) keeps all its frames.
 
 ## Playable While Processing (fMP4)
 
