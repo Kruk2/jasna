@@ -347,6 +347,9 @@ def resolve_encoder_options(
         elif vendor is AcceleratorVendor.CPU:
             if "cq" in overrides:
                 overrides["crf"] = overrides.pop("cq")
+            if "x265-params" in overrides and "x265-params" in encoder_options:
+                # x265 applies its params in order, so the user's win over the defaults they share.
+                overrides["x265-params"] = f"{encoder_options['x265-params']}:{overrides['x265-params']}"
         else:
             _drop_unsupported_nvenc_overrides(codec, overrides, encoder_options)
     uses_amf_cqp = (

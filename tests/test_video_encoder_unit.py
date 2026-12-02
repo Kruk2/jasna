@@ -762,6 +762,16 @@ def test_cpu_encoder_takes_the_cq_as_its_crf(codec):
     assert spec.encoder_name in {"libx265", "libx264", "libsvtav1"}
 
 
+def test_user_x265_params_keep_x265_quiet():
+    from jasna.media.encoder_options import resolve_encoder_options
+
+    _, options = resolve_encoder_options(
+        AcceleratorVendor.CPU, "hevc", _fake_metadata(), {"x265-params": "aq-mode=3"}, smart_fragment=False
+    )
+
+    assert options["x265-params"] == "log-level=error:aq-mode=3"
+
+
 @pytest.mark.parametrize(
     ("codec", "pix_fmt"), [("h264", "yuv420p"), ("hevc", "yuv420p10le"), ("prores", "yuv422p10le")]
 )
