@@ -107,6 +107,18 @@ def _serve(monkeypatch, answers: dict):
     monkeypatch.setattr(updater, "UPDATE_PUBLIC_KEY", PUBLIC_KEY)
 
 
+@pytest.mark.parametrize(("machine", "platform"), [("x86_64", "linux-nvidia"), ("AMD64", "linux-nvidia"),
+                                                   ("ARM64", None), ("aarch64", None)])
+def test_only_x64_builds_update_in_place(monkeypatch, machine, platform):
+    import torch
+
+    monkeypatch.setattr(updater, "is_frozen", lambda: True)
+    monkeypatch.setattr(updater.sys, "platform", "linux")
+    monkeypatch.setattr(torch.version, "hip", None)
+    monkeypatch.setattr(updater.platform, "machine", lambda: machine)
+    assert updater.install_platform() == platform
+
+
 def test_a_manifest_missing_everywhere_means_no_update(monkeypatch):
     _serve(monkeypatch, {})
     assert updater.fetch_manifest("0.13.1", "linux-nvidia", updater.update_sources("0.13.1", False)) is None

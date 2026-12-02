@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import os
+import platform
 import re
 import shutil
 import ssl
@@ -115,8 +116,9 @@ _LOG = "update.log"
 
 
 def install_platform() -> str | None:
-    """This release build's platform; None when Jasna runs from source."""
-    if not is_frozen():
+    """This release build's platform; None when Jasna runs from source or on a CPU no update is built for (x64
+    only)."""
+    if not is_frozen() or platform.machine().lower() not in ("amd64", "x86_64"):
         return None
     import torch
 
