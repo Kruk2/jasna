@@ -12,7 +12,7 @@ pytestmark = pytest.mark.usefixtures("no_gpu_cleanup", "user_config_dir")
 
 
 def _run_queue(processor, jobs, tmp_path, settings, output_pattern="{original}_restored.mp4"):
-    processor.start(job_queue(jobs), settings, str(tmp_path), output_pattern)
+    processor.start(job_queue(jobs), settings, str(tmp_path), output_pattern, presets={})
     processor.join()
     assert not processor.is_running()
 
@@ -28,7 +28,7 @@ def test_stop_cancels_the_running_job_and_leaves_it_queued(tmp_path, fake_job_pi
     job = JobItem(path=tmp_path / "clip.mp4")
     updates: list[ProgressUpdate] = []
     processor = gui_processor(on_progress=updates.append)
-    processor.start(job_queue([job]), AppSettings(), str(tmp_path), "{original}_restored.mp4")
+    processor.start(job_queue([job]), AppSettings(), str(tmp_path), "{original}_restored.mp4", presets={})
     assert started.wait(5)
     assert job.status is JobStatus.PROCESSING
 
@@ -108,7 +108,7 @@ def test_outdated_progress_never_holds_up_videos_queued_after_it(
 
     completions = []
     processor = gui_processor(on_resume_conflict=answer_question, on_complete=completions.append)
-    processor.start(job_queue(jobs), AppSettings(saved_progress_conflict=choice), str(tmp_path), DEFAULT_OUTPUT_PATTERN)
+    processor.start(job_queue(jobs), AppSettings(saved_progress_conflict=choice), str(tmp_path), DEFAULT_OUTPUT_PATTERN, presets={})
     processor.join()
 
     assert not processor.is_running()

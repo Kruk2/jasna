@@ -113,13 +113,11 @@ class Processor:
         on_log: Callable[[str, str], None],
         on_complete: Callable[[bool], None],
         on_resume_conflict: Callable[[Path], Future[bool]],
-        saved_preset: Callable[[str], AppSettings | None],
     ):
         self._on_progress = on_progress
         self._on_log = on_log
         self._on_complete = on_complete
         self._on_resume_conflict = on_resume_conflict
-        self._saved_preset = saved_preset
         
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -127,6 +125,7 @@ class Processor:
         
         self._jobs = JobQueue()
         self._settings: AppSettings | None = None
+        self._presets: dict[str, AppSettings] = {}
         self._output_folder: str = ""
         self._output_pattern: str = DEFAULT_OUTPUT_PATTERN
 
@@ -144,12 +143,17 @@ class Processor:
         settings: AppSettings,
         output_folder: str,
         output_pattern: str,
+        *,
+        presets: dict[str, AppSettings],
     ):
+        """Work through ``jobs``: unpinned jobs run with ``settings``, pinned ones with their preset in
+        ``presets`` as it was at Start."""
         if self._thread and self._thread.is_alive():
             return
             
         self._jobs = jobs
         self._settings = settings
+        self._presets = presets
         self._output_folder = output_folder
         self._output_pattern = output_pattern
         self._stop_event.clear()
@@ -214,7 +218,7 @@ class Processor:
         snapshot = job.begin_processing(time.time())
         if snapshot is None:
             return
-        preset, settings = job_settings(self._settings, snapshot.preset, self._saved_preset)
+        preset, settings = job_settings(self._settings, snapshot.preset, self._presets.get)
         if preset is not None:
             self._log("INFO", f"Using preset: {preset}")
         self._start_job_log(job.path, settings)

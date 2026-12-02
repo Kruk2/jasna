@@ -43,11 +43,12 @@ def test_begin_processing_atomically_freezes_segments() -> None:
     assert job.begin_processing(0.0) is None
 
 
-def _run_one_job(job: JobItem, settings: AppSettings, **callbacks):
+def _run_one_job(job: JobItem, settings: AppSettings, presets: dict[str, AppSettings] | None = None, **callbacks):
     """Run ``job`` through a real processor queue and return the pipeline call it made."""
+    presets = presets or {}
     processor = gui_processor(**callbacks)
     with patch.object(processor, "_run_pipeline") as run_pipeline:
-        processor.start(job_queue([job]), settings, output_folder="", output_pattern="{original}_restored.mp4")
+        processor.start(job_queue([job]), settings, output_folder="", output_pattern="{original}_restored.mp4", presets=presets)
         processor.join(timeout=5.0)
     return run_pipeline.call_args
 
@@ -88,7 +89,7 @@ def test_pinned_video_runs_with_its_preset_and_its_own_overrides_on_top(tmp_path
     settings = _run_one_job(
         job,
         AppSettings(),
-        saved_preset={"Night": night}.get,
+        {"Night": night},
         on_log=lambda _level, message: logs.append(message),
     ).kwargs["settings"]
 

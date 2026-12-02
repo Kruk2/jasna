@@ -18,7 +18,7 @@ def _make_jobs(*names: str) -> list[JobItem]:
 
 
 def _run(processor: Processor, jobs: list[JobItem] | JobQueue, settings: AppSettings = AppSettings(), output_folder: str = "") -> None:
-    processor.start(jobs if isinstance(jobs, JobQueue) else job_queue(jobs), settings, output_folder=output_folder, output_pattern="{original}_restored.mp4")
+    processor.start(jobs if isinstance(jobs, JobQueue) else job_queue(jobs), settings, output_folder=output_folder, output_pattern="{original}_restored.mp4", presets={})
     processor.join(timeout=5.0)
     assert not processor.is_running()
 

@@ -335,7 +335,6 @@ def gui_processor(**callbacks):
         "on_log": lambda _level, _message: None,
         "on_complete": lambda _queue_finished: None,
         "on_resume_conflict": no_resume_conflict,
-        "saved_preset": lambda _name: None,
         **callbacks,
     })
 

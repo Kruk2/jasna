@@ -7,7 +7,7 @@ from factories import gui_processor, job_queue
 
 
 def _start(processor: Processor, folder: Path) -> None:
-    processor.start(job_queue([JobItem(path=folder / "test.mp4")]), AppSettings(), output_folder=str(folder), output_pattern="{original}_restored.mp4")
+    processor.start(job_queue([JobItem(path=folder / "test.mp4")]), AppSettings(), output_folder=str(folder), output_pattern="{original}_restored.mp4", presets={})
 
 
 def test_join_waits_for_the_running_job_and_is_safe_before_and_after(tmp_path, fake_job_pipelines):

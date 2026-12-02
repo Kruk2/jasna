@@ -179,7 +179,7 @@ def test_pinned_preset_is_fitted_to_this_gpu_like_the_settings_panel(jasna_app, 
     monkeypatch.setattr("sys.platform", "linux")
     jasna_app._preset_manager.create_preset("Night", replace(NIGHT, upscale_model="dlss5"))
 
-    assert jasna_app._preset_for_this_gpu("Night") == NIGHT
+    assert jasna_app._presets_for_this_gpu()["Night"] == NIGHT
     jasna_app._settings_panel._apply(replace(NIGHT, upscale_model="dlss5"))
     assert jasna_app._settings_panel.get_settings().upscale_model == "none"
 

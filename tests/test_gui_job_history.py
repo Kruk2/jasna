@@ -158,7 +158,7 @@ def test_a_failed_job_reaches_the_history_with_its_first_error_line(tmp_path, fa
     job = JobItem(path=_video(tmp_path / "a.mp4"))
     processor = gui_processor()
 
-    processor.start(job_queue([job]), AppSettings(), str(tmp_path), "{original}_restored.mp4")
+    processor.start(job_queue([job]), AppSettings(), str(tmp_path), "{original}_restored.mp4", presets={})
     processor.join()
 
     [entry] = load_history()
@@ -176,7 +176,7 @@ def test_a_history_that_cannot_be_saved_still_completes_the_job(
     processor = gui_processor(on_progress=updates.append)
 
     with caplog.at_level(logging.WARNING):
-        processor.start(job_queue([job]), AppSettings(), str(tmp_path), "{original}_restored.mp4")
+        processor.start(job_queue([job]), AppSettings(), str(tmp_path), "{original}_restored.mp4", presets={})
         processor.join()
 
     assert (job.status, updates[-1].status) == (JobStatus.COMPLETED, JobStatus.COMPLETED)

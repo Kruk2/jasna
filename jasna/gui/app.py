@@ -255,7 +255,6 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             on_log=self._on_processor_log,
             on_complete=self._on_processor_complete,
             on_resume_conflict=self._confirm_resume_restart,
-            saved_preset=self._preset_for_this_gpu,
         )
 
     def _confirm_resume_restart(self, directory):
@@ -317,12 +316,13 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._gpu_support = GpuSupport(vendor, blackwell, frame_generation)
         self._settings_panel.set_gpu_support(vendor=vendor, blackwell=blackwell, frame_generation=frame_generation)
 
-    def _preset_for_this_gpu(self, name: str) -> AppSettings | None:
-        """Preset ``name`` as saved, with what this GPU cannot use set back like the settings panel does."""
-        preset = self._preset_manager.get_preset(name)
-        if preset is None or self._gpu_support is None:
-            return preset
-        return fit_to_gpu(preset, self._gpu_support)
+    def _presets_for_this_gpu(self) -> dict[str, AppSettings]:
+        """Every preset as saved, with what this GPU cannot use set back like the settings panel does."""
+        factory, user = self._preset_manager.get_all_preset_names()
+        presets = {name: self._preset_manager.get_preset(name) for name in factory + user}
+        if self._gpu_support is None:
+            return presets
+        return {name: fit_to_gpu(preset, self._gpu_support) for name, preset in presets.items()}
 
     def _show_system_stats(self, stats: system_stats.SystemStats) -> None:
         self._nvidia_gpus = stats.nvidia_gpus
@@ -653,7 +653,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         output_folder = self._queue_panel.get_output_folder()
         output_pattern = self._queue_panel.get_output_pattern()
         settings = self._settings_panel.get_settings()
-        runs = jobs_by_preset(settings, jobs, self._preset_for_this_gpu)
+        presets = self._presets_for_this_gpu()
+        runs = jobs_by_preset(settings, jobs, presets.get)
 
         for preset, run_settings, run_jobs in runs:
             blocked = start_blocker(
@@ -720,6 +721,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             settings,
             output_folder,
             output_pattern,
+            presets=presets,
         )
         self._update_video_player_button_state()
                 
