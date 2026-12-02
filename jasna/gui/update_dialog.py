@@ -163,5 +163,5 @@ class UpdateDialog(_Dialog):
         self._progress.pack_forget()
         self.update_button.pack_forget()
         self.release_notes_button.configure(state="normal")
-        self.message.configure(text=t("update_failed", error=error))
+        self.message.configure(text=t("update_failed"))
         self._fit()

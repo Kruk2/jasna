@@ -85,7 +85,7 @@ def test_update_now_waits_while_a_job_is_processing(make_jasna_app, settle_activ
     assert dialog.update_button.cget("state") == "disabled"
 
 
-def test_a_failed_download_shows_the_error_and_keeps_jasna_open(make_jasna_app, settle_activation, monkeypatch):
+def test_a_failed_download_says_so_and_keeps_jasna_open(make_jasna_app, settle_activation, monkeypatch, caplog):
     monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
     monkeypatch.setattr(updater, "find_update", lambda version: {"to": version})
 
@@ -100,7 +100,8 @@ def test_a_failed_download_shows_the_error_and_keeps_jasna_open(make_jasna_app, 
     dialog.update_button.invoke()
     settle_activation(app)
 
-    assert dialog.message.cget("text") == t("update_failed", error="no space left")
+    assert dialog.message.cget("text") == t("update_failed")
+    assert "no space left" in caplog.text
     assert not dialog.update_button.winfo_manager()
     assert app.children
 
