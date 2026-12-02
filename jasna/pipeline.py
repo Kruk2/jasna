@@ -346,7 +346,7 @@ class Pipeline:
     def _resolve_frame_rate(self, metadata) -> FrameRateRetarget:
         frame_rate = resolve_frame_rate_retarget(
             metadata.video_fps_exact,
-            enabled=self.config.retarget_high_fps,
+            enabled=self.config.retargets_high_fps,
             measured_fps=metadata.average_fps,
         )
         if frame_rate.active:
@@ -356,6 +356,8 @@ class Pipeline:
                 frame_rate.output_fps,
                 frame_rate.frame_stride,
             )
+            if self.config.retarget_high_fps == "auto":
+                log.info("LTX restores 60 FPS video at 30 FPS; set 'Reduce 60 FPS to 30 FPS' to Never to keep 60 FPS")
         elif frame_rate.rate_mismatch:
             log.warning(
                 "Frame-rate retargeting skipped: the container reports %s fps but the measured "
@@ -363,7 +365,7 @@ class Pipeline:
                 frame_rate.source_fps,
                 metadata.average_fps,
             )
-        elif self.config.retarget_high_fps:
+        elif self.config.retarget_high_fps == "on":
             log.info(
                 "Frame-rate retargeting requested, but %s fps is not a supported source rate; keeping source rate",
                 frame_rate.source_fps,

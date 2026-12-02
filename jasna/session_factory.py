@@ -228,7 +228,7 @@ def changes_whole_video(config: SessionConfig, metadata: "VideoMetadata") -> boo
         or config.sharpen_strength > 0
         or (config.deinterlace != "off" and metadata.interlaced_field_order is not None)
         or resolve_frame_rate_retarget(
-            metadata.video_fps_exact, enabled=config.retarget_high_fps, measured_fps=metadata.average_fps
+            metadata.video_fps_exact, enabled=config.retargets_high_fps, measured_fps=metadata.average_fps
         ).active
     )
 
@@ -517,7 +517,7 @@ def splice_source(config: SessionConfig, source: Path, output: Path) -> SpliceSo
         metadata,
         output_path=output,
         codec=codec,
-        retarget_high_fps=config.retarget_high_fps,
+        retarget_high_fps=config.retarget_high_fps == "on",
         encoder_vendor=AcceleratorVendor(config.encoder_vendor),
     )
     return SpliceSource(metadata, codec, probe_keyframes(source, metadata))
@@ -579,6 +579,9 @@ def plan_segment_job(
         )
         plan = plan.reencoding_copies()
     job_config = segment_job_config(config, spliced.codec, source)
+    if job_config.retarget_high_fps == "auto":
+        # Copied parts keep the source rate, so restored ranges must keep it too.
+        job_config = replace(job_config, retarget_high_fps="off")
     if job_config.fmp4:
         logger.warning(
             "Fragmented MP4 is not available with segment processing; the output is assembled after processing finishes"

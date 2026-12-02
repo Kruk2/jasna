@@ -46,11 +46,16 @@ LTX では、**大きなモザイクだけ LTX** の BasicVSR++ で復元する�
 保存します。処理は半分になります。音声と再生速度は正しいままです。他の
 フレームレートは変わりません。
 
+- **自動**（既定）：LTX のときだけ。いちばん時間を節約できます。
+- **常に**：すべてのモデル。
+- **しない**：元のフレームレートのまま。
+
 ```bash
-jasna --input input.mp4 --output output.mp4 --retarget-high-fps
+jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
 ```
 
-[選択した区間](segments.md)やストリーミングとは併用できません。
+[選択した区間](segments.md)や「大きなモザイクだけ LTX」では、自動は元の
+フレームレートのままで、常にとは併用できません。ストリーミングでは使えません。
 
 ## 処理中でも再生可能（fMP4）
 

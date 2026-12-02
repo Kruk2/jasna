@@ -226,8 +226,8 @@ def test_a_session_without_a_restoration_model_loads_no_model() -> None:
         ({"deinterlace": "fast"}, {}, False),
         ({"deinterlace": "double"}, {"interlaced_field_order": "tff"}, True),
         ({"deinterlace": "double"}, {}, False),
-        ({"retarget_high_fps": True}, {"fps": 60}, True),
-        ({"retarget_high_fps": True}, {}, False),
+        ({"retarget_high_fps": "on"}, {"fps": 60}, True),
+        ({"retarget_high_fps": "on"}, {}, False),
     ],
     ids=[
         "nothing", "frame-generation", "upscale", "already-tall", "lut", "sharpen", "interlaced", "progressive",
@@ -363,6 +363,16 @@ def test_ranges_give_the_source_codec_its_default_cq_not_settings_meant_for_anot
 
     assert job.config.codec == "h264"
     assert job.config.encoder_settings == {"cq": encoder_cq_spec("h264", config.encoder_vendor).default}
+
+
+@pytest.mark.parametrize(("mode", "kept"), [("auto", "off"), ("off", "off"), ("on", "on")])
+def test_a_job_with_ranges_keeps_the_source_frame_rate_on_auto(mode, kept) -> None:
+    from jasna.session_factory import plan_segment_job
+
+    config = session_config(codec="h264", retarget_high_fps=mode)
+    job = plan_segment_job(config, Path("in.mp4"), _h264_source(0), (SegmentRange(1, 2),))
+
+    assert job.config.retarget_high_fps == kept
 
 
 def test_a_job_with_ranges_writes_a_regular_mp4_because_its_parts_are_assembled_afterwards(caplog) -> None:

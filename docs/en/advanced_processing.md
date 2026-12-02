@@ -46,11 +46,16 @@ For 60 (or 59.94) FPS video, **Reduce 60 FPS to 30 FPS**
 FPS. That is half the work. Audio and speed stay correct. Other frame rates
 are not changed.
 
+- **Auto** (default): only with LTX, where it saves the most time.
+- **Always**: with every model.
+- **Never**: keep the full frame rate.
+
 ```bash
-jasna --input input.mp4 --output output.mp4 --retarget-high-fps
+jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
 ```
 
-Cannot be used with [selected ranges](segments.md) or streaming.
+With [selected ranges](segments.md) or LTX only for big mosaics, Auto keeps the
+full frame rate and Always can't be used. Not with streaming.
 
 ## Playable While Processing (fMP4)
 

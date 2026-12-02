@@ -134,7 +134,7 @@ def video_session_config(
         encoder_settings=dict(encoder_settings),
         lut_path=(settings.lut_path or "").strip() or None,
         sharpen_strength=float(settings.sharpen_strength),
-        retarget_high_fps=bool(settings.retarget_high_fps),
+        retarget_high_fps=settings.retarget_high_fps,
         frame_generation=settings.frame_generation,
         upscale_model=settings.upscale_model,
         upscale_height=int(settings.upscale_height),

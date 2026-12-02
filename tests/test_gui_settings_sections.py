@@ -94,7 +94,7 @@ _NON_DEFAULT_SETTINGS = AppSettings(
     encoder_custom_args="preset=p5",
     sharpen_strength=0.35,
     lut_path="/luts/a.cube",
-    retarget_high_fps=True,
+    retarget_high_fps="on",
     frame_generation="2x",
     fmp4=True,
     post_export_action="command",

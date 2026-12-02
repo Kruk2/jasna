@@ -183,7 +183,7 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
         (["--restoration-model-name", "none", "--segments", "1-2"], (), "--segments needs a restoration model"),
         (["--restoration-model-name", "none", "--ltx-seed", "7"], (), LTX_NEEDED),
         (["--restoration-model-name", "none"], (), f"--restoration-model-path {RESTORATION_MODEL_NEEDED}"),
-        (["--stream", "--retarget-high-fps"], (), "--retarget-high-fps is only supported for offline exports"),
+        (["--stream", "--retarget-high-fps", "on"], (), "--retarget-high-fps on is only supported for offline exports"),
         (["--stream", "--fmp4"], (), "--fmp4 is only supported for offline exports"),
         (["--segments", "10-20", "--fmp4"], (), "--fmp4 cannot be combined with --segments"),
         (["--stream", "--frame-generation", "2x"], (), "--frame-generation is only supported for offline exports"),

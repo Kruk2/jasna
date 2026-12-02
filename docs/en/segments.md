@@ -91,7 +91,7 @@ Limits:
   restored. The same happens to every file with the CPU [video encoder](advanced_processing.md#video-encoder),
   and LTX ranges can't be used with it.
 - With `--restoration-model-name ltx`, every range uses LTX.
-- Cannot be used with `--retarget-high-fps`, `--fmp4`, `--ltx-auto-split`, `--frame-generation`, `--deinterlace double` or `--upscale`.
+- Cannot be used with `--retarget-high-fps on`, `--fmp4`, `--ltx-auto-split`, `--frame-generation`, `--deinterlace double` or `--upscale`.
 
 If the input can't be used, Jasna stops with an error before it starts.
 

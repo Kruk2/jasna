@@ -126,3 +126,17 @@ def test_ltx_needs_auto_split_for_options_of_the_basicvsrpp_parts(auto_split, se
     assert ltx_unsupported_options(
         auto_split=auto_split, secondary_restoration=secondary, denoise_strength=denoise
     ) == expected
+
+
+@pytest.mark.parametrize(
+    ("mode_args", "model", "halves"),
+    [
+        ([], "ltx", True),
+        ([], "basicvsrpp", False),
+        (["--retarget-high-fps", "on"], "basicvsrpp", True),
+        (["--retarget-high-fps", "off"], "ltx", False),
+    ],
+    ids=["default-ltx", "default-basicvsrpp", "on", "off"],
+)
+def test_60_fps_is_reduced_to_30_by_default_only_for_ltx(mode_args, model, halves) -> None:
+    assert _cli_config([*mode_args, "--restoration-model-name", model]).retargets_high_fps is halves

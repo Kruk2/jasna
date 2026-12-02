@@ -46,6 +46,10 @@ rate, "double" makes a frame of each field, at twice the rate); progressive sour
 touched."""
 DEFAULT_DEINTERLACE: DeinterlaceName = "off"
 FrameGenerationName = Literal["none", "2x"]
+RetargetHighFpsName = Literal["auto", "on", "off"]
+"""Whether 60/59.94 fps sources are restored at 30/29.97 fps; "auto" does it for LTX only, which
+takes about twice as long per frame as BasicVSR++."""
+DEFAULT_RETARGET_HIGH_FPS: RetargetHighFpsName = "auto"
 UpscaleModelName = Literal["none", "rtx-super-res", "span", "realplksr", "dlss5"]
 """Whole-frame upscaling before the encoder: NVIDIA RTX Super Res, the fast SPAN network, the
 slower, more detailed RealPLKSR network, or DLSS 5 (a user-supplied runtime, Windows only)."""
@@ -127,7 +131,7 @@ class SessionConfig:
     encoder_vendor: EncoderVendorName
     encoder_settings: Mapping[str, object]
     lut_path: str | None
-    retarget_high_fps: bool
+    retarget_high_fps: RetargetHighFpsName
     frame_generation: FrameGenerationName
     upscale_model: UpscaleModelName
     upscale_height: int
@@ -155,6 +159,12 @@ class SessionConfig:
         if name == self.restoration_model_name:
             return self.restoration_model_path
         return default_restoration_model_path(name)
+
+    @property
+    def retargets_high_fps(self) -> bool:
+        return self.retarget_high_fps == "on" or (
+            self.retarget_high_fps == "auto" and self.restoration_model_name == "ltx"
+        )
 
     def __post_init__(self) -> None:
         if (self.restoration_model_name == "none") != (self.restoration_model_path is None):

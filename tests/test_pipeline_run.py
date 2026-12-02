@@ -310,7 +310,7 @@ def test_retarget_high_fps_halves_the_rate_for_readers_encoder_and_progress():
     metadata = video_metadata(fps=60, num_frames=5)
 
     with patch("jasna.pipeline.Progressbar") as progress_cls:
-        reader_cls, encoder_cls, _ = _run(_pipeline(retarget_high_fps=True), metadata=metadata)
+        reader_cls, encoder_cls, _ = _run(_pipeline(retarget_high_fps="on"), metadata=metadata)
 
     assert [call.kwargs["frame_stride"] for call in reader_cls.call_args_list] == [2, 2]
     assert encoder_cls.call_args.kwargs["output_fps"] == Fraction(30, 1)

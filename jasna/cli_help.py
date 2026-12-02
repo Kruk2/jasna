@@ -28,7 +28,7 @@ CLI_HELP: dict[str, str] = {
         "2x: double the frame rate with NVIDIA RTX Video Frame Generation for smoother motion. "
         "Needs an RTX 40-series or newer GPU. Audio and length stay the same. "
         "Restores the whole video, so it can't be combined with --segments, --ltx-auto-split or --stream. "
-        "With --retarget-high-fps, 60 FPS is halved first and then doubled back. "
+        "When 60 FPS is reduced to 30 FPS (--retarget-high-fps), it is doubled back to 60. "
         "(default: %(default)s)"
     ),
     "upscale": (
@@ -202,8 +202,10 @@ CLI_HELP: dict[str, str] = {
         'for smoother motion at twice the frame rate, and takes about twice as long. (default: %(default)s)'
     ),
     "retarget_high_fps": (
-        'For offline exports, map 60 fps to 30 fps and 59.94 fps to 29.97 fps by processing every second '
-        'frame. Other source rates are unchanged.'
+        'Restore 60 fps video at 30 fps (59.94 at 29.97) by keeping every second frame, which takes about '
+        'half as long. Other rates are unchanged. auto: only with LTX; on: every model; off: keep the full '
+        'rate. With --segments or --ltx-auto-split, auto keeps the full rate and on is not allowed. '
+        'Not with --stream. (default: %(default)s)'
     ),
     "fmp4": (
         'Write .mp4/.mov output as fragmented MP4, so the file can be played while processing runs and stays '

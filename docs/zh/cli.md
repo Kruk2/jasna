@@ -143,10 +143,10 @@ $env:TEMP = 'Z:\Temp'
 | `--lut` | — | `.cube` 色彩 LUT（1D 或 3D），在写入视频时应用。也可在应用的**输出**标签页中设置**色彩 LUT (.cube)**。 |
 | `--sharpen` | `0` | 编码前锐化画面，取值 `0`（关闭）到 `1`（最强）。与 ffmpeg 的 `cas` 滤镜一致，无需二次转码。见[高级处理](advanced_processing.md)。 |
 | `--deinterlace` | `off` | `fast` 在读取时去掉隔行视频的梳状条纹；`double` 还会把每一场变成一帧（动作更流畅，帧数翻倍，耗时约为两倍）；`off` 保留条纹。只处理隔行视频。见[高级处理](advanced_processing.md#隔行视频)。 |
-| `--retarget-high-fps` | 关闭 | 每两帧保留一帧，实现 60 → 30 FPS（以及 59.94 → 29.97）。其他帧率不变；音频保持同步。不能与 `--stream` 或 `--segments` 同时使用。 |
+| `--retarget-high-fps` | auto | 每两帧保留一帧，实现 60 → 30 FPS（以及 59.94 → 29.97）。`auto`：仅在使用 LTX 时；`on`：所有模型；`off`：保持原帧率。其他帧率不变；音频保持同步。使用 `--segments` 或 `--ltx-auto-split` 时，`auto` 保持原帧率，不能用 `on`。不能与 `--stream` 同时使用。 |
 | `--frame-generation` | `none` | `2x` 用 NVIDIA RTX Video Frame Generation 把帧率翻倍，画面更流畅。需要 RTX 40 系列或更新的显卡。音频和时长不变。不能与 `--stream`、`--segments` 或 `--ltx-auto-split` 同时使用。 |
 | `--fmp4` | 关闭 | `.mp4`/`.mov` 输出在生成过程中即可播放，任务中断后仍可播放。不能与 `--stream`、`--segments` 或 `--ltx-auto-split` 同时使用。见[高级处理](advanced_processing.md)。 |
-| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps`、`--fmp4`、`--ltx-auto-split`、`--frame-generation` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。见[区间](segments.md)。 |
+| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。见[区间](segments.md)。 |
 | `--working-directory` | 输出目录 | 临时文件和保存进度的写入位置。见[区间](segments.md)。 |
 
 ### 选择编解码器

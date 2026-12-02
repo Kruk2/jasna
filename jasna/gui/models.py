@@ -13,6 +13,7 @@ from jasna.user_settings import read_settings, update_settings
 from jasna.segments import SegmentRange
 from jasna.session_config import (
     DEFAULT_DEINTERLACE,
+    DEFAULT_RETARGET_HIGH_FPS,
     DEFAULT_CODEC,
     DEFAULT_DETECTION_MODEL_NAME,
     DEFAULT_MAX_CLIP_SIZE,
@@ -251,7 +252,7 @@ class AppSettings:
     encoder_custom_args: str = ""
     sharpen_strength: float = 0.0
     lut_path: str = ""
-    retarget_high_fps: bool = False
+    retarget_high_fps: str = DEFAULT_RETARGET_HIGH_FPS  # auto, on, off
     frame_generation: str = "none"  # none, 2x
     fmp4: bool = False
 
@@ -320,6 +321,9 @@ def _migrate_preset_dict(preset_dict: dict) -> dict:
             )
     if "codec" in migrated:
         migrated["codec"] = _normalize_preset_codec(migrated["codec"])
+    if isinstance(migrated.get("retarget_high_fps"), bool):
+        # Off was the old default, so it becomes auto: LTX now halves 60 FPS unless set to off.
+        migrated["retarget_high_fps"] = "on" if migrated["retarget_high_fps"] else DEFAULT_RETARGET_HIGH_FPS
     if preset_dict.get("ltx_less_overlap") is False and "ltx_overlap" not in migrated:
         migrated["ltx_overlap"] = _OLD_FULL_LTX_OVERLAP
     return migrated

@@ -123,7 +123,7 @@ def _session_config_from_args(
         encoder_settings=encoder_settings,
         lut_path=lut_path,
         sharpen_strength=float(args.sharpen),
-        retarget_high_fps=bool(args.retarget_high_fps),
+        retarget_high_fps=args.retarget_high_fps,
         frame_generation=args.frame_generation,
         upscale_model=args.upscale,
         upscale_height=int(args.upscale_height),
@@ -439,8 +439,8 @@ class _CliPaths:
 def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> _CliPaths:
     """Option checks that need no GPU or runtime setup; each mistake is a usage error."""
     is_streaming = bool(args.stream)
-    if is_streaming and args.retarget_high_fps:
-        parser.error("--retarget-high-fps is only supported for offline exports")
+    if is_streaming and args.retarget_high_fps == "on":
+        parser.error("--retarget-high-fps on is only supported for offline exports")
     if is_streaming and args.fmp4:
         parser.error("--fmp4 is only supported for offline exports")
     if is_streaming and args.frame_generation != "none":

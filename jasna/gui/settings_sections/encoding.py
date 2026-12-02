@@ -126,13 +126,13 @@ class EncodingSection:
         )
         self._widgets["sharpen_strength"].pack(side="right", padx=(0, 8))
 
-        # Optional exact 60/59.94 -> 30/29.97 frame-rate retargeting.
         retarget_row = ctk.CTkFrame(inner, fg_color="transparent")
         add_setting_label(retarget_row, "retarget_high_fps")
-        self._widgets["retarget_high_fps"] = CompactSwitch(
+        self._widgets["retarget_high_fps"] = option_menu(
             retarget_row,
-            self._on_modified,
-            Colors.BG_PANEL,
+            {mode: t(f"retarget_high_fps_{mode}") for mode in ("auto", "on", "off")},
+            lambda _value: self._on_modified(),
+            width=140,
         )
         self._widgets["retarget_high_fps"].pack(side="right")
 
@@ -333,7 +333,7 @@ class EncodingSection:
         self._widgets["sharpen_strength_val"].configure(
             text=f"{preset.sharpen_strength:.2f}"
         )
-        self._widgets["retarget_high_fps"].set(preset.retarget_high_fps)
+        self._widgets["retarget_high_fps"].set_value(preset.retarget_high_fps)
         self._widgets["frame_generation"].set_value(preset.frame_generation)
         self._widgets["fmp4"].set(preset.fmp4)
 
@@ -345,7 +345,7 @@ class EncodingSection:
             "video_encoder": self._widgets["video_encoder"].get_value(),
             "encoder_cq": None if self._active_codec in FIXED_QUALITY_CODECS else int(self._widgets["encoder_cq"].get()),
             "sharpen_strength": round(float(self._widgets["sharpen_strength"].get()), 2),
-            "retarget_high_fps": self._widgets["retarget_high_fps"].get() == 1,
+            "retarget_high_fps": self._widgets["retarget_high_fps"].get_value(),
             "frame_generation": self._widgets["frame_generation"].get_value(),
             "fmp4": self._widgets["fmp4"].get() == 1,
             "lut_path": self._widgets["lut_path"].get().strip(),

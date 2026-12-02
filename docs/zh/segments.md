@@ -74,7 +74,7 @@ Jasna 会修复列出的区间，并复制其余部分。每个区间前后会�
   相同时，才会使用 `--cq` 和 `--encoder-settings`。
 - 在 AMD 上，部分 H.264 文件会整体重新编码。只有区间会被修复。使用 CPU [视频编码器](advanced_processing.md#视频编码器)时，所有文件都会这样，并且不能使用 LTX 区间。
 - 使用 `--restoration-model-name ltx` 时，所有区间都用 LTX。
-- 不能与 `--retarget-high-fps`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 一起使用。
+- 不能与 `--retarget-high-fps on`、`--fmp4`、`--ltx-auto-split`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 一起使用。
 
 如果输入无法使用，Jasna 会在开始前报错停止。
 

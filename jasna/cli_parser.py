@@ -7,7 +7,9 @@ from jasna import __version__
 from jasna.cli_help import CLI_HELP
 from jasna.session_config import (
     DEFAULT_DEINTERLACE,
+    DEFAULT_RETARGET_HIGH_FPS,
     DeinterlaceName,
+    RetargetHighFpsName,
     DEFAULT_DETECTION_MODEL_NAME,
     DEFAULT_MAX_CLIP_SIZE,
     DEFAULT_MAX_DETECTION_GAP,
@@ -525,10 +527,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     encoding.add_argument(
         "--retarget-high-fps",
-        action="store_true",
-        help=(
-            CLI_HELP["retarget_high_fps"]
-        ),
+        type=str,
+        default=DEFAULT_RETARGET_HIGH_FPS,
+        choices=list(get_args(RetargetHighFpsName)),
+        help=CLI_HELP["retarget_high_fps"],
     )
     encoding.add_argument(
         "--frame-generation",

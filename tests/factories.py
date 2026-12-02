@@ -98,7 +98,7 @@ def session_config(**overrides) -> SessionConfig:
         encoder_vendor="nvidia",
         encoder_settings={"cq": 25},
         lut_path=None,
-        retarget_high_fps=False,
+        retarget_high_fps="off",
         frame_generation="none",
         upscale_model="none",
         upscale_height=2160,

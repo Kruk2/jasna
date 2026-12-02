@@ -36,11 +36,16 @@
 每两帧处理一帧，并保存为 30（或 29.97）FPS。工作量减半。音频和速度保持正确。
 其他帧率不会改变。
 
+- **自动**（默认）：仅在使用 LTX 时，最能节省时间。
+- **始终**：所有模型。
+- **从不**：保持原帧率。
+
 ```bash
-jasna --input input.mp4 --output output.mp4 --retarget-high-fps
+jasna --input input.mp4 --output output.mp4 --retarget-high-fps off
 ```
 
-不能与[选定区间](segments.md)或流媒体一起使用。
+使用[选定区间](segments.md)或“仅大马赛克用 LTX”时，自动会保持原帧率，且不能选择始终。
+不能用于流媒体。
 
 ## 处理过程中即可播放（fMP4）
 

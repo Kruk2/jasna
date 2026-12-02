@@ -73,3 +73,8 @@ def test_the_old_less_overlap_switch_becomes_the_matching_ltx_overlap(less_overl
 
 def test_presets_saved_before_frame_generation_load_with_it_off():
     assert AppSettings(**_migrate_preset_dict({"codec": "hevc", "retarget_high_fps": True})).frame_generation == "none"
+
+
+@pytest.mark.parametrize(("saved", "mode"), [(True, "on"), (False, "auto"), ("off", "off")])
+def test_the_old_reduce_to_30_fps_switch_becomes_a_mode(saved, mode):
+    assert AppSettings(**_migrate_preset_dict({"retarget_high_fps": saved})).retarget_high_fps == mode
