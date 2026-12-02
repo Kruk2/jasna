@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import bisect
+import itertools
 import logging
+import math
 import os
 import subprocess
 from dataclasses import dataclass, replace
@@ -348,7 +350,7 @@ def resolve_smart_encoder_settings(
 
 
 def probe_keyframes(path: str | Path, metadata: VideoMetadata) -> KeyframeIndex:
-    keyframes: list[int] = []
+    keyframe_positions: list[int] = []
     packet_pts: list[int] = []
     previous_dts: int | None = None
     monotonic_dts = True
@@ -378,12 +380,12 @@ def probe_keyframes(path: str | Path, metadata: VideoMetadata) -> KeyframeIndex:
                     length_prefixed=length_prefixed,
                 )
             ):
-                keyframes.append(int(packet.pts))
+                keyframe_positions.append(len(packet_pts) - 1)
         stream_duration = stream.duration
 
+    keyframes = sorted(set(_clean_cut_keyframes(packet_pts, keyframe_positions)))
     if not keyframes:
         raise SmartRenderCompatibilityError("No random-access video keyframes were found")
-    keyframes = sorted(set(keyframes))
     if stream_duration is not None:
         end_pts = start_pts + int(stream_duration)
     else:
@@ -404,6 +406,19 @@ def probe_keyframes(path: str | Path, metadata: VideoMetadata) -> KeyframeIndex:
         uses_b_references=uses_b_references,
         monotonic_dts=monotonic_dts,
     )
+
+
+def _clean_cut_keyframes(packet_pts: list[int], keyframe_positions: list[int]) -> list[int]:
+    """The pts of the keyframes (at ``keyframe_positions`` in decode order) that split the
+    stream in time: every packet decoded before shows earlier, every packet after shows
+    later. A cut at any other keyframe puts a frame into the wrong part (#922)."""
+    shown_before = [-math.inf, *itertools.accumulate(packet_pts, max)]
+    shown_after = [*itertools.accumulate(reversed(packet_pts), min)][::-1] + [math.inf]
+    return [
+        packet_pts[position]
+        for position in keyframe_positions
+        if shown_before[position] < packet_pts[position] < shown_after[position + 1]
+    ]
 
 
 def _dts_in_order(packet: av.Packet, previous_dts: int | None) -> bool:

@@ -15,6 +15,7 @@ from jasna.media.splice import (
     KeyframeIndex,
     SmartRenderCompatibilityError,
     _analyze_packet_reordering,
+    _clean_cut_keyframes,
     _is_safe_random_access_packet,
     build_splice_plan,
     resolve_smart_encoder_settings,
@@ -145,6 +146,19 @@ def test_plan_rejects_range_shorter_than_timestamp_interval() -> None:
 def test_packet_reordering_detects_flat_and_hierarchical_b_frames() -> None:
     assert _analyze_packet_reordering((0, 4, 1, 2, 3, 8, 5, 6, 7)) == (3, False)
     assert _analyze_packet_reordering((0, 5, 3, 1, 2, 4, 10, 8, 6, 7, 9)) == (4, True)
+
+
+@pytest.mark.parametrize(
+    ("packet_pts", "clean"),
+    [
+        ([0, 3, 1, 2, 4, 7, 5, 6], [0, 4]),
+        ([0, 5, 1, 2, 4, 7, 3, 6], [0]),  # a frame decoded before the second keyframe shows after it
+        ([0, 3, 1, 4, 2, 7, 5, 6], [0]),  # a frame decoded after the second keyframe shows before it
+    ],
+)
+def test_clean_cut_keyframes_split_the_stream_in_time(packet_pts: list[int], clean: list[int]) -> None:
+    keyframe_positions = [0, packet_pts.index(4)]
+    assert _clean_cut_keyframes(packet_pts, keyframe_positions) == clean
 
 
 def test_smart_h264_settings_match_source_structure() -> None:

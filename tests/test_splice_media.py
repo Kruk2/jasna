@@ -176,6 +176,36 @@ def test_copy_span_that_cannot_start_on_its_keyframe_fails(tmp_path: Path) -> No
         create_copy_fragment(source, SpliceSpan("copy", b_frame, index.end_pts), index, tmp_path / "copy.nut", codec="h264")
 
 
+def test_copy_spans_keep_every_frame_when_a_keyframe_shows_before_an_earlier_decoded_frame(tmp_path: Path) -> None:
+    # #922: no copy can start exactly at such a keyframe; the cuts must use the others.
+    plain = tmp_path / "plain.mp4"
+    _ffmpeg(
+        "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=12:duration=4",
+        "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
+        "-g", "12", "-keyint_min", "12", "-bf", "3", "-x264-params", "scenecut=0",
+        "-video_track_timescale", "1200",
+        str(plain),
+    )
+    source = tmp_path / "early-keyframe.mp4"
+    # The second keyframe is packet 12; 1.5 frames earlier it shows before the P-frame decoded ahead of it.
+    _ffmpeg("-i", str(plain), "-c", "copy", "-bsf:v", "setts=pts=if(eq(N\\,12)\\,PTS-150\\,PTS)", str(source))
+    with av.open(str(source)) as container:
+        source_times = sorted(float(packet.pts * packet.time_base) for packet in container.demux(video=0) if packet.size)
+
+    index = probe_keyframes(source, get_video_meta_data(str(source)))
+    bounds = (*index.pts, index.end_pts)
+    copied_times = []
+    for span_index, (start, end) in enumerate(zip(bounds, bounds[1:])):
+        fragment = tmp_path / f"copy-{span_index}.nut"
+        create_copy_fragment(source, SpliceSpan("copy", start, end), index, fragment, codec="h264")
+        with av.open(str(fragment)) as container:
+            times = [packet.pts * packet.time_base for packet in container.demux(video=0) if packet.size]
+        copied_times += [float(start * index.time_base + time - min(times)) for time in times]
+
+    assert sorted(copied_times) == pytest.approx(source_times)
+
+
 def _decoded_frames(path: Path) -> list[tuple[float, np.ndarray]]:
     """(seconds past the video start, RGB picture) per decoded frame."""
     with av.open(str(path)) as container:
