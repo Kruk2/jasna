@@ -20,6 +20,7 @@ from jasna.media.y4m import (
     STDOUT_OUTPUT,
     VideoPipeClosedError,
     Y4mOutput,
+    frame_rate_drift_frames,
     require_constant_frame_rate,
     y4m_header,
 )
@@ -60,22 +61,23 @@ def test_y4m_stream_reads_back_in_ffmpeg_with_its_rate_aspect_range_and_samples(
     np.testing.assert_array_equal(planes[1], np.stack([u, v]))
 
 
+@pytest.mark.parametrize(("average_fps", "duration"), [(29.5, 600.0), (30.3, 60.0)])
+def test_variable_frame_rate_video_does_not_stream_as_y4m(average_fps, duration):
+    with pytest.raises(UnsupportedVideoError, match="variable frame rate"):
+        require_constant_frame_rate(video_metadata(fps=30, average_fps=average_fps, duration=duration))
+
+
 @pytest.mark.parametrize(
-    ("average_fps", "duration", "refused"),
+    ("average_fps", "duration", "drift"),
     [
-        (29.5, 600.0, True),
-        (30.3, 60.0, True),
-        (449 / 15, 15.0, False),  # the last frame missing from a 15 s clip
-        (0.0, 600.0, False),  # measured rate unknown
+        (449 / 15, 15.0, 1.0),  # the last frame missing from a 15 s clip
+        (0.0, 600.0, 0.0),  # measured rate unknown
     ],
 )
-def test_only_constant_frame_rate_video_streams_as_y4m(average_fps, duration, refused):
+def test_frame_rate_drift_counts_the_frames_the_end_moves(average_fps, duration, drift):
     metadata = video_metadata(fps=30, average_fps=average_fps, duration=duration)
-    if refused:
-        with pytest.raises(UnsupportedVideoError, match="variable frame rate"):
-            require_constant_frame_rate(metadata)
-    else:
-        require_constant_frame_rate(metadata)
+
+    assert frame_rate_drift_frames(metadata) == pytest.approx(drift)
 
 
 def test_a_closed_reader_stops_the_job_once_and_drops_later_frames():

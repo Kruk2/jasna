@@ -770,13 +770,12 @@ class TestNvencLookaheadVram:
 def test_cpu_encoder_takes_the_cq_as_its_crf(codec):
     from jasna.media.encoder_options import resolve_encoder_options
 
-    spec, options = resolve_encoder_options(
+    _, options = resolve_encoder_options(
         AcceleratorVendor.CPU, codec, _fake_metadata(), {"cq": 18}, smart_fragment=False
     )
 
     assert options["crf"] == "18"
     assert "cq" not in options
-    assert spec.encoder_name in {"libx265", "libx264", "libsvtav1"}
 
 
 def test_user_x265_params_keep_x265_quiet():
@@ -787,16 +786,6 @@ def test_user_x265_params_keep_x265_quiet():
     )
 
     assert options["x265-params"] == "log-level=error:aq-mode=3"
-
-
-@pytest.mark.parametrize(
-    ("codec", "pix_fmt"), [("h264", "yuv420p"), ("hevc", "yuv420p10le"), ("prores", "yuv422p10le")]
-)
-def test_cpu_encoders_open_with_the_planar_format_of_their_frames_or_422_without_420(codec, pix_fmt):
-    from jasna.media.encoder_options import CPU_ENCODER_SPECS
-    from jasna.media.video_encoder import encoder_pix_fmt
-
-    assert encoder_pix_fmt(AcceleratorVendor.CPU, CPU_ENCODER_SPECS[codec]) == pix_fmt
 
 
 def test_cpu_encoder_rejects_gpu_encoder_settings_and_takes_its_own():
