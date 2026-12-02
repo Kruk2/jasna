@@ -1,5 +1,6 @@
 """Reusable UI components for Jasna GUI."""
 
+from collections import Counter
 import math
 import time
 import tkinter
@@ -673,6 +674,13 @@ GPU_SETTING = "gpu"
 AUTOMATIC_GPU = ""
 
 
+def gpu_labels(nvidia_gpus) -> dict[str, str]:
+    """Menu label per GPU UUID: its name, with the end of its UUID when another GPU has the same name.
+    No index: nvidia-smi and CUDA number the GPUs differently."""
+    names = Counter(gpu.name for gpu in nvidia_gpus)
+    return {gpu.uuid: gpu.name if names[gpu.name] == 1 else f"{gpu.name} ({gpu.uuid[-6:]})" for gpu in nvidia_gpus}
+
+
 class OptionsDialog(_Dialog):
     """Minimize/close-to-tray and update-check switches, and with 2+ ``nvidia_gpus`` the graphics card
     Jasna starts on (a UUID, or ``AUTOMATIC_GPU``), saved in settings.json as soon as they change.
@@ -758,7 +766,7 @@ class OptionsDialog(_Dialog):
             anchor="w",
         ).pack(fill="x", padx=12, pady=(10, 0))
         options = {AUTOMATIC_GPU: t("option_gpu_automatic")}
-        options.update({gpu.uuid: f"{index}: {gpu.name}" for index, gpu in enumerate(nvidia_gpus)})
+        options.update(gpu_labels(nvidia_gpus))
         self.gpu_menu = option_menu(
             row, options, lambda uuid: update_settings(**{GPU_SETTING: uuid}), width=300, background=Colors.BG_MAIN
         )

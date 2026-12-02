@@ -4,7 +4,7 @@ import pytest
 
 from jasna.gui import tray
 from jasna.gui.app import limit_cuda_to_chosen_gpu
-from jasna.gui.components import OptionsDialog
+from jasna.gui.components import OptionsDialog, gpu_labels
 from jasna.gui.locales import t
 from jasna import nvidia_gpus
 from jasna.nvidia_gpus import NvidiaGpu
@@ -74,13 +74,27 @@ TWO_GPUS = (
 def test_options_dialog_saves_the_picked_gpu_and_shows_it_again(tk_root, user_config_dir):
     dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS)
     assert dialog.gpu_menu.get() == t("option_gpu_automatic")
-    dialog.gpu_menu._on_label_selected("1: NVIDIA GeForce RTX 4090")
+    dialog.gpu_menu._on_label_selected("NVIDIA GeForce RTX 4090")
     dialog.destroy()
 
     assert read_settings() == {"gpu": "GPU-4090"}
     reopened = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS)
     assert reopened.gpu_menu.get_value() == "GPU-4090"
     reopened.destroy()
+
+
+def test_the_gpu_menu_tells_cards_of_the_same_name_apart_by_their_uuid():
+    gpus = (
+        NvidiaGpu("GPU-1111-aaaaaa", "NVIDIA GeForce RTX 4090", 0, 0),
+        NvidiaGpu("GPU-2222-bbbbbb", "NVIDIA GeForce RTX 4090", 0, 0),
+        NvidiaGpu("GPU-3333-cccccc", "NVIDIA GeForce RTX 5090", 0, 0),
+    )
+
+    assert gpu_labels(gpus) == {
+        "GPU-1111-aaaaaa": "NVIDIA GeForce RTX 4090 (aaaaaa)",
+        "GPU-2222-bbbbbb": "NVIDIA GeForce RTX 4090 (bbbbbb)",
+        "GPU-3333-cccccc": "NVIDIA GeForce RTX 5090",
+    }
 
 
 @pytest.mark.parametrize(("gpus", "offered"), [(TWO_GPUS[:1], False), (TWO_GPUS, True)])
