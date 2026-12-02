@@ -54,6 +54,7 @@ JA = {
         "queue_preset_current": "現在の設定",
         "tip_queue_preset": "この動画で使う設定です。「現在の設定」は右のパネルに従います。プリセットを選ぶと、パネルの内容に関係なく最後に保存した値を使います。",
         "error_preset_needs_ltx_license": "プリセット「{preset}」は LTX を使いますが、この PC の LTX にはライセンスがありません。これらの動画には別のプリセットを選んでください。",
+        "error_preset_needs_stop": "このプリセットは先にダウンロードか LTX 試用が必要です。キューを止め、もう一度選んで ▶ を押してください。",
         "player_detection_model": "検出モデル",
         "player_detection_threshold": "検出しきい値",
         "player_secondary": "二次復元",

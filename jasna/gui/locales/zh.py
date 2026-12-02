@@ -54,6 +54,7 @@ ZH = {
         "queue_preset_current": "当前设置",
         "tip_queue_preset": "这个视频使用的设置。“当前设置”跟随右侧面板。选择预设则使用它最后保存的值，不受面板影响。",
         "error_preset_needs_ltx_license": "预设“{preset}”使用 LTX，但这台电脑上的 LTX 没有许可证。请为这些视频选择其他预设。",
+        "error_preset_needs_stop": "此预设需要先下载或开启 LTX 试用。请停止队列，重新选择后按 ▶。",
         "player_detection_model": "检测模型",
         "player_detection_threshold": "检测阈值",
         "player_secondary": "二次修复",

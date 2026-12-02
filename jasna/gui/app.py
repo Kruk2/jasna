@@ -41,7 +41,7 @@ from jasna.gui.queues import MainThreadCalls
 from jasna.gui import job_history, saved_queue, tray
 from jasna.gui.history_dialog import HistoryDialog
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
-from jasna.gui.models import AppSettings, JobStatus, PresetManager
+from jasna.gui.models import AppSettings, JobStatus, PresetManager, job_settings
 from jasna.gui.start_flow import StartBlock, StartBlocked, jobs_by_preset, read_ltx_license, start_blocker
 from jasna.gui.validation import any_job_uses_ltx, job_is_resumable
 from jasna.gui.locales import get_locale, t
@@ -109,6 +109,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._queue_restored = False
         self._preset_manager = PresetManager()
         self._staged_update = None
+        self._run_settings: AppSettings | None = None
+        self._run_presets: dict[str, AppSettings] = {}  # read by the processor thread during a run
         self._tray = tray.TrayIcon(
             on_open=lambda: self._main_thread.post(self._show_from_tray),
             on_quit=lambda: self._main_thread.post(self._quit_from_tray),
@@ -227,6 +229,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._queue_panel.set_on_output_changed(self._on_output_changed)
         self._queue_panel.set_on_play(self._open_video_player)
         self._queue_panel.set_on_show_history(self._show_history)
+        self._queue_panel.set_preset_check(self._preset_usable_now)
         if self.TkdndVersion is not None:
             self._queue_panel.enable_file_drop()
         
@@ -657,18 +660,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         runs = jobs_by_preset(settings, jobs, presets.get)
 
         for preset, run_settings, run_jobs in runs:
-            blocked = start_blocker(
-                run_settings,
-                run_jobs,
-                ltx_ready=self._settings_panel.ltx_unavailable_reason_for(run_settings) is None,
-                ltx_runs_on_this_pc=self._settings_panel.ltx_runs_on_this_pc(),
-                ltx_downloadable=self._ltx_models.state.downloadable,
-                dlss5_installed=self._dlss5_runtime.installed,
-                ltx_license=lambda run_settings=run_settings: read_ltx_license(self._ltx_models.directory, run_settings),
-            )
-            if blocked is not None and preset is not None and blocked.block is StartBlock.OFFER_LTX_TRIAL:
-                # The trial switch belongs to the settings panel; a saved preset cannot take the offer.
-                blocked = StartBlocked(StartBlock.INVALID, (t("error_preset_needs_ltx_license", preset=preset),))
+            blocked = self._run_blocker(preset, run_settings, run_jobs)
             if blocked is not None:
                 self._resolve_start_block(blocked, run_settings)
                 return
@@ -716,6 +708,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._log_panel.info(f"Files queued: {len(jobs)}")
 
         self._processing_start_time = time.time()
+        self._run_settings, self._run_presets = settings, presets
         self._processor.start(
             self._queue_panel.job_queue,
             settings,
@@ -725,6 +718,49 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         )
         self._update_video_player_button_state()
                 
+    def _run_blocker(self, preset: str | None, run_settings: AppSettings, run_jobs: list) -> StartBlocked | None:
+        """What stops ``run_jobs`` from running with ``preset`` (None: the settings panel's), see ``start_blocker``."""
+        blocked = start_blocker(
+            run_settings,
+            run_jobs,
+            ltx_ready=self._settings_panel.ltx_unavailable_reason_for(run_settings) is None,
+            ltx_runs_on_this_pc=self._settings_panel.ltx_runs_on_this_pc(),
+            ltx_downloadable=self._ltx_models.state.downloadable,
+            dlss5_installed=self._dlss5_runtime.installed,
+            ltx_license=lambda: read_ltx_license(self._ltx_models.directory, run_settings),
+        )
+        if blocked is not None and preset is not None and blocked.block is StartBlock.OFFER_LTX_TRIAL:
+            # The trial switch belongs to the settings panel; a saved preset cannot take the offer.
+            blocked = StartBlocked(StartBlock.INVALID, (t("error_preset_needs_ltx_license", preset=preset),))
+        return blocked
+
+    def _preset_usable_now(self, jobs: list, preset: str | None) -> bool:
+        """While the queue runs, waiting videos take ``preset`` only when it passes the Start checks; a refusal is
+        shown. A preset made after Start is frozen for the run here."""
+        if self._processor is None or not self._processor.is_running():
+            return True
+        if preset is not None and preset not in self._run_presets:
+            fitted = self._presets_for_this_gpu().get(preset)
+            if fitted is not None:
+                self._run_presets[preset] = fitted
+        preset, run_settings = job_settings(self._run_settings, preset, self._run_presets.get)
+        blocked = self._run_blocker(preset, run_settings, jobs)
+        if blocked is None:
+            return True
+        from tkinter import messagebox
+
+        match blocked.block:
+            case StartBlock.INVALID:
+                reasons = blocked.errors
+            case StartBlock.LTX_LOCKED:
+                reasons = (t("ltx_blocked_text"),)
+            case _:
+                reasons = (t("error_preset_needs_stop"),)
+        message = "\n".join(reasons)
+        self._log_panel.error(message)
+        messagebox.showerror(t("queue_preset"), message, parent=self)
+        return False
+
     def _resolve_start_block(self, blocked: StartBlocked, settings: AppSettings) -> None:
         from tkinter import messagebox
 

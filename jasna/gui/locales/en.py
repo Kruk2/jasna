@@ -54,6 +54,7 @@ EN = {
         "queue_preset_current": "Current settings",
         "tip_queue_preset": "Settings for this video. Current settings follows the panel on the right. A preset uses its last saved values, whatever the panel shows.",
         "error_preset_needs_ltx_license": "The preset \"{preset}\" uses LTX, but LTX has no license on this PC. Pick another preset for those videos.",
+        "error_preset_needs_stop": "This preset needs a download or the LTX trial first. Stop the queue, pick it again and press ▶.",
         "player_detection_model": "Detection model",
         "player_detection_threshold": "Detection threshold",
         "player_secondary": "Secondary restoration",

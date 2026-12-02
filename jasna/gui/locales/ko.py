@@ -54,6 +54,7 @@ KO = {
         "queue_preset_current": "현재 설정",
         "tip_queue_preset": "이 비디오에 쓸 설정입니다. \"현재 설정\"은 오른쪽 패널을 따릅니다. 프리셋을 고르면 패널과 상관없이 마지막으로 저장한 값을 씁니다.",
         "error_preset_needs_ltx_license": "프리셋 \"{preset}\"은(는) LTX를 쓰지만 이 PC의 LTX에는 라이선스가 없습니다. 해당 비디오에는 다른 프리셋을 고르세요.",
+        "error_preset_needs_stop": "이 프리셋은 먼저 다운로드나 LTX 체험이 필요합니다. 대기열을 멈추고 다시 고른 뒤 ▶를 누르세요.",
         "player_detection_model": "감지 모델",
         "player_detection_threshold": "감지 임계값",
         "player_secondary": "2차 복원",

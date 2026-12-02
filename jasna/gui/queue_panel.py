@@ -1,6 +1,7 @@
 """Queue panel - left side job list management."""
 
 import logging
+from collections.abc import Callable
 from typing import Iterable
 
 import customtkinter as ctk
@@ -61,6 +62,7 @@ class QueuePanel(ctk.CTkFrame):
         self._on_edit_segments: callable = None
         self._on_show_history: callable = None
         self._preset_names: list[str] = []
+        self._preset_check: Callable[[list[JobItem], str | None], bool] = lambda _jobs, _preset: True
         
         self._build_toolbar()
         self._build_list_area()
@@ -411,8 +413,12 @@ class QueuePanel(ctk.CTkFrame):
             logger.info("%d queued videos use the current settings again: their preset is gone", len(orphaned))
         return len(orphaned)
 
+    def set_preset_check(self, check: Callable[[list[JobItem], str | None], bool]) -> None:
+        """``check(jobs, preset)`` says whether waiting ``jobs`` may take ``preset``; it explains a refusal itself."""
+        self._preset_check = check
+
     def _set_job_preset(self, job: JobItem, preset: str | None) -> None:
-        pinned = job.status is JobStatus.PENDING and job.try_set_preset(preset)
+        pinned = job.status is JobStatus.PENDING and self._preset_check([job], preset) and job.try_set_preset(preset)
         index = self._queue.index_of(job.id)
         widget = None if index is None else self._job_widgets[index]
         if widget is not None:
@@ -421,6 +427,8 @@ class QueuePanel(ctk.CTkFrame):
             self._on_jobs_changed()
 
     def _set_pending_presets(self, preset: str | None) -> None:
+        if not self._preset_check([job for job in self._queue if job.status is JobStatus.PENDING], preset):
+            return
         for job, widget in zip(self._queue, self._job_widgets):
             if job.status is JobStatus.PENDING and job.try_set_preset(preset) and widget is not None:
                 widget.set_preset(preset, editable=True)

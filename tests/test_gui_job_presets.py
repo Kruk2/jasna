@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import threading
 from dataclasses import replace
 from pathlib import Path
+from tkinter import messagebox
 
 import pytest
 
 from jasna.accelerator import AcceleratorVendor
-from jasna.gui import preset_bar
+from jasna.gui import engine_preflight, preset_bar
+from jasna.gui.engine_preflight import EnginePreflightResult
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.job_list_item import shorten_to_width
 from jasna.gui.locales import t
@@ -146,6 +149,40 @@ def test_deleting_a_preset_moves_its_videos_back_to_the_current_settings(jasna_a
     assert [job.preset for job in jasna_app._queue_panel.get_jobs()] == [None]
     assert [job.preset for job in load_queue()] == [None]
     assert jasna_app._queue_panel._job_widgets[0]._preset_menu.cget("values") == [t("queue_preset_current"), "Default"]
+
+
+def test_a_preset_picked_while_the_queue_runs_must_pass_the_start_checks(
+    jasna_app, fake_job_pipelines, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(engine_preflight, "run_engine_preflight", lambda _settings: EnginePreflightResult(requirements=()))
+    errors: list[str] = []
+    monkeypatch.setattr(messagebox, "showerror", lambda _title, message, **_kwargs: errors.append(message))
+    jasna_app._preset_manager.create_preset("Broken", AppSettings(post_export_action="command", post_export_command=""))
+    jasna_app._preset_manager.create_preset("Night", NIGHT)
+    jasna_app._offer_presets()
+    started, release = threading.Event(), threading.Event()
+
+    def restore(_pipeline):
+        started.set()
+        release.wait(5)
+
+    fake_job_pipelines.restore = restore
+    for name in ("a.mp4", "b.mp4"):
+        (tmp_path / name).write_bytes(b"")
+    jasna_app._queue_panel.add_jobs(JobItem(path=tmp_path / name) for name in ("a.mp4", "b.mp4"))
+    jasna_app._on_start()
+    assert started.wait(5)
+    waiting, row = jasna_app._queue_panel.get_jobs()[1], jasna_app._queue_panel._job_widgets[1]
+
+    try:
+        row._preset_menu._dropdown_callback("Broken")
+        assert (waiting.preset, row._preset_menu.get()) == (None, t("queue_preset_current"))
+        assert errors == [t("error_post_export_command_required")]
+        row._preset_menu._dropdown_callback("Night")
+        assert waiting.preset == "Night"
+    finally:
+        release.set()
+        jasna_app._processor.join()
 
 
 SAVED_FOR_ANOTHER_GPU = AppSettings(
