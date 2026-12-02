@@ -71,6 +71,7 @@ def test_video_session_config_keeps_only_denoise_for_ltx_routing() -> None:
     settings = replace(
         AppSettings(),
         restoration_model="ltx",
+        ltx_auto_split=False,
         secondary_restoration="tvai",
         tvai_denoise=True,
         denoise_strength="high",
@@ -83,6 +84,13 @@ def test_video_session_config_keeps_only_denoise_for_ltx_routing() -> None:
     assert (standard.secondary_restoration, standard.tvai_denoise, standard.denoise_strength) == ("tvai", True, "high")
     routing = gui_session_config(replace(settings, ltx_auto_split=True))
     assert (routing.secondary_restoration, routing.tvai_denoise, routing.denoise_strength) == ("none", False, "high")
+
+
+@pytest.mark.parametrize(("routing", "percent"), [(True, 10.0), (False, None)])
+def test_ltx_jobs_route_small_mosaics_unless_turned_off(routing, percent) -> None:
+    settings = AppSettings(restoration_model="ltx") if routing else AppSettings(restoration_model="ltx", ltx_auto_split=False)
+
+    assert gui_session_config(settings).ltx_auto_split_percent == percent
 
 
 def test_video_session_config_without_a_restoration_model_drops_its_restoration_extras() -> None:

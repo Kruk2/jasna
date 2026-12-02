@@ -100,7 +100,7 @@ def _session_config_from_args(
         ltx_vae_encoder=str(args.ltx_vae_encoder),
         ltx_vae_decoder=str(args.ltx_vae_decoder),
         ltx_trial=bool(args.ltx_trial),
-        ltx_auto_split_percent=args.ltx_auto_split,
+        ltx_auto_split_percent=args.ltx_auto_split or None,
         compile_basicvsrpp=bool(args.compile_basicvsrpp),
         max_clip_size=int(args.max_clip_size),
         temporal_overlap=int(args.temporal_overlap),
@@ -433,7 +433,7 @@ def _reject_options_of_other_restoration_backend(
     parser: argparse.ArgumentParser, args: argparse.Namespace, restoration_backend: str, *, routing: bool
 ) -> None:
     ltx_only = (LTX_ONLY_ARG_DESTS, "ltx-basic, ltx, ltx-4step, ltx-8step or ltx-undistilled")
-    basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp or --ltx-auto-split")
+    basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp, or LTX without --ltx-auto-split 0")
     restoration_only = (RESTORATION_ONLY_ARG_DESTS, "basicvsrpp or an LTX model")
     foreign = {
         "basicvsrpp": [ltx_only],
@@ -527,9 +527,9 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     ):
         parser.error("--output must not be the --input file")
     segments_spec = str(args.segments).strip()
-    routing = args.ltx_auto_split is not None
-    if routing and not 0 < args.ltx_auto_split <= 100:
-        parser.error("--ltx-auto-split must be a percentage above 0 and at most 100")
+    routing = args.ltx_auto_split != 0
+    if not 0 <= args.ltx_auto_split <= 100:
+        parser.error("--ltx-auto-split must be a percentage from 0 to 100; 0 turns it off")
     if segments_spec:
         if is_streaming:
             parser.error("--segments cannot be combined with --stream")
@@ -569,7 +569,7 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
             if "secondary_restoration" in unsupported:
                 parser.error(f"{model_option} does not support --secondary-restoration {args.secondary_restoration}")
             if "denoise_strength" in unsupported:
-                parser.error(f"{model_option} supports --denoise only with --ltx-auto-split")
+                parser.error(f"{model_option} does not support --denoise with --ltx-auto-split 0")
         _reject_options_of_other_restoration_backend(parser, args, restoration_backend, routing=routing)
 
     return _CliPaths(input_video, output_video, lut_arg or None, input_is_image, input_is_dir)

@@ -77,9 +77,10 @@ CLI_HELP: dict[str, str] = {
         "(default: %(default)s)"
     ),
     "ltx_auto_split": (
-        "ltx: restore only mosaics at least PERCENT of the video height with LTX and smaller "
-        "ones with the faster BasicVSR++ (10 is a good start). Each mosaic is judged by its biggest size "
-        "while it is on screen. --denoise applies to the small ones; secondary restoration does not."
+        "ltx: restore mosaics smaller than PERCENT of the video height with the faster BasicVSR++ and "
+        "only bigger ones with LTX. Each mosaic is judged by its biggest size while it is on screen. "
+        "0 restores every mosaic with LTX. --denoise applies to the small ones; secondary restoration "
+        "does not. (default: %(default)s)"
     ),
     "ltx_large_canvas": (
         "ltx: restore large mosaics at 768 px instead of 512 px. More detail; most videos have some, "

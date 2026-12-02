@@ -6,6 +6,7 @@ from typing import get_args
 from jasna import __version__
 from jasna.cli_help import CLI_HELP
 from jasna.session_config import (
+    LTX_AUTO_DEFAULT_PERCENT,
     DEFAULT_DEINTERLACE,
     DEFAULT_RETARGET_HIGH_FPS,
     DeinterlaceName,
@@ -172,7 +173,7 @@ def build_parser() -> argparse.ArgumentParser:
     restoration.add_argument(
         "--ltx-auto-split",
         type=float,
-        default=None,
+        default=float(LTX_AUTO_DEFAULT_PERCENT),
         metavar="PERCENT",
         help=CLI_HELP["ltx_auto_split"],
     )

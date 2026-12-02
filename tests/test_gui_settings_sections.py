@@ -418,6 +418,8 @@ def test_ltx_hides_standard_only_settings_and_restores_them(panel_factory) -> No
     _select_ltx(panel)
 
     assert panel.get_settings().restoration_model == "ltx"
+    assert _shown(clip_row) and _shown(overlap_row)  # small mosaics still go to BasicVSR++
+    _widget(panel, "ltx_auto_split")._toggle()
     assert _shown(processing) and _shown(_widget(panel, "fp16_mode").master)
     assert not _shown(clip_row) and not _shown(overlap_row)
     assert not _shown(_widget(panel, "compile_basicvsrpp").master)
@@ -814,7 +816,7 @@ def test_the_gpus_detection_batch_size_does_not_mark_the_preset_modified(panel_f
     assert _preset_label(panel) == "🔒 Default"
 
 
-@pytest.mark.parametrize("key", ["frame_generation", "ltx_auto_split_percent", "image_restore_download_btn"])
+@pytest.mark.parametrize("key", ["frame_generation", "image_restore_download_btn"])
 def test_finishing_a_run_keeps_locked_settings_locked(panel_factory, monkeypatch, key) -> None:
     monkeypatch.setattr("jasna.restorer.sd15_download.bundle_present", lambda _directory: True)
     panel = panel_factory()
@@ -824,6 +826,17 @@ def test_finishing_a_run_keeps_locked_settings_locked(panel_factory, monkeypatch
     panel.set_enabled(True)
 
     assert _widget(panel, key).cget("state") == "disabled"
+
+
+def test_finishing_a_run_keeps_the_percent_of_turned_off_routing_locked(panel_factory) -> None:
+    panel = panel_factory()
+    _widget(panel, "ltx_auto_split")._toggle()
+
+    panel.set_enabled(False)
+    panel.set_enabled(True)
+
+    assert panel.get_settings().ltx_auto_split is False
+    assert _widget(panel, "ltx_auto_split_percent").cget("state") == "disabled"
 
 
 def _change_like_a_user(widget) -> None:

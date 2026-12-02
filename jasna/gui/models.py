@@ -196,7 +196,7 @@ class AppSettings:
     ltx_large_canvas: bool = False
     ltx_overlap: int = LTX_DEFAULT_OVERLAP
     ltx_trial: bool = False
-    ltx_auto_split: bool = False
+    ltx_auto_split: bool = True
     ltx_auto_split_percent: int = LTX_AUTO_DEFAULT_PERCENT
     ltx_vae_encoder: str = "auto"  # auto, full, half, max
     ltx_vae_decoder: str = "auto"  # auto, full, half, max

@@ -84,6 +84,14 @@ def test_ltx_auto_split_runs_the_whole_video_with_fmp4_and_the_options_of_its_sm
     )
 
 
+@pytest.mark.parametrize(("args", "percent"), [((), 10.0), (("--ltx-auto-split", "25"), 25.0), (("--ltx-auto-split", "0"), None)])
+def test_ltx_routes_small_mosaics_to_basicvsrpp_unless_turned_off(tmp_path, args, percent):
+    with _ltx_installed():
+        pipeline_cls = run_cli(cli_args(tmp_path, "--restoration-model-name", "ltx", *args))
+
+    assert pipeline_cls.call_args.kwargs["config"].ltx_auto_split_percent == percent
+
+
 def test_ltx_passes_rtx_super_res_without_auto_split(tmp_path):
     with _ltx_installed():
         pipeline_cls = run_cli(cli_args(
@@ -146,9 +154,9 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
         (["--segments", "1-2", "--codec", "av1"], (), "with --segments output codec must match input; pass --codec h264"),
         (["--segments", "1-2", "--codec", "hevc"], (), "with --segments output codec must match input; pass --codec h264"),
         (["--segments", "1-2", "--codec=hevc"], (), "with --segments output codec must match input; pass --codec h264"),
-        (["--ltx-auto-split", "10"], (), f"--ltx-auto-split {LTX_NEEDED}"),
-        (["--restoration-model-name", "ltx", "--ltx-auto-split", "0"], (),
-         "--ltx-auto-split must be a percentage above 0 and at most 100"),
+        (["--ltx-auto-split", "5"], (), f"--ltx-auto-split {LTX_NEEDED}"),
+        (["--restoration-model-name", "ltx", "--ltx-auto-split", "-1"], (),
+         "--ltx-auto-split must be a percentage from 0 to 100; 0 turns it off"),
         (["--ltx-trial"], (), f"--ltx-trial {LTX_NEEDED}"),
         (["--ltx-fast"], (), LTX_NEEDED),
         (["--ltx-large-canvas"], (), LTX_NEEDED),
@@ -157,10 +165,10 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
         (["--ltx-vae-decoder", "half"], (), LTX_NEEDED),
         (["--restoration-model-name", "ltx", "--ltx-vae-decoder", "quarter"], (), "argument --ltx-vae-decoder: invalid choice"),
         (["--ltx-seed", "7"], (), LTX_NEEDED),
-        (["--restoration-model-name", "ltx", "--no-compile-basicvsrpp"], (),
-         "--compile-basicvsrpp needs --restoration-model-name basicvsrpp or --ltx-auto-split"),
-        (["--restoration-model-name", "ltx-undistilled", "--no-compile-basicvsrpp"], (),
-         "--compile-basicvsrpp needs --restoration-model-name basicvsrpp or --ltx-auto-split"),
+        (["--restoration-model-name", "ltx", "--ltx-auto-split", "0", "--no-compile-basicvsrpp"], (),
+         "--compile-basicvsrpp needs --restoration-model-name basicvsrpp, or LTX without --ltx-auto-split 0"),
+        (["--restoration-model-name", "ltx-undistilled", "--ltx-auto-split", "0", "--no-compile-basicvsrpp"], (),
+         "--compile-basicvsrpp needs --restoration-model-name basicvsrpp, or LTX without --ltx-auto-split 0"),
         (["--stream", "--restoration-model-name", "ltx"], (), "--restoration-model-name ltx does not support --stream"),
         (["--stream", "--restoration-model-name", "none"], (), "--restoration-model-name none does not support --stream"),
         (["--restoration-model-name", "none", "--segments", "1-2"], (), "--segments needs a restoration model"),
@@ -275,8 +283,8 @@ def test_ltx_on_an_old_linux_kernel_is_a_usage_error(tmp_path, capsys, model):
 @pytest.mark.parametrize(
     ("args", "missing", "error"),
     [
-        (["--restoration-model-name", "ltx-undistilled", "--denoise", "low"], (),
-         "--restoration-model-name ltx-undistilled supports --denoise only with --ltx-auto-split"),
+        (["--restoration-model-name", "ltx-undistilled", "--ltx-auto-split", "0", "--denoise", "low"], (),
+         "--restoration-model-name ltx-undistilled does not support --denoise with --ltx-auto-split 0"),
         (["--restoration-model-name", "ltx", "--ltx-auto-split", "10", "--secondary-restoration", "unet-4x"], (),
          "--restoration-model-name ltx does not support --secondary-restoration unet-4x"),
         ([], ("--input",), "input not found"),
