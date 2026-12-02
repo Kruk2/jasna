@@ -79,6 +79,25 @@ $env:TEMP = 'Z:\Temp'
 | `--min-detection-duration` | `2` | 丢弃持续少于 N 帧的检测（视为误检，相应帧保持原样）。`0` 表示禁用。 |
 | `--scene-detection` | 开 | 检测硬切镜头并在切换点结束所有跟踪中的马赛克片段，使片段不会跨越两个镜头。使用 `--no-scene-detection` 关闭。 |
 
+### 只查找马赛克，不修复
+
+`--scan-output` 只查找马赛克，并把位置写入 JSON 文件，不做修复。它用你的检测模型和
+`--detection-score-threshold` 每秒检查一帧，与 `--ltx-auto-split` 使用的扫描相同。
+
+```bash
+jasna --input video.mp4 --scan-output video.scan.json
+```
+
+文件包含：`jasna`（版本）、`input`、`duration`、`fps`、`width`、`height`、
+`detection_model`、`detection_score_threshold`、`interval`（检查间隔，秒）、
+`samples`（每个检查帧的时间 `t`、最高 `score`，以及最大马赛克的 `size`，即占视频高度的比例，VR 为单眼高度）
+和 `ranges`（以秒为单位的 `start` 和 `end`，与 `--segments` 的格式相同，以及 `max_size`）。
+低于阈值的样本也会保留，因此无需重新扫描就能试用其他阈值。
+
+当 `--input` 是文件夹时，`--scan-output` 也是文件夹，每个视频写一个
+`<视频名>.scan.json`；图片会被跳过。不能与 `--output` 或 `--codec`、`--segments`、
+`--restoration-model-name` 等修复选项一起使用。
+
 ## 二次修复
 
 | 选项 | 默认值 | 说明 |

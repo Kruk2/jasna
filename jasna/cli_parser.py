@@ -89,6 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
             CLI_HELP["output_pattern"]
         ),
     )
+    parser.add_argument("--scan-output", type=str, default=None, help=CLI_HELP["scan_output"])
     parser.add_argument(
         "--working-directory",
         type=str,

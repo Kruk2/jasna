@@ -82,6 +82,27 @@ $env:TEMP = 'Z:\Temp'
 | `--min-detection-duration` | `2` | N フレーム未満の検出を誤検出として破棄します（該当フレームは未処理のまま）。`0` で無効。 |
 | `--scene-detection` | オン | ハードカット（シーン切り替え）を検出し、その位置で追跡中のモザイククリップをすべて終了します。クリップが 2 つのショットにまたがりません。`--no-scene-detection` で無効化。 |
 
+### 復元せずにモザイクを探す
+
+`--scan-output` はモザイクを探して、その位置を JSON ファイルに書くだけです。
+復元はしません。検出モデルと `--detection-score-threshold` で 1 秒に 1 フレームを
+調べます。`--ltx-auto-split` と同じスキャンです。
+
+```bash
+jasna --input video.mp4 --scan-output video.scan.json
+```
+
+ファイルの中身：`jasna`（バージョン）、`input`、`duration`、`fps`、`width`、`height`、
+`detection_model`、`detection_score_threshold`、`interval`（調べる間隔、秒）、
+`samples`（調べた各フレームの時刻 `t`、最高の `score`、最大のモザイクの `size`
+（動画の高さに対する割合、VR は片目の高さ））、`ranges`（`--segments` と同じ秒単位の `start` と `end`、
+および `max_size`）。しきい値より低いサンプルも残るので、スキャンし直さずに別の
+しきい値を試せます。
+
+`--input` がフォルダーのときは `--scan-output` もフォルダーで、動画ごとに
+`<動画名>.scan.json` を書きます。画像は飛ばします。`--output` や、`--codec`、
+`--segments`、`--restoration-model-name` などの復元用オプションとは併用できません。
+
 ## 二次復元
 
 | オプション | デフォルト | 説明 |

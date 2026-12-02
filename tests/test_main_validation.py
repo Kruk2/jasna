@@ -1,4 +1,5 @@
 import argparse
+import json
 import re
 from contextlib import contextmanager
 from pathlib import Path
@@ -430,3 +431,56 @@ def test_frame_generation_on_an_older_gpu_is_a_usage_error(tmp_path, capsys):
 
     assert exit_info.value.code == 2
     assert "Frame generation needs an NVIDIA RTX 40-series or newer GPU" in capsys.readouterr().err
+
+
+def _scan_args(tmp_path, *extra):
+    source, detector = tmp_path / "in.mp4", tmp_path / "det.onnx"
+    source.touch()
+    detector.touch()
+    return ["--input", str(source), "--detection-model-path", str(detector), *extra]
+
+
+def test_scan_output_writes_the_scan_and_restores_nothing(tmp_path):
+    from jasna.mosaic_scan import MosaicSamples
+
+    samples = MosaicSamples(times=(0.0, 1.0, 2.0), scores=(0.1, 0.9, 0.1), sizes=(0.0, 0.25, 0.0), stride=1.0)
+    with (
+        _h264_source(),
+        patch("jasna.mosaic.detection_registry.build_detection_model"),
+        patch("jasna.mosaic_scan.scan_mosaic_sizes", return_value=samples),
+    ):
+        pipeline_cls = run_cli(_scan_args(tmp_path, "--scan-output", str(tmp_path / "scan.json"),
+                                          "--detection-score-threshold", "0.5"))
+
+    report = json.loads((tmp_path / "scan.json").read_text(encoding="utf-8"))
+    assert pipeline_cls.call_count == 0
+    assert (report["width"], report["detection_score_threshold"]) == (H264_SOURCE.video_width, 0.5)
+    assert report["ranges"] == [{"start": 0.5, "end": 2.5, "max_size": 0.25}]
+
+
+@pytest.mark.parametrize(
+    ("args", "error"),
+    [
+        (["--output", "out.mkv"], "--scan-output only scans and writes no video; leave out --output"),
+        (["--restoration-model-name", "ltx"], "--restoration-model-name does not work with --scan-output"),
+        (["--segments", "1-2"], "--segments does not work with --scan-output"),
+        (["--stream"], "--stream does not work with --scan-output"),
+        (["--codec", "h264"], "--codec does not work with --scan-output"),
+        (["--upscale", "span"], "--upscale does not work with --scan-output"),
+    ],
+)
+def test_scan_output_refuses_restoration_options(tmp_path, capsys, args, error):
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(_scan_args(tmp_path, "--scan-output", str(tmp_path / "scan.json"), *args))
+
+    assert exit_info.value.code == 2
+    assert error in capsys.readouterr().err
+
+
+def test_scan_output_needs_a_video_not_an_image(tmp_path, capsys):
+    image = tmp_path / "in.png"
+    image.touch()
+    with pytest.raises(SystemExit):
+        run_cli(["--input", str(image), "--scan-output", str(tmp_path / "scan.json")])
+
+    assert "--input must be a video or a folder" in capsys.readouterr().err

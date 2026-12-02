@@ -443,10 +443,16 @@ def _reject_options_of_other_restoration_backend(
         "none": [ltx_only, basicvsrpp_only, restoration_only],
     }[restoration_backend]
     for foreign_dests, needed in foreign:
-        for dest in foreign_dests:
-            if getattr(args, dest) != parser.get_default(dest):
-                option = "--" + dest.replace("_", "-")
-                parser.error(f"{option} needs --restoration-model-name {needed}")
+        _reject_given_options(parser, args, foreign_dests, f"needs --restoration-model-name {needed}")
+
+
+def _reject_given_options(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, dests: tuple[str, ...], problem: str
+) -> None:
+    """A usage error ``--option problem`` for the first of ``dests`` given on the command line."""
+    for dest in dests:
+        if getattr(args, dest) != parser.get_default(dest):
+            parser.error(f"--{dest.replace('_', '-')} {problem}")
 
 
 _NEEDS_A_FILE_OUTPUT = (
@@ -455,11 +461,11 @@ _NEEDS_A_FILE_OUTPUT = (
 )
 """Options that need a video file; Y4M to stdout is raw video without a container."""
 
-
-def _reject_options_needing_a_file(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    for dest in _NEEDS_A_FILE_OUTPUT:
-        if getattr(args, dest) != parser.get_default(dest):
-            parser.error(f"--{dest.replace('_', '-')} needs a video file; it does not work with --output -")
+_RESTORES_VIDEO = (
+    "stream", "segments", "ltx_auto_split", "restoration_model_name", "upscale", "frame_generation", "codec",
+    "video_encoder", "cq", "encoder_settings", "lut", "sharpen", "fmp4", "post_export_video_command",
+)
+"""Options of a restoration, which ``--scan-output`` does not run."""
 
 
 @dataclass(frozen=True)
@@ -473,6 +479,11 @@ class _CliPaths:
 
 def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> _CliPaths:
     """Option checks that need no GPU or runtime setup; each mistake is a usage error."""
+    scanning = args.scan_output is not None
+    if scanning:
+        if args.output is not None:
+            parser.error("--scan-output only scans and writes no video; leave out --output")
+        _reject_given_options(parser, args, _RESTORES_VIDEO, "does not work with --scan-output, which only scans")
     is_streaming = bool(args.stream)
     if is_streaming and args.retarget_high_fps == "on":
         parser.error("--retarget-high-fps on is only supported for offline exports")
@@ -487,7 +498,7 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         validate_post_export_action(str(args.post_export_action), str(args.post_export_command))
     if args.input is None and not is_streaming:
         parser.error("--input is required when not using --benchmark or --stream")
-    if args.output is None and not is_streaming:
+    if args.output is None and not is_streaming and not scanning:
         parser.error("--output is required when not using --benchmark or --stream")
 
     input_video = Path(args.input) if args.input else None
@@ -504,7 +515,12 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     if output_video == STDOUT_OUTPUT:
         if input_is_image or input_is_dir:
             parser.error("--output - writes one video to stdout; --input must be a video file")
-        _reject_options_needing_a_file(parser, args)
+        _reject_given_options(parser, args, _NEEDS_A_FILE_OUTPUT, "needs a video file; it does not work with --output -")
+    if scanning:
+        if input_is_image:
+            parser.error("--scan-output scans videos; --input must be a video or a folder")
+        if not input_is_dir and path_collision_key(Path(args.scan_output)) == path_collision_key(input_video):
+            parser.error("--scan-output must not be the --input file")
     if (
         input_video is not None and output_video is not None and not input_is_dir
         and path_collision_key(output_video) == path_collision_key(input_video)
@@ -569,6 +585,89 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         _reject_options_of_other_restoration_backend(parser, args, restoration_backend, auto_split=auto_split)
 
     return _CliPaths(input_video, output_video, lut_arg or None, input_is_image, input_is_dir)
+
+
+def _detection_model(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[str, Path, float]:
+    """The detection model's name, weights and score threshold; a missing model is a usage error."""
+    from jasna.mosaic.detection_registry import (
+        coerce_detection_model_name,
+        discover_available_detection_models,
+        resolve_detection_model,
+    )
+
+    with _usage_errors(parser):
+        if not str(args.detection_model_path).strip():
+            available = discover_available_detection_models()
+            requested = coerce_detection_model_name(str(args.detection_model))
+            if available and requested not in available:
+                print(f"Warning: detection model '{requested}' not found in model_weights/. Available: {', '.join(available)}")
+        return resolve_detection_model(
+            str(args.detection_model), str(args.detection_model_path), args.detection_score_threshold
+        )
+
+
+def _scan_videos(parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths) -> None:
+    """--scan-output: write each video's mosaic scan as JSON; nothing is restored."""
+    import json
+
+    import torch
+
+    from jasna import __version__
+    from jasna.accelerator import AcceleratorVendor, device_context
+    from jasna.media.media_files import classify_folder
+    from jasna.media.probe import restoration_metadata
+    from jasna.mosaic_scan import scan_report
+    from jasna.session_factory import RestorationSession, scan_video
+
+    scan_output = Path(args.scan_output)
+    if paths.input_is_dir:
+        videos = classify_folder(paths.input)[1]
+        if not videos:
+            parser.error(f"No video files found in folder: {paths.input}")
+        if scan_output.is_file():
+            parser.error(f"--scan-output must be a folder when --input is a folder (got existing file: {scan_output})")
+        scan_output.mkdir(parents=True, exist_ok=True)
+        jobs = [(video, scan_output / f"{video.name}.scan.json") for video in videos]
+    else:
+        jobs = [(paths.input, scan_output)]
+    detection_model_name, detection_model_path, detection_score_threshold = _detection_model(parser, args)
+    with _usage_errors(parser):
+        config = _session_config_from_args(
+            args,
+            codec=DEFAULT_CODEC,
+            encoder_vendor=AcceleratorVendor.CPU,
+            encoder_settings={},
+            detection_model_name=detection_model_name,
+            detection_model_path=detection_model_path,
+            detection_score_threshold=detection_score_threshold,
+            restoration_model_path=default_restoration_model_path("basicvsrpp"),
+            lut_path=None,
+        )
+    with device_context(config.device):
+        session = RestorationSession(device=torch.device(config.device), restoration_pipeline=None, log_callback=None)
+        try:
+            for index, (video, report_path) in enumerate(jobs, start=1):
+                if paths.input_is_dir:
+                    print(f"[{index}/{len(jobs)}] Scanning {video.name} -> {report_path.name}")
+                try:
+                    metadata = restoration_metadata(str(video), config.deinterlace)
+                    samples = scan_video(config, session, video, metadata, on_progress=lambda _fraction: None)
+                except UnsupportedVideoError as e:
+                    print(f"Error processing {video.name}: {e}")
+                    if not paths.input_is_dir:
+                        sys.exit(1)
+                    continue
+                report = scan_report(
+                    samples,
+                    metadata,
+                    version=__version__,
+                    input_path=str(video),
+                    detection_model=config.detection_model_name,
+                    threshold=config.detection_score_threshold,
+                )
+                report_path.write_text(json.dumps(report, indent=1), encoding="utf-8")
+        finally:
+            session.close()
 
 
 def _stop_like_ctrl_c(signum, frame) -> None:
@@ -646,6 +745,11 @@ def _main() -> None:
         if not supports_frame_generation(args.device):
             parser.error(FRAME_GENERATION_NEEDS_RTX_40)
 
+    if args.scan_output is not None:
+        _scan_videos(parser, args, paths)
+        _run_post_export_action()
+        return
+
     folder_images: list[Path] = []
     folder_videos: list[Path] = []
     folder_output_dir: Path | None = None
@@ -666,22 +770,7 @@ def _main() -> None:
         _run_post_export_action()
         return
 
-    from jasna.mosaic.detection_registry import (
-        coerce_detection_model_name,
-        discover_available_detection_models,
-        resolve_detection_model,
-    )
-
-    with _usage_errors(parser):
-        if not str(args.detection_model_path).strip():
-            available = discover_available_detection_models()
-            requested = coerce_detection_model_name(str(args.detection_model))
-            if available and requested not in available:
-                print(f"Warning: detection model '{requested}' not found in model_weights/. Available: {', '.join(available)}")
-        detection_model_name, detection_model_path, detection_score_threshold = resolve_detection_model(
-            str(args.detection_model), str(args.detection_model_path), args.detection_score_threshold
-        )
-
+    detection_model_name, detection_model_path, detection_score_threshold = _detection_model(parser, args)
     restoration_model_path = None if restoration_backend == "none" else Path(
         args.restoration_model_path or default_restoration_model_path(restoration_backend)
     )

@@ -9,7 +9,15 @@ import numpy as np
 
 from jasna.gui.mosaic_scan import MosaicScanResult, _ScanTensorCollector
 from jasna.media.splice import KeyframeIndex, build_splice_plan
-from jasna.mosaic_scan import ltx_auto_segments, mosaic_boxes, mosaic_sizes, scan_sample_stride, segments_from_scores
+from jasna.mosaic_scan import (
+    MosaicSamples,
+    ltx_auto_segments,
+    mosaic_boxes,
+    mosaic_sizes,
+    scan_report,
+    scan_sample_stride,
+    segments_from_scores,
+)
 from jasna.gui.segment_editor_state import SegmentEditorState
 from jasna.segments import SegmentRange, SegmentRestoration
 
@@ -271,4 +279,36 @@ def test_scan_batches_time_each_frame_and_drop_the_padding():
     assert scanned == [
         ([1.0, 2.0, 3.0], [0.0, 1.0, 2.0], (3, *SCAN_MASK_HW)),
         ([4.0, 5.0], [3.0, 4.0], (2, *SCAN_MASK_HW)),
+    ]
+
+
+def test_scan_report_keeps_every_sample_and_merges_hits_into_ranges():
+    samples = MosaicSamples(
+        times=(0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0),
+        scores=(0.1, 0.9, 0.8, 0.2, 0.1, 0.95, 0.1),
+        sizes=(0.0, 0.12345, 0.3, 0.0, 0.0, 0.2, 0.0),
+        stride=1.0,
+    )
+    metadata = video_metadata(fps=30, num_frames=300, video_width=1920, video_height=1080)
+
+    report = scan_report(
+        samples, metadata, version="1.2.3", input_path="in.mp4", detection_model="rfdetr-v6", threshold=0.5
+    )
+
+    assert {key: value for key, value in report.items() if key not in ("samples", "ranges")} == {
+        "jasna": "1.2.3",
+        "input": "in.mp4",
+        "duration": 10.0,
+        "fps": 30.0,
+        "width": 1920,
+        "height": 1080,
+        "detection_model": "rfdetr-v6",
+        "detection_score_threshold": 0.5,
+        "interval": 1.0,
+    }
+    assert report["samples"][1] == {"t": 1.0, "score": 0.9, "size": 0.123}
+    assert len(report["samples"]) == 7
+    assert report["ranges"] == [
+        {"start": 0.5, "end": 3.5, "max_size": 0.3},
+        {"start": 4.5, "end": 6.5, "max_size": 0.2},
     ]

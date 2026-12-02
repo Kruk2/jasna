@@ -82,6 +82,27 @@ The `--ltx-*` options need `--restoration-model-name ltx-basic`, `ltx`, `ltx-4st
 | `--min-detection-duration` | `2` | Drop detections shorter than N frames as false positives; those frames stay unrestored. `0` disables. |
 | `--scene-detection` | on | Detect hard scene cuts and end all tracked mosaic clips at the cut, so no clip spans two shots. Disable with `--no-scene-detection`. |
 
+### Find mosaics without restoring
+
+`--scan-output` only looks for mosaics and writes where they are to a JSON file;
+nothing is restored. It checks one frame a second with your detection model and
+`--detection-score-threshold`, the same scan `--ltx-auto-split` uses.
+
+```bash
+jasna --input video.mp4 --scan-output video.scan.json
+```
+
+The file holds `jasna` (version), `input`, `duration`, `fps`, `width`, `height`,
+`detection_model`, `detection_score_threshold`, `interval` (seconds between
+checks), `samples` (each checked frame: time `t`, best `score`, and `size` of its
+biggest mosaic as a share of the video height, one eye's height for VR) and `ranges` (`start` and `end` in
+seconds, as `--segments` takes them, and `max_size`). Samples below the threshold
+are kept, so you can try another threshold without scanning again.
+
+With a folder as `--input`, `--scan-output` is a folder that gets one
+`<video name>.scan.json` per video; images are skipped. Not with `--output` or
+restore options such as `--codec`, `--segments` or `--restoration-model-name`.
+
 ## Secondary restoration
 
 | Option | Default | Notes |

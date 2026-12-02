@@ -20,6 +20,7 @@ from jasna.segments import SegmentRange, SegmentRestoration, normalize_segments
 from jasna.session_config import DecodeBackendName, DeinterlaceName
 
 if TYPE_CHECKING:
+    from jasna.media.probe import VideoMetadata
     from jasna.vr180 import StereoLayout
 
 SCAN_MASK_HW = (90, 160)
@@ -236,3 +237,40 @@ def scan_mosaic_sizes(
             bar.update(len(batch_times))
             on_progress(min(1.0, len(times) / total))
     return MosaicSamples(tuple(times), tuple(scores), tuple(sizes), frame_stride / float(metadata.video_fps))
+
+
+def scan_report(
+    samples: MosaicSamples,
+    metadata: VideoMetadata,
+    *,
+    version: str,
+    input_path: str,
+    detection_model: str,
+    threshold: float,
+) -> dict:
+    """The JSON of ``--scan-output``: every sample, and the ranges the segment editor marks
+    for ``threshold``, each with the size of its biggest mosaic."""
+    rows = list(zip(samples.times, samples.scores, samples.sizes, strict=True))
+    ranges = segments_from_scores(
+        samples.times, samples.scores, threshold=threshold, stride=samples.stride, duration=metadata.duration
+    )
+    return {
+        "jasna": version,
+        "input": input_path,
+        "duration": round(metadata.duration, 3),
+        "fps": round(metadata.video_fps, 3),
+        "width": metadata.video_width,
+        "height": metadata.video_height,
+        "detection_model": detection_model,
+        "detection_score_threshold": threshold,
+        "interval": round(samples.stride, 3),
+        "samples": [{"t": round(t, 3), "score": round(score, 3), "size": round(size, 3)} for t, score, size in rows],
+        "ranges": [
+            {
+                "start": round(span.start, 3),
+                "end": round(span.end, 3),
+                "max_size": round(max((size for t, _, size in rows if span.start <= t < span.end), default=0.0), 3),
+            }
+            for span in ranges
+        ],
+    }
