@@ -43,7 +43,7 @@ $env:TEMP = 'Z:\Temp'
 | `--input` | — | 動画、画像、またはフォルダー。 |
 | `--output` | — | 出力ファイル。`--input` がフォルダーの場合は出力フォルダー。 |
 | `--output-pattern` | `{original}_out` | フォルダー処理での各出力の名前。`{original}` は入力ファイル名です。 |
-| `--device` | `cuda:0` | GPU の選択。AMD のカードも ROCm 経由で同じ `cuda:N` の名前を使います。 |
+| `--device` | `cuda:0` | GPU の選択。AMD のカードも ROCm 経由で同じ `cuda:N` の名前を使います。NVIDIA では、Jasna が動かすものすべてからほかのカードを隠します。 |
 | `--batch-size` | `4`、AMD は `8` | 検出のバッチサイズ。 |
 | `--fp16` / `--no-fp16` | オン | 半精度計算。VRAM が減り、速くなることが多く、見た目の画質は落ちません。 |
 | `--log-level` | `error` | `debug`、`info`、`warning`、`error`。 |

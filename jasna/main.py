@@ -207,11 +207,32 @@ def _configure_logging(level: int) -> None:
     log_ffmpeg_errors()
 
 
+def _limit_cuda_to_device(device: str) -> str:
+    """Show CUDA only ``device`` (NVIDIA builds), so Jasna and every process it starts use it as cuda:0.
+    Must run before CUDA starts."""
+    import torch
+
+    from jasna.nvidia_gpus import read_nvidia_gpus, visible_device_for
+
+    resolved = torch.device(device)
+    if resolved.type != "cuda" or torch.version.hip:
+        return device
+    pci_order = os.environ.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID"
+    pci_uuids = [gpu.uuid for gpu in read_nvidia_gpus(timeout=5.0)] if pci_order else []
+    try:
+        visible = visible_device_for(resolved.index or 0, os.environ.get("CUDA_VISIBLE_DEVICES"), pci_uuids)
+    except IndexError:
+        sys.exit(f"Error: --device {device}: this PC has no such GPU")
+    os.environ["CUDA_VISIBLE_DEVICES"] = visible
+    return "cuda:0"
+
+
 def _configure_runtime(args: argparse.Namespace) -> None:
     _configure_logging(getattr(logging, args.log_level.upper()))
     from jasna.bootstrap import configure_process
 
     configure_process()
+    args.device = _limit_cuda_to_device(args.device)
 
 
 def _plan_folder(

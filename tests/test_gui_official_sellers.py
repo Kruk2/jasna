@@ -1,16 +1,8 @@
 from __future__ import annotations
 
-import customtkinter as ctk
-
 from jasna.gui import system_checks, wizard
 from jasna.gui.locales import t
-
-
-def _label_texts(widget) -> list[str]:
-    texts = [widget.cget("text")] if isinstance(widget, ctk.CTkLabel) else []
-    for child in widget.winfo_children():
-        texts += _label_texts(child)
-    return texts
+from factories import label_texts
 
 
 def test_wizard_names_the_official_sellers(tk_root, monkeypatch):
@@ -18,7 +10,7 @@ def test_wizard_names_the_official_sellers(tk_root, monkeypatch):
 
     dialog = wizard.FirstRunWizard(tk_root)
 
-    assert t("official_sellers_notice") in _label_texts(dialog)
+    assert t("official_sellers_notice") in label_texts(dialog)
 
 
 def test_license_dialog_names_the_official_sellers(tk_root, settle_activation, user_config_dir):
@@ -27,7 +19,7 @@ def test_license_dialog_names_the_official_sellers(tk_root, settle_activation, u
     dialog = LicenseDialog(tk_root, on_activated=lambda: None)
     settle_activation(dialog)
 
-    assert t("license_official_sellers") in _label_texts(dialog)
+    assert t("license_official_sellers") in label_texts(dialog)
 
 
 def test_wizard_blocks_amd_without_amf_and_links_the_fix(tk_root, monkeypatch):
@@ -41,7 +33,7 @@ def test_wizard_blocks_amd_without_amf_and_links_the_fix(tk_root, monkeypatch):
     monkeypatch.setattr(system_checks, "check_amf", lambda: (False, t("wizard_amf_missing_linux")))
     monkeypatch.setattr(accelerator, "is_amd_device", lambda: True)
     dialog = wizard.FirstRunWizard(tk_root)
-    assert t("wizard_check_amf") in _label_texts(dialog)
+    assert t("wizard_check_amf") in label_texts(dialog)
 
     dialog._start_checks_in_background()
     dialog._checks_thread.join()

@@ -156,6 +156,10 @@ fail, install the driver and AMF from [Quick start](../../README.md#quick-start)
   You can also update with `jasna --update` ([CLI](cli.md)). The check sends no
   personal data. To turn it off, click the gear in the header and turn off
   **Check for updates**.
+- **GPU**: on a PC with two or more NVIDIA cards, click the gear in the header,
+  pick the card under **GPU** and restart Jasna. **Automatic** lets the system
+  choose, usually the fastest card. DLSS 5 and Topaz Video may still use the
+  first card.
 
 ## Activate supporter models
 

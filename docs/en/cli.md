@@ -43,7 +43,7 @@ $env:TEMP = 'Z:\Temp'
 | `--input` | — | Video, image, or folder. |
 | `--output` | — | Output file, or output folder when `--input` is a folder. |
 | `--output-pattern` | `{original}_out` | Name for each output in a folder job; `{original}` is the input name. |
-| `--device` | `cuda:0` | GPU selection. AMD cards use the same `cuda:N` names through ROCm. |
+| `--device` | `cuda:0` | GPU selection. AMD cards use the same `cuda:N` names through ROCm. On NVIDIA, Jasna hides the other cards from everything it runs. |
 | `--batch-size` | `4`, AMD `8` | Detection batch size. |
 | `--fp16` / `--no-fp16` | on | Half precision: less VRAM, often faster, no visible quality loss. |
 | `--log-level` | `error` | `debug`, `info`, `warning`, `error`. |

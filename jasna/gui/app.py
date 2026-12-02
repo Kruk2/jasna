@@ -16,11 +16,19 @@ from jasna import license_status, os_utils, startup_timing, system_requirements,
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.branding import install_window_icon
 from jasna.gui import scaling, system_checks, system_stats
-from jasna import updater
+from jasna import nvidia_gpus, updater
 from jasna.gui import activation_worker, update_worker
 from jasna.gui.update_dialog import UpdateDialog
 from jasna.gui.theme import Colors, Sizing, apply_ui_fonts
-from jasna.gui.components import XianyuQrDialog, Toast, ShutdownCountdownDialog, CloseWhileProcessingDialog, OptionsDialog
+from jasna.gui.components import (
+    AUTOMATIC_GPU,
+    GPU_SETTING,
+    XianyuQrDialog,
+    Toast,
+    ShutdownCountdownDialog,
+    CloseWhileProcessingDialog,
+    OptionsDialog,
+)
 from jasna.gui.header_bar import HeaderBar
 from jasna.gui.queue_panel import QueuePanel
 from jasna.gui.settings_panel import SettingsPanel
@@ -111,9 +119,10 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._t_ui_built = startup_timing.elapsed_ms()
         self._setup_processor()
         self._system_stats_stop = threading.Event()
+        self._nvidia_gpus: tuple[nvidia_gpus.NvidiaGpu, ...] = ()
         self._system_stats_thread = system_stats.start_poller(
             self._system_stats_stop,
-            lambda stats: self._main_thread.post(lambda: self._control_bar.set_system_stats(stats)),
+            lambda stats: self._main_thread.post(lambda: self._show_system_stats(stats)),
         )
 
         self.protocol("WM_DELETE_WINDOW", self._on_close_requested)
@@ -316,6 +325,10 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             return preset
         return fit_to_gpu(preset, self._gpu_support)
 
+    def _show_system_stats(self, stats: system_stats.SystemStats) -> None:
+        self._nvidia_gpus = stats.nvidia_gpus
+        self._control_bar.set_system_stats(stats)
+
     def _stop_system_stats_poller(self):
         self._system_stats_stop.set()
         if self._system_stats_thread:
@@ -364,7 +377,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self.destroy()
         
     def _show_options(self):
-        OptionsDialog(self, tray.tray_support(), self._on_update_check_changed)
+        OptionsDialog(self, tray.tray_support(), self._on_update_check_changed, self._nvidia_gpus)
 
     def _start_update_check(self):
         activation_worker.start_update_check(
@@ -854,10 +867,23 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         run_post_export_action_safely(action, settings.post_export_command, self._log_panel.error)
 
 
+def limit_cuda_to_chosen_gpu() -> str | None:
+    """Show CUDA only the graphics card picked in Options, so everything Jasna runs uses it as cuda:0.
+    Must run before CUDA starts. Returns the picked UUID when that card is gone (CUDA left as it is)."""
+    chosen = read_settings().get(GPU_SETTING, AUTOMATIC_GPU)
+    if chosen == AUTOMATIC_GPU:
+        return None
+    if chosen not in (gpu.uuid for gpu in nvidia_gpus.read_nvidia_gpus(timeout=5.0)):
+        return chosen
+    os.environ["CUDA_VISIBLE_DEVICES"] = chosen
+    return None
+
+
 def run_gui():
     """Entry point to run the GUI application."""
     from jasna.bootstrap import configure_process
     configure_process()
+    missing_gpu = limit_cuda_to_chosen_gpu()
 
     # Set up basic logging - will be connected to GUI after app creation
     logging.basicConfig(
@@ -886,6 +912,8 @@ def run_gui():
         return
     
     install_gui_logging(app._main_thread, app._log_panel)
+    if missing_gpu is not None:
+        logger.warning("The graphics card picked in Options (%s) was not found; Jasna picks one itself", missing_gpu)
 
     app.mainloop()
 

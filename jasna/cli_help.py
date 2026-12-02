@@ -152,6 +152,7 @@ CLI_HELP: dict[str, str] = {
         'stem. Default: {original}_out with each input extension. Images keep their source extension; videos '
         'use the template extension when provided.'
     ),
+    "device": "GPU to use, e.g. cuda:1. On NVIDIA, Jasna hides the other cards from everything it runs.",
     "working_directory": (
         "Directory for temporary files created while assembling segment output (default: the output video's "
         'directory)'

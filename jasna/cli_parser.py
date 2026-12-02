@@ -97,7 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=CLI_HELP["working_directory"],
     )
     parser.add_argument("--batch-size", type=int, default=None)
-    parser.add_argument("--device", type=str, default="cuda:0")
+    parser.add_argument("--device", type=str, default="cuda:0", help=CLI_HELP["device"])
     parser.add_argument(
         "--fp16",
         default=True,

@@ -40,7 +40,7 @@ $env:TEMP = 'Z:\Temp'
 | `--input` | — | 视频、图片或文件夹。 |
 | `--output` | — | 输出文件；当 `--input` 是文件夹时为输出文件夹。 |
 | `--output-pattern` | `{original}_out` | 文件夹任务中每个输出的名称；`{original}` 是输入文件名。 |
-| `--device` | `cuda:0` | GPU 选择。AMD 显卡通过 ROCm 也使用相同的 `cuda:N` 名称。 |
+| `--device` | `cuda:0` | GPU 选择。AMD 显卡通过 ROCm 也使用相同的 `cuda:N` 名称。在 NVIDIA 上，Jasna 会对它运行的所有程序隐藏其他显卡。 |
 | `--batch-size` | `4`，AMD 为 `8` | 检测批处理大小。 |
 | `--fp16` / `--no-fp16` | 开启 | 半精度：占用更少显存，通常更快，看不出画质损失。 |
 | `--log-level` | `error` | `debug`、`info`、`warning`、`error`。 |

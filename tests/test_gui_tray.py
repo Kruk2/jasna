@@ -1,9 +1,16 @@
+import os
+
 import pytest
 
 from jasna.gui import tray
+from jasna.gui.app import limit_cuda_to_chosen_gpu
 from jasna.gui.components import OptionsDialog
+from jasna.gui.locales import t
+from jasna import nvidia_gpus
+from jasna.nvidia_gpus import NvidiaGpu
 from jasna.user_settings import read_settings, update_settings
 from jasna.gui.tray import TraySupport
+from factories import label_texts
 
 
 class FakeTrayIcon:
@@ -31,12 +38,12 @@ def fake_tray(monkeypatch):
 
 
 def test_options_dialog_saves_switches_and_shows_them_again(tk_root, user_config_dir):
-    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None)
+    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, ())
     dialog.switches["minimize_to_tray"]._toggle()
     dialog.destroy()
 
     assert read_settings() == {"minimize_to_tray": True}
-    reopened = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None)
+    reopened = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, ())
     assert reopened.switches["minimize_to_tray"].get() == 1
     assert reopened.switches["close_to_tray"].get() == 0
     reopened.destroy()
@@ -51,11 +58,51 @@ def test_options_dialog_saves_switches_and_shows_them_again(tk_root, user_config
     ],
 )
 def test_options_dialog_disables_what_the_desktop_cannot_do(tk_root, user_config_dir, support, minimize_state, close_state):
-    dialog = OptionsDialog(tk_root, support, lambda enabled: None)
+    dialog = OptionsDialog(tk_root, support, lambda enabled: None, ())
 
     assert dialog.switches["minimize_to_tray"].cget("state") == minimize_state
     assert dialog.switches["close_to_tray"].cget("state") == close_state
     dialog.destroy()
+
+
+TWO_GPUS = (
+    NvidiaGpu("GPU-5090", "NVIDIA GeForce RTX 5090", 0, 0),
+    NvidiaGpu("GPU-4090", "NVIDIA GeForce RTX 4090", 0, 0),
+)
+
+
+def test_options_dialog_saves_the_picked_gpu_and_shows_it_again(tk_root, user_config_dir):
+    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS)
+    assert dialog.gpu_menu.get() == t("option_gpu_automatic")
+    dialog.gpu_menu._on_label_selected("1: NVIDIA GeForce RTX 4090")
+    dialog.destroy()
+
+    assert read_settings() == {"gpu": "GPU-4090"}
+    reopened = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS)
+    assert reopened.gpu_menu.get_value() == "GPU-4090"
+    reopened.destroy()
+
+
+@pytest.mark.parametrize(("gpus", "offered"), [(TWO_GPUS[:1], False), (TWO_GPUS, True)])
+def test_options_dialog_offers_a_gpu_choice_only_with_two_gpus(tk_root, user_config_dir, gpus, offered):
+    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, gpus)
+
+    assert (t("option_gpu") in label_texts(dialog)) is offered
+    dialog.destroy()
+
+
+@pytest.mark.parametrize(
+    ("saved", "missing", "visible"),
+    [(None, None, None), ("GPU-4090", None, "GPU-4090"), ("GPU-gone", "GPU-gone", None)],
+)
+def test_limit_cuda_to_chosen_gpu(monkeypatch, user_config_dir, saved, missing, visible):
+    if saved is not None:
+        update_settings(gpu=saved)
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    monkeypatch.setattr(nvidia_gpus, "read_nvidia_gpus", lambda timeout: TWO_GPUS)
+
+    assert limit_cuda_to_chosen_gpu() == missing
+    assert os.environ.get("CUDA_VISIBLE_DEVICES") == visible
 
 
 def close_window(app) -> None:

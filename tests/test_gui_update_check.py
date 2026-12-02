@@ -149,7 +149,7 @@ def test_turning_the_check_off_hides_the_chip_and_on_shows_it_again(make_jasna_a
     monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
     app = make_jasna_app()
     settle_activation(app)
-    dialog = OptionsDialog(app, TRAY, app._on_update_check_changed)
+    dialog = OptionsDialog(app, TRAY, app._on_update_check_changed, ())
 
     dialog.switches["check_for_updates"]._toggle()
     settle_activation(app)
@@ -165,14 +165,14 @@ def test_turning_the_check_off_hides_the_chip_and_on_shows_it_again(make_jasna_a
 
 def test_the_options_dialog_has_the_update_check_on_by_default(tk_root, user_config_dir):
     changes = []
-    dialog = OptionsDialog(tk_root, TRAY, changes.append)
+    dialog = OptionsDialog(tk_root, TRAY, changes.append, ())
 
     assert dialog.switches["check_for_updates"].get() == 1
     dialog.switches["check_for_updates"]._toggle()
     dialog.destroy()
 
     assert changes == [False]
-    reopened = OptionsDialog(tk_root, TRAY, changes.append)
+    reopened = OptionsDialog(tk_root, TRAY, changes.append, ())
     assert reopened.switches["check_for_updates"].get() == 0
     reopened.destroy()
 

@@ -261,6 +261,7 @@ def cli_environment(pipeline=None):
     still capture warnings."""
     pipeline_cls = MagicMock(return_value=MagicMock() if pipeline is None else pipeline)
     root_level = logging.getLogger().level
+    torch.cuda.device_count()
     with (
         patch("jasna.main.check_ascii_install_path", return_value=(True, "C:\\fake")),
         patch("jasna.main.check_supported_gpu", return_value=(True, "Fake GPU")),
@@ -1070,3 +1071,13 @@ def write_interlaced_source(path: Path, field_order: str, *, coded_interlaced: b
         check=True,
     )
     return path
+
+
+def label_texts(widget) -> list[str]:
+    """The text of every CTkLabel in ``widget`` and its descendants."""
+    import customtkinter as ctk
+
+    texts = [widget.cget("text")] if isinstance(widget, ctk.CTkLabel) else []
+    for child in widget.winfo_children():
+        texts += label_texts(child)
+    return texts

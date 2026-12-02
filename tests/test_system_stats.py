@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-import subprocess
 
 import pytest
 
 from jasna.gui import system_stats
+from jasna.nvidia_gpus import parse_nvidia_smi
 from jasna.gui.components import format_duration as _format_duration
 from jasna.gui.control_bar import _color_for_percent
 
@@ -35,26 +35,23 @@ def test_color_for_percent_clamps_outside_0_to_100() -> None:
     assert _color_for_percent(150) == _color_for_percent(100)
 
 
-def test_parse_nvidia_smi_csv_line_parses_gpu_and_vram_pct() -> None:
-    gpu, vram = system_stats._parse_nvidia_smi_csv_line("85, 1200, 2400")
-    assert gpu == 85
-    assert vram == 50
+TWO_GPUS = (
+    "GPU-5090, NVIDIA GeForce RTX 5090, 85, 1200, 2400\n"
+    "GPU-4090, NVIDIA GeForce RTX 4090, 10, 600, 2400\n"
+)
 
 
-def test_read_gpu_vram_returns_none_when_gpu_tools_and_amd_sysfs_are_missing(
-    monkeypatch, tmp_path
-) -> None:
-    monkeypatch.setattr(system_stats.os_utils, "find_executable", lambda name: None)
+@pytest.mark.parametrize(("uuid", "shown"), [("GPU-4090", "GPU-4090"), (None, "GPU-5090")])
+def test_working_gpu_is_the_cuda_gpu_and_the_first_until_cuda_starts(uuid, shown) -> None:
+    gpus = parse_nvidia_smi(TWO_GPUS)
+
+    assert system_stats.working_gpu(gpus, uuid).uuid == shown
+
+
+def test_read_gpu_vram_returns_none_without_nvidia_gpus_and_amd_sysfs(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(system_stats, "_DRM_CLASS_PATH", tmp_path)
 
-    def _should_not_run(*args, **kwargs):
-        raise AssertionError("subprocess.run should not be called when nvidia-smi is missing")
-
-    monkeypatch.setattr(system_stats.subprocess, "run", _should_not_run)
-
-    gpu, vram = system_stats.read_gpu_vram()
-    assert gpu is None
-    assert vram is None
+    assert system_stats.read_gpu_vram(()) == (None, None)
 
 
 def test_read_gpu_vram_reads_amd_sysfs_without_torch(monkeypatch, tmp_path) -> None:
@@ -64,23 +61,9 @@ def test_read_gpu_vram_reads_amd_sysfs_without_torch(monkeypatch, tmp_path) -> N
     (device / "gpu_busy_percent").write_text("73\n", encoding="utf-8")
     (device / "mem_info_vram_used").write_text("300\n", encoding="utf-8")
     (device / "mem_info_vram_total").write_text("1200\n", encoding="utf-8")
-    monkeypatch.setattr(system_stats.os_utils, "find_executable", lambda name: None)
     monkeypatch.setattr(system_stats, "_DRM_CLASS_PATH", tmp_path)
 
-    assert system_stats.read_gpu_vram() == (73, 25)
-
-
-def test_read_gpu_vram_parses_first_device(monkeypatch) -> None:
-    monkeypatch.setattr(system_stats.os_utils, "find_executable", lambda name: "nvidia-smi")
-
-    def _fake_run(cmd, **kwargs):
-        return subprocess.CompletedProcess(cmd, 0, stdout="85, 1200, 2400\n", stderr="")
-
-    monkeypatch.setattr(system_stats.subprocess, "run", _fake_run)
-
-    gpu, vram = system_stats.read_gpu_vram()
-    assert gpu == 85
-    assert vram == 50
+    assert system_stats.read_gpu_vram(()) == (73, 25)
 
 
 def test_read_cpu_ram_uses_psutil(monkeypatch) -> None:
