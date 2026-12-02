@@ -214,18 +214,15 @@ def _limit_cuda_to_device(device: str) -> str:
     Must run before CUDA starts."""
     import torch
 
-    from jasna.nvidia_gpus import read_nvidia_gpus, visible_device_for
+    from jasna.nvidia_gpus import MissingGpuError, limit_cuda_to
 
     resolved = torch.device(device)
     if resolved.type != "cuda" or torch.version.hip:
         return device
-    pci_order = os.environ.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID"
-    pci_uuids = [gpu.uuid for gpu in read_nvidia_gpus(timeout=5.0)] if pci_order else []
     try:
-        visible = visible_device_for(resolved.index or 0, os.environ.get("CUDA_VISIBLE_DEVICES"), pci_uuids)
-    except IndexError:
-        sys.exit(f"Error: --device {device}: this PC has no such GPU")
-    os.environ["CUDA_VISIBLE_DEVICES"] = visible
+        limit_cuda_to(resolved.index or 0)
+    except MissingGpuError as error:
+        sys.exit(f"Error: --device {device}: {error}")
     return "cuda:0"
 
 

@@ -1,8 +1,9 @@
 """NVIDIA GPUs as nvidia-smi lists them (PCI bus order), read without starting CUDA."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
 import subprocess
+from dataclasses import dataclass
 
 from jasna import os_utils
 
@@ -24,17 +25,29 @@ def clamp_pct(value: float) -> int:
     return v
 
 
+def _usage_pct(compute) -> int:
+    try:
+        return clamp_pct(compute())
+    except (ValueError, ZeroDivisionError):
+        return 0  # nvidia-smi prints [N/A] for usage some GPUs cannot report
+
+
 def parse_nvidia_smi(stdout: str) -> tuple[NvidiaGpu, ...]:
     """The GPUs in ``nvidia-smi --query-gpu=uuid,name,utilization.gpu,memory.used,memory.total
-    --format=csv,noheader,nounits`` output, in its (PCI bus) order."""
+    --format=csv,noheader,nounits`` output, in its (PCI bus) order. A GPU whose usage is unreadable
+    stays in the list with usage 0, so a position in it is still a PCI index."""
     gpus = []
     for line in stdout.splitlines():
-        try:
-            uuid, name, gpu_util, mem_used, mem_total = (part.strip() for part in line.split(","))
-            vram_util = clamp_pct(float(mem_used) / float(mem_total) * 100.0)
-            gpus.append(NvidiaGpu(uuid, name, clamp_pct(float(gpu_util)), vram_util))
-        except (ValueError, ZeroDivisionError):
-            continue  # a blank line, or a GPU reporting [N/A]
+        parts = [part.strip() for part in line.split(",")]
+        if len(parts) != 5:
+            continue
+        uuid, name, gpu_util, mem_used, mem_total = parts
+        gpus.append(NvidiaGpu(
+            uuid,
+            name,
+            _usage_pct(lambda: float(gpu_util)),
+            _usage_pct(lambda: float(mem_used) / float(mem_total) * 100.0),
+        ))
     return tuple(gpus)
 
 
@@ -64,12 +77,43 @@ def read_nvidia_gpus(timeout: float) -> tuple[NvidiaGpu, ...]:
     return parse_nvidia_smi(completed.stdout or "")
 
 
-def visible_device_for(index: int, visible: str | None, pci_uuids: list[str]) -> str:
-    """The ``CUDA_VISIBLE_DEVICES`` value that leaves only what torch numbers ``cuda:<index>``: the
-    ``index``-th entry of ``visible``, else ``index`` itself. With ``pci_uuids`` (nvidia-smi's order,
-    passed when ``CUDA_DEVICE_ORDER=PCI_BUS_ID``) a number becomes that GPU's UUID, because the LTX
-    worker does not get ``CUDA_DEVICE_ORDER``. Raises IndexError when there is no such GPU."""
-    chosen = visible.split(",")[index].strip() if visible is not None else str(index)
-    if pci_uuids and chosen.isdigit():
-        return pci_uuids[int(chosen)]
-    return chosen
+class MissingGpuError(LookupError):
+    pass
+
+
+def limit_cuda_to(gpu: int | str) -> None:
+    """Show CUDA only ``gpu``, so Jasna and every process it starts use it as cuda:0: an int is the
+    GPU torch numbers ``cuda:<gpu>``, a str a GPU's UUID. A ``CUDA_VISIBLE_DEVICES`` the user set is
+    chosen from, never widened. With ``CUDA_DEVICE_ORDER=PCI_BUS_ID`` a number becomes the GPU's
+    UUID, because the LTX worker does not get ``CUDA_DEVICE_ORDER``. Must run before CUDA starts.
+    Raises ``MissingGpuError`` (``CUDA_VISIBLE_DEVICES`` left as it is) when there is no such GPU."""
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    allowed = None if visible is None else [entry.strip() for entry in visible.split(",")]
+    pci_order = os.environ.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID"
+    pci_uuids = [found.uuid for found in read_nvidia_gpus(timeout=5.0)] if isinstance(gpu, str) or pci_order else []
+
+    def as_uuid(entry: str) -> str:
+        if not (pci_order and entry.isdigit()):
+            return entry
+        if not pci_uuids:
+            raise MissingGpuError(
+                "nvidia-smi did not list the GPUs, which CUDA_DEVICE_ORDER=PCI_BUS_ID needs; "
+                "set CUDA_VISIBLE_DEVICES to the GPU's UUID instead"
+            )
+        if int(entry) >= len(pci_uuids):
+            raise MissingGpuError("this PC has no such GPU")
+        return pci_uuids[int(entry)]
+
+    if isinstance(gpu, str):
+        if gpu not in pci_uuids:
+            raise MissingGpuError(f"this PC has no GPU {gpu}")
+        if allowed is not None and gpu not in map(as_uuid, allowed):
+            raise MissingGpuError(f"CUDA_VISIBLE_DEVICES={visible} leaves out GPU {gpu}")
+        chosen = gpu
+    elif allowed is None:
+        chosen = as_uuid(str(gpu))
+    elif gpu < len(allowed):
+        chosen = as_uuid(allowed[gpu])
+    else:
+        raise MissingGpuError("this PC has no such GPU")
+    os.environ["CUDA_VISIBLE_DEVICES"] = chosen
