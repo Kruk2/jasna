@@ -162,6 +162,29 @@ def test_an_install_folder_that_cannot_be_written_is_refused_early(tmp_path):
         (root / "lib").chmod(0o755)
 
 
+def _disk_full(*args, **kwargs):
+    raise OSError(28, "No space left on device")
+
+
+@pytest.mark.parametrize(
+    ("archive_bytes", "download", "message"),
+    [(b"not a zip", None, "unpack"), (None, _disk_full, "download")],
+    ids=["bad-zip", "disk-full"],
+)
+def test_staging_turns_a_broken_archive_or_a_full_disk_into_an_update_error(
+    tmp_path, user_config_dir, monkeypatch, payload, archive_bytes, download, message
+):
+    monkeypatch.setattr(updater, "install_root", lambda: tmp_path / "install")
+    monkeypatch.setattr("jasna.ltx.downloads.download_files", download)
+    archive = updater.updates_dir() / payload["to"] / payload["zip"]["name"]
+    if archive_bytes is not None:
+        archive.parent.mkdir(parents=True)
+        archive.write_bytes(archive_bytes)
+    with pytest.raises(updater.UpdateError, match=f"Could not {message} the update"):
+        updater.stage_update(payload, None)
+    assert not archive.exists()
+
+
 def _exited_pid() -> int:
     process = subprocess.Popen([sys.executable, "-c", ""])
     process.wait()

@@ -240,7 +240,8 @@ def stage_files(archive: Path, folder: Path, payload: dict) -> None:
 
 def stage_update(payload: dict, progress_callback: Callable[[int, int], None] | None) -> Path:
     """Download and verify ``payload``'s files into a staging folder, which it returns for ``start_update_helper``.
-    Raises ``UpdateError`` (or the downloader's ``RuntimeError``) with a message for the user."""
+    Raises ``UpdateError`` (or the downloader's ``RuntimeError``) with a message for the user. A bad archive is
+    deleted with what it unpacked; the folder stays for the backup an interrupted install may have left in it."""
     from jasna.ltx.downloads import download_files
     from jasna.ltx.model_files import DownloadableFile
 
@@ -249,17 +250,24 @@ def stage_update(payload: dict, progress_callback: Callable[[int, int], None] | 
     entry = payload["zip"]
     archive = folder / entry["name"]
     if not archive.is_file():
-        download_files(
-            folder,
-            [DownloadableFile(entry["name"], entry["size"], entry["sha256"])],
-            progress_callback,
-            sources=update_sources(payload["to"], _mirror_first()),
-        )
+        try:
+            download_files(
+                folder,
+                [DownloadableFile(entry["name"], entry["size"], entry["sha256"])],
+                progress_callback,
+                sources=update_sources(payload["to"], _mirror_first()),
+            )
+        except OSError as error:
+            raise UpdateError(f"Could not download the update ({error}).") from error
     try:
         stage_files(archive, folder, payload)
-    except (UpdateError, zipfile.BadZipFile):
-        shutil.rmtree(folder)
-        raise
+    except (UpdateError, zipfile.BadZipFile, OSError) as error:
+        archive.unlink()
+        if (folder / "files").exists():
+            shutil.rmtree(folder / "files")
+        if isinstance(error, UpdateError):
+            raise
+        raise UpdateError(f"Could not unpack the update ({error}).") from error
     return folder
 
 
