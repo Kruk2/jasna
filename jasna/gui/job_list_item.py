@@ -381,12 +381,19 @@ class JobListItem(ctk.CTkFrame):
 
     def set_preset(self, preset: str | None, *, editable: bool) -> None:
         """Show the job's preset: a menu while it waits, plain text once it runs or ran."""
+        if editable:
+            shown_now = self._preset_menu.winfo_manager() and self._preset_menu.get_value() == (preset or "")
+        else:
+            text = self._preset_options.get(preset or "", preset)
+            shown_now = self._preset_label.winfo_manager() and self._preset_label.cget("text") == text
+        if shown_now:
+            return
         self._preset_editable = editable
         if editable:
             self._preset_menu.set_value(preset or "")
             shown, hidden = self._preset_menu, self._preset_label
         else:
-            self._preset_label.configure(text=self._preset_options.get(preset or "", preset))
+            self._preset_label.configure(text=text)
             shown, hidden = self._preset_label, self._preset_menu
         hidden.pack_forget()
         if not shown.winfo_manager():
