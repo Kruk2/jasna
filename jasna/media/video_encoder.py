@@ -46,7 +46,7 @@ from jasna.media.lut import CubeLut, GpuLutApplier
 from jasna.media.probe import UnsupportedVideoError, VideoMetadata
 from jasna.media.rgb_to_yuv import RgbToYuvConverter
 from jasna.media.source_streams import SourceStreamCopier
-from jasna.media.y4m import FRAME_MARKER, STDOUT_OUTPUT, Y4mOutput, y4m_header
+from jasna.media.y4m import FRAME_MARKER, Y4mOutput, y4m_header
 from jasna.session_config import VideoEncoderName
 from jasna.settings_tag import settings_comment
 
@@ -384,95 +384,68 @@ class SlotHandoff:
                 self._free.put(slot)
 
 
-class VideoEncoder:
+class _Y4mSink:
+    """Host frames written uncompressed as Y4M (``y4m.Y4mOutput``)."""
+
+    def __init__(self, output: Y4mOutput, metadata: VideoMetadata, fps: Fraction, frame_format: str):
+        self._output = output
+        self._height = metadata.video_height
+        self._frame_format = frame_format
+        self._header = y4m_header(
+            metadata.video_width, metadata.video_height, fps, metadata.sample_aspect_ratio,
+            ten_bit=frame_format == "p010le", full_range=metadata.color_range == AvColorRange.JPEG,
+        )
+
+    def open(self) -> None:
+        self._output.write(self._header)
+
+    def write_host_frame(self, host_yuv: torch.Tensor, pts: int) -> None:
+        self._output.write(FRAME_MARKER, planar_frame(host_yuv, self._height, self._frame_format))
+
+    def finish(self, *, flush_video: bool, copy_rest_of_source: bool) -> None:
+        self._output.flush()
+
+    def close(self) -> None:
+        pass
+
+
+class _ContainerSink:
+    """Frames encoded and muxed into a video file, with the source's other streams copied beside
+    them. Takes NVENC's device frames (``encode``) and the host frames of AMF and the CPU encoders."""
+
     def __init__(
         self,
-        file: str | Y4mOutput,
+        output_path: Path,
+        *,
         device: torch.device,
         metadata: VideoMetadata,
-        *,
         encoder_vendor: AcceleratorVendor,
         codec: str,
-        encoder_settings: dict[str, object],
-        lut: CubeLut | None = None,
-        sharpen_strength: float = 0.0,
-        output_fps: Fraction | None = None,
-        pts_origin: int = 0,
-        smart_fragment: bool = False,
-        fmp4: bool = False,
-        settings: Mapping[str, object] | None = None,
-        frame_generation: bool = False,
+        spec: EncoderSpec,
+        encoder_options: Mapping[str, str],
+        output_fps: Fraction,
+        time_base: Fraction,
+        smart_fragment: bool,
+        fmp4: bool,
+        settings: Mapping[str, object] | None,
     ):
-        """``file`` is the output path, or a ``Y4mOutput`` that gets the frames uncompressed in the
-        source's bit depth; that needs the CPU ``encoder_vendor`` and ignores ``codec`` and the
-        settings. ``encoder_vendor`` is whose encoder runs: the GPU's (NVENC or AMF) or the CPU's
-        (``resolve_encoder_vendor``). ``settings`` (from ``settings_tag.job_settings``) become
-        the output's comment tag. ``frame_generation`` doubles ``output_fps`` and takes PTS in
-        half the source time base (``jasna.frame_generation.FrameGenerationWriter``)."""
-        self.device = torch.device(device)
-        self.vendor = vendor_for_device(self.device)
-        if self.vendor not in {AcceleratorVendor.NVIDIA, AcceleratorVendor.AMD}:
-            raise RuntimeError(
-                f"GPU video encoding is not supported on {self.vendor.value}"
-            )
-        if encoder_vendor not in {self.vendor, AcceleratorVendor.CPU}:
-            raise ValueError(f"A {self.vendor.value} GPU cannot run the {encoder_vendor.value} encoder")
-        self.encoder_vendor = encoder_vendor
-        self._y4m = file if isinstance(file, Y4mOutput) else None
-        if self._y4m is not None:
-            spec = EncoderSpec("rawvideo", "p010le" if metadata.is_10bit else "nv12", MappingProxyType({}))
-            self.encoder_options = {}
-        else:
-            spec, self.encoder_options = resolve_encoder_options(
-                encoder_vendor, codec, metadata, encoder_settings, smart_fragment=smart_fragment,
-                frame_generation=frame_generation,
-            )
-        color_variant = _COLOR_VARIANTS.get((metadata.color_space, metadata.color_range))
-        if color_variant is None:
-            raise ValueError(f"Unsupported color space or color range: {metadata.color_space} {metadata.color_range}")
-        pixel_format = "p010" if spec.ten_bit else "nv12"
+        self.output_path = output_path
+        self.device = device
         self.metadata = metadata
-        self.output_path = STDOUT_OUTPUT if self._y4m is not None else Path(file)
+        self.encoder_vendor = encoder_vendor
         self.codec = codec
         self.spec = spec
         self.encoder_name = spec.encoder_name
-        self.pts_origin = int(pts_origin)
-        self.smart_fragment = bool(smart_fragment)
-        self.fmp4 = bool(fmp4)
+        self.encoder_options = encoder_options
+        self.output_fps = output_fps
+        self.time_base = time_base
+        self.smart_fragment = smart_fragment
+        self.fmp4 = fmp4
         self.settings = settings
-        self.output_fps = Fraction(
-            metadata.video_fps_exact if output_fps is None else output_fps
-        ) * (2 if frame_generation else 1)
-        self.time_base = metadata.time_base / 2 if frame_generation else metadata.time_base
+        self._video_started = False
+        self._options_validated = False
 
-        self._lut_applier = None if lut is None else GpuLutApplier(lut, device)
-
-        self._cas: GpuCasSharpener | None = None
-        if sharpen_strength > 0.0:
-            self._cas = GpuCasSharpener(
-                sharpen_strength, ten_bit=spec.ten_bit, device=self.device
-            )
-
-        self._converter = RgbToYuvConverter(f"{pixel_format}_{color_variant}", device=self.device)
-
-        # Only host encoders (AMF, CPU) reuse one packed frame (set in __enter__); NVENC
-        # still holds its input frame after encode() returns, so it gets a new one per frame.
-        self._packed: torch.Tensor | None = None
-        self._cas_luma: torch.Tensor | None = None
-
-    def __enter__(self):
-        if self._y4m is not None:
-            self._y4m.write(y4m_header(
-                self.metadata.video_width, self.metadata.video_height, self.output_fps,
-                self.metadata.sample_aspect_ratio, ten_bit=self.spec.ten_bit,
-                full_range=self.metadata.color_range == AvColorRange.JPEG,
-            ))
-        else:
-            self._open_container()
-        self._start_conversion()
-        return self
-
-    def _open_container(self) -> None:
+    def open(self) -> None:
         try:
             av.Codec(self.encoder_name, "w")
         except ValueError as exc:  # av.codec.codec.UnknownCodecError
@@ -537,6 +510,160 @@ class VideoEncoder:
             smart_fragment=self.smart_fragment,
         )
 
+    def write_host_frame(self, host_yuv: torch.Tensor, pts: int) -> None:
+        height = self.metadata.video_height
+        frame = av.VideoFrame.from_dlpack([host_yuv[:height], host_yuv[height:]], format=self.spec.frame_format)
+        # ProRes writes the frame's color tags into each frame, not the stream's.
+        ctx = self.out_stream.codec_context
+        frame.colorspace, frame.color_primaries, frame.color_trc = ctx.colorspace, ctx.color_primaries, ctx.color_trc
+        self.encode(frame, pts)
+
+    def encode(self, frame: av.VideoFrame, pts: int) -> None:
+        frame.pts = pts
+        frame.time_base = self.time_base
+        try:
+            packets = self.out_stream.encode(frame)
+        except av.FFmpegError as exc:
+            if not self._video_started:
+                raise self._encoder_open_error(exc) from exc
+            raise
+        for packet in packets:
+            self._mux_video(packet)
+
+    def finish(self, *, flush_video: bool, copy_rest_of_source: bool) -> None:
+        if not (flush_video and self.out_stream.codec_context.is_open):
+            return
+        for packet in self.out_stream.encode(None):
+            self._mux_video(packet)
+        if copy_rest_of_source:
+            self._source_streams.drain()
+
+    def close(self) -> None:
+        self.dst.close()
+        self._src.close()
+
+    def _validate_encoder_options(self):
+        leftover = dict(self.out_stream.codec_context.options)
+        if leftover:
+            raise ValueError(f"{self.encoder_name} did not accept encoder option(s): {sorted(leftover)}")
+        self._options_validated = True
+
+    def _mux_video(self, packet: av.Packet):
+        threshold = (
+            float(packet.dts * packet.time_base)
+            if packet.dts is not None and packet.time_base is not None
+            else None
+        )
+        try:
+            self.dst.mux(packet)
+        except av.FFmpegError as exc:
+            raise RuntimeError(
+                f"Failed to mux {self.codec} video into '{self.output_path.suffix}' output: {exc}"
+            ) from exc
+        self._video_started = True
+        if not self._options_validated:
+            self._validate_encoder_options()
+        if threshold is not None:
+            self._source_streams.pump(threshold)
+
+    def _encoder_open_error(self, exc: Exception) -> RuntimeError:
+        message = (
+            f"Failed to open {self.codec} encoder ({self.encoder_name}) for "
+            f"'{self.output_path.suffix}' output on {device_name(self.device)}: {exc}"
+        )
+        if self.codec == "av1" and self.encoder_vendor is not AcceleratorVendor.CPU:
+            backend = "AMF" if self.encoder_vendor is AcceleratorVendor.AMD else "NVENC"
+            message += (
+                f". AV1 {backend} encoding requires a GPU/driver generation "
+                "that provides it."
+            )
+        return RuntimeError(message)
+
+
+class VideoEncoder:
+    def __init__(
+        self,
+        file: str | Y4mOutput,
+        device: torch.device,
+        metadata: VideoMetadata,
+        *,
+        encoder_vendor: AcceleratorVendor,
+        codec: str,
+        encoder_settings: dict[str, object],
+        lut: CubeLut | None = None,
+        sharpen_strength: float = 0.0,
+        output_fps: Fraction | None = None,
+        pts_origin: int = 0,
+        smart_fragment: bool = False,
+        fmp4: bool = False,
+        settings: Mapping[str, object] | None = None,
+        frame_generation: bool = False,
+    ):
+        """``file`` is the output path, or a ``Y4mOutput`` that gets the frames uncompressed in the
+        source's bit depth; that needs the CPU ``encoder_vendor`` and ignores ``codec`` and the
+        settings. ``encoder_vendor`` is whose encoder runs: the GPU's (NVENC or AMF) or the CPU's
+        (``resolve_encoder_vendor``). ``settings`` (from ``settings_tag.job_settings``) become
+        the output's comment tag. ``frame_generation`` doubles ``output_fps`` and takes PTS in
+        half the source time base (``jasna.frame_generation.FrameGenerationWriter``)."""
+        self.device = torch.device(device)
+        self.vendor = vendor_for_device(self.device)
+        if self.vendor not in {AcceleratorVendor.NVIDIA, AcceleratorVendor.AMD}:
+            raise RuntimeError(
+                f"GPU video encoding is not supported on {self.vendor.value}"
+            )
+        if encoder_vendor not in {self.vendor, AcceleratorVendor.CPU}:
+            raise ValueError(f"A {self.vendor.value} GPU cannot run the {encoder_vendor.value} encoder")
+        self.encoder_vendor = encoder_vendor
+        if isinstance(file, Y4mOutput):
+            spec = EncoderSpec("rawvideo", "p010le" if metadata.is_10bit else "nv12", MappingProxyType({}))
+            self.encoder_options = {}
+        else:
+            spec, self.encoder_options = resolve_encoder_options(
+                encoder_vendor, codec, metadata, encoder_settings, smart_fragment=smart_fragment,
+                frame_generation=frame_generation,
+            )
+        color_variant = _COLOR_VARIANTS.get((metadata.color_space, metadata.color_range))
+        if color_variant is None:
+            raise ValueError(f"Unsupported color space or color range: {metadata.color_space} {metadata.color_range}")
+        pixel_format = "p010" if spec.ten_bit else "nv12"
+        self.metadata = metadata
+        self.spec = spec
+        self.encoder_name = spec.encoder_name
+        self.pts_origin = int(pts_origin)
+        self.output_fps = Fraction(
+            metadata.video_fps_exact if output_fps is None else output_fps
+        ) * (2 if frame_generation else 1)
+        self.time_base = metadata.time_base / 2 if frame_generation else metadata.time_base
+        self._sink = (
+            _Y4mSink(file, metadata, self.output_fps, spec.frame_format)
+            if isinstance(file, Y4mOutput)
+            else _ContainerSink(
+                Path(file), device=self.device, metadata=metadata, encoder_vendor=encoder_vendor,
+                codec=codec, spec=spec, encoder_options=self.encoder_options, output_fps=self.output_fps,
+                time_base=self.time_base, smart_fragment=bool(smart_fragment), fmp4=bool(fmp4), settings=settings,
+            )
+        )
+
+        self._lut_applier = None if lut is None else GpuLutApplier(lut, device)
+
+        self._cas: GpuCasSharpener | None = None
+        if sharpen_strength > 0.0:
+            self._cas = GpuCasSharpener(
+                sharpen_strength, ten_bit=spec.ten_bit, device=self.device
+            )
+
+        self._converter = RgbToYuvConverter(f"{pixel_format}_{color_variant}", device=self.device)
+
+        # Only host encoders (AMF, CPU) reuse one packed frame (set in __enter__); NVENC
+        # still holds its input frame after encode() returns, so it gets a new one per frame.
+        self._packed: torch.Tensor | None = None
+        self._cas_luma: torch.Tensor | None = None
+
+    def __enter__(self):
+        self._sink.open()
+        self._start_conversion()
+        return self
+
     def _start_conversion(self) -> None:
         # Wrap torch's already-current primary context.  FFmpeg's primary_ctx
         # mode tries to change its scheduling flags and fails once torch has
@@ -589,8 +716,6 @@ class VideoEncoder:
                 len(self._host_yuv), self._encode_host_frame, name="HostEncodeWorker"
             )
         self._order = EncodeOrder(hold=ENCODE_BUFFER_SIZE // 2, pts_origin=self.pts_origin)
-        self._video_started = False
-        self._options_validated = False
         self._worker_error: Exception | None = None
 
         self._stop_sentinel = object()
@@ -618,18 +743,11 @@ class VideoEncoder:
                 host_error = self._host_handoff.close()
                 if self._worker_error is None:
                     self._worker_error = host_error
-
-            if self._y4m is not None:
-                self._y4m.flush()
-            elif flush_video and self._worker_error is None and self.out_stream.codec_context.is_open:
-                for packet in self.out_stream.encode(None):
-                    self._mux_video(packet)
-                if copy_rest_of_source:
-                    self._source_streams.drain()
+            self._sink.finish(
+                flush_video=flush_video and self._worker_error is None, copy_rest_of_source=copy_rest_of_source
+            )
         finally:
-            if self._y4m is None:
-                self.dst.close()
-                self._src.close()
+            self._sink.close()
         if copy_rest_of_source and self._worker_error is not None:
             raise self._worker_error
 
@@ -662,47 +780,10 @@ class VideoEncoder:
         producer_stream.record_event(ready_event)
         return frame, pts, ready_event
 
-    def _validate_encoder_options(self):
-        leftover = dict(self.out_stream.codec_context.options)
-        if leftover:
-            raise ValueError(f"{self.encoder_name} did not accept encoder option(s): {sorted(leftover)}")
-        self._options_validated = True
-
-    def _mux_video(self, packet: av.Packet):
-        threshold = (
-            float(packet.dts * packet.time_base)
-            if packet.dts is not None and packet.time_base is not None
-            else None
-        )
-        try:
-            self.dst.mux(packet)
-        except av.FFmpegError as exc:
-            raise RuntimeError(
-                f"Failed to mux {self.codec} video into '{self.output_path.suffix}' output: {exc}"
-            ) from exc
-        self._video_started = True
-        if not self._options_validated:
-            self._validate_encoder_options()
-        if threshold is not None:
-            self._source_streams.pump(threshold)
-
     def _process_buffer(self, flush_all=False):
         ready = self._order.pop(flush=flush_all)
         if ready is not None:
             self._encode_queue.put(self._build_encode_item(*ready))
-
-    def _encoder_open_error(self, exc: Exception) -> RuntimeError:
-        message = (
-            f"Failed to open {self.codec} encoder ({self.encoder_name}) for "
-            f"'{self.output_path.suffix}' output on {device_name(self.device)}: {exc}"
-        )
-        if self.codec == "av1" and self.encoder_vendor is not AcceleratorVendor.CPU:
-            backend = "AMF" if self.encoder_vendor is AcceleratorVendor.AMD else "NVENC"
-            message += (
-                f". AV1 {backend} encoding requires a GPU/driver generation "
-                "that provides it."
-            )
-        return RuntimeError(message)
 
     def _packed_frame(self, height: int, width: int) -> torch.Tensor:
         # NVENC takes the device frame by pointer and still owns it after
@@ -754,37 +835,13 @@ class VideoEncoder:
                 self._host_ready[slot].record(self.stream)
                 self._host_handoff.hand_off(slot, pts)
                 return
-        self._send_frame(hw_frame, pts)
+        self._sink.encode(hw_frame, pts)
 
     def _encode_host_frame(self, slot: int, pts: int):
         # The encoder reads host planes, and AMF reading them while the copy was
         # still in flight corrupted frames (issue #252).
         self._host_ready[slot].synchronize()
-        host_yuv = self._host_yuv[slot]
-        height = self.metadata.video_height
-        if self._y4m is not None:
-            self._y4m.write(FRAME_MARKER, planar_frame(host_yuv, height, self.spec.frame_format))
-            return
-        hw_frame = av.VideoFrame.from_dlpack(
-            [host_yuv[:height], host_yuv[height:]],
-            format=self.spec.frame_format,
-        )
-        # ProRes writes the frame's color tags into each frame, not the stream's.
-        ctx = self.out_stream.codec_context
-        hw_frame.colorspace, hw_frame.color_primaries, hw_frame.color_trc = ctx.colorspace, ctx.color_primaries, ctx.color_trc
-        self._send_frame(hw_frame, pts)
-
-    def _send_frame(self, hw_frame: av.VideoFrame, pts: int):
-        hw_frame.pts = pts
-        hw_frame.time_base = self.time_base
-        try:
-            packets = self.out_stream.encode(hw_frame)
-        except av.FFmpegError as exc:
-            if not self._video_started:
-                raise self._encoder_open_error(exc) from exc
-            raise
-        for packet in packets:
-            self._mux_video(packet)
+        self._sink.write_host_frame(self._host_yuv[slot], pts)
 
     def encode(self, frame: torch.Tensor, pts: int):
         if self._worker_error is not None:

@@ -5,7 +5,7 @@ import logging
 import subprocess
 from fractions import Fraction
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import av
 import pytest
@@ -17,16 +17,18 @@ from jasna.accelerator import AcceleratorVendor
 from jasna.media.encoder_options import (
     DEFAULT_AV1_ENCODER_OPTIONS,
     DEFAULT_ENCODER_OPTIONS,
+    CPU_ENCODER_SPECS,
     DEFAULT_H264_ENCODER_OPTIONS,
     ENCODER_SPECS,
 )
-from jasna.media.probe import VideoMetadata
+from jasna.media.probe import VideoMetadata, get_video_meta_data
 from jasna.os_utils import resolve_executable
 from jasna.media.source_streams import SourceStreamCopier, _normalized_audio_layout
 from jasna.media.video_encoder import (
     ENCODE_BUFFER_SIZE,
     EncodeOrder,
     SlotHandoff,
+    _ContainerSink,
     _mov_container_options,
     VideoEncoder,
     nvenc_yuv_frame,
@@ -252,12 +254,27 @@ class TestEncoderOptions:
         assert enc.encoder_options["spatial_aq"] == "0"
         assert "spatial-aq" not in enc.encoder_options
 
-    def test_leftover_options_raise(self, tmp_path):
-        enc = _make_encoder(tmp_path)
-        enc.out_stream = MagicMock()
-        enc.out_stream.codec_context.options = {"bogus": "1"}
-        with pytest.raises(ValueError, match="did not accept encoder option.*bogus"):
-            enc._validate_encoder_options()
+    def test_an_option_the_encoder_ignores_fails_the_output(self, tmp_path):
+        source = tmp_path / "source.mkv"
+        subprocess.run(
+            [resolve_executable("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=24",
+             "-frames:v", "1", "-c:v", "ffv1", str(source)],
+            check=True,
+        )
+        metadata = get_video_meta_data(str(source))
+        sink = _ContainerSink(
+            tmp_path / "out.mkv", device=torch.device("cpu"), metadata=metadata,
+            encoder_vendor=AcceleratorVendor.CPU, codec="h264", spec=CPU_ENCODER_SPECS["h264"],
+            encoder_options={"bogus": "1"}, output_fps=metadata.video_fps_exact, time_base=metadata.time_base,
+            smart_fragment=False, fmp4=False, settings=None,
+        )
+        sink.open()
+        try:
+            with pytest.raises(ValueError, match="did not accept encoder option.*bogus"):
+                sink.write_host_frame(torch.zeros((96, 64), dtype=torch.uint8), 0)
+                sink.finish(flush_video=True, copy_rest_of_source=False)
+        finally:
+            sink.close()
 
 
 class TestSharpening:
