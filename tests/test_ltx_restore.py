@@ -152,7 +152,7 @@ def _render(tmp_path):
         batch_size=4,
         large_canvas=False,
         window_hop=WINDOW_HOP,
-        budget=vram_budget.segment_decode_budget(12 << 30),
+        budget=vram_budget.segment_decode_budget(12 << 30, encoder_bytes=0),
         budget_name="segment",
         device=torch.device("cpu"),
         speed_profile=tmp_path / "speed.json",
@@ -510,7 +510,7 @@ def test_compose_frees_each_host_window_on_the_thread_that_made_it(tmp_path, mon
 
 
 def test_segment_decode_budget_never_shrinks_as_the_gpu_grows():
-    budgets = [vram_budget.segment_decode_budget(total) for total in range(4 << 30, 33 << 30, 1 << 28)]
+    budgets = [vram_budget.segment_decode_budget(total, encoder_bytes=0) for total in range(4 << 30, 33 << 30, 1 << 28)]
     for canvas in (512, 768):
         sizes = [budget(canvas) for budget in budgets]
         assert sizes == sorted(sizes)
@@ -518,7 +518,7 @@ def test_segment_decode_budget_never_shrinks_as_the_gpu_grows():
 
 def test_an_8_gb_card_decodes_512_px_windows_within_5_gib():
     """An 8 GB card's whole job must stay under 7 GiB beside BasicVSR++ and NVENC (#697)."""
-    assert vram_budget.segment_decode_budget(int(7.8 * (1 << 30)))(512) <= 5 << 30
+    assert vram_budget.segment_decode_budget(int(7.8 * (1 << 30)), encoder_bytes=0)(512) <= 5 << 30
 
 
 def test_free_vram_budget_keeps_one_value_while_free_vram_wanders_within_a_step(monkeypatch):

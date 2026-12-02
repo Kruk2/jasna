@@ -413,14 +413,16 @@ class Pipeline:
         upscale_size = frame_upscale_size(self.config, int(metadata.video_width), int(metadata.video_height))
         return metadata if upscale_size is None else upscaled_metadata(metadata, upscale_size)
 
-    def _encoder_vram_bytes(self, metadata) -> int:
-        """VRAM the 768 px decision keeps for the output's NVENC encode; AMF's is not measured."""
+    def _encoder_vram_bytes(self, metadata, *, smart_fragment: bool) -> int:
+        """VRAM LTX keeps for the output's NVENC encode (smart-render fragments encode the source
+        frames as they are); AMF's is not measured."""
         if self._encoder_vendor is not AcceleratorVendor.NVIDIA:
             return 0
-        encoder_metadata = self._encoder_metadata(metadata)
+        encoder_metadata = metadata if smart_fragment else self._encoder_metadata(metadata)
         spec, options = resolve_encoder_options(
-            self._encoder_vendor, self.config.codec, encoder_metadata, self.config.encoder_settings, smart_fragment=False,
-            frame_generation=self.config.frame_generation != "none",
+            self._encoder_vendor, self.config.codec, encoder_metadata, self.config.encoder_settings,
+            smart_fragment=smart_fragment,
+            frame_generation=not smart_fragment and self.config.frame_generation != "none",
         )
         return nvenc_vram_beside_ltx(
             spec, options, width=encoder_metadata.video_width, height=encoder_metadata.video_height
@@ -485,7 +487,7 @@ class Pipeline:
         resume_dir = self.resume.directory / "ltx"
         large_canvas = whole_video_large_canvas(
             self.config.ltx_large_canvas, self._free_bytes_before_ltx, resume_dir,
-            encoder_bytes=self._encoder_vram_bytes(metadata),
+            encoder_bytes=self._encoder_vram_bytes(metadata, smart_fragment=False),
         )
         settings = self._job_settings(frozenset({"ltx"}), ltx_large_canvas=large_canvas)
         encoder = self._video_encoder(metadata, frame_rate, settings)
@@ -527,8 +529,8 @@ class Pipeline:
 
     def ltx_segment_render(self, metadata) -> "LtxRender":
         """How LTX restores segments: the 768 px decision and the decode tiles follow the
-        GPU's size, never the VRAM free at that moment, so a segment renders the same in a
-        job and in a seed preview."""
+        GPU's size (the tiles also the fragment encoder's share above DCI 4K), never the VRAM
+        free at that moment, so a segment renders the same in a job and in a seed preview."""
         from jasna.ltx.tracks import track_max_gap
         from jasna.ltx.restore import LtxRender
         from jasna.ltx.spans import FrameNumbers
@@ -545,7 +547,9 @@ class Pipeline:
             batch_size=self.config.batch_size,
             large_canvas=segment_large_canvas(self.config.ltx_large_canvas, total_bytes),
             window_hop=self.config.ltx_window_hop,
-            budget=segment_decode_budget(total_bytes),
+            budget=segment_decode_budget(
+                total_bytes, encoder_bytes=self._encoder_vram_bytes(metadata, smart_fragment=True)
+            ),
             budget_name="segment",
             device=self.device,
             speed_profile=profile_path(),

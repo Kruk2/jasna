@@ -62,10 +62,12 @@ def free_vram_budget(device: torch.device) -> DecodeBudget:
     return budget
 
 
-def segment_decode_budget(total_bytes: int) -> DecodeBudget:
+def segment_decode_budget(total_bytes: int, *, encoder_bytes: int) -> DecodeBudget:
     """A decode budget fixed by the GPU's size, so a segment's tile layout (and pixels) never
-    depend on the VRAM free at that moment."""
-    return next(budgets for least, budgets in SEGMENT_DECODE_BUDGETS if total_bytes >= least).__getitem__
+    depend on the VRAM free at that moment, less the ``encoder_bytes`` the fragment encoder
+    holds beside the decode: the budgets were set with an encode of 4K or less on the card (#923)."""
+    budgets = next(budgets for least, budgets in SEGMENT_DECODE_BUDGETS if total_bytes >= least)
+    return lambda canvas: budgets[canvas] - encoder_bytes
 
 
 def large_canvas_fits(requested: bool, free_bytes: int) -> bool:
