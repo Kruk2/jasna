@@ -341,9 +341,9 @@ def no_gpu_cleanup(monkeypatch):
 
 
 @pytest.fixture
-def fake_job_pipelines(monkeypatch, tmp_path, no_gpu_cleanup):
+def fake_job_pipelines(monkeypatch, tmp_path, no_gpu_cleanup, user_config_dir):
     """Run the real GUI ``Processor`` without models, in ``tmp_path`` (which holds the default
-    detection weights). Video jobs run a ``factories.FakeJobPipeline``; set ``restore`` on the
+    detection weights and the job history). Video jobs run a ``factories.FakeJobPipeline``; set ``restore`` on the
     returned ``FakeJobPipelines`` to act inside each run. Image jobs write the input image back."""
     from unittest.mock import MagicMock
 

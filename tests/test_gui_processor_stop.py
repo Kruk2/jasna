@@ -3,11 +3,12 @@ from pathlib import Path
 
 import pytest
 
+from jasna.gui.job_history import load_history
 from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, AppSettings, JobItem, JobStatus
 from jasna.gui.processor import ProgressUpdate
 from factories import gui_processor, job_queue, video_metadata
 
-pytestmark = pytest.mark.usefixtures("no_gpu_cleanup")
+pytestmark = pytest.mark.usefixtures("no_gpu_cleanup", "user_config_dir")
 
 
 def _run_queue(processor, jobs, tmp_path, settings, output_pattern="{original}_restored.mp4"):
@@ -40,6 +41,7 @@ def test_stop_cancels_the_running_job_and_leaves_it_queued(tmp_path, fake_job_pi
     assert len(fake_job_pipelines.built) == 1  # a job left pending must not be picked up again
     assert job.status is JobStatus.PENDING
     assert updates[-1].status is JobStatus.PENDING
+    assert load_history() == []
 
 
 def test_completed_job_stays_completed(tmp_path, fake_job_pipelines):

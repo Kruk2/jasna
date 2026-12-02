@@ -320,7 +320,7 @@ class QueuePanel(ctk.CTkFrame):
         widget.set_player_enabled(not self._running)
         widget.set_removable(not self._running or job.id != self._processing_job_id)
         widget.set_segment_summary(self._segment_summary(job), selected=bool(job.segments))
-        self.update_job_status(job.id, job.status, job.progress, elapsed_seconds=job.elapsed_seconds)
+        self.update_job_status(job.id, job.status, job.progress)
         if job.has_conflict and job.status is JobStatus.PENDING:
             widget.set_conflict(True)
 
@@ -517,15 +517,13 @@ class QueuePanel(ctk.CTkFrame):
         if pattern:
             self._output_bar.set_pattern(pattern)
         
-    def update_job_status(self, job_id: int, status: JobStatus, progress: float = 0.0, fps: float = 0.0, eta_seconds: float = 0.0, elapsed_seconds: float | None = None, stage: StageProgress | None = None):
+    def update_job_status(self, job_id: int, status: JobStatus, progress: float = 0.0, fps: float = 0.0, eta_seconds: float = 0.0, stage: StageProgress | None = None):
         idx = self._queue.index_of(job_id)
         if idx is None:
             return
         job = self._queue[idx]
         job.status = status
         job.progress = progress
-        if status is JobStatus.COMPLETED and elapsed_seconds is not None:
-            job.elapsed_seconds = elapsed_seconds
         widget = self._job_widgets[idx]
         if widget is None:
             return
@@ -543,9 +541,9 @@ class QueuePanel(ctk.CTkFrame):
         if status == JobStatus.PROCESSING:
             widget.set_progress(progress)
             widget.set_fps_eta(fps, eta_seconds, stage)
-        elif status == JobStatus.COMPLETED and elapsed_seconds is not None:
+        elif status == JobStatus.COMPLETED and job.elapsed_seconds is not None:
             widget.hide_progress()
-            widget.set_completed(elapsed_seconds)
+            widget.set_completed(job.elapsed_seconds)
         else:
             widget.hide_progress()
             widget.set_fps_eta(0.0, 0.0, None)

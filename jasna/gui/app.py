@@ -40,7 +40,6 @@ from jasna.user_settings import read_settings
 from jasna.gui.queues import MainThreadCalls
 from jasna.gui import job_history, saved_queue, tray
 from jasna.gui.history_dialog import HistoryDialog
-from jasna.gui.job_queue import FINISHED_STATUSES
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.models import AppSettings, JobStatus, PresetManager
 from jasna.gui.start_flow import StartBlock, StartBlocked, jobs_by_preset, read_ltx_license, start_blocker
@@ -781,13 +780,10 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             messagebox.showerror(t("license_problem_title"), update.message, parent=self)
         jobs = self._queue_panel.get_jobs()
         job_id = update.job_id
-        job = next((j for j in jobs if j.id == job_id), None)
-        
+
         if update.status == JobStatus.PROCESSING:
             if update.resumable is not None:
                 self._control_bar.set_resumable(update.resumable)
-            if job is not None:
-                job.start_timing(time.time())
             # Resolve current queue position for control bar display
             filename = ""
             queue_current = 0
@@ -807,22 +803,12 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             )
             self._tray.set_title(f"Jasna - {update.progress:.0f}% ({queue_current}/{len(jobs)})")
             self._queue_panel.set_running(True, processing_job_id=job_id)
-        job_elapsed: float | None = None
-        if job is not None and update.status in FINISHED_STATUSES:
-            ended_at = time.time()
-            job_elapsed = job.finish_timing(ended_at)
-            job_history.add_to_history(
-                job_history.entry_from_job(job, update.status, update.message, ended_at, job_elapsed)
-            )
-        elif job is not None and update.status is not JobStatus.PROCESSING:
-            job.pause_timing(time.time())
         self._queue_panel.update_job_status(
             job_id,
             update.status,
             update.progress / 100.0,
             update.fps,
             update.eta_seconds,
-            elapsed_seconds=job_elapsed,
             stage=update.stage,
         )
         if update.status is not JobStatus.PROCESSING:

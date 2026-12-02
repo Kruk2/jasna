@@ -11,7 +11,7 @@ from jasna.segments import SegmentRange
 
 from factories import gui_processor, job_queue
 
-pytestmark = pytest.mark.usefixtures("nvidia_vendor", "no_gpu_cleanup")
+pytestmark = pytest.mark.usefixtures("nvidia_vendor", "no_gpu_cleanup", "user_config_dir")
 
 
 def test_pending_job_segments_can_be_replaced() -> None:
@@ -31,7 +31,7 @@ def test_begin_processing_atomically_freezes_segments() -> None:
         detection_score_threshold=0.4,
         vr_projection="gnomonic",
     )
-    snapshot = job.begin_processing()
+    snapshot = job.begin_processing(0.0)
     assert snapshot.segments == (SegmentRange(1, 2),)
     assert snapshot.detection_model == "lada-yolo-v4"
     assert snapshot.detection_score_threshold == 0.4
@@ -40,7 +40,7 @@ def test_begin_processing_atomically_freezes_segments() -> None:
     assert not job.try_set_video_options(
         (SegmentRange(3, 4),), detection_model="rfdetr-v6", detection_score_threshold=0.35, vr_projection="auto"
     )
-    assert job.begin_processing() is None
+    assert job.begin_processing(0.0) is None
 
 
 def _run_one_job(job: JobItem, settings: AppSettings, **callbacks):

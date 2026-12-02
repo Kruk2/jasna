@@ -4,7 +4,6 @@ import itertools
 import json
 import logging
 import threading
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, asdict
 from enum import Enum
@@ -99,20 +98,6 @@ class JobItem:
         compare=False,
     )
     
-    def start_timing(self, now: float) -> None:
-        with self._state_lock:
-            if self._running_since is None:
-                self._running_since = now
-
-    def pause_timing(self, now: float) -> None:
-        with self._state_lock:
-            self._pause_timing(now)
-
-    def _pause_timing(self, now: float) -> None:
-        if self._running_since is not None:
-            self.active_seconds += now - self._running_since
-            self._running_since = None
-
     def restart_timing(self, now: float) -> None:
         """Forgets the time of the saved progress that was just replaced."""
         with self._state_lock:
@@ -120,12 +105,16 @@ class JobItem:
             if self._running_since is not None:
                 self._running_since = now
 
-    def finish_timing(self, now: float) -> float:
-        """Processing time over every run of this job, without the stopped stretches; the next run starts from zero."""
+    def end_processing(self, status: JobStatus, now: float) -> None:
+        """The run ended with ``status``: PENDING (stopped) pauses the clock, any other status finishes the job
+        with ``elapsed_seconds``, its processing time over every run without the stopped stretches."""
         with self._state_lock:
-            self._pause_timing(now)
-            total, self.active_seconds = self.active_seconds, 0.0
-            return total
+            if self._running_since is not None:
+                self.active_seconds += now - self._running_since
+                self._running_since = None
+            self.status = status
+            if status is not JobStatus.PENDING:
+                self.elapsed_seconds = self.active_seconds
 
     def reset_for_run(self) -> None:
         """Pending again with no result, progress or time of an earlier run; the job's own options stay."""
@@ -179,13 +168,15 @@ class JobItem:
             self.preset = preset
             return True
 
-    def begin_processing(self) -> JobProcessingSnapshot | None:
+    def begin_processing(self, now: float) -> JobProcessingSnapshot | None:
+        """Start a run and its clock; None when the job is not pending."""
         with self._state_lock:
             if self.status is not JobStatus.PENDING:
                 return None
             self.status = JobStatus.PROCESSING
+            self._running_since = now
             if self.started_at is None:
-                self.started_at = time.time()
+                self.started_at = now
             return JobProcessingSnapshot(
                 segments=self.segments,
                 detection_model=self.detection_model,

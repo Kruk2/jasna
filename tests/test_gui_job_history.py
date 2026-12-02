@@ -8,6 +8,7 @@ from pathlib import Path
 import customtkinter as ctk
 import pytest
 
+from factories import gui_processor, job_queue
 from jasna.gui import job_history
 from jasna.gui.components import ConfirmDialog
 from jasna.gui.history_dialog import HistoryDialog
@@ -20,7 +21,7 @@ from jasna.gui.job_history import (
     load_history,
 )
 from jasna.gui.locales import t
-from jasna.gui.models import JobItem, JobStatus
+from jasna.gui.models import AppSettings, JobItem, JobStatus
 from jasna.gui.processor import ProgressUpdate
 from jasna.gui.saved_queue import job_to_dict
 from jasna.segments import SegmentRange, SegmentRestoration
@@ -33,7 +34,7 @@ def _video(path: Path) -> Path:
 
 def _started_job(path: Path, **options) -> JobItem:
     job = JobItem(path=path, **options)
-    job.begin_processing()
+    job.begin_processing(datetime(2026, 12, 2, 1, 14).timestamp())
     return job
 
 
@@ -149,19 +150,45 @@ def test_period_names_the_end_day_only_when_it_changes() -> None:
     assert format_period(start, datetime(2026, 12, 3, 1, 5).timestamp()) == "2026-12-02 23:14 → 2026-12-03 01:05"
 
 
-def test_finished_jobs_reach_the_history_and_queue_again(jasna_app, tmp_path) -> None:
-    video = _video(tmp_path / "a.mp4")
-    jasna_app._queue_panel.add_jobs([JobItem(path=video, segments=(SegmentRange(1, 2),))])
-    job = jasna_app._queue_panel.get_jobs()[0]
-    original = job_to_dict(job)
-    job.begin_processing()
+def test_a_failed_job_reaches_the_history_with_its_first_error_line(tmp_path, fake_job_pipelines) -> None:
+    def fail(_pipeline):
+        raise RuntimeError("CUDA out of memory\nmore")
 
-    jasna_app._handle_progress(ProgressUpdate(job_id=job.id, status=JobStatus.PENDING))
-    assert load_history() == []
-    jasna_app._handle_progress(ProgressUpdate(job_id=job.id, status=JobStatus.ERROR, message="CUDA out of memory\nmore"))
+    fake_job_pipelines.restore = fail
+    job = JobItem(path=_video(tmp_path / "a.mp4"))
+    processor = gui_processor()
+
+    processor.start(job_queue([job]), AppSettings(), str(tmp_path), "{original}_restored.mp4")
+    processor.join()
 
     [entry] = load_history()
-    assert (entry.status, entry.error, entry.preset) == (JobStatus.ERROR, "CUDA out of memory", None)
+    assert (entry.input, entry.status, entry.error, entry.preset) == (job.path, JobStatus.ERROR, "CUDA out of memory", None)
+    assert (entry.started_at, entry.active_seconds) == (job.started_at, job.elapsed_seconds)
+
+
+def test_a_history_that_cannot_be_saved_still_completes_the_job(
+    tmp_path, user_config_dir, fake_job_pipelines, caplog
+) -> None:
+    user_config_dir.parent.mkdir(parents=True)
+    user_config_dir.write_bytes(b"")
+    job = JobItem(path=_video(tmp_path / "a.mp4"))
+    updates: list[ProgressUpdate] = []
+    processor = gui_processor(on_progress=updates.append)
+
+    with caplog.at_level(logging.WARNING):
+        processor.start(job_queue([job]), AppSettings(), str(tmp_path), "{original}_restored.mp4")
+        processor.join()
+
+    assert (job.status, updates[-1].status) == (JobStatus.COMPLETED, JobStatus.COMPLETED)
+    assert "Could not save the job history" in caplog.text
+
+
+def test_queue_again_adds_a_finished_job_back_once_it_left_the_queue(jasna_app, tmp_path) -> None:
+    job = _started_job(_video(tmp_path / "a.mp4"), segments=(SegmentRange(1, 2),))
+    add_to_history(entry_from_job(job, JobStatus.ERROR, "", ended_at=job.started_at + 60, active_seconds=60.0))
+    original = job_to_dict(job)
+    jasna_app._queue_panel.add_jobs([job])
+
     jasna_app._show_history()
     [dialog] = [w for w in jasna_app.winfo_children() if isinstance(w, HistoryDialog)]
     [queue_again] = [b for b in _widgets(dialog, ctk.CTkButton) if b.cget("text") == t("history_queue_again")]

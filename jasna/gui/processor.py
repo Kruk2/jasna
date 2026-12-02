@@ -11,6 +11,7 @@ from typing import Callable
 
 from jasna.job_resume import ResumeMismatchError, resume_directories, run_with_resume_prompt
 from jasna.license_api import LicenseCheckStopped
+from jasna.gui.job_history import add_to_history, entry_from_job
 from jasna.gui.job_log import JobLog, job_log_path
 from jasna.gui.job_queue import JobQueue
 from jasna.gui.locales import t
@@ -210,7 +211,7 @@ class Processor:
         self._on_complete(queue_finished)
 
     def _process_job(self, job: JobItem):
-        snapshot = job.begin_processing()
+        snapshot = job.begin_processing(time.time())
         if snapshot is None:
             return
         preset, settings = job_settings(self._settings, snapshot.preset, self._saved_preset)
@@ -218,9 +219,10 @@ class Processor:
             self._log("INFO", f"Using preset: {preset}")
         self._start_job_log(job.path, settings)
         try:
-            self._run_job(job, snapshot, settings)
+            ending = self._run_job(job, snapshot, settings)
         finally:
             self._end_job_log()
+        self._end_job(job, ending)
 
         try:
             release_session_memory("cuda:0")
@@ -243,7 +245,16 @@ class Processor:
         job_log.close()
         return job_log.path
 
-    def _run_job(self, job: JobItem, snapshot: JobProcessingSnapshot, settings: AppSettings):
+    def _end_job(self, job: JobItem, ending: ProgressUpdate) -> None:
+        """Show how the run ended, then (not for a stopped run) add the job to the history."""
+        ended_at = time.time()
+        job.end_processing(ending.status, ended_at)
+        self._progress(ending)
+        if ending.status is not JobStatus.PENDING:
+            add_to_history(entry_from_job(job, ending.status, ending.message, ended_at, job.elapsed_seconds))
+
+    def _run_job(self, job: JobItem, snapshot: JobProcessingSnapshot, settings: AppSettings) -> ProgressUpdate:
+        """Run the job; returns the update of how it ended (status PENDING when it was stopped)."""
         segments = snapshot.segments
         from jasna.gui.validation import job_is_resumable
 
@@ -286,14 +297,12 @@ class Processor:
                     output_path = unfinished
                     self._log("INFO", f"Replacing {output_path.name}, left unfinished by the last run")
                 elif file_conflict == "skip":
-                    job.status = JobStatus.SKIPPED
-                    self._progress(ProgressUpdate(
+                    self._log("WARNING", f"Skipped {job.filename}: output file already exists")
+                    return ProgressUpdate(
                         job_id=job.id,
                         status=JobStatus.SKIPPED,
                         message=f"Output file already exists: {output_path.name}",
-                    ))
-                    self._log("WARNING", f"Skipped {job.filename}: output file already exists")
-                    return
+                    )
                 elif file_conflict == "auto_rename" or (
                     media_files.path_collision_key(output_path) == media_files.path_collision_key(input_path)
                 ):
@@ -316,57 +325,37 @@ class Processor:
 
             job.unfinished_output = None
             job.output_path = output_path
-            job.status = JobStatus.COMPLETED
-            self._progress(ProgressUpdate(
-                job_id=job.id,
-                status=JobStatus.COMPLETED,
-                progress=100.0,
-            ))
             self._log("INFO", f"Finished processing {job.filename}")
+            return ProgressUpdate(job_id=job.id, status=JobStatus.COMPLETED, progress=100.0)
 
         except ProcessingStopped:
-            self._mark_stopped(job)
+            self._log("INFO", f"Stopped processing {job.filename}")
+            return ProgressUpdate(job_id=job.id, status=JobStatus.PENDING)
 
         except ResumeMismatchError:
-            job.status = JobStatus.SKIPPED
-            self._progress(ProgressUpdate(
-                job_id=job.id,
-                status=JobStatus.SKIPPED,
-                message="Saved work kept",
-            ))
             self._log("WARNING", f"Skipped {job.filename}: saved work kept")
+            return ProgressUpdate(job_id=job.id, status=JobStatus.SKIPPED, message="Saved work kept")
 
         except LicenseCheckStopped as e:
-            job.status = JobStatus.ERROR
             self._license_stopped = True
-            self._progress(ProgressUpdate(
+            logger.warning("Failed to process %s: %s", job.filename, e)
+            return ProgressUpdate(
                 job_id=job.id,
                 status=JobStatus.ERROR,
                 message=t(f"license_problem_{e.code}"),
                 license_problem=e.code,
-            ))
-            logger.warning("Failed to process %s: %s", job.filename, e)
+            )
 
         except UnsupportedVideoError as e:
             e.__traceback__ = None
-            job.status = JobStatus.SKIPPED
-            self._progress(ProgressUpdate(
-                job_id=job.id,
-                status=JobStatus.SKIPPED,
-                message=str(e),
-            ))
             self._log("WARNING", f"Skipped {job.filename}: {e}")
+            return ProgressUpdate(job_id=job.id, status=JobStatus.SKIPPED, message=str(e))
 
         except Exception as e:
             tb = traceback.format_exc()
             e.__traceback__ = None
-            job.status = JobStatus.ERROR
-            self._progress(ProgressUpdate(
-                job_id=job.id,
-                status=JobStatus.ERROR,
-                message=str(e),
-            ))
             self._log("ERROR", f"Failed to process {job.filename}: {e}\n{tb}")
+            return ProgressUpdate(job_id=job.id, status=JobStatus.ERROR, message=str(e))
 
     def _run_post_export_video_command(self, input_path: Path, output_path: Path, command: str) -> None:
         command = command.strip()
@@ -391,14 +380,6 @@ class Processor:
             )
         except PostExportVideoCommandCancelled as exc:
             raise ProcessingStopped("Processing stopped") from exc
-
-    def _mark_stopped(self, job: JobItem):
-        job.status = JobStatus.PENDING
-        self._progress(ProgressUpdate(
-            job_id=job.id,
-            status=JobStatus.PENDING,
-        ))
-        self._log("INFO", f"Stopped processing {job.filename}")
 
     def _run_pipeline(
         self,
