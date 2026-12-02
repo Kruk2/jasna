@@ -10,7 +10,7 @@ from pathlib import Path
 from jasna import os_utils
 from jasna.gui.job_log import job_log_path
 from jasna.gui.models import JobItem, JobStatus
-from jasna.gui.saved_queue import _optional, _optional_path, job_to_dict
+from jasna.gui.saved_queue import optional, optional_path, job_to_dict
 
 logger = logging.getLogger(__name__)
 
@@ -77,14 +77,14 @@ def entry_from_dict(data: dict) -> HistoryEntry:
         raise TypeError("unexpected history entry")
     return HistoryEntry(
         input=Path(data["input"]),
-        output=_optional_path(data["output"]),
+        output=optional_path(data["output"]),
         status=JobStatus(data["status"]),
         started_at=float(data["started_at"]),
         ended_at=float(data["ended_at"]),
         active_seconds=float(data["active_seconds"]),
-        preset=_optional(data["preset"], str),
+        preset=optional(data["preset"], str),
         error=data["error"],
-        log=_optional_path(data["log"]),
+        log=optional_path(data["log"]),
         job=data["job"],
     )
 

@@ -19,14 +19,14 @@ def get_queue_path() -> Path:
     return os_utils.get_user_config_dir("jasna") / "queue.json"
 
 
-def _optional(value, kind: type | tuple[type, ...]):
+def optional(value, kind: type | tuple[type, ...]):
     if value is None or isinstance(value, kind):
         return value
     raise TypeError(f"unexpected value {value!r}")
 
 
-def _optional_path(value) -> Path | None:
-    text = _optional(value, str)
+def optional_path(value) -> Path | None:
+    text = optional(value, str)
     return None if text is None else Path(text)
 
 
@@ -44,7 +44,7 @@ def _segment_from_dict(data: dict) -> SegmentRange:
     if restoration is not None:
         if restoration["model"] not in get_args(RestorationModelName):
             raise ValueError(f"unknown restoration model {restoration['model']!r}")
-        restoration = SegmentRestoration(restoration["model"], _optional(restoration["ltx_seed"], int))
+        restoration = SegmentRestoration(restoration["model"], optional(restoration["ltx_seed"], int))
     return SegmentRange(data["start"], data["end"], restoration)
 
 
@@ -65,16 +65,16 @@ def job_to_dict(job: JobItem) -> dict:
 
 def job_from_dict(data: dict) -> JobItem:
     """A pending queue item from ``job_to_dict``; raises KeyError, TypeError or ValueError on bad data."""
-    threshold = _optional(data["detection_score_threshold"], (int, float))
+    threshold = optional(data["detection_score_threshold"], (int, float))
     return JobItem(
         path=Path(data["path"]),
-        duration_seconds=_optional(data["duration_seconds"], (int, float)),
+        duration_seconds=optional(data["duration_seconds"], (int, float)),
         segments=tuple(_segment_from_dict(segment) for segment in data["segments"]),
-        detection_model=_optional(data["detection_model"], str),
+        detection_model=optional(data["detection_model"], str),
         detection_score_threshold=None if threshold is None else float(threshold),
-        vr_projection=_optional(data["vr_projection"], str),
-        preset=_optional(data.get("preset"), str),  # queues saved before per-video presets have none
-        unfinished_output=_optional_path(data["unfinished_output"]),
+        vr_projection=optional(data["vr_projection"], str),
+        preset=optional(data.get("preset"), str),  # queues saved before per-video presets have none
+        unfinished_output=optional_path(data["unfinished_output"]),
     )
 
 
