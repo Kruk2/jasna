@@ -481,9 +481,7 @@ class QueuePanel(ctk.CTkFrame):
 
     def reset_jobs_for_run(self) -> None:
         for job in self._queue:
-            job.error_message = ""
-            job.output_path = None
-            job.elapsed_seconds = None
+            job.reset_for_run()
             self.update_job_status(job.id, JobStatus.PENDING)
         self._refresh_conflicts()
         

@@ -73,13 +73,7 @@ class JobQueue:
             if index is None:
                 return None
             self._jobs.append(self._jobs.pop(index))
-            job.error_message = ""
-            job.output_path = None
-            job.status = JobStatus.PENDING
-            job.progress = 0.0
-            job.elapsed_seconds = None
-            job.active_seconds = 0.0
-            job.started_at = None
+            job.reset_for_run()
             return index
 
     def clear(self) -> None:

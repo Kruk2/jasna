@@ -44,6 +44,22 @@ def test_reset_jobs_for_run_prepares_every_status_and_preserves_job_options(
     assert all(widget._segments_btn.winfo_ismapped() for widget in panel._job_widgets)
 
 
+def test_a_fresh_start_starts_the_job_clock_over(tk_root, tmp_path: Path) -> None:
+    panel = QueuePanel(tk_root)
+    panel.add_jobs([JobItem(path=tmp_path / "a.mp4")])
+    [job] = panel.get_jobs()
+    job.begin_processing()
+    job.start_timing(0.0)
+    job.pause_timing(50.0)
+    panel.update_job_status(job.id, JobStatus.ERROR)
+
+    panel.reset_jobs_for_run()
+    job.start_timing(100.0)
+
+    assert job.started_at is None
+    assert job.finish_timing(110.0) == 10.0
+
+
 def test_queue_footer_stacks_count_above_action_buttons(tk_root, show_window) -> None:
     tk_root.geometry("320x800")
     panel = QueuePanel(tk_root)

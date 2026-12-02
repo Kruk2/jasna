@@ -127,6 +127,18 @@ class JobItem:
             total, self.active_seconds = self.active_seconds, 0.0
             return total
 
+    def reset_for_run(self) -> None:
+        """Pending again with no result, progress or time of an earlier run; the job's own options stay."""
+        with self._state_lock:
+            self.error_message = ""
+            self.output_path = None
+            self.status = JobStatus.PENDING
+            self.progress = 0.0
+            self.elapsed_seconds = None
+            self.active_seconds = 0.0
+            self.started_at = None
+            self._running_since = None
+
     @property
     def filename(self) -> str:
         return self.path.name
