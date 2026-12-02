@@ -145,12 +145,6 @@ def update_sources(version: str, mirror_first: bool) -> tuple[str, ...]:
     return (mirror, hugging_face, github) if mirror_first else (github, hugging_face, mirror)
 
 
-def _mirror_first() -> bool:
-    from jasna.user_settings import user_language
-
-    return user_language() == "zh"
-
-
 def update_applies(payload: dict, platform: str, version: str, current: str) -> bool:
     """Whether a verified update takes this install (``platform``, ``current`` version) to ``version``."""
     return payload["platform"] == platform and payload["from"] == current and payload["to"] == version
@@ -187,10 +181,12 @@ def fetch_manifest(version: str, platform: str, sources: tuple[str, ...]) -> dic
 def find_update(version: str) -> dict | None:
     """The verified update from this install to release ``version``; None when there is none for it (source run,
     another platform or version, nothing published): then the user downloads the full release."""
+    from jasna.ltx.downloads import mirror_preferred
+
     platform = install_platform()
     if platform is None:
         return None
-    payload = fetch_manifest(version, platform, update_sources(version, _mirror_first()))
+    payload = fetch_manifest(version, platform, update_sources(version, mirror_preferred()))
     if payload is None or not update_applies(payload, platform, version, __version__):
         return None
     return payload
@@ -244,7 +240,7 @@ def stage_update(payload: dict, progress_callback: Callable[[int, int], None] | 
     """Download and verify ``payload``'s files into a staging folder, which it returns for ``start_update_helper``.
     Raises ``UpdateError`` (or the downloader's ``RuntimeError``) with a message for the user. A bad archive is
     deleted with what it unpacked; the folder stays for the backup an interrupted install may have left in it."""
-    from jasna.ltx.downloads import download_files
+    from jasna.ltx.downloads import download_files, mirror_preferred
     from jasna.ltx.model_files import DownloadableFile
 
     check_writable(install_root(), [*payload["files"], *payload["delete"]])
@@ -257,7 +253,7 @@ def stage_update(payload: dict, progress_callback: Callable[[int, int], None] | 
                 folder,
                 [DownloadableFile(entry["name"], entry["size"], entry["sha256"])],
                 progress_callback,
-                sources=update_sources(payload["to"], _mirror_first()),
+                sources=update_sources(payload["to"], mirror_preferred()),
             )
         except OSError as error:
             raise UpdateError(f"Could not download the update ({error}).") from error

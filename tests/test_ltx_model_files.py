@@ -257,6 +257,14 @@ def test_download_uses_bundled_ca_for_primary_and_fallback_with_empty_system_tru
     assert not list(target.glob("*.part"))
 
 
+@pytest.mark.parametrize(("language", "mirror_first"), [("zh", True), ("en", False), ("ja", False)])
+def test_only_the_chinese_ui_prefers_the_mirror(user_config_dir, language, mirror_first):
+    from jasna.user_settings import update_settings
+
+    update_settings(language=language)
+    assert downloads.mirror_preferred() is mirror_first
+
+
 def test_mirror_first_tries_the_mirror_before_the_main_source(tmp_path, monkeypatch):
     mirrored = b"mirror bytes"
     monkeypatch.setattr(downloads, "LTX_DOWNLOAD_URL", _published(tmp_path / "main", b"main bytes"))

@@ -29,6 +29,13 @@ def download_size_text(files: list[DownloadableFile]) -> str:
     return f"{sum(f.size_bytes for f in files) / 1e9:.1f} GB"
 
 
+def mirror_preferred() -> bool:
+    """Whether downloads try hf-mirror.com first: for users of the Chinese UI, who reach it best."""
+    from jasna.user_settings import user_language
+
+    return user_language() == "zh"
+
+
 def ltx_sources(mirror_first: bool) -> tuple[str, str]:
     return (LTX_MIRROR_URL, LTX_DOWNLOAD_URL) if mirror_first else (LTX_DOWNLOAD_URL, LTX_MIRROR_URL)
 
