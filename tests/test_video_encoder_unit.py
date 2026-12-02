@@ -832,6 +832,19 @@ def test_codecs_for_editing_always_run_on_the_cpu_and_keep_their_settings(codec,
         assert resolve_job_encoder(custom, cq=None, codec=codec, choice="gpu", device="cuda:0") == ("cpu", settings)
 
 
+def test_a_failed_gpu_encode_is_retried_for_the_next_job_and_a_working_one_is_kept(monkeypatch):
+    from jasna.media import video_encoder
+
+    session_limit = "hevc_nvenc: OpenEncodeSessionEx failed: incompatible client key (21)"
+    encodes = iter([session_limit, None, "not tried again"])
+    monkeypatch.setattr(video_encoder, "_missing_gpu_encoder", lambda device, codec: None)
+    monkeypatch.setattr(video_encoder, "_gpu_encode_failure", lambda device, codec: next(encodes))
+
+    jobs = [video_encoder.gpu_encoder_failure("cuda:7", "hevc") for _ in range(3)]
+
+    assert jobs == [session_limit, None, None]
+
+
 @pytest.mark.parametrize(
     ("codec", "suffix", "message"),
     [

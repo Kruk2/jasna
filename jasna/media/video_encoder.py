@@ -159,31 +159,57 @@ def _probe_frame(encoder_vendor: AcceleratorVendor, device: torch.device, frame_
     return av.VideoFrame.from_dlpack([host[:_PROBE_HEIGHT], host[_PROBE_HEIGHT:]], format=frame_format)
 
 
-@functools.cache
+_working_gpu_encoders: set[tuple[str, str]] = set()
+
+
 def gpu_encoder_failure(device: str, codec: str) -> str | None:
     """Why the GPU's own encoder cannot encode ``codec`` on ``device`` (missing from the bundled
     FFmpeg, no encoder on the card, frames it cannot take), or None when a short encode works.
-    A failure is logged once per device and codec."""
-    failure = _gpu_encoder_test(torch.device(device), codec)
+    A missing encoder and a working one are remembered for the process. A failed encode is tried
+    again for the next job, since a full GPU or NVENC's session limit passes."""
+    if (device, codec) in _working_gpu_encoders:
+        return None
+    failure = _missing_gpu_encoder(device, codec)
     if failure is not None:
-        logger.warning(
-            "The GPU video encoder cannot make %s video on this PC (%s); Jasna encodes on the CPU "
-            "instead, which is slower",
-            codec.upper(),
-            failure,
-        )
+        return failure
+    failure = _gpu_encode_failure(device, codec)
+    if failure is None:
+        _working_gpu_encoders.add((device, codec))
+    else:
+        _warn_cpu_fallback(codec, failure)
     return failure
 
 
-def _gpu_encoder_test(resolved: torch.device, codec: str) -> str | None:
-    vendor = vendor_for_device(resolved)
+def _warn_cpu_fallback(codec: str, failure: str) -> None:
+    logger.warning(
+        "The GPU video encoder cannot make %s video on this PC (%s); Jasna encodes on the CPU "
+        "instead, which is slower",
+        codec.upper(),
+        failure,
+    )
+
+
+@functools.cache
+def _missing_gpu_encoder(device: str, codec: str) -> str | None:
+    """Why ``device`` has no GPU encoder for ``codec`` at all, logged once; None when it has one."""
+    vendor = vendor_for_device(torch.device(device))
     if vendor not in {AcceleratorVendor.NVIDIA, AcceleratorVendor.AMD}:
-        return f"{vendor.value} has no GPU video encoder"
+        failure = f"{vendor.value} has no GPU video encoder"
+    else:
+        encoder_name = SPECS_BY_ENCODER_VENDOR[vendor][codec].encoder_name
+        try:
+            av.Codec(encoder_name, "w")
+            return None
+        except ValueError:  # av.codec.codec.UnknownCodecError
+            failure = f"{encoder_name} is missing from the bundled FFmpeg libraries"
+    _warn_cpu_fallback(codec, failure)
+    return failure
+
+
+def _gpu_encode_failure(device: str, codec: str) -> str | None:
+    resolved = torch.device(device)
+    vendor = vendor_for_device(resolved)
     spec = SPECS_BY_ENCODER_VENDOR[vendor][codec]
-    try:
-        av.Codec(spec.encoder_name, "w")
-    except ValueError:  # av.codec.codec.UnknownCodecError
-        return f"{spec.encoder_name} is missing from the bundled FFmpeg libraries"
     set_device(resolved)
     output = av.open(io.BytesIO(), "w", format="nut")
     keep: list = []
