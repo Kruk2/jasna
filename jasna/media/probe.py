@@ -1,9 +1,11 @@
 """Video stream metadata read through ffprobe."""
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import TYPE_CHECKING, Literal
@@ -18,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 FieldOrder = Literal["tff", "bff"]
 
-_FIELD_ORDER_SAMPLE_POINTS = (0.0, 0.25, 0.5, 0.75)
+_SAMPLE_POINTS = (0.0, 0.25, 0.5, 0.75)
 _FIELD_ORDER_SAMPLE_FRAMES = 24
 _COMBED_SHARE = 0.3
 _DEINTERLACE_HELPS_SHARE = 0.25
@@ -196,6 +198,27 @@ def _comb_ratio(luma) -> float:
     return float(neighbour / two_apart.clamp_min(1e-3))
 
 
+def sampled_frames(
+    container, stream, start_pts: int, time_base: Fraction, duration: float, count: int
+) -> Iterator[list]:
+    """Up to ``count`` decoded frames from each of four points of the video, each run starting at
+    the keyframe shown at or before its point. A point whose frames fail to decode (a damaged
+    packet) is left out."""
+    import av
+
+    from jasna.media.container_utils import keyframe_seek_pts
+
+    for fraction in _SAMPLE_POINTS:
+        target_pts = start_pts + int(duration * fraction / time_base)
+        container.seek(keyframe_seek_pts(container, stream, target_pts), stream=stream, backward=True)
+        try:
+            frames = list(itertools.islice(container.decode(stream), count))
+        except av.InvalidDataError as error:
+            logger.debug("Skipped a damaged sample point of %s: %s", container.name, error)
+            continue
+        yield frames
+
+
 def combed_field_order(path: str, start_pts: int, time_base: Fraction, duration: float) -> FieldOrder | None:
     """The field order of a video whose picture is interlaced, or None when it is progressive.
 
@@ -217,8 +240,7 @@ def combed_field_order(path: str, start_pts: int, time_base: Fraction, duration:
         stream = container.streams.video[0]
         stream.thread_type = "AUTO"
         try:
-            for fraction in _FIELD_ORDER_SAMPLE_POINTS:
-                container.seek(start_pts + int(duration * fraction / time_base), stream=stream)
+            for frames in sampled_frames(container, stream, start_pts, time_base, duration, _FIELD_ORDER_SAMPLE_FRAMES):
                 graph = av.filter.Graph()
                 source = graph.add_buffer(template=stream)
                 idet = graph.add("idet")
@@ -227,7 +249,7 @@ def combed_field_order(path: str, start_pts: int, time_base: Fraction, duration:
                 idet.link_to(sink)
                 graph.configure()
                 lumas = []
-                for _, frame in zip(range(_FIELD_ORDER_SAMPLE_FRAMES), container.decode(stream)):
+                for frame in frames:
                     graph.push(frame)
                     while True:
                         try:

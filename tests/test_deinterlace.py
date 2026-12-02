@@ -168,6 +168,41 @@ def test_double_counts_an_interlaced_video_in_fields(tmp_path) -> None:
     )
 
 
+def _with_damaged_first_gop(tmp_path):
+    """The interlaced test video with a keyframe every 12 frames, one packet of its first GOP
+    damaged so the decoder rejects it."""
+    source = write_interlaced_source(tmp_path / "combed.mp4", "tff", coded_interlaced=True)
+    short_gops = tmp_path / "short_gops.mp4"
+    subprocess.run(
+        [resolve_executable("ffmpeg"), "-y", "-loglevel", "error", "-i", str(source), "-c:v", "libx264",
+         "-crf", "12", "-g", "12", "-flags", "+ilme+ildct", "-top", "1", str(short_gops)],
+        check=True,
+    )
+    damaged = tmp_path / "damaged.mp4"
+    with av.open(str(short_gops)) as original, av.open(str(damaged), "w") as copy:
+        stream = original.streams.video[0]
+        copied = copy.add_stream_from_template(stream)
+        for index, packet in enumerate(original.demux(stream)):
+            if packet.size == 0:
+                continue
+            if index == 2:
+                # A NAL unit length past the end of the packet.
+                broken = av.Packet(b"\xff\xff\xff\xff" + bytes(packet)[4:])
+                broken.pts, broken.dts, broken.time_base = packet.pts, packet.dts, packet.time_base
+                packet = broken
+            packet.stream = copied
+            copy.mux(packet)
+    return damaged
+
+
+def test_interlace_checks_skip_a_sample_point_that_fails_to_decode(tmp_path) -> None:
+    damaged = _with_damaged_first_gop(tmp_path)
+
+    assert restoration_metadata(str(damaged), "fast").interlaced_field_order == "tff"
+    with pytest.raises(SmartRenderCompatibilityError, match="requires progressive video"):
+        splice_source(session_config(deinterlace="off"), damaged, tmp_path / "out.mp4")
+
+
 def test_probe_skips_the_picture_test_when_deinterlacing_is_off(tmp_path) -> None:
     source = write_interlaced_source(tmp_path / "combed.mp4", "tff", coded_interlaced=True)
     assert restoration_metadata(str(source), "off").interlaced_field_order is None
