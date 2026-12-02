@@ -160,7 +160,7 @@ class _SegmentComposer:
             video = _decode_window(
                 self._decoder,
                 latent,
-                self._seed + window.noise,
+                self._seed,
                 window.canvas,
                 self._budget,
                 self._device,
@@ -179,7 +179,7 @@ class _SegmentComposer:
         the decode thread, so windows go out in start order."""
         latent = latent.result()
         with self._bar.window(window.canvas):
-            return _send_window_decode(self._decoder, latent, self._seed + window.noise, window.canvas, self._budget)
+            return _send_window_decode(self._decoder, latent, self._seed, window.canvas, self._budget)
 
     def _receive_decode(
         self, sent: Future[tuple[PendingReply, int]]

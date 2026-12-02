@@ -36,7 +36,7 @@ class FrameWriter(Protocol):
 
 @dataclass(frozen=True)
 class LtxSegment:
-    """The frames with ``start_pts <= pts < end_pts``; window ``i`` draws noise from ``seed + i``."""
+    """The frames with ``start_pts <= pts < end_pts``; every window draws noise from ``seed``."""
 
     start_pts: int
     end_pts: int

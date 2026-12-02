@@ -118,8 +118,8 @@ def plans_to_arrays(segments: Sequence[Sequence[TrackPlan]]) -> dict[str, np.nda
         "polygon_float": np.array([polygon.dtype == np.float64 for polygon in polygons], dtype=bool),
         "points": np.concatenate([np.zeros((0, 2)), *polygons]),
         "windows": np.array(
-            [(t, w.index, w.track_id, w.start, w.real_frames, w.noise) for t, w in windows], dtype=np.int64
-        ).reshape(-1, 6),
+            [(t, w.index, w.track_id, w.start, w.real_frames) for t, w in windows], dtype=np.int64
+        ).reshape(-1, 5),
         "crops": np.array(
             [(*c.crop_box, *c.resize_hw, *c.pad) for _, w in windows for c in w.crops], dtype=np.int64
         ).reshape(-1, 10),
@@ -135,9 +135,9 @@ def plans_from_arrays(arrays: Mapping[str, np.ndarray]) -> list[list[TrackPlan]]
     presence = iter(arrays["presence"].tolist())
     crops = iter(CropFrame(tuple(c[:4]), tuple(c[4:6]), tuple(c[6:])) for c in arrays["crops"].tolist())
     windows: dict[int, list[Window]] = {}
-    for t, index, track_id, start, real_frames, noise in arrays["windows"].tolist():
+    for t, index, track_id, start, real_frames in arrays["windows"].tolist():
         windows.setdefault(t, []).append(
-            Window(index, track_id, start, real_frames, tuple(itertools.islice(crops, real_frames)), noise)
+            Window(index, track_id, start, real_frames, tuple(itertools.islice(crops, real_frames)))
         )
     segments: list[list[TrackPlan]] = [[] for _ in range(int(arrays["segments"]))]
     for t, (s, track_id, start, window_hop, frames) in enumerate(arrays["tracks"].tolist()):

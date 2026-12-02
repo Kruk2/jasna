@@ -107,8 +107,8 @@ def right_eye_twins(
     first_index: int,
 ) -> tuple[list[TrackPlan], list[list[Region]]]:
     """Each left-eye track the right eye sees on at least ``STEREO_MIN_MATCHED`` of its frames,
-    copied to the right eye (eye coordinates) and shifted by its smoothed disparity. A twin's
-    windows keep the left windows' ``noise``, so both eyes restore the same detail. Also
+    copied to the right eye (eye coordinates) and shifted by its smoothed disparity; every window
+    draws the job's one seed, so both eyes restore the same detail. Also
     returns the right-eye regions no twin matched or covers by ``CONTINUATION_COVER``; a twin also
     paints the right-eye regions it covers."""
     used: list[set[int]] = [set() for _ in right_regions]

@@ -22,12 +22,11 @@ TEMPORAL_SCALE = 8
 
 @dataclass(frozen=True)
 class Window:
-    index: int  # global across tracks; also the noise seed offset
+    index: int  # global across tracks
     track_id: int
     start: int
     real_frames: int  # the model always sees WINDOW_FRAMES; the tail is padded
     crops: tuple[CropFrame, ...]  # one per real frame
-    noise: int  # noise seed offset: the index, or the left window's for a right-eye twin
 
     @property
     def stop(self) -> int:

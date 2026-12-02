@@ -127,7 +127,7 @@ def denoise_track(
     raise ``BrokenResultError`` before any of the track is stored, so a resume denoises it again."""
     latents = transformer.denoise_chain(
         [references.get(w.index) for w in plan.windows],
-        [seed + w.noise for w in plan.windows],
+        [seed] * len(plan.windows),
         plan.window_hop,
         advance,
     )

@@ -131,7 +131,6 @@ def plan_track(
             start=start + local,
             real_frames=min(WINDOW_FRAMES, len(polygons) - local),
             crops=tuple(camera[local : local + WINDOW_FRAMES]),
-            noise=first_index + offset,
         )
         for offset, local in enumerate(window_starts(len(polygons), window_hop))
     )

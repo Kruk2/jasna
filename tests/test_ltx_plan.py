@@ -523,7 +523,6 @@ def test_stereo_mosaics_too_far_apart_for_one_subject_are_planned_per_eye(kind):
     assert [p.track_id for p in plans] == [0, 1]
     windows = [w for p in plans for w in p.windows]
     assert [w.index for w in windows] == list(range(len(windows)))
-    assert [w.noise for w in windows] == [w.index for w in windows]
     for plan, (low, high) in zip(plans, ((0, eye), (eye, 2 * eye))):
         assert all(low <= c.crop_box[axis] and c.crop_box[axis + 2] <= high for w in plan.windows for c in w.crops)
         points = np.concatenate([polygon for polygons in plan.polygons for polygon in polygons])
@@ -595,7 +594,7 @@ def test_stereo_right_eye_detection_merging_two_twins_gets_no_track():
 
 
 @pytest.mark.parametrize("kind", ["sbs", "tb"])
-def test_stereo_right_eye_restores_each_left_track_as_a_twin_with_its_noise(kind):
+def test_stereo_right_eye_restores_each_left_track_as_a_twin(kind):
     eye, disparity = 1000, -40
     stereo = StereoLayout(kind, eye * (2 if kind == "sbs" else 1), eye * (2 if kind == "tb" else 1))
     regions = [
@@ -611,8 +610,6 @@ def test_stereo_right_eye_restores_each_left_track_as_a_twin_with_its_noise(kind
         window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0,
     )
 
-    assert [w.noise for w in twin.windows] == [w.index for w in left.windows]
-    assert [w.noise for w in right_only.windows] == [w.index for w in right_only.windows]
     windows = [w for plan in (left, twin, right_only) for w in plan.windows]
     assert [w.index for w in windows] == list(range(len(windows)))
     dx, dy = stereo.right_offset
@@ -626,7 +623,7 @@ def _track_plan(track_id: int, canvas: int, windows: list[tuple[int, int, int]])
     crop = CropFrame((0, 0, 10, 10), (canvas, canvas), (0, 0, 0, 0))
     return TrackPlan(
         track_id, windows[0][1], (), (),
-        tuple(Window(index, track_id, start, frames, (crop,) * frames, index) for index, start, frames in windows),
+        tuple(Window(index, track_id, start, frames, (crop,) * frames) for index, start, frames in windows),
         WINDOW_HOP,
     )
 

@@ -53,7 +53,7 @@ def test_compose_span_reads_and_decodes_on_threads_of_their_own_below_the_frame_
 
     device = torch.device("cuda:0")
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
-    plan = track_plan([Window(0, 0, 0, 6, (crop,) * 6, 0)])
+    plan = track_plan([Window(0, 0, 0, 6, (crop,) * 6)])
     reads, decodes, writes = [], [], []
 
     def decode(decoder, latent, seed, canvas, budget, device):
@@ -114,7 +114,7 @@ def test_frames_take_decoded_windows_without_waiting_for_the_gpu(monkeypatch, tm
     )
     budget = inference.GPU_WINDOWS_MIN_FREE_BYTES if roomy else 1
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
-    plan = track_plan([Window(0, 0, 0, 6, (crop,) * 6, 0)])
+    plan = track_plan([Window(0, 0, 0, 6, (crop,) * 6)])
     canvases = []
 
     def composite(source, candidates, *, feather, projector):
@@ -160,7 +160,7 @@ def test_composer_decodes_further_ahead_once_windows_wait_on_the_gpu(monkeypatch
     monkeypatch.setattr(compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: source)
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
     plans = [
-        TrackPlan(index, 0, ((),) * 103, (1.0,) * 103, (Window(index, index, start, 13, (crop,) * 13, index),), 10)
+        TrackPlan(index, 0, ((),) * 103, (1.0,) * 103, (Window(index, index, start, 13, (crop,) * 13),), 10)
         for index, start in enumerate(range(0, 100, 10))
     ]
     read = []

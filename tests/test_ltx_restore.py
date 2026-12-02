@@ -322,6 +322,20 @@ def test_restore_video_decodes_with_the_free_vram(fakes, tmp_path):
     assert len(writer.frames) == 12
 
 
+def test_every_window_of_a_job_denoises_and_decodes_with_the_job_seed(fakes, tmp_path, monkeypatch):
+    decode_seeds = []
+
+    def decode(decoder, latent, free_bytes, generator):
+        decode_seeds.append(generator.initial_seed())
+        return torch.zeros(1, 3, WINDOW_FRAMES, 2, 2)
+
+    monkeypatch.setattr(inference, "decode_latent", decode)
+    video = _video(250, range(250))
+    _restore_video(tmp_path, _source(video), _Writer, seed=5, progress=_progress(250))
+    assert _Transformer.seeds == [[5, 5, 5]]
+    assert decode_seeds == [5, 5, 5]
+
+
 def test_decode_window_converts_a_float32_decode(monkeypatch):
     decoded = torch.tensor([-1.0, 0.0, 1.0]).view(1, 1, 3, 1, 1).expand(1, 3, 3, 1, 1).contiguous()
     monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator: decoded.clone())
@@ -340,7 +354,7 @@ def _window_latents(directory: Path, count: int) -> resume_files.LatentStore:
 
 def _composer(tmp_path, monkeypatch, decode, composite, starts=(0, 3)):
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
-    plan = track_plan(Window(index, 0, start, 13, (crop,) * 13, index) for index, start in enumerate(starts))
+    plan = track_plan(Window(index, 0, start, 13, (crop,) * 13) for index, start in enumerate(starts))
     monkeypatch.setattr(compose_pass, "_decode_window", decode)
     monkeypatch.setattr(compose_pass, "composite_frame", composite)
     decodes = ThreadPoolExecutor(max_workers=1)
@@ -406,7 +420,7 @@ def test_composer_raises_a_failed_window_decode(tmp_path, monkeypatch):
 
 class _WorkerDecodes:
     """The worker behind a ``WorkerDecoder``: a decode runs there from its request until its result
-    header is read, and its frames (filled with its seed) are read after that."""
+    header is read, and its frames (filled with its window index, the latent's value) are read after that."""
 
     def __init__(self, windows: int):
         self._windows = windows
@@ -420,9 +434,9 @@ class _WorkerDecodes:
         return 30 << 30
 
     def send(self, op, params, tensors):
-        seed = params["seed"]
-        self.running = seed
-        self._sent[seed].set()
+        index = int(tensors[0])
+        self.running = index
+        self._sent[index].set()
         worker = self
 
         class Reply:
@@ -430,9 +444,9 @@ class _WorkerDecodes:
                 worker.running = None
 
             def tensors(self):
-                if seed + 1 < worker._windows:
-                    worker.next_sent_before_frames_read.append(worker._sent[seed + 1].wait(timeout=5))
-                return [torch.full((13, 3, 4, 4), seed, dtype=torch.uint8)]
+                if index + 1 < worker._windows:
+                    worker.next_sent_before_frames_read.append(worker._sent[index + 1].wait(timeout=5))
+                return [torch.full((13, 3, 4, 4), index, dtype=torch.uint8)]
 
         return Reply()
 
@@ -441,7 +455,7 @@ def test_worker_decodes_the_next_window_while_the_last_frames_cross_the_pipe(tmp
     """The next window goes to the worker before the last one's frames are read, its budget read
     only once the last decode was answered, and windows still reach the frames in start order."""
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
-    windows = tuple(Window(index, 0, start, 13, (crop,) * 13, index) for index, start in enumerate((0, 3, 6)))
+    windows = tuple(Window(index, 0, start, 13, (crop,) * 13) for index, start in enumerate((0, 3, 6)))
     plan = track_plan(windows)
     monkeypatch.setattr(
         compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: torch.stack(
@@ -481,7 +495,7 @@ class _FramesReadLater:
 @pytest.mark.parametrize("in_worker", [False, True], ids=["decoded here", "decoded in the worker"])
 def test_compose_frees_each_host_window_on_the_thread_that_made_it(tmp_path, monkeypatch, in_worker):
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
-    plan = track_plan(Window(index, 0, start, 13, (crop,) * 13, index) for index, start in enumerate((0, 3, 6)))
+    plan = track_plan(Window(index, 0, start, 13, (crop,) * 13) for index, start in enumerate((0, 3, 6)))
     made_on, freed_on = [], []
 
     def frames(seed):
@@ -752,7 +766,7 @@ def test_pass_time_left_is_the_profile_work_left_scaled_by_the_measured_pace(mon
 
 
 def _window(index: int, start: int, frames: int, canvas: int = 512) -> Window:
-    return Window(index, 0, start, frames, (CropFrame((0, 0, 4, 4), (canvas, canvas), (0, 0, 0, 0)),) * frames, index)
+    return Window(index, 0, start, frames, (CropFrame((0, 0, 4, 4), (canvas, canvas), (0, 0, 0, 0)),) * frames)
 
 
 def test_decode_shares_spread_each_window_over_the_frames_it_decodes_during():
@@ -1061,7 +1075,7 @@ _NEEDS_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CU
 )
 def test_segment_encoder_feeds_each_window_its_crops_padded_with_the_last(tmp_path, device, gpu_bytes):
     crop = CropFrame(crop_box=(0, 0, 8, 8), resize_hw=(8, 8), pad=(0, 0, 0, 0))
-    windows = (Window(0, 0, 1, 3, (crop,) * 3, 0), Window(1, 0, 2, 2, (crop,) * 2, 1), Window(2, 0, 4, 1, (crop,), 2))
+    windows = (Window(0, 0, 1, 3, (crop,) * 3), Window(1, 0, 2, 2, (crop,) * 2), Window(2, 0, 4, 1, (crop,)))
     encoded = []
 
     def encode(pixels):
@@ -1094,7 +1108,7 @@ def test_segment_encoder_feeds_each_window_its_crops_padded_with_the_last(tmp_pa
 
 def _two_window_encoder(encode, directory):
     crop = CropFrame(crop_box=(0, 0, 8, 8), resize_hw=(8, 8), pad=(0, 0, 0, 0))
-    plan = track_plan((Window(0, 0, 0, 2, (crop,) * 2, 0), Window(1, 0, 2, 2, (crop,) * 2, 1)), window_hop=2)
+    plan = track_plan((Window(0, 0, 0, 2, (crop,) * 2), Window(1, 0, 2, 2, (crop,) * 2)), window_hop=2)
     store = resume_files.LatentStore(directory, "reference")
     buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
     encodes = encode_pass._WindowEncodes(encode, buffers, torch.device("cpu"), NullProgressBar())
@@ -1177,7 +1191,7 @@ def test_a_failed_window_encode_fails_the_encode_pass(tmp_path):
 
 def _encode_two_windows(encode, store):
     crop = CropFrame(crop_box=(0, 0, 8, 8), resize_hw=(8, 8), pad=(0, 0, 0, 0))
-    windows = (Window(0, 0, 0, 1, (crop,), 0), Window(1, 0, 1, 1, (crop,), 1))
+    windows = (Window(0, 0, 0, 1, (crop,)), Window(1, 0, 1, 1, (crop,)))
     buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
     encodes = encode_pass._WindowEncodes(encode, buffers, torch.device("cpu"), NullProgressBar())
     segment = encode_pass._SegmentEncoder([track_plan(windows)], store, buffers, encodes, None)
@@ -1284,7 +1298,7 @@ def test_worker_encoder_gets_host_pixels_of_a_gpu_window(tmp_path):
     store = resume_files.LatentStore(tmp_path, "reference")
     buffers = encode_pass._WindowBuffers(torch.device("cuda"), 1 << 30)
     encodes = encode_pass._WindowEncodes(inference.WorkerEncoder(Runtime()), buffers, torch.device("cuda"), NullProgressBar())
-    plans = [track_plan((Window(0, 0, 0, 2, (crop,) * 2, 0),))]
+    plans = [track_plan((Window(0, 0, 0, 2, (crop,) * 2),))]
     segment = encode_pass._SegmentEncoder(plans, store, buffers, encodes, None)
     try:
         for value in (5, 7):
@@ -1537,7 +1551,7 @@ def test_resume_reuses_plans_and_encoded_windows_after_encode_failure(fakes, mon
     encoded = _record_latent_writes(monkeypatch, "reference")
     _resume_spans(tmp_path, spans)
     assert encoded == [1]
-    assert _Transformer.seeds == [[7], [8]]
+    assert _Transformer.seeds == [[7], [7]]
 
 
 def test_resume_skips_finished_tracks_and_does_not_load_encoder(fakes, monkeypatch, tmp_path):
@@ -1558,11 +1572,12 @@ def test_resume_skips_finished_tracks_and_does_not_load_encoder(fakes, monkeypat
     monkeypatch.setattr(restore, "scan_span", lambda *_a, **_k: pytest.fail("scan repeated"))
     _Transformer.seeds.clear()
     _resume_spans(tmp_path, spans)
-    assert _Transformer.seeds == [[8]]
+    assert _Transformer.seeds == [[7]]
 
 
 def _broken_second_track(value: float, loads: int | None = None):
-    """A transformer whose second track (seed 8) comes out as ``value`` on its first ``loads`` loads (all if None)."""
+    """A transformer whose second track (every denoise after the job's first) comes out as ``value`` on its
+    first ``loads`` loads (all if None)."""
     loaded = []
 
     class BrokenSecondTrack(_Transformer):
@@ -1573,7 +1588,7 @@ def _broken_second_track(value: float, loads: int | None = None):
 
         def denoise_chain(self, references, seeds, window_hop, advance):
             latents = super().denoise_chain(references, seeds, window_hop, advance)
-            return [torch.full((1,), value)] if self.broken and seeds == [8] else latents
+            return [torch.full((1,), value)] if self.broken and len(_Transformer.seeds) > 1 else latents
 
     return BrokenSecondTrack
 
@@ -1590,7 +1605,7 @@ def test_a_track_with_non_finite_latents_after_a_restart_stops_the_run_unsaved_a
     monkeypatch.setattr(inference, "LtxTransformer", _broken_second_track(broken_value))
     with caplog.at_level("WARNING"), pytest.raises(inference.BrokenResultError, match="broken result"):
         _resume_spans(tmp_path, spans)
-    assert _Transformer.seeds == [[7], [8], [8]]
+    assert _Transformer.seeds == [[7], [7], [7]]
     first, second = resume_files.saved_plans(spans[0], tmp_path / "saved").plans[0]
     (finals,) = resume_files.span_stores(spans[0], tmp_path / "saved", "final")
     assert finals.has_track(first)
@@ -1604,7 +1619,7 @@ def test_a_track_with_non_finite_latents_after_a_restart_stops_the_run_unsaved_a
     _Transformer.seeds.clear()
     writer = _Writer()
     _resume_spans(tmp_path, [replace(span, open_writer=lambda: writer) for span in spans])
-    assert _Transformer.seeds == [[8]]
+    assert _Transformer.seeds == [[7]]
     assert [pts for pts, _ in writer.frames] == list(range(0, 500, 10))
 
 
@@ -1616,7 +1631,7 @@ def test_a_broken_track_is_denoised_again_with_a_fresh_transformer_and_the_run_f
     writer = _Writer()
     with caplog.at_level("WARNING"):
         _resume_spans(tmp_path, [replace(span, open_writer=lambda: writer) for span in spans])
-    assert _Transformer.seeds == [[7], [8], [8]]
+    assert _Transformer.seeds == [[7], [7], [7]]
     assert [pts for pts, _ in writer.frames] == list(range(0, 500, 10))
     assert _ltx_log(caplog) == [(restore.logger.name, "ERROR"), (inference.logger.name, "WARNING")]
 
@@ -1647,7 +1662,7 @@ def test_incomplete_track_keeps_all_references_until_finals_are_committed(fakes,
     monkeypatch.setattr(inference, "load_video_encoder", lambda *_a: pytest.fail("references were lost"))
     _Transformer.seeds.clear()
     _resume_spans(tmp_path, spans)
-    assert _Transformer.seeds == [[7, 8]]
+    assert _Transformer.seeds == [[7, 7]]
 
 
 def _save_whole_video_768_plan(resume_dir: Path) -> None:
@@ -1657,7 +1672,7 @@ def _save_whole_video_768_plan(resume_dir: Path) -> None:
     resume_dir.mkdir()
     crop = CropFrame((0, 0, 700, 700), (768, 768), (0, 0, 0, 0))
     polygon = np.array([[0, 0], [700, 0], [700, 700]], dtype=np.int32)
-    plan = TrackPlan(0, 0, ((polygon,),), (1.0,), (Window(0, 0, 0, 1, (crop,), 0),), 88)
+    plan = TrackPlan(0, 0, ((polygon,),), (1.0,), (Window(0, 0, 0, 1, (crop,)),), 88)
     span = ltx_spans.LtxSpan(_source(_video(12, range(0))), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)
     np.savez(resume_files.plan_path(span, resume_dir), frames=np.array(12), **plans_to_arrays([[plan]]))
 
