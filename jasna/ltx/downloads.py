@@ -83,6 +83,8 @@ def download_files(
                                 out.write(chunk)
                                 digest.update(chunk)
                                 received += len(chunk)
+                                if received > file.size_bytes:
+                                    break  # more than the file holds: the checksum below fails
                                 if progress_callback is not None:
                                     progress_callback(done + received, total)
                     break

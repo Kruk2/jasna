@@ -190,6 +190,21 @@ def test_failed_download_keeps_its_partial_file_and_names_the_direct_link(tmp_pa
     assert (tmp_path / "model.enc.part").read_bytes() == b"model"
 
 
+def test_download_stops_once_it_gets_more_than_the_file_holds(tmp_path, monkeypatch):
+    content = b"model"
+    file = model_files.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
+    monkeypatch.setattr(
+        downloads.urllib.request, "urlopen", lambda request, **kwargs: _response(request, bytes(12 << 20))
+    )
+    progress = []
+    with pytest.raises(RuntimeError, match="corrupted"):
+        downloads.download_files(
+            tmp_path, [file], lambda done, total: progress.append(done), sources=downloads.ltx_sources(False)
+        )
+    assert max(progress, default=0) <= len(content)
+    assert not list(tmp_path.iterdir())
+
+
 def _published(directory, content: bytes) -> str:
     directory.mkdir()
     (directory / "model.enc").write_bytes(content)
