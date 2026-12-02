@@ -2,6 +2,7 @@ import importlib.util
 import struct
 import subprocess
 import sys
+from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +12,7 @@ import torch
 from torch.nn import functional as F
 
 from factories import RecordingWriter, make_pipeline, session_config, video_metadata
+from jasna.media.frame_rate import FrameRateRetarget
 from jasna.media.splice import SmartRenderCompatibilityError
 from jasna.models.span import SPAN_BLOCKS, Span
 from jasna.session_factory import UPSCALE_RTX_NEEDS_NVIDIA, build_restoration_session, splice_source
@@ -190,6 +192,7 @@ def test_the_settings_tag_records_the_upscaling(overrides, recorded):
     settings = job_settings(
         session_config(**overrides), models=frozenset({"basicvsrpp"}), segments=None,
         vr=VrModeResolution("auto", "off", "", 16 / 9, "raw"), ltx_weights=None, ltx_large_canvas=None,
+        frame_rate=FrameRateRetarget(Fraction(24), Fraction(24)), deinterlace="off",
     )
 
     assert settings["output"]["upscale"] == recorded
