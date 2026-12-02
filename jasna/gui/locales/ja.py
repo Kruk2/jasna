@@ -321,7 +321,7 @@ JA = {
         "update_busy": "処理が終わってから更新してください。",
         "update_needs_full_download": "このバージョンは自動で更新できません。リリースページから完全版をダウンロードしてください。",
         "update_downloading": "更新をダウンロード中... {percent}%",
-        "update_closing": "Jasna を終了します。数秒後に自動で再起動します。",
+        "update_on_close": "更新の準備ができました。Jasna を閉じるとインストールされ、自動で再起動します。",
         "update_failed": "更新に失敗しました: {error}\nリリースページから完全版をダウンロードしてください。",
         "btn_update_now": "今すぐ更新",
         "btn_release_notes": "リリースノート",

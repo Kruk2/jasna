@@ -321,7 +321,7 @@ ZH = {
         "update_busy": "请等处理结束后再更新。",
         "update_needs_full_download": "此版本无法自动更新。请从发布页面下载完整版本。",
         "update_downloading": "正在下载更新... {percent}%",
-        "update_closing": "Jasna 即将关闭，几秒后会自动重新启动。",
+        "update_on_close": "更新已准备好。关闭 Jasna 后会自动安装并重新启动。",
         "update_failed": "更新失败：{error}\n请从发布页面下载完整版本。",
         "btn_update_now": "立即更新",
         "btn_release_notes": "更新说明",

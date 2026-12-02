@@ -321,7 +321,7 @@ EN = {
         "update_busy": "Wait until processing ends, then update.",
         "update_needs_full_download": "This version can't update itself. Download the full release from the release page.",
         "update_downloading": "Downloading the update... {percent}%",
-        "update_closing": "Jasna closes now and starts again in a few seconds.",
+        "update_on_close": "The update is ready. Jasna installs it and starts again when you close it.",
         "update_failed": "The update failed: {error}\nDownload the full release from the release page.",
         "btn_update_now": "Update now",
         "btn_release_notes": "Release notes",

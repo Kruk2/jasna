@@ -1,10 +1,11 @@
 import time
 import webbrowser
+from tkinter import messagebox
 
 import pytest
 
 from jasna import license_status, update_check, updater
-from jasna.gui.components import OptionsDialog
+from jasna.gui.components import CloseWhileProcessingDialog, OptionsDialog
 from jasna.gui.locales import t
 from jasna.gui.update_dialog import UpdateDialog, update_offer
 from jasna.gui.tray import TraySupport
@@ -104,19 +105,25 @@ def test_a_failed_download_shows_the_error_and_keeps_jasna_open(make_jasna_app, 
     assert app.children
 
 
-def test_update_now_starts_the_staged_update_and_closes_jasna(
-    make_jasna_app, settle_activation, monkeypatch, tmp_path
-):
+def stage_updates(monkeypatch, folder) -> list:
+    """Update now stages the release in ``folder``; returns the started update helpers."""
     monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
     monkeypatch.setattr(updater, "find_update", lambda version: {"to": version})
 
     def stage(payload, progress):
         progress(50, 100)
-        return tmp_path / payload["to"]
+        return folder
 
     started = []
     monkeypatch.setattr(updater, "stage_update", stage)
     monkeypatch.setattr(updater, "start_update_helper", lambda folder, relaunch: started.append((folder, relaunch)))
+    return started
+
+
+def test_update_now_starts_the_staged_update_and_closes_jasna(
+    make_jasna_app, settle_activation, monkeypatch, tmp_path
+):
+    started = stage_updates(monkeypatch, tmp_path / "99.0.0")
     app = make_jasna_app()
     settle_activation(app)
     dialog = open_update_dialog(app, settle_activation)
@@ -126,6 +133,62 @@ def test_update_now_starts_the_staged_update_and_closes_jasna(
 
     assert started == [(tmp_path / "99.0.0", True)]
     assert not app.children
+
+
+def test_a_close_kept_open_installs_the_update_on_the_next_close(
+    make_jasna_app, settle_activation, monkeypatch, tmp_path
+):
+    started = stage_updates(monkeypatch, tmp_path / "99.0.0")
+    app = make_jasna_app()
+    settle_activation(app)
+    dialog = open_update_dialog(app, settle_activation)
+    app._dlss5_runtime.percent = 40
+    monkeypatch.setattr(messagebox, "askyesno", lambda *_args, **_kwargs: False)
+
+    dialog.update_button.invoke()
+    settle_activation(app)
+
+    assert (started, dialog.message.cget("text")) == ([], t("update_on_close"))
+    monkeypatch.setattr(messagebox, "askyesno", lambda *_args, **_kwargs: True)
+    app._on_close()
+    assert started == [(tmp_path / "99.0.0", True)]
+    assert not app.children
+
+
+def test_a_job_started_during_the_download_is_asked_about_before_closing(
+    make_jasna_app, settle_activation, monkeypatch, tmp_path
+):
+    started = stage_updates(monkeypatch, tmp_path / "99.0.0")
+    app = make_jasna_app()
+    settle_activation(app)
+    dialog = open_update_dialog(app, settle_activation)
+    monkeypatch.setattr(app._processor, "is_running", lambda: True)
+
+    dialog.update_button.invoke()
+    settle_activation(app)
+
+    assert (started, dialog.message.cget("text")) == ([], t("update_on_close"))
+    [asked] = [child for child in app.winfo_children() if isinstance(child, CloseWhileProcessingDialog)]
+    asked.quit_button.invoke()
+    assert started == [(tmp_path / "99.0.0", True)]
+    assert not app.children
+
+
+def test_update_now_is_offered_once_processing_ends(make_jasna_app, settle_activation, monkeypatch):
+    monkeypatch.setattr(update_check, "fetch_latest_release", lambda: "99.0.0")
+    monkeypatch.setattr(updater, "find_update", lambda version: {"to": version})
+    app = make_jasna_app()
+    settle_activation(app)
+    processing = [True]
+    monkeypatch.setattr(app._processor, "is_running", lambda: processing[0])
+    dialog = open_update_dialog(app, settle_activation)
+
+    dialog._offer_once_idle()
+    assert dialog.update_button.cget("state") == "disabled"
+    processing[0] = False
+    dialog._offer_once_idle()
+
+    assert (dialog.message.cget("text"), dialog.update_button.cget("state")) == (t("update_ready"), "normal")
 
 
 def test_no_chip_without_a_newer_release(make_jasna_app, settle_activation):

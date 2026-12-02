@@ -16,6 +16,8 @@ from jasna.gui.theme import Colors, Fonts
 
 logger = logging.getLogger(__name__)
 
+_BUSY_RECHECK_MS = 1000
+
 
 def update_offer(payload: dict | None, error: Exception | None, processing: bool) -> tuple[str, str]:
     """After ``find_update``: the locale key of the line to show and the Update now button's state
@@ -34,7 +36,7 @@ class UpdateDialog(_Dialog):
         version: str,
         main_thread: MainThreadCalls,
         is_processing: Callable[[], bool],
-        on_installed: Callable[[Path], None],
+        on_installed: Callable[[Path], bool],
     ):
         super().__init__(master, t("update_title"))
         self._version = version
@@ -42,6 +44,7 @@ class UpdateDialog(_Dialog):
         self._is_processing = is_processing
         self._on_installed = on_installed
         self._payload = None
+        self._error = None
 
         grab_modal(self)
 
@@ -106,14 +109,28 @@ class UpdateDialog(_Dialog):
             return
         if error is not None:
             logger.warning("Could not check the update to Jasna %s: %s", self._version, error)
+        self._error = error
         self._payload = payload
-        message, button = update_offer(payload, error, self._is_processing())
+        self._show_offer()
+
+    def _show_offer(self) -> None:
+        message, button = update_offer(self._payload, self._error, self._is_processing())
         self.message.configure(text=t(message))
         if button == "hidden":
             self.update_button.pack_forget()
         else:
             self.update_button.configure(state=button)
+        if button == "disabled":
+            self.after(_BUSY_RECHECK_MS, self._offer_once_idle)
         self._fit()
+
+    def _offer_once_idle(self) -> None:
+        if not self.winfo_exists():
+            return
+        if self._is_processing():
+            self.after(_BUSY_RECHECK_MS, self._offer_once_idle)
+        else:
+            self._show_offer()
 
     def _install(self) -> None:
         self.protocol("WM_DELETE_WINDOW", lambda: None)  # the download can't be stopped halfway
@@ -135,8 +152,12 @@ class UpdateDialog(_Dialog):
     def _installed(self, folder: Path | None, error: str | None) -> None:
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         if error is None:
-            self.message.configure(text=t("update_closing"))
-            self._on_installed(folder)
+            if not self._on_installed(folder):
+                self._progress.pack_forget()
+                self.update_button.pack_forget()
+                self.release_notes_button.configure(state="normal")
+                self.message.configure(text=t("update_on_close"))
+                self._fit()
             return
         logger.warning("The update to Jasna %s failed: %s", self._version, error)
         self._progress.pack_forget()

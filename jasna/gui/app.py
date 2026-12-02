@@ -344,25 +344,28 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         self._request_quit()
 
-    def _request_quit(self):
+    def _request_quit(self) -> bool:
+        """False when Jasna stays open for now: a job runs and the user is asked first, or something was kept open."""
         if self._processor and self._processor.is_running():
             CloseWhileProcessingDialog(self, on_minimize=self.iconify, on_quit=self._on_close)
-            return
-        self._on_close()
+            return False
+        return self._on_close()
 
-    def _on_close(self):
+    def _on_close(self) -> bool:
+        """Close Jasna; False when it stays open for now (the user kept a download or the Segment Editor
+        open, or it closes once the video player has)."""
         if self._ltx_models.downloading or self._dlss5_runtime.downloading:
             from tkinter import messagebox
 
             title = t("dlss5_download_title") if self._dlss5_runtime.downloading else t("ltx_download_title")
             if not messagebox.askyesno(title, t("ltx_download_close_confirm")):
-                return
+                return False
         if self._video_player_dialog is not None:
             self._closing_after_player = True
             self._video_player_dialog.request_close()
-            return
+            return False
         if not self._close_segment_editor():
-            return
+            return False
         try:
             if self._processor:
                 self._processor.stop()
@@ -375,7 +378,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             if self._staged_update is not None:
                 updater.start_update_helper(self._staged_update, relaunch=True)
             self.destroy()
-        
+        return True
+
     def _show_options(self):
         OptionsDialog(self, tray.tray_support(), self._on_update_check_changed, self._nvidia_gpus)
 
@@ -398,9 +402,10 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             on_installed=self._close_for_update,
         )
 
-    def _close_for_update(self, folder):
+    def _close_for_update(self, folder: Path) -> bool:
+        """Install the staged update when Jasna closes, and close it now; False when it stays open for now."""
         self._staged_update = folder
-        self._on_close()
+        return self._request_quit()
 
     def _on_update_check_changed(self, enabled: bool):
         if enabled:

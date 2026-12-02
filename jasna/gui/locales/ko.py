@@ -321,7 +321,7 @@ KO = {
         "update_busy": "처리가 끝난 뒤 업데이트하세요.",
         "update_needs_full_download": "이 버전은 스스로 업데이트할 수 없습니다. 릴리스 페이지에서 전체 버전을 다운로드하세요.",
         "update_downloading": "업데이트 다운로드 중... {percent}%",
-        "update_closing": "Jasna가 지금 종료되고 몇 초 뒤 자동으로 다시 시작합니다.",
+        "update_on_close": "업데이트가 준비되었습니다. Jasna를 닫으면 설치되고 자동으로 다시 시작합니다.",
         "update_failed": "업데이트 실패: {error}\n릴리스 페이지에서 전체 버전을 다운로드하세요.",
         "btn_update_now": "지금 업데이트",
         "btn_release_notes": "릴리스 노트",
