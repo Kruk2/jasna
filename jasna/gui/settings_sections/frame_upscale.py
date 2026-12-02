@@ -11,9 +11,12 @@ from jasna.gui.settings_sections.widgets import (
     SLIDER_WIDTH,
     Row,
     add_setting_label,
+    bind_edits,
     create_slider_value_label,
     layout_rows,
     option_menu,
+    parse_int,
+    set_entry_text,
     set_widgets_enabled,
 )
 from jasna.gui.theme import Colors, Fonts, Sizing
@@ -21,6 +24,7 @@ from jasna.session_config import UPSCALE_HEIGHTS, Dlss5PresetName, Dlss5StyleNam
 from jasna.session_factory import upscale_models_for
 
 _RTX_KEYS = ("upscale_rtx_quality", "upscale_rtx_denoise", "upscale_rtx_deblur")
+_CUSTOM_HEIGHT = "custom"
 
 
 class FrameUpscaleSection:
@@ -59,10 +63,17 @@ class FrameUpscaleSection:
         add_setting_label(height_row, "upscale_height")
         self._widgets["upscale_height"] = self._menu(
             height_row,
-            {str(height): t(f"upscale_height_{height}") for height in UPSCALE_HEIGHTS},
-            lambda _value: self._on_modified(),
+            {
+                **{str(height): t(f"upscale_height_{height}") for height in UPSCALE_HEIGHTS},
+                _CUSTOM_HEIGHT: t("upscale_height_custom"),
+            },
+            self._on_height_changed,
             width=140,
         )
+        self._widgets["upscale_height_custom"] = ctk.CTkEntry(
+            height_row, width=70, fg_color=Colors.BG_PANEL, text_color=Colors.TEXT_PRIMARY, border_color=Colors.BORDER_LIGHT,
+        )
+        bind_edits(self._widgets["upscale_height_custom"], self._on_modified)
 
         strength_row = ctk.CTkFrame(card, fg_color="transparent")
         add_setting_label(strength_row, "upscale_strength")
@@ -139,6 +150,19 @@ class FrameUpscaleSection:
         self._layout_card()
         self._on_modified()
 
+    def _on_height_changed(self, value: str) -> None:
+        if value != _CUSTOM_HEIGHT:
+            set_entry_text(self._widgets["upscale_height_custom"], value)
+        self._show_custom_height()
+        self._on_modified()
+
+    def _show_custom_height(self) -> None:
+        entry = self._widgets["upscale_height_custom"]
+        if self._widgets["upscale_height"].get_value() == _CUSTOM_HEIGHT:
+            entry.pack(side="right", padx=(0, 8))
+        else:
+            entry.pack_forget()
+
     def _on_strength_changed(self, value: float) -> None:
         self._widgets["upscale_strength_val"].configure(text=f"{value:.2f}")
         self._on_modified()
@@ -169,7 +193,7 @@ class FrameUpscaleSection:
     def set_enabled(self, enabled: bool) -> None:
         set_widgets_enabled(
             (self._widgets[key] for key in (
-                "upscale_model", "upscale_height", "upscale_strength", *_RTX_KEYS,
+                "upscale_model", "upscale_height", "upscale_height_custom", "upscale_strength", *_RTX_KEYS,
                 "upscale_dlss5_preset", "upscale_dlss5_style", "upscale_dlss5_intensity",
             )),
             enabled,
@@ -186,7 +210,10 @@ class FrameUpscaleSection:
 
     def apply(self, preset) -> None:
         self._widgets["upscale_model"].set_value(preset.upscale_model)
-        self._widgets["upscale_height"].set_value(str(preset.upscale_height))
+        height = preset.upscale_height
+        self._widgets["upscale_height"].set_value(str(height) if height in UPSCALE_HEIGHTS else _CUSTOM_HEIGHT)
+        set_entry_text(self._widgets["upscale_height_custom"], str(height))
+        self._show_custom_height()
         self._widgets["upscale_strength"].set(preset.upscale_strength)
         self._widgets["upscale_strength_val"].configure(text=f"{preset.upscale_strength:.2f}")
         for key in _RTX_KEYS:
@@ -197,10 +224,18 @@ class FrameUpscaleSection:
         self._widgets["upscale_dlss5_intensity_val"].configure(text=f"{preset.upscale_dlss5_intensity:.2f}")
         self._layout_card()
 
+    def _height(self) -> int:
+        """The menu's height, or the typed one under Custom (0 when it is not a number, which the
+        start check refuses)."""
+        value = self._widgets["upscale_height"].get_value()
+        if value == _CUSTOM_HEIGHT:
+            return parse_int(self._widgets["upscale_height_custom"].get(), 0)
+        return int(value)
+
     def collect(self) -> dict:
         return {
             "upscale_model": self._widgets["upscale_model"].get_value(),
-            "upscale_height": int(self._widgets["upscale_height"].get_value()),
+            "upscale_height": self._height(),
             "upscale_strength": round(float(self._widgets["upscale_strength"].get()), 2),
             **{key: self._widgets[key].get_value() for key in _RTX_KEYS},
             "upscale_dlss5_preset": self._widgets["upscale_dlss5_preset"].get_value(),

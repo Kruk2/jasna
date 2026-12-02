@@ -127,8 +127,9 @@ instead of copied, so sharpening covers the whole video.
 
 **Upscale Video** in the **Upscale** tab (`--upscale`) makes the whole saved
 video bigger and sharper, not only the restored areas. Pick the output height
-(`--upscale-height`: 1080p, 1440p or 4K); the width keeps the picture's shape.
-Videos that are already this tall are not upscaled.
+(`--upscale-height`: 1080p, 1440p, 4K, or **Custom…** for any even height from
+480 to 4320); the width keeps the picture's shape. Videos that are already this
+tall are not upscaled.
 
 - **SPAN** (`span`): a fast AI upscaler. NVIDIA and AMD. On NVIDIA it is
   prepared once for each new video size, which takes about half a minute.

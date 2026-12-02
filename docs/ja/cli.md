@@ -103,7 +103,7 @@ $env:TEMP = 'Z:\Temp'
 | オプション | デフォルト | 説明 |
 | ------ | ------- | ----- |
 | `--upscale` | `none` | `span`（高速、NVIDIA・AMD）、`realplksr`（高精細・低速、NVIDIA・AMD）、`rtx-super-res`（NVIDIA）、または `dlss5`（Windows、RTX 40 または 50。RTX 30 でも動きますがとても遅い。初回にダウンロード）。詳しくは[高度な処理](advanced_processing.md)。 |
-| `--upscale-height` | `2160` | `1080`、`1440`、`2160`。すでにこの高さ以上の動画は拡大しません。 |
+| `--upscale-height` | `2160` | `480`〜`4320` の偶数（例：`1080`、`1440`、`2160`）。すでにこの高さ以上の動画は拡大しません。 |
 | `--upscale-strength` | `1.0` | 0〜1。下げると普通の拡大が混ざります。 |
 | `--upscale-rtx-quality` | `high` | `low`、`medium`、`high`、`ultra`。 |
 | `--upscale-rtx-denoise` | `none` | `none`、`low`、`medium`、`high`、`ultra`。 |

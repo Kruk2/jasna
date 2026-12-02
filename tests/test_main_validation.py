@@ -196,7 +196,9 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
         (["--segments", "10-20", "--upscale", "rtx-super-res"], (), "--upscale cannot be combined with --segments"),
         (["--restoration-model-name", "ltx", "--ltx-auto-split", "12", "--upscale", "span"], (),
          "--upscale cannot be combined with --ltx-auto-split"),
-        (["--upscale", "span", "--upscale-height", "720"], (), "argument --upscale-height: invalid choice"),
+        (["--upscale", "span", "--upscale-height", "1081"], (), "Upscale height must be an even number from 480 to 4320"),
+        (["--upscale", "span", "--upscale-height", "478"], (), "Upscale height must be an even number"),
+        (["--upscale", "span", "--upscale-height", "4322"], (), "Upscale height must be an even number"),
         (["--upscale", "span", "--upscale-strength", "1.5"], (), "Upscale strength must be in"),
         (["--codec", "vp9"], (), "argument --codec: invalid choice: 'vp9'"),
         (["--codec", "av1", "--encoder-settings", "profile=main"], (), "for codec av1.*profile"),
@@ -220,6 +222,15 @@ def test_invalid_arguments_are_a_usage_error(tmp_path, capsys, args, missing, er
 
     assert exit_info.value.code == 2
     assert re.search(error, capsys.readouterr().err)
+
+
+def test_any_even_upscale_height_in_range_is_accepted(tmp_path):
+    with _h264_source():
+        config = run_cli(cli_args(tmp_path, "--upscale", "span", "--upscale-height", "1200")).call_args.kwargs["config"]
+
+    assert config.upscale_height == 1200
+
+
 def test_video_to_stdout_skips_the_gpu_encoder(tmp_path):
     kwargs = run_cli(cli_args(tmp_path, "--output", "-")).call_args.kwargs
 

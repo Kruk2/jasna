@@ -37,7 +37,6 @@ from jasna.session_config import (
     UPSCALE_DLSS5_DEFAULT_INTENSITY,
     UPSCALE_DLSS5_DEFAULT_PRESET,
     UPSCALE_DLSS5_DEFAULT_STYLE,
-    UPSCALE_HEIGHTS,
     UPSCALE_RTX_DEFAULT_DEBLUR,
     UPSCALE_RTX_DEFAULT_DENOISE,
     UPSCALE_RTX_DEFAULT_QUALITY,
@@ -308,7 +307,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--upscale-height",
         type=int,
         default=DEFAULT_UPSCALE_HEIGHT,
-        choices=list(UPSCALE_HEIGHTS),
         help=CLI_HELP["upscale_height"],
     )
     upscale.add_argument(

@@ -19,6 +19,13 @@ def test_validate_gui_start_custom_post_export_requires_command() -> None:
     assert t("error_post_export_command_required") in validate_gui_start(settings, [], ltx_available=True)
 
 
+@pytest.mark.parametrize(("height", "refused"), [(1200, False), (1201, True), (0, True)])
+def test_validate_gui_start_refuses_a_custom_upscale_height_out_of_range(height, refused) -> None:
+    settings = AppSettings(secondary_restoration="none", upscale_model="span", upscale_height=height)
+    error = t("error_upscale_height", min=480, max=4320)
+    assert (error in validate_gui_start(settings, [], ltx_available=True)) is refused
+
+
 def test_validate_gui_start_tvai_missing_env_vars(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("TVAI_MODEL_DATA_DIR", raising=False)
     monkeypatch.delenv("TVAI_MODEL_DIR", raising=False)

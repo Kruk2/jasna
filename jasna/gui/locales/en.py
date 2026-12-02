@@ -551,6 +551,7 @@ EN = {
         "upscale_height_1080": "1080p",
         "upscale_height_1440": "1440p",
         "upscale_height_2160": "4K (2160p)",
+        "upscale_height_custom": "Custom…",
         "upscale_strength": "Strength",
         "upscale_rtx_quality": "Quality",
         "upscale_rtx_denoise": "Denoise",
@@ -689,7 +690,7 @@ EN = {
         "tip_rtx_denoise": "Removes noise using RTX hardware. Set to None to skip.\n\nDefault: Medium",
         "tip_rtx_deblur": "Sharpens blurry areas using RTX hardware. Set to None to skip.\n\nDefault: None",
         "tip_upscale_model": "Makes the whole saved video bigger and sharper, not only the restored areas.\nSPAN: a fast AI upscaler. Works on NVIDIA and AMD. On NVIDIA it is prepared once for each new video size (about half a minute).\nRealPLKSR: a slower AI upscaler that keeps more fine detail and cleans compression. NVIDIA and AMD.\nRTX Super Res: NVIDIA only. Very fast.\nDLSS 5: Windows, NVIDIA RTX 40 or 50 (RTX 30 works but is very slow). Also reworks lighting and surfaces, so colors and skin can change. Slow. Downloaded the first time (467 MB).\nThe whole video is restored: not available with selected ranges, and LTX only for big mosaics is skipped. Not shown in the preview.",
-        "tip_upscale_height": "Height of the saved video. The width keeps the picture's shape.\nVideos that are already this tall are not upscaled.\n\nDefault: 4K (2160p)",
+        "tip_upscale_height": "Height of the saved video. The width keeps the picture's shape.\nPick Custom to type any even height from 480 to 4320.\nVideos that are already this tall are not upscaled.\n\nDefault: 4K (2160p)",
         "tip_upscale_strength": "How much of the AI upscale to keep.\n1.0 keeps all of it. Lower mixes in a plain resize for a softer, more natural look.\n\nDefault: 1.00",
         "tip_upscale_rtx_quality": "Upscaling quality. Higher looks better but is slower.\n\nDefault: High",
         "tip_upscale_rtx_denoise": "Removes noise before upscaling. Set to None to skip.\n\nDefault: None",
@@ -740,6 +741,7 @@ EN = {
         "error_ltx_ranges_unavailable": "LTX can't run on this PC. These videos need it: {files}",
         "error_ranges_need_restoration_model": "Ranges need a restoration model. Pick BasicVSR++ or LTX, or clear the ranges of: {files}",
         "error_post_export_command_required": "Custom post-export command is required",
+        "error_upscale_height": "Upscale Output Height must be an even number from {min} to {max}.",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "Select Topaz Video ffmpeg.exe",

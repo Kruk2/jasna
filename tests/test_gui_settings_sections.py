@@ -70,7 +70,7 @@ _NON_DEFAULT_SETTINGS = AppSettings(
     rtx_denoise="none",
     rtx_deblur="low",
     upscale_model="rtx-super-res",
-    upscale_height=1440,
+    upscale_height=1200,
     upscale_strength=0.6,
     upscale_rtx_quality="ultra",
     upscale_rtx_denoise="low",
@@ -199,6 +199,30 @@ def test_upscale_options_show_for_the_chosen_model(
     assert visible("upscale_dlss5_preset") is visible("upscale_dlss5_intensity") is dlss5_options_shown
     _apply(panel, AppSettings())
     assert not visible("upscale_height")
+
+
+def test_a_custom_upscale_height_is_typed_into_an_entry_shown_only_for_custom(panel_factory, show_window) -> None:
+    from jasna.gui.locales import t
+
+    panel = panel_factory()
+    panel.winfo_toplevel().geometry("700x900")
+    panel.show_tab("upscale")
+    panel.pack(fill="both", expand=True)
+    _apply(panel, replace(AppSettings(), upscale_model="span", upscale_height=1440))
+    menu, entry = _widget(panel, "upscale_height"), _widget(panel, "upscale_height_custom")
+
+    def entry_shown() -> bool:
+        show_window(panel.winfo_toplevel())
+        return bool(entry.winfo_ismapped())
+
+    assert not entry_shown()
+    menu._dropdown_callback(t("upscale_height_custom"))
+    assert entry_shown() and entry.get() == "1440"
+    entry.delete(0, "end")
+    entry.insert(0, "1600")
+    assert panel.get_settings().upscale_height == 1600
+    menu._dropdown_callback(t("upscale_height_1080"))
+    assert not entry_shown() and panel.get_settings().upscale_height == 1080
 
 
 def test_sections_collect_every_setting_except_runtime_ones(panel_factory) -> None:

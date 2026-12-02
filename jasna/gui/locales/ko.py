@@ -551,6 +551,7 @@ KO = {
         "upscale_height_1080": "1080p",
         "upscale_height_1440": "1440p",
         "upscale_height_2160": "4K (2160p)",
+        "upscale_height_custom": "사용자 지정…",
         "upscale_strength": "강도",
         "upscale_rtx_quality": "품질",
         "upscale_rtx_denoise": "노이즈 제거",
@@ -689,7 +690,7 @@ KO = {
         "tip_rtx_denoise": "RTX 하드웨어로 노이즈를 제거합니다. None으로 건너뛰기.\n\n기본값: Medium",
         "tip_rtx_deblur": "RTX 하드웨어로 흐린 부분을 선명하게 합니다. None으로 건너뛰기.\n\n기본값: None",
         "tip_upscale_model": "복원 영역뿐 아니라 저장되는 영상 전체를 크고 선명하게 만듭니다.\nSPAN: 빠른 AI 업스케일. NVIDIA와 AMD에서 작동합니다. NVIDIA에서는 새 영상 크기마다 한 번 준비합니다(약 30초).\nRealPLKSR: 느리지만 세부를 더 살리고 압축 흔적을 정리하는 AI 업스케일. NVIDIA와 AMD에서 작동합니다.\nRTX Super Res: NVIDIA 전용. 매우 빠릅니다.\nDLSS 5: Windows와 NVIDIA RTX 40 또는 50(RTX 30에서도 작동하지만 매우 느림). 조명과 질감도 다시 그려서 색과 피부가 바뀔 수 있습니다. 느림. 처음에 다운로드합니다 (467 MB).\n비디오 전체를 처리합니다. 선택한 구간에는 사용할 수 없고, '큰 모자이크만 LTX'는 건너뜁니다. 미리보기에는 보이지 않습니다.",
-        "tip_upscale_height": "저장되는 영상의 높이. 너비는 화면 비율을 유지합니다.\n이미 이 높이 이상인 영상은 업스케일하지 않습니다.\n\n기본값: 4K (2160p)",
+        "tip_upscale_height": "저장되는 영상의 높이. 너비는 화면 비율을 유지합니다.\n'사용자 지정…'을 고르면 480~4320 사이의 짝수 높이를 직접 입력할 수 있습니다.\n이미 이 높이 이상인 영상은 업스케일하지 않습니다.\n\n기본값: 4K (2160p)",
         "tip_upscale_strength": "AI 업스케일 효과를 얼마나 남길지.\n1.0은 전부 남깁니다. 낮추면 일반 크기 조정이 섞여 더 부드럽고 자연스럽게 보입니다.\n\n기본값: 1.00",
         "tip_upscale_rtx_quality": "업스케일 품질. 높을수록 보기 좋지만 느립니다.\n\n기본값: 높음",
         "tip_upscale_rtx_denoise": "업스케일 전에 노이즈를 제거합니다. 없음으로 건너뛰기.\n\n기본값: 없음",
@@ -740,6 +741,7 @@ KO = {
         "error_ltx_ranges_unavailable": "이 PC에서는 LTX를 실행할 수 없습니다. 다음 비디오에는 LTX가 필요합니다: {files}",
         "error_ranges_need_restoration_model": "구간에는 복원 모델이 필요합니다. BasicVSR++ 또는 LTX를 고르거나 다음 비디오의 구간을 지우세요: {files}",
         "error_post_export_command_required": "내보내기 후 사용자 정의 명령이 필요합니다",
+        "error_upscale_height": "출력 높이는 {min}~{max} 사이의 짝수여야 합니다.",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "Topaz Video ffmpeg.exe 선택",

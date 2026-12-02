@@ -551,6 +551,7 @@ JA = {
         "upscale_height_1080": "1080p",
         "upscale_height_1440": "1440p",
         "upscale_height_2160": "4K（2160p）",
+        "upscale_height_custom": "カスタム…",
         "upscale_strength": "強さ",
         "upscale_rtx_quality": "品質",
         "upscale_rtx_denoise": "ノイズ除去",
@@ -689,7 +690,7 @@ JA = {
         "tip_rtx_denoise": "RTX ハードウェアでノイズを除去します。None でスキップ。\n\nデフォルト：Medium",
         "tip_rtx_deblur": "RTX ハードウェアでぼやけた部分をシャープにします。None でスキップ。\n\nデフォルト：None",
         "tip_upscale_model": "修復した部分だけでなく、保存する動画全体を大きく、くっきりさせます。\nSPAN：高速な AI 拡大。NVIDIA と AMD で使えます。NVIDIA では新しい動画サイズごとに一度だけ準備します（約30秒）。\nRealPLKSR：低速ですが、細部をより残し、圧縮ノイズも取る AI 拡大。NVIDIA と AMD で使えます。\nRTX Super Res：NVIDIA のみ。とても高速です。\nDLSS 5：Windows と NVIDIA RTX 40 または 50（RTX 30 でも動きますが、とても遅いです）。光や質感も描き直すため、色や肌が変わることがあります。低速。初回にダウンロードします（467 MB）。\n動画全体を処理します。選択した区間とは併用できず、「大きなモザイクだけ LTX」は使われません。プレビューには表示されません。",
-        "tip_upscale_height": "保存する動画の高さ。幅は画面の比率に合わせます。\nすでにこの高さ以上の動画は拡大しません。\n\nデフォルト：4K（2160p）",
+        "tip_upscale_height": "保存する動画の高さ。幅は画面の比率に合わせます。\n「カスタム…」を選ぶと、480〜4320 の偶数で好きな高さを入力できます。\nすでにこの高さ以上の動画は拡大しません。\n\nデフォルト：4K（2160p）",
         "tip_upscale_strength": "AI 拡大の効果をどれだけ残すか。\n1.0 ですべて残します。下げると普通の拡大が混ざり、柔らかく自然な見た目になります。\n\nデフォルト：1.00",
         "tip_upscale_rtx_quality": "拡大の品質。高いほどきれいですが遅くなります。\n\nデフォルト：高",
         "tip_upscale_rtx_denoise": "拡大の前にノイズを取ります。「なし」でスキップ。\n\nデフォルト：なし",
@@ -740,6 +741,7 @@ JA = {
         "error_ltx_ranges_unavailable": "この PC では LTX を使えません。次の動画には LTX が必要です：{files}",
         "error_ranges_need_restoration_model": "範囲には修復モデルが必要です。BasicVSR++ か LTX を選ぶか、次の動画の範囲を消してください：{files}",
         "error_post_export_command_required": "エクスポート後のカスタムコマンドが必要です",
+        "error_upscale_height": "出力の高さは {min}〜{max} の偶数にしてください。",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "Topaz Video の ffmpeg.exe を選択",

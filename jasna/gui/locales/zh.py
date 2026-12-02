@@ -551,6 +551,7 @@ ZH = {
         "upscale_height_1080": "1080p",
         "upscale_height_1440": "1440p",
         "upscale_height_2160": "4K（2160p）",
+        "upscale_height_custom": "自定义…",
         "upscale_strength": "强度",
         "upscale_rtx_quality": "质量",
         "upscale_rtx_denoise": "降噪",
@@ -689,7 +690,7 @@ ZH = {
         "tip_rtx_denoise": "使用 RTX 硬件去除噪点。设为 None 跳过降噪。\n\n默认值：Medium",
         "tip_rtx_deblur": "使用 RTX 硬件锐化模糊区域。设为 None 跳过锐化。\n\n默认值：None",
         "tip_upscale_model": "把整个保存的视频放大并变清晰，而不只是修复区域。\nSPAN：快速的 AI 放大。支持 NVIDIA 和 AMD。在 NVIDIA 上，每种新的视频尺寸会先准备一次（约半分钟）。\nRealPLKSR：较慢的 AI 放大，保留更多细节并清除压缩痕迹。支持 NVIDIA 和 AMD。\nRTX Super Res：仅限 NVIDIA。非常快。\nDLSS 5：需要 Windows 和 NVIDIA RTX 40 或 50（RTX 30 也能用，但非常慢）。还会重绘光照和材质，所以颜色和皮肤可能改变。较慢。首次使用时下载（467 MB）。\n会处理整个视频：不能与选定区间一起使用，并跳过“仅大马赛克用 LTX”。预览中不显示。",
-        "tip_upscale_height": "保存视频的高度。宽度按画面比例变化。\n已经达到这个高度的视频不会放大。\n\n默认值：4K（2160p）",
+        "tip_upscale_height": "保存视频的高度。宽度按画面比例变化。\n选择“自定义…”可输入 480 到 4320 之间的任意偶数高度。\n已经达到这个高度的视频不会放大。\n\n默认值：4K（2160p）",
         "tip_upscale_strength": "保留多少 AI 放大的效果。\n1.0 全部保留。数值越低，越多混入普通缩放，画面更柔和自然。\n\n默认值：1.00",
         "tip_upscale_rtx_quality": "放大质量。越高越好看，但越慢。\n\n默认值：高",
         "tip_upscale_rtx_denoise": "放大前去除噪点。设为“无”跳过。\n\n默认值：无",
@@ -740,6 +741,7 @@ ZH = {
         "error_ltx_ranges_unavailable": "这台电脑无法运行 LTX。这些视频需要它：{files}",
         "error_ranges_need_restoration_model": "区间需要修复模型。请选择 BasicVSR++ 或 LTX，或清除这些视频的区间：{files}",
         "error_post_export_command_required": "需要填写导出后的自定义命令",
+        "error_upscale_height": "输出高度必须是 {min} 到 {max} 之间的偶数。",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "选择 Topaz Video ffmpeg.exe",

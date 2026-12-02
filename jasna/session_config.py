@@ -57,6 +57,17 @@ Dlss5PresetName = Literal["default", "j", "k", "l", "m"]
 """The DLSS Super Resolution model; L and M rebuild more fine texture than the others."""
 Dlss5StyleName = Literal["default", "natural", "cinematic"]
 UPSCALE_HEIGHTS = (1080, 1440, 2160)
+"""The heights the GUI offers by name; any even height from ``UPSCALE_MIN_HEIGHT`` to
+``UPSCALE_MAX_HEIGHT`` works."""
+UPSCALE_MIN_HEIGHT = 480
+# 8K: 16:9 at this height is 7680 px wide, near the 8192 px GPU HEVC/AV1 limit.
+UPSCALE_MAX_HEIGHT = 4320
+
+
+def is_valid_upscale_height(height: int) -> bool:
+    """Even, for 4:2:0 chroma, and within ``UPSCALE_MIN_HEIGHT``..``UPSCALE_MAX_HEIGHT``."""
+    return UPSCALE_MIN_HEIGHT <= height <= UPSCALE_MAX_HEIGHT and height % 2 == 0
+
 
 # Option defaults shared by the CLI (``jasna.cli_parser.build_parser``) and the GUI (``AppSettings``).
 DEFAULT_DETECTION_MODEL_NAME = "rfdetr-v6"
@@ -185,8 +196,10 @@ class SessionConfig:
             raise ValueError("Detection score threshold must be in [0, 1]")
         if not 0.0 <= self.sharpen_strength <= 1.0:
             raise ValueError("Sharpening must be in [0, 1]")
-        if self.upscale_height not in UPSCALE_HEIGHTS:
-            raise ValueError(f"Upscale height must be one of {', '.join(map(str, UPSCALE_HEIGHTS))}")
+        if not is_valid_upscale_height(self.upscale_height):
+            raise ValueError(
+                f"Upscale height must be an even number from {UPSCALE_MIN_HEIGHT} to {UPSCALE_MAX_HEIGHT}"
+            )
         if not 0.0 <= self.upscale_strength <= 1.0:
             raise ValueError("Upscale strength must be in [0, 1]")
         if not 0.0 <= self.upscale_dlss5_intensity <= 2.0:

@@ -1,6 +1,6 @@
 """CLI argument help strings for jasna.cli_parser.build_parser, keyed by argparse dest."""
 
-from jasna.session_config import DEFAULT_CODEC
+from jasna.session_config import DEFAULT_CODEC, UPSCALE_MAX_HEIGHT, UPSCALE_MIN_HEIGHT
 
 CLI_HELP: dict[str, str] = {
     "license_code": (
@@ -46,8 +46,9 @@ CLI_HELP: dict[str, str] = {
         "(default: %(default)s)"
     ),
     "upscale_height": (
-        "Output height for --upscale; the width keeps the aspect ratio. Videos already this tall are not "
-        "upscaled. (default: %(default)s)"
+        f"Output height for --upscale, any even number from {UPSCALE_MIN_HEIGHT} to {UPSCALE_MAX_HEIGHT}; "
+        "the width keeps the aspect ratio. "
+        "Videos already this tall are not upscaled. (default: %(default)s)"
     ),
     "upscale_strength": (
         "How much of the AI upscale to keep, 0-1. Lower mixes in a plain resize for a softer, more natural "
