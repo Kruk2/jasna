@@ -1,9 +1,10 @@
 """The LTX restoration plan of a video: its mosaic tracks (``tracks.py``), each with one zooming
-camera sliced into 121-frame windows (``windows.py``) on a 512 px canvas, or 768 px for large
-mosaics when allowed. Windows of a track are denoised together and share their overlapping
-latent frames. With routing on, a track whose mosaic stays small is restored by BasicVSR++ on
-256 px crops instead (``track_restorer``). Stereo VR (side by side or top/bottom) plans the left
-eye on its own and gives the right eye twins of its tracks (``stereo_plan.py``).
+camera sliced into 121-frame windows (a track that fits one window gets a shorter one,
+``windows.py``) on a 512 px canvas, or 768 px for large mosaics when allowed. Windows of a
+track are denoised together and share their overlapping latent frames. With routing on, a track
+whose mosaic stays small is restored by BasicVSR++ on 256 px crops instead (``track_restorer``).
+Stereo VR (side by side or top/bottom) plans the left eye on its own and gives the right eye
+twins of its tracks (``stereo_plan.py``).
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from jasna.ltx.tracks import (
     restart_cameras,
     support_box,
 )
-from jasna.ltx.windows import Window, window_starts
+from jasna.ltx.windows import Window, track_window_frames, window_starts
 from jasna.tracking.clip_tracker import shorter_than_min_duration
 from jasna.vr180 import StereoLayout
 
@@ -87,6 +88,9 @@ def plan_summary(frames: int, cuts: int, plans: Sequence[TrackPlan]) -> str:
     )
     if canvases:
         summary += ": " + ", ".join(f"{count} at {canvas}" for canvas, count in sorted(canvases.items()))
+    short = Counter(window.frames for plan in plans for window in plan.windows if window.frames < WINDOW_FRAMES)
+    if short:
+        summary += "; short windows: " + ", ".join(f"{count} of {frames} frames" for frames, count in sorted(short.items()))
     return summary
 
 
@@ -169,6 +173,7 @@ def plan_track(
         if canvas != PLAN_CANVAS:
             camera = [letterbox(crop.crop_box, canvas) for crop in camera]
         window_crops = lambda local: tuple(camera[local : local + WINDOW_FRAMES])
+    frames = track_window_frames(len(polygons)) if restorer == "ltx" else WINDOW_FRAMES
     windows = tuple(
         Window(
             index=first_index + offset,
@@ -176,6 +181,7 @@ def plan_track(
             start=start + local,
             real_frames=min(WINDOW_FRAMES, len(polygons) - local),
             crops=window_crops(local),
+            frames=frames,
         )
         for offset, local in enumerate(window_starts(len(polygons), window_hop))
     )

@@ -19,7 +19,7 @@ from jasna.ltx.inference import (
     WorkerEncoder,
     WorkerTransformer,
 )
-from jasna.ltx.windows import WINDOW_HOP
+from jasna.ltx.windows import WINDOW_HOP, window_work
 from jasna.progressbar import StageProgress
 
 SPEED_TEST_FRAMES = WINDOW_FRAMES + WINDOW_HOP
@@ -175,7 +175,7 @@ class Progress:
         self._reported_fraction = max(self._reported_fraction, self._done_share)
 
     def profiled_seconds(self, stage: LtxStage, frames: int, windows: dict[int, float]) -> float:
-        """The profile's seconds for ``frames`` and ``windows`` (count per canvas) of
+        """The profile's seconds for ``frames`` and ``windows`` (full windows per canvas) of
         ``stage``, 0 when the profile does not cover this run."""
         if self._estimates is None or stage not in self._estimates:
             return 0.0
@@ -240,9 +240,9 @@ class StageBar:
         self._frames_done = 0
         self._windows_done: Counter[int] = Counter()
         self._warm_from: tuple[float, int, float] | None = None
-        self._windows: list[tuple[int, TimingMark, TimingMark]] = []
+        self._windows: list[tuple[int, int, TimingMark, TimingMark]] = []
         self._waits: list[tuple[TimingMark, TimingMark]] = []
-        self._tracks: list[tuple[int, int, TimingMark, list[tuple[int, TimingMark]]]] = []
+        self._tracks: list[tuple[int, int, int, TimingMark, list[tuple[int, TimingMark]]]] = []
         progress._advanced(stage, 0, bar.total, None, 0.0, 1.0)
 
     def update(self, n: int) -> None:
@@ -251,7 +251,7 @@ class StageBar:
 
     def reuse(self, done: int, frames: int, windows: Counter[int]) -> None:
         """Count saved work a resumed run skips: ``done`` units holding ``frames`` frames and
-        ``windows`` (count per canvas). Its pace is timed from the next work it does."""
+        ``windows`` (full windows per canvas, ``Window.work``). Its pace is timed from the next work it does."""
         if done == 0 and not windows:
             return
         self._progress._resumed = True
@@ -281,14 +281,14 @@ class StageBar:
             self._bar.set_postfix_str(f"run {tqdm.format_interval(left)} left", refresh=False)
 
     @contextmanager
-    def window(self, canvas: int) -> Iterator[None]:
-        """Time the GPU work of one window with marks, read when the pass closes; the marks go
-        on the calling thread's stream, so a decode thread can time its own windows."""
+    def window(self, canvas: int, frames: int) -> Iterator[None]:
+        """Time the GPU work of one window of ``frames`` with marks, read when the pass closes;
+        the marks go on the calling thread's stream, so a decode thread can time its own windows."""
         start, end = self._marks(), self._marks()
         start.record()
         yield
         end.record()
-        self._windows.append((canvas, start, end))
+        self._windows.append((canvas, frames, start, end))
 
     @contextmanager
     def waiting(self) -> Iterator[None]:
@@ -300,20 +300,21 @@ class StageBar:
         end.record()
         self._waits.append((start, end))
 
-    def windows_done(self, canvas: int, count: float) -> None:
-        """Count ``count`` windows of ``canvas`` as done toward the time left."""
-        self._windows_done[canvas] += count
+    def windows_done(self, canvas: int, work: float) -> None:
+        """Count ``work`` full windows of ``canvas`` as done toward the time left."""
+        self._windows_done[canvas] += work
 
-    def track(self, canvas: int, steps: int) -> Callable[[int], None]:
-        """``advance`` for one track's denoise: counts its window-steps and marks the stream
-        at the track's start and after each window group's step, for ``PassTiming.add_track``."""
+    def track(self, canvas: int, frames: int, steps: int) -> Callable[[int], None]:
+        """``advance`` for the denoise of one track of ``frames`` windows: counts its window-steps
+        and marks the stream at the track's start and after each window group's step, for
+        ``PassTiming.add_track``."""
         start = self._marks()
         start.record()
         marks: list[tuple[int, TimingMark]] = []
-        self._tracks.append((canvas, steps, start, marks))
+        self._tracks.append((canvas, frames, steps, start, marks))
 
         def advance(n: int) -> None:
-            self.windows_done(canvas, n / steps)
+            self.windows_done(canvas, n / steps * window_work(frames))
             self._count(n)
             mark = self._marks()
             mark.record()
@@ -328,16 +329,16 @@ class StageBar:
             started, done, _ = self._warm_from
             timing.warm_seconds = time.monotonic() - started
             timing.warm_frames = self._done - done
-        for canvas, start, end in self._windows:
+        for canvas, frames, start, end in self._windows:
             end.synchronize()
-            timing.windows.append((canvas, start.elapsed_time(end) / 1000))
+            timing.windows.append((canvas, frames, start.elapsed_time(end) / 1000))
         for start, end in self._waits:
             end.synchronize()
             timing.waited_seconds += start.elapsed_time(end) / 1000
-        for canvas, steps, start, marks in self._tracks:
+        for canvas, frames, steps, start, marks in self._tracks:
             if marks:
                 marks[-1][1].synchronize()
-            timing.add_track(canvas, steps, [(n, start.elapsed_time(mark) / 1000) for n, mark in marks])
+            timing.add_track(canvas, frames, steps, [(n, start.elapsed_time(mark) / 1000) for n, mark in marks])
         self._progress._finished(self._stage, timing)
 
     def __enter__(self) -> StageBar:

@@ -10,7 +10,9 @@ from jasna.ltx.camera import PLAN_CANVAS, ZOOM_PER_WINDOW, CropFrame, letterbox,
 from jasna.ltx.compose import crop_to_canvas
 from jasna.ltx.plan import BASICVSRPP_CANVAS, LARGE_CANVAS, TrackPlan, handover_presence, plan_summary, plan_video, plan_window_lines, track_restorer
 from jasna.ltx.tracks import BLEND_FRAMES, LEAD_IN_FRAMES, MAX_GAP, Region, RegionGroup, Track, build_tracks, filled_frames, group_regions, handover_leads, merge_continuations, rejoin_across_cover, restart_cameras, track_max_gap
-from jasna.ltx.windows import WINDOW_HOP, Window, crossfade_weights, shared_latents, window_hop, window_starts
+from jasna.ltx.windows import (
+    WINDOW_HOP, Window, crossfade_weights, shared_latents, track_window_frames, window_hop, window_starts,
+)
 from jasna.ltx import regions as ltx_regions
 from jasna.ltx.regions import regions_per_frame
 from jasna.mosaic.detections import Detections
@@ -281,6 +283,33 @@ def test_filled_frames_interpolate_gaps():
 ])
 def test_window_starts_cover_the_frames_with_hop(hop, frames, starts):
     assert window_starts(frames, hop) == starts
+
+
+@pytest.mark.parametrize(
+    ("track_frames", "frames"),
+    [
+        (1, 9), (9, 9), (10, 17), (17, 17), (18, 33), (33, 33), (34, 65), (65, 65),
+        (66, 121), (121, 121), (122, 121), (500, 121),
+    ],
+)
+def test_a_track_runs_its_windows_at_the_shortest_length_holding_it(track_frames, frames):
+    assert track_window_frames(track_frames) == frames
+
+
+def test_only_a_short_ltx_tracks_lone_window_is_shortened():
+    regions = [
+        ([_square(1000, 300, 400)] if t < 20 else []) + [_square(100, 600, 300)] + ([_square(100, 100, 80)] if t < 20 else [])
+        for t in range(300)
+    ]
+    plans = plan_video(
+        regions, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP,
+        max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=0.12,
+    )
+    assert [(p.restorer, [(w.real_frames, w.frames) for w in p.windows]) for p in plans] == [
+        ("ltx", [(20, 33)]),
+        ("ltx", [(121, 121), (121, 121), (121, 121), (36, 121)]),
+        ("basicvsrpp", [(20, 121)]),
+    ]
 
 
 def test_window_hop_from_the_overlap_frames():
@@ -628,6 +657,20 @@ def test_stereo_twin_paints_the_right_eye_mosaic_its_shift_misses():
     assert all(not (_mask((wider.polygon,)) & ~_mask(frame)).any() for frame in twin.polygons)
 
 
+def test_a_short_tracks_twin_keeps_its_short_window_on_the_large_canvas():
+    eye = 1000
+    stereo = StereoLayout("sbs", 2 * eye, eye)
+    regions = [
+        [_eye_square(stereo, 0, 100, 100, 700), _eye_square(stereo, 1, 60, 100, 700)] if t < 40 else []
+        for t in range(250)
+    ]
+    plans = plan_video(
+        regions, set(), frame_w=stereo.frame_w, frame_h=stereo.frame_h, stereo=stereo, large_canvas=True,
+        window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None,
+    )
+    assert [[(w.canvas, w.real_frames, w.frames) for w in p.windows] for p in plans] == [[(LARGE_CANVAS, 40, 65)]] * 2
+
+
 def test_a_twin_takes_its_left_tracks_restorer_and_a_right_only_track_gets_its_own():
     eye = 1000
     stereo = StereoLayout("sbs", 2 * eye, eye)
@@ -705,6 +748,14 @@ def test_plan_summary_counts_the_tracks_of_each_restorer_and_the_windows_of_each
         "LTX plan: 300 frames, 1 scene cuts, 3 tracks (2 LTX, 1 BasicVSR++), 4 windows: 1 at 256, 2 at 512, 1 at 768"
     )
     assert plan_summary(50, 0, []) == "LTX plan: 50 frames, 0 scene cuts, 0 tracks (0 LTX, 0 BasicVSR++), 0 windows"
+
+
+def test_plan_summary_counts_short_windows_by_length():
+    crop = CropFrame((0, 0, 10, 10), (512, 512), (0, 0, 0, 0))
+    short = [TrackPlan(t, 0, (), (), (Window(t, t, 0, 5, (crop,) * 5, frames),), WINDOW_HOP, "ltx") for t, frames in enumerate((9, 17, 9))]
+    assert plan_summary(300, 0, [*_TWO_TRACKS, *short]).endswith(
+        "6 windows: 5 at 512, 1 at 768; short windows: 2 of 9 frames, 1 of 17 frames"
+    )
 
 
 def test_plan_window_lines_give_each_window_in_frames_of_the_whole_input():

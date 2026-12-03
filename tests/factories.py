@@ -956,16 +956,16 @@ class NullProgressBar:
     def reuse(self, done, frames, windows):
         self.n += done
 
-    def window(self, canvas):
+    def window(self, canvas, frames):
         return nullcontext()
 
     def waiting(self):
         return nullcontext()
 
-    def windows_done(self, canvas, count):
+    def windows_done(self, canvas, work):
         pass
 
-    def track(self, canvas, steps):
+    def track(self, canvas, frames, steps):
         return self.update
 
     def __enter__(self):

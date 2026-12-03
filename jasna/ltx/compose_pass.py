@@ -87,7 +87,7 @@ def _send_window_decode(
 
 
 def _decode_shares(windows: list[Window]) -> dict[int, list[tuple[int, float]]]:
-    """Per segment frame, the ``(canvas, share)`` of each window decode it counts: a window
+    """Per segment frame, the ``(canvas, full windows)`` of each window decode it counts: a window
     counts as decoding from the start of the window ``DECODE_AHEAD`` before it (the first ones
     from frame 0) to its own start (on the GPU it may decode earlier), so its decode counts
     evenly over those frames, or all at its start when there are none."""
@@ -96,7 +96,7 @@ def _decode_shares(windows: list[Window]) -> dict[int, list[tuple[int, float]]]:
     for window, start in zip(windows, submitted):
         frames = range(start, window.start) or range(window.start, window.start + 1)
         for frame_idx in frames:
-            shares.setdefault(frame_idx, []).append((window.canvas, 1 / len(frames)))
+            shares.setdefault(frame_idx, []).append((window.canvas, window.work / len(frames)))
     return shares
 
 
@@ -160,7 +160,7 @@ class _SegmentComposer:
         """The decoded window, and on CUDA an event its decode stream records after it: the decode
         thread starts the next window while the GPU still finishes this one."""
         latent = latent.result()
-        with torch.cuda.stream(self._stream), self._bar.window(window.canvas):
+        with torch.cuda.stream(self._stream), self._bar.window(window.canvas, window.frames):
             video = _decode_window(
                 self._decoder,
                 latent,
@@ -182,7 +182,7 @@ class _SegmentComposer:
         """The worker's decode of ``window`` up to its result header (``_send_window_decode``), on
         the decode thread, so windows go out in start order."""
         latent = latent.result()
-        with self._bar.window(window.canvas):
+        with self._bar.window(window.canvas, window.frames):
             return _send_window_decode(self._decoder, latent, self._seed, window.canvas, self._budget)
 
     def _receive_decode(

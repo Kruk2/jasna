@@ -1,7 +1,7 @@
 """Restore video with the LTX model in four passes, one model on the GPU at a time.
 
 1. scan: decode, detect mosaics and scene cuts, plan tracks, cameras and windows;
-2. encode: crop every window's 121 frames onto its canvas and VAE-encode them;
+2. encode: crop every window's frames onto its canvas and VAE-encode them;
 3. denoise: run each track's windows through the transformer in lockstep;
 4. compose: decode each window's latent when the video reaches it, composite, write.
 
@@ -191,7 +191,7 @@ class LtxRender:
 class PreparedSpan:
     """A span planned and encoded: per segment its track plans and reference latents (a
     BasicVSR++ window's restored crops). Neither depends on the seed, so one prepared span
-    can be denoised with many seeds. ``windows`` counts the LTX windows, the model work."""
+    can be denoised with many seeds. ``windows`` counts the LTX windows."""
 
     span: LtxSpan
     plans: tuple[list[TrackPlan], ...]
@@ -227,7 +227,7 @@ def prepare_spans(
         raise
     finals = final_stores(prepared, directory)
     pending = []
-    reused: Counter[int] = Counter()
+    reused: Counter[int] = Counter()  # full windows per canvas
     for p, span_finals in zip(prepared, finals):
         segment_plans = []
         for plans, references, store in zip(p.plans, p.references, span_finals):
@@ -239,7 +239,7 @@ def prepare_spans(
                     if not complete and not references.has(window.index):
                         windows.append(window)
                     elif plan.restorer == "ltx":
-                        reused[window.canvas] += 1
+                        reused[window.canvas] += window.work
                 if windows:
                     remaining.append(replace(plan, windows=tuple(windows)))
             segment_plans.append(remaining)
@@ -334,14 +334,10 @@ def _scan_spans(
     crop_pixels = sum(
         (c.crop_box[2] - c.crop_box[0]) * (c.crop_box[3] - c.crop_box[1]) for w in planned for c in w.crops
     )
-    progress.plan(
-        speed.Work(
-            progress.frames,
-            render.frame_h * render.frame_w / 1e6,
-            dict(Counter(w.canvas for w in planned)),
-            crop_pixels / 1e6,
-        )
-    )
+    work: Counter[int] = Counter()
+    for w in planned:
+        work[w.canvas] += w.work
+    progress.plan(speed.Work(progress.frames, render.frame_h * render.frame_w / 1e6, dict(work), crop_pixels / 1e6))
     return prepared
 
 
@@ -360,21 +356,24 @@ def denoise_spans(
     with progress.bar(
         "denoise", len(transformer.conditions) * windows, unit="step", marks=timing_marks(transformer)
     ) as bar:
-        reused = Counter(
-            window.canvas
+        reused = [
+            window
             for p, stores in zip(prepared, finals)
             for plans, store in zip(p.plans, stores)
             for plan in ltx_plans(plans) if not keep_references and store.has_track(plan)
             for window in plan.windows
-        )
-        bar.reuse(sum(reused.values()) * len(transformer.conditions), 0, reused)
+        ]
+        reused_work: Counter[int] = Counter()
+        for window in reused:
+            reused_work[window.canvas] += window.work
+        bar.reuse(len(reused) * len(transformer.conditions), 0, reused_work)
         for p, span_finals in zip(prepared, finals):
             for segment, segment_plans, references, store in zip(p.span.segments, p.plans, p.references, span_finals):
                 for plan in ltx_plans(segment_plans):
                     check_cancel(cancel)
                     if not keep_references and store.has_track(plan):
                         continue
-                    advance = bar.track(plan.windows[0].canvas, len(transformer.conditions))
+                    advance = bar.track(plan.windows[0].canvas, plan.windows[0].frames, len(transformer.conditions))
                     latents = denoise_track(plan, transformer, references, seed=segment.seed, advance=advance)
                     for window, latent in zip(plan.windows, latents):
                         store.put(window.index, latent)

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from jasna.media.splice import SplicePlan
 
 log = logging.getLogger(__name__)
-FORMAT_VERSION = 5
+FORMAT_VERSION = 6
 T = TypeVar("T")
 
 

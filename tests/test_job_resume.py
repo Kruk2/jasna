@@ -59,7 +59,7 @@ def test_plans_round_trip_preserves_crops_float64_polygons_weights_and_restorer(
     crop = CropFrame((1, 2, 640, 480), (384, 512), (64, 64, 0, 0))
     integer = np.array([[1, 2], [3, 4], [5, 6]], dtype=np.int32)
     floating = integer.astype(np.float64) + 0.1234567890123456
-    plans = [TrackPlan(7, 12, ((integer,), (floating, integer)), (0.1, 1.0), (Window(3, 7, 12, 2, (crop, crop)),), 104, "basicvsrpp")]
+    plans = [TrackPlan(7, 12, ((integer,), (floating, integer)), (0.1, 1.0), (Window(3, 7, 12, 2, (crop, crop), 9),), 104, "basicvsrpp")]
     path = tmp_path / "plans.npz"
     np.savez(path, **plans_to_arrays([[], plans]))
     with np.load(path, allow_pickle=False) as arrays:
@@ -214,7 +214,9 @@ def test_trial_fingerprint_ignores_installed_ltx_models(job):
     assert job_fingerprints(config, source, output, metadata, None) == original
 
 
-@pytest.mark.parametrize("change", ["seed", "model", "settings", "ranges", "input", "version", "output", "metadata"])
+@pytest.mark.parametrize(
+    "change", ["seed", "model", "settings", "ranges", "input", "version", "format", "output", "metadata"]
+)
 def test_fingerprint_detects_changes(job, monkeypatch, change):
     config, source, output, metadata = job
     original = job_fingerprints(config, source, output, metadata, None)
@@ -231,6 +233,8 @@ def test_fingerprint_detects_changes(job, monkeypatch, change):
         source.write_bytes(b"changed source")
     elif change == "version":
         monkeypatch.setattr(job_resume, "__version__", "different")
+    elif change == "format":
+        monkeypatch.setattr(job_resume, "FORMAT_VERSION", job_resume.FORMAT_VERSION + 1)
     elif change == "output":
         output = output.with_suffix(".mkv")
     else:

@@ -61,9 +61,9 @@ WORK = speed.Work(frames=100, megapixels=2.0, windows={512: 3}, crop_megapixels=
 def test_learned_rates_leave_out_cold_windows_and_take_the_rest_per_frame():
     timings = {
         "encode": speed.PassTiming(
-            seconds=30.0, warm_seconds=12.0, warm_frames=50, windows=[(512, 6.0), (512, 1.0), (512, 3.0)]
+            seconds=30.0, warm_seconds=12.0, warm_frames=50, windows=[(512, 121, 6.0), (512, 121, 1.0), (512, 121, 3.0)]
         ),
-        "denoise": speed.PassTiming(seconds=40.0, windows=[(512, 4.0), (512, 6.0)]),
+        "denoise": speed.PassTiming(seconds=40.0, windows=[(512, 121, 4.0), (512, 121, 6.0)]),
     }
     rates = speed.learned_rates(timings, WORK, known={})
     assert rates["encode/window512"] == 2.0
@@ -73,20 +73,31 @@ def test_learned_rates_leave_out_cold_windows_and_take_the_rest_per_frame():
     assert rates["denoise/fixed"] == 25.0
 
 
+def test_a_short_window_counts_its_share_of_a_full_window_and_each_lengths_first_window_is_cold():
+    """A 9-frame window runs 2 of a full window's 16 latent frames; each length compiles its own
+    graphs, so its first window is left out."""
+    encode = speed.PassTiming(
+        seconds=20.0, warm_seconds=8.0, warm_frames=50,
+        windows=[(512, 121, 6.0), (512, 9, 3.0), (512, 121, 2.0), (512, 9, 0.25)],
+    )
+    work = speed.Work(frames=100, megapixels=2.0, windows={512: 2 + 2 / 16}, crop_megapixels=50.0)
+    assert speed.learned_rates({"encode": encode}, work, known={})["encode/window512"] == 2.0
+
+
 def test_a_track_of_several_steps_is_timed_without_its_first_step():
     timing = speed.PassTiming()
-    timing.add_track(512, 3, [(2, 10.0), (2, 12.0), (2, 14.0)])
-    timing.add_track(768, 3, [(2, 30.0)])
-    assert timing.windows == [(512, pytest.approx(4.0 / 4 * 3))]
-    assert timing.steps == [(512, 1.0), (512, 1.0)]
+    timing.add_track(512, 121, 3, [(2, 10.0), (2, 12.0), (2, 14.0)])
+    timing.add_track(768, 121, 3, [(2, 30.0)])
+    assert timing.windows == [(512, 121, pytest.approx(4.0 / 4 * 3))]
+    assert timing.steps == [(512, 121, 1.0), (512, 121, 1.0)]
 
 
 def test_a_one_step_model_learns_its_denoise_rate_from_its_only_step():
     """ltx-basic denoises each window in one step, so a track's first step is all of it (#748)."""
     seconds_per_window = 1.2
     denoise = speed.PassTiming(seconds=25.0)
-    denoise.add_track(512, 1, [(2, 2 * seconds_per_window)])
-    denoise.add_track(512, 1, [(2, 2 * seconds_per_window), (1, 3 * seconds_per_window)])
+    denoise.add_track(512, 121, 1, [(2, 2 * seconds_per_window)])
+    denoise.add_track(512, 121, 1, [(2, 2 * seconds_per_window), (1, 3 * seconds_per_window)])
     planned = speed.Work(frames=500, megapixels=2.0, windows={512: 5}, crop_megapixels=50.0)
     rates = speed.learned_rates({"denoise": denoise}, planned, known={})
     video = speed.Work(frames=9000, megapixels=2.0, windows={512: 80}, crop_megapixels=900.0)
@@ -99,13 +110,13 @@ def test_a_one_step_model_learns_its_denoise_rate_from_its_only_step():
 
     assert variable == pytest.approx(80 * seconds_per_window)
     assert fixed == pytest.approx(25.0 - 5 * seconds_per_window)
-    assert denoise.steps == [(512, pytest.approx(seconds_per_window))] * 3
+    assert denoise.steps == [(512, 121, pytest.approx(seconds_per_window))] * 3
 
 
 def test_the_fixed_part_uses_known_rates_for_what_one_window_cannot_time():
     timings = {
         "compose": speed.PassTiming(
-            seconds=20.0, warm_seconds=6.0, warm_frames=100, waited_seconds=9.0, windows=[(512, 9.0)]
+            seconds=20.0, warm_seconds=6.0, warm_frames=100, waited_seconds=9.0, windows=[(512, 121, 9.0)]
         )
     }
     work = speed.Work(frames=100, megapixels=1.0, windows={512: 1}, crop_megapixels=30.0)
@@ -131,32 +142,36 @@ def test_pass_estimates_need_every_rate_the_plan_uses():
 
 
 def test_learned_rates_ignore_the_scan():
-    timings = {"scan": speed.PassTiming(seconds=5.0, warm_seconds=4.0, warm_frames=90, windows=[(512, 1.0)] * 3)}
+    timings = {"scan": speed.PassTiming(seconds=5.0, warm_seconds=4.0, warm_frames=90, windows=[(512, 121, 1.0)] * 3)}
     assert speed.learned_rates(timings, WORK, known={}) == {}
 
 
-def test_run_summary_gives_each_pass_its_wall_time_and_warm_medians_per_canvas():
+def test_run_summary_gives_each_pass_its_wall_time_and_warm_rates_per_canvas():
     timings = {
         "scan": speed.PassTiming(seconds=4.0, units=100, warm_seconds=2.0, warm_frames=90),
         "encode": speed.PassTiming(
             seconds=20.0, units=100, warm_seconds=10.0, warm_frames=90,
-            windows=[(512, 9.0), (512, 1.0), (512, 3.0), (512, 2.0), (768, 8.0), (768, 4.0)],
+            windows=[
+                (512, 121, 9.0), (512, 121, 1.0), (512, 121, 3.0), (512, 121, 2.0), (768, 121, 8.0), (768, 121, 4.0)
+            ],
         ),
         "denoise": speed.PassTiming(
-            seconds=60.0, units=40, windows=[(512, 30.0)], steps=[(512, 1.0), (512, 5.0), (512, 2.0), (768, 4.0)]
+            seconds=60.0, units=40, windows=[(512, 121, 30.0)],
+            steps=[(512, 121, 1.0), (512, 121, 5.0), (512, 121, 2.0), (768, 121, 4.0)],
         ),
         "compose": speed.PassTiming(
-            seconds=16.0, units=100, warm_seconds=5.0, warm_frames=90, windows=[(512, 7.0), (512, 0.5), (768, 3.0)]
+            seconds=16.0, units=100, warm_seconds=5.0, warm_frames=90,
+            windows=[(512, 121, 7.0), (512, 121, 0.5), (768, 121, 3.0)],
         ),
     }
     work = speed.Work(frames=100, megapixels=2.0, windows={768: 2, 512: 4}, crop_megapixels=50.0)
     assert speed.run_summary("key", timings, work, (1 << 30, 3 << 30), (40, 48)) == [
-        "[timing] LTX: 100.0s, 100 frames, windows 4 at 512, 2 at 768, 40 window-steps, "
+        "[timing] LTX: 100.0s, 100 frames, full windows 4 at 512, 2 at 768, 40 window-steps, "
         "peak VRAM 1024.0 MiB, LTX worker 3072.0 MiB",
         "[timing] LTX profile: key",
         "[timing] LTX scan: 4.0s, 45.0 frames/s",
         "[timing] LTX encode: 20.0s, 9.0 frames/s, 2.00 s/window at 512, 4.00 s/window at 768",
-        "[timing] LTX denoise: 60.0s, 2.00 s/window-step at 512, 4.00 s/window-step at 768, blocks 40/48 resident",
+        "[timing] LTX denoise: 60.0s, 2.67 s/window-step at 512, 4.00 s/window-step at 768, blocks 40/48 resident",
         "[timing] LTX compose: 16.0s, 18.0 frames/s, decode 0.50 s/window at 512",
     ]
 
@@ -167,7 +182,7 @@ def test_run_summary_without_mosaics_has_only_scan_and_compose():
         "compose": speed.PassTiming(seconds=2.0, units=50),
     }
     assert speed.run_summary("key", timings, speed.Work(frames=50, megapixels=2.0, windows={}, crop_megapixels=0.0), (0, None), None) == [
-        "[timing] LTX: 5.0s, 50 frames, windows 0, 0 window-steps, peak VRAM 0.0 MiB",
+        "[timing] LTX: 5.0s, 50 frames, full windows 0, 0 window-steps, peak VRAM 0.0 MiB",
         "[timing] LTX profile: key",
         "[timing] LTX scan: 3.0s, 40.0 frames/s",
         "[timing] LTX compose: 2.0s",
@@ -193,6 +208,21 @@ def test_segment_estimate_uses_the_learned_rates_of_this_gpu_and_model(tmp_path)
     )
 
 
+def test_a_segment_that_fits_one_window_is_estimated_at_its_short_windows_share(tmp_path):
+    path = tmp_path / "profile.json"
+    rates = {f"{stage}/fixed": 10.0 for stage in speed.TIMED_PASSES}
+    rates.update({"encode/window512": 16.0, "denoise/window512": 32.0, "compose/window512": 16.0})
+    rates.update({"encode/frame": 0.0, "compose/crop": 0.0})
+    speed.save_rates(path, speed.profile_key("RTX 5090", "m.safetensors", "segment"), rates)
+
+    seconds = speed.segment_estimate_seconds(
+        path, "RTX 5090", "m.safetensors", frames=30, fps=30.0, megapixels=2.0, window_hop=88
+    )
+
+    latents_of_a_33_frame_window = 5
+    assert seconds == pytest.approx(30.0 + latents_of_a_33_frame_window * (1.0 + 2.0 + 1.0))
+
+
 def test_segment_estimate_without_a_profile_assumes_five_times_the_range(tmp_path):
     seconds = speed.segment_estimate_seconds(
         tmp_path / "missing.json", "RTX 5090", "m.safetensors", frames=600, fps=30.0, megapixels=2.0, window_hop=88
@@ -205,12 +235,12 @@ def _speed_test_timings() -> dict[str, speed.PassTiming]:
     compose's 108.9 s split into a 20 s decoder load, 6 decodes of 4.25 s it waited for and blending."""
     return {
         "encode": speed.PassTiming(
-            seconds=103.1, units=209, warm_seconds=6 * 1.86 + 2.0, warm_frames=201, windows=[(512, 1.86)] * 6
+            seconds=103.1, units=209, warm_seconds=6 * 1.86 + 2.0, warm_frames=201, windows=[(512, 121, 1.86)] * 6
         ),
-        "denoise": speed.PassTiming(seconds=266.7, units=90, windows=[(512, 2.31 * 15)] * 3),
+        "denoise": speed.PassTiming(seconds=266.7, units=90, windows=[(512, 121, 2.31 * 15)] * 3),
         "compose": speed.PassTiming(
             seconds=108.9, units=209, warm_seconds=108.9 - 20.0, warm_frames=201, waited_seconds=6 * 4.25,
-            windows=[(512, 4.25)] * 6,
+            windows=[(512, 121, 4.25)] * 6,
         ),
     }
 
@@ -248,7 +278,7 @@ def test_compose_learned_while_decode_bound_estimates_a_blend_bound_run():
     timings = {
         "compose": speed.PassTiming(
             seconds=25.0, units=100, warm_seconds=20.0, warm_frames=100, waited_seconds=16.0,
-            windows=[(512, 2.0)] * 10,
+            windows=[(512, 121, 2.0)] * 10,
         )
     }
     rates = speed.learned_rates(timings, decode_bound, known={})

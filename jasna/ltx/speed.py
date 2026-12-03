@@ -5,12 +5,13 @@ budget: whole videos decode within the free VRAM, segments within a fixed budget
 decode tiling differs) to rates in
 seconds: per pass a fixed part (model load, first-call compile), per frame-megapixel for
 encode, per megapixel of window crop for compose (blending, which a frame without a mosaic
-skips), and per window of each canvas. Compose decodes the next window while it blends
-frames, so it takes the longer of its decodes and its blending, and blending is learned
-from the time its frame loop did not wait for a decode. Rates are warm: the
-first batch of a pass and the first window of each canvas are left out, and denoise
-leaves out each track's first step (a one-step model's tracks are timed whole). Every
-finished run replaces the rates it measured.
+skips), and per full window of each canvas (a shorter window counts its share of a full
+window's latent frames, ``windows.window_work``). Compose decodes the next window while it
+blends frames, so it takes the longer of its decodes and its blending, and blending is learned
+from the time its frame loop did not wait for a decode. Rates are warm: the first batch of a
+pass and the first window of each canvas and length (each length compiles its own graphs) are
+left out, and denoise leaves out each track's first step (a one-step model's tracks are timed
+whole). Every finished run replaces the rates it measured.
 The same pass timings make the summary logged at the end of every run (``run_summary``).
 """
 
@@ -20,10 +21,10 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from statistics import mean, median
 
 from jasna import __version__
 from jasna.engine_paths import model_weights_dir
+from jasna.ltx.windows import window_work
 from jasna.os_utils import atomic_write
 
 TIMED_PASSES = ("encode", "denoise", "compose")
@@ -55,12 +56,13 @@ def save_rates(path: Path, key: str, rates: dict[str, float]) -> None:
 
 @dataclass(frozen=True)
 class Work:
-    """What a run restores, known once the scan has planned it; ``crop_megapixels`` sums
-    every window's crop over the frames it covers."""
+    """What a run restores, known once the scan has planned it: ``windows`` the full windows of
+    work per canvas (``Window.work``); ``crop_megapixels`` sums every window's crop over the
+    frames it covers."""
 
     frames: int
     megapixels: float
-    windows: dict[int, int]
+    windows: dict[int, float]
     crop_megapixels: float
 
     def frame_units(self, stage: str, frames: int) -> dict[str, float]:
@@ -82,22 +84,22 @@ class PassTiming:
     """One pass of a run: ``seconds`` since the previous pass ended (model load included);
     ``units`` it counted (frames, or window-steps for denoise); ``warm_seconds`` and
     ``warm_frames`` after its first batch; ``waited_seconds`` (compose) how long its frame
-    loop waited for a window decode; ``windows`` the ``(canvas, seconds)`` of each
+    loop waited for a window decode; ``windows`` the ``(canvas, frames, seconds)`` of each
     window in order (denoise: seconds per window of each track, ``add_track``);
-    ``steps`` (denoise) the ``(canvas, seconds per window-step)`` of each window group's
-    step a track was timed on."""
+    ``steps`` (denoise) the ``(canvas, frames, seconds per window-step)`` of each window
+    group's step a track was timed on."""
 
     seconds: float = 0.0
     units: int = 0
     warm_seconds: float = 0.0
     warm_frames: int = 0
     waited_seconds: float = 0.0
-    windows: list[tuple[int, float]] = field(default_factory=list)
-    steps: list[tuple[int, float]] = field(default_factory=list)
+    windows: list[tuple[int, int, float]] = field(default_factory=list)
+    steps: list[tuple[int, int, float]] = field(default_factory=list)
 
-    def add_track(self, canvas: int, steps: int, group_step_ends: list[tuple[int, float]]) -> None:
-        """Time one track's denoise from the ``(window-steps, seconds since the track
-        started)`` of each window group's step. A track of several steps leaves out its
+    def add_track(self, canvas: int, frames: int, steps: int, group_step_ends: list[tuple[int, float]]) -> None:
+        """Time one track's denoise, whose windows run at ``frames``, from the ``(window-steps,
+        seconds since the track started)`` of each window group's step. A track of several steps leaves out its
         first group step, which carries the track's setup; a one-step model has only its
         first step, so its track is timed whole."""
         cold = 1 if steps > 1 else 0
@@ -106,25 +108,39 @@ class PassTiming:
         if not timed:
             return
         for start, (count, end) in timed:
-            self.steps.append((canvas, (end - start) / count))
+            self.steps.append((canvas, frames, (end - start) / count))
         window_steps = sum(count for _, (count, _) in timed)
-        self.windows.append((canvas, (group_step_ends[-1][1] - timed[0][0]) / window_steps * steps))
+        self.windows.append((canvas, frames, (group_step_ends[-1][1] - timed[0][0]) / window_steps * steps))
 
 
-def _by_canvas(samples: list[tuple[int, float]]) -> dict[int, list[float]]:
+Samples = dict[int, list[tuple[int, float]]]
+"""Per canvas, the ``(frames, seconds)`` of its windows."""
+
+
+def _by_canvas(samples: list[tuple[int, int, float]]) -> Samples:
     by_canvas = defaultdict(list)
-    for canvas, seconds in samples:
-        by_canvas[canvas].append(seconds)
+    for canvas, frames, seconds in samples:
+        by_canvas[canvas].append((frames, seconds))
     return by_canvas
 
 
-def warm_windows(stage: str, timing: PassTiming) -> dict[int, list[float]]:
-    """Seconds per window of each canvas without its cold first window (denoise times its
-    windows per track instead, ``PassTiming.add_track``)."""
-    cold = 0 if stage == "denoise" else 1
-    return {
-        canvas: samples[cold:] for canvas, samples in _by_canvas(timing.windows).items() if len(samples) > cold
-    }
+def warm_windows(stage: str, timing: PassTiming) -> Samples:
+    """The windows of each canvas without the cold first window of each length: each length
+    compiles its own graphs (denoise times its windows per track instead, ``PassTiming.add_track``)."""
+    if stage == "denoise":
+        return _by_canvas(timing.windows)
+    seen = set()
+    warm = []
+    for canvas, frames, seconds in timing.windows:
+        if (canvas, frames) in seen:
+            warm.append((canvas, frames, seconds))
+        seen.add((canvas, frames))
+    return _by_canvas(warm)
+
+
+def full_window_seconds(samples: list[tuple[int, float]]) -> float:
+    """Seconds per full window of ``samples``, each counted by its ``window_work``."""
+    return sum(seconds for _, seconds in samples) / sum(window_work(frames) for frames, _ in samples)
 
 
 def variable_seconds(rates: dict[str, float], stage: str, units: dict[str, float]) -> float:
@@ -159,12 +175,12 @@ def segment_estimate_seconds(
     from this GPU's learned rates when the profile has them, else 30 s plus 5x the range
     (an RTX 5090 run)."""
     from jasna.ltx.camera import PLAN_CANVAS, WINDOW_FRAMES
-    from jasna.ltx.windows import window_starts
+    from jasna.ltx.windows import track_window_frames, window_starts
 
     starts = window_starts(frames, window_hop)
     window_frames = sum(min(WINDOW_FRAMES, frames - start) for start in starts)
     crop_megapixels = window_frames * min(PLAN_CANVAS * PLAN_CANVAS / 1e6, megapixels)
-    work = Work(frames, megapixels, {512: len(starts)}, crop_megapixels)
+    work = Work(frames, megapixels, {512: len(starts) * window_work(track_window_frames(frames))}, crop_megapixels)
     estimates = pass_estimates(load_rates(path, profile_key(gpu, transformer, "segment")), work)
     if estimates is None:
         return UNPROFILED_FIXED_SECONDS + UNPROFILED_SECONDS_PER_VIDEO_SECOND * frames / fps
@@ -178,8 +194,8 @@ def learned_rates(timings: dict[str, PassTiming], work: Work, known: dict[str, f
     rates: dict[str, float] = {}
     for stage, timing in timings.items():
         for canvas, samples in warm_windows(stage, timing).items():
-            rates[f"{stage}/window{canvas}"] = mean(samples)
-        window_seconds = timing.waited_seconds if stage == "compose" else sum(s for _, s in timing.windows)
+            rates[f"{stage}/window{canvas}"] = full_window_seconds(samples)
+        window_seconds = timing.waited_seconds if stage == "compose" else sum(s for _, _, s in timing.windows)
         frame_seconds = max(0.0, timing.warm_seconds - window_seconds)
         for name, count in work.frame_units(stage, timing.warm_frames).items():
             if count:
@@ -192,8 +208,8 @@ def learned_rates(timings: dict[str, PassTiming], work: Work, known: dict[str, f
     return rates
 
 
-def _medians(samples: dict[int, list[float]], unit: str) -> list[str]:
-    return [f"{median(values):.2f} s/{unit} at {canvas}" for canvas, values in sorted(samples.items())]
+def _rates(samples: Samples, unit: str) -> list[str]:
+    return [f"{full_window_seconds(values):.2f} s/{unit} at {canvas}" for canvas, values in sorted(samples.items())]
 
 
 def run_summary(
@@ -204,10 +220,10 @@ def run_summary(
     blocks: tuple[int, int] | None,
 ) -> list[str]:
     """Log lines for a finished run: totals and the speed profile key its rates belong to,
-    then per pass its wall time and warm rates (medians per canvas); ``peak_vram_bytes`` is
+    then per pass its wall time and warm rates (per full window of each canvas); ``peak_vram_bytes`` is
     this process's and the LTX worker's peak, ``blocks`` is ``(resident, total)`` transformer
     blocks when denoise ran."""
-    windows = ", ".join(f"{count} at {canvas}" for canvas, count in sorted(work.windows.items())) or "0"
+    windows = ", ".join(f"{count:.4g} at {canvas}" for canvas, count in sorted(work.windows.items())) or "0"
     window_steps = timings["denoise"].units if "denoise" in timings else 0
     parent_peak, worker_peak = peak_vram_bytes
     peak = f"peak VRAM {parent_peak / 2**20:.1f} MiB"
@@ -215,7 +231,7 @@ def run_summary(
         peak += f", LTX worker {worker_peak / 2**20:.1f} MiB"
     lines = [
         f"[timing] LTX: {sum(t.seconds for t in timings.values()):.1f}s, {work.frames} frames, "
-        f"windows {windows}, {window_steps} window-steps, {peak}",
+        f"full windows {windows}, {window_steps} window-steps, {peak}",
         f"[timing] LTX profile: {profile_key}",
     ]
     for stage in SUMMARY_PASSES:
@@ -224,13 +240,13 @@ def run_summary(
             continue
         parts = [f"{timing.seconds:.1f}s"]
         if stage == "denoise":
-            parts += _medians(_by_canvas(timing.steps), "window-step")
+            parts += _rates(_by_canvas(timing.steps), "window-step")
             if blocks is not None:
                 parts.append(f"blocks {blocks[0]}/{blocks[1]} resident")
         else:
             if timing.warm_seconds > 0:
                 parts.append(f"{timing.warm_frames / timing.warm_seconds:.1f} frames/s")
             decode = "decode " if stage == "compose" else ""
-            parts += [decode + part for part in _medians(warm_windows(stage, timing), "window")]
+            parts += [decode + part for part in _rates(warm_windows(stage, timing), "window")]
         lines.append(f"[timing] LTX {stage}: {', '.join(parts)}")
     return lines

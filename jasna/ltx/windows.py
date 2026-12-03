@@ -1,5 +1,5 @@
-"""The 121-frame model windows of a track and how neighbouring windows share frames: window starts,
-the compose crossfade and the latent frames fused while denoising."""
+"""The model windows of a track and how neighbouring windows share frames: window starts and
+lengths, the compose crossfade and the latent frames fused while denoising."""
 
 from __future__ import annotations
 
@@ -25,8 +25,9 @@ class Window:
     index: int  # global across tracks
     track_id: int
     start: int
-    real_frames: int  # the model always sees WINDOW_FRAMES; the tail is padded
+    real_frames: int
     crops: tuple[CropFrame, ...]  # one per real frame
+    frames: int = WINDOW_FRAMES  # what the model sees: real frames, then the last one repeated
 
     @property
     def stop(self) -> int:
@@ -35,6 +36,36 @@ class Window:
     @property
     def canvas(self) -> int:
         return self.crops[0].canvas
+
+    @property
+    def work(self) -> float:
+        """The model work of this window in full windows (``window_work``)."""
+        return window_work(self.frames)
+
+
+LONE_WINDOW_LENGTHS = (9, 17, 33, 65, WINDOW_FRAMES)
+"""Model frames a track's only window may run at (8k+1, latents 2/3/5/9/16): a few fixed
+lengths, since each length compiles its own encoder and decoder graphs."""
+
+
+def track_window_frames(track_frames: int) -> int:
+    """Model frames of each window of an LTX track of ``track_frames``: a track that fits one
+    window runs it at the shortest of ``LONE_WINDOW_LENGTHS`` holding it, a longer one in full
+    windows."""
+    return next((length for length in LONE_WINDOW_LENGTHS if length >= track_frames), WINDOW_FRAMES)
+
+
+def latent_frames(frames: int) -> int:
+    return 1 + (frames - 1) // TEMPORAL_SCALE
+
+
+LATENT_FRAMES = latent_frames(WINDOW_FRAMES)
+
+
+def window_work(frames: int) -> float:
+    """Model work of a window of ``frames`` in full windows: its share of a full window's latent
+    frames, which the encoder, transformer and decoder all run on."""
+    return latent_frames(frames) / LATENT_FRAMES
 
 
 def window_hop(overlap_frames: int) -> int:
@@ -64,9 +95,6 @@ def crossfade_weights(windows: Sequence[Window]) -> list[np.ndarray]:
         weights[index][len(weights[index]) - overlap :] = 1.0 - ramp
         weights[index + 1][:overlap] = ramp
     return weights
-
-
-LATENT_FRAMES = 1 + (WINDOW_FRAMES - 1) // TEMPORAL_SCALE
 
 
 @dataclass(frozen=True)

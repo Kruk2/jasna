@@ -255,7 +255,7 @@ def test_scan_span_logs_the_plan_in_frames_of_the_whole_input(fakes, caplog):
             max_gap=MAX_GAP, min_duration=0, frame_numbers=TEN_PTS_PER_FRAME, basicvsrpp_below=None,
         )
     assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
-        ("INFO", "LTX plan: 10 frames, 0 scene cuts, 1 tracks (1 LTX, 0 BasicVSR++), 1 windows: 1 at 512"),
+        ("INFO", "LTX plan: 10 frames, 0 scene cuts, 1 tracks (1 LTX, 0 BasicVSR++), 1 windows: 1 at 512; short windows: 1 of 17 frames"),
         ("DEBUG", "LTX window 1/1: frames 5-14 (track 1, canvas 512)"),
     ]
 
@@ -817,16 +817,15 @@ def _window(index: int, start: int, frames: int, canvas: int = 512) -> Window:
     return Window(index, 0, start, frames, (CropFrame((0, 0, 4, 4), (canvas, canvas), (0, 0, 0, 0)),) * frames)
 
 
-def test_decode_shares_spread_each_window_over_the_frames_it_decodes_during():
-    shares = compose_pass._decode_shares([_window(0, 2, 4), _window(1, 2, 4), _window(2, 6, 4, canvas=768)])
+def test_decode_shares_spread_each_windows_work_over_the_frames_it_decodes_during():
+    nine_frame_window = replace(_window(2, 6, 4, canvas=768), frames=9)
+    shares = compose_pass._decode_shares([_window(0, 2, 4), _window(1, 2, 4), nine_frame_window])
 
+    a_quarter_of_2_of_16_latents = 0.25 * 2 / 16
     assert shares == {
         0: [(512, 0.5), (512, 0.5)],
         1: [(512, 0.5), (512, 0.5)],
-        2: [(768, 0.25)],
-        3: [(768, 0.25)],
-        4: [(768, 0.25)],
-        5: [(768, 0.25)],
+        **{frame: [(768, a_quarter_of_2_of_16_latents)] for frame in range(2, 6)},
     }
 
 
@@ -925,32 +924,32 @@ def test_stage_bars_time_warm_units_for_the_profile(monkeypatch):
     with progress.bar("compose", 10) as bar:
         clock.now = 3.0
         bar.update(4)
-        with bar.window(512):
+        with bar.window(512, 121):
             clock.now = 4.5
         with bar.waiting():
             clock.now = 5.0
         clock.now = 6.0
         bar.update(6)
     with progress.bar("denoise", 6, unit="step") as bar:
-        advance = bar.track(512, 3)
+        advance = bar.track(512, 121, 3)
         clock.now = 16.0
         advance(2)
         clock.now = 18.0
         advance(2)
         clock.now = 20.0
         advance(2)
-        other = bar.track(512, 3)
+        other = bar.track(512, 121, 3)
         other(2)
 
     compose, denoise = progress.timings["compose"], progress.timings["denoise"]
     assert (compose.seconds, compose.warm_seconds, compose.warm_frames) == (6.0, 3.0, 6)
-    assert compose.windows == [(512, 1.5)]
+    assert compose.windows == [(512, 121, 1.5)]
     assert compose.waited_seconds == 0.5
     assert compose.units == 10
     assert denoise.seconds == 14.0
     assert denoise.units == 8
-    assert denoise.windows == [(512, pytest.approx(4.0 / 4 * 3))]
-    assert denoise.steps == [(512, 1.0), (512, 1.0)]
+    assert denoise.windows == [(512, 121, pytest.approx(4.0 / 4 * 3))]
+    assert denoise.steps == [(512, 121, 1.0), (512, 121, 1.0)]
 
 
 def test_a_one_step_track_is_timed_from_its_start(monkeypatch):
@@ -958,11 +957,11 @@ def test_a_one_step_track_is_timed_from_its_start(monkeypatch):
     progress = _progress(10)
     with progress.bar("denoise", 3, unit="step") as bar:
         clock.now = 5.0
-        advance = bar.track(512, 1)
+        advance = bar.track(512, 121, 1)
         clock.now = 8.0
         advance(3)
 
-    assert progress.timings["denoise"].windows == [(512, 1.0)]
+    assert progress.timings["denoise"].windows == [(512, 121, 1.0)]
 
 
 def test_worker_passes_are_timed_on_the_wall_clock(monkeypatch):
@@ -998,13 +997,13 @@ def test_worker_passes_are_timed_on_the_wall_clock(monkeypatch):
     with progress.bar("encode", 10, marks=ltx_progress.timing_marks(encoder)) as bar:
         bar.update(10)
         for _ in range(2):
-            with bar.window(512):
+            with bar.window(512, 121):
                 clock.now += 2.0
     with progress.bar("denoise", 6, unit="step", marks=ltx_progress.timing_marks(transformer)) as bar:
-        transformer.denoise_chain([torch.zeros(1), torch.zeros(1)], [1, 2], WINDOW_HOP, bar.track(512, 3))
+        transformer.denoise_chain([torch.zeros(1), torch.zeros(1)], [1, 2], WINDOW_HOP, bar.track(512, 121, 3))
 
-    assert progress.timings["encode"].windows == [(512, 2.0), (512, 2.0)]
-    assert progress.timings["denoise"].steps == [(512, 0.25), (512, 0.25)]
+    assert progress.timings["encode"].windows == [(512, 121, 2.0), (512, 121, 2.0)]
+    assert progress.timings["denoise"].steps == [(512, 121, 0.25), (512, 121, 0.25)]
 
 
 def test_restore_spans_logs_the_run_summary(fakes, tmp_path, caplog):
@@ -1012,7 +1011,7 @@ def test_restore_spans_logs_the_run_summary(fakes, tmp_path, caplog):
     with caplog.at_level("INFO", logger=restore.logger.name):
         _run_spans(tmp_path, [ltx_spans.LtxSpan(_source(video), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 1),), _Writer)])
     summary, profile = [r.getMessage() for r in caplog.records if r.getMessage().startswith("[timing] LTX")]
-    assert "windows 1 at 512" in summary
+    assert "full windows 0.125 at 512" in summary
     assert profile.endswith(speed.profile_key("Test GPU", "t", "segment"))
 
 
@@ -1033,7 +1032,7 @@ def test_a_whole_video_keeps_its_speed_profile_apart_from_segment_renders(fakes,
     ]
 
 
-def test_the_planned_work_counts_each_window_crop_on_every_frame_it_covers(fakes, tmp_path, monkeypatch):
+def test_the_planned_work_counts_a_short_windows_share_and_its_crop_on_every_frame_it_covers(fakes, tmp_path, monkeypatch):
     planned = []
     monkeypatch.setattr(ltx_progress.Progress, "plan", lambda self, work: planned.append(work))
     span = ltx_spans.LtxSpan(_source(_video(30, range(3, 28))), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 1),), _Writer)
@@ -1042,7 +1041,8 @@ def test_the_planned_work_counts_each_window_crop_on_every_frame_it_covers(fakes
         [span], _render(tmp_path), tmp_path, progress=progress, cancel=threading.Event(), runtime=_runtime()
     )
     (work,) = planned
-    assert (work.frames, work.windows) == (30, {512: 1})
+    a_33_frame_windows_latents = 5 / 16
+    assert (work.frames, work.windows) == (30, {512: a_33_frame_windows_latents})
     assert work.crop_megapixels == pytest.approx(25 * 64 * 64 / 1e6)
 
 
@@ -1123,7 +1123,7 @@ _NEEDS_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CU
 )
 def test_segment_encoder_feeds_each_window_its_crops_padded_with_the_last(tmp_path, device, gpu_bytes):
     crop = CropFrame(crop_box=(0, 0, 8, 8), resize_hw=(8, 8), pad=(0, 0, 0, 0))
-    windows = (Window(0, 0, 1, 3, (crop,) * 3), Window(1, 0, 2, 2, (crop,) * 2), Window(2, 0, 4, 1, (crop,)))
+    windows = (Window(0, 0, 1, 3, (crop,) * 3), Window(1, 0, 2, 2, (crop,) * 2), Window(2, 0, 4, 1, (crop,), 9))
     encoded = []
 
     def encode(pixels):
@@ -1142,15 +1142,15 @@ def test_segment_encoder_feeds_each_window_its_crops_padded_with_the_last(tmp_pa
     finally:
         encodes.close()
 
-    def expected(values):
-        frames = values + [values[-1]] * (WINDOW_FRAMES - len(values))
+    def expected(values, window_frames=WINDOW_FRAMES):
+        frames = values + [values[-1]] * (window_frames - len(values))
         pixels = torch.tensor(frames, dtype=torch.float32).view(1, 1, -1, 1, 1).expand(1, 3, -1, 8, 8)
         return pixels.div(127.5).sub(1.0).to(half_dtype(torch.device(device)))
 
     assert len(encoded) == 3
     assert torch.equal(encoded[0], expected([10, 20, 30]))
     assert torch.equal(encoded[1], expected([20, 30]))
-    assert torch.equal(encoded[2], expected([40]))
+    assert torch.equal(encoded[2], expected([40], 9))
     assert [store.has(index) for index in range(3)] == [True] * 3
 
 
@@ -1279,21 +1279,22 @@ def test_a_failed_latent_write_fails_the_encode_pass(tmp_path):
 
 def test_window_buffers_reuse_an_encoded_windows_buffer():
     buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
-    first = buffers.take(8)
+    first = buffers.take(WINDOW_FRAMES, 8)
     assert first.shape == (3, WINDOW_FRAMES, 8, 8) and not first.is_pinned()
-    buffers.give_back(8, first)
-    assert buffers.take(8) is first
-    assert buffers.take(8) is not first
+    buffers.give_back(first)
+    assert buffers.take(9, 8) is not first
+    assert buffers.take(WINDOW_FRAMES, 8) is first
+    assert buffers.take(WINDOW_FRAMES, 8) is not first
 
 
 @_NEEDS_CUDA
 def test_window_buffers_stay_on_the_gpu_up_to_their_budget():
     window_bytes = 3 * WINDOW_FRAMES * 8 * 8
     buffers = encode_pass._WindowBuffers(torch.device("cuda"), 2 * window_bytes + window_bytes // 2)
-    taken = [buffers.take(8) for _ in range(3)]
+    taken = [buffers.take(WINDOW_FRAMES, 8) for _ in range(3)]
     assert [buffer.device.type for buffer in taken] == ["cuda", "cuda", "cpu"]
-    buffers.give_back(8, taken[0])
-    assert buffers.take(8) is taken[0]
+    buffers.give_back(taken[0])
+    assert buffers.take(WINDOW_FRAMES, 8) is taken[0]
 
 
 @_NEEDS_CUDA
@@ -1400,7 +1401,7 @@ def test_encrypted_span_uses_worker_for_every_model_pass(fakes, monkeypatch, tmp
     )
     assert writer.closed and len(writer.frames) == 12
     assert {pts for pts, marker in writer.frames if marker} == set(range(20, 100, 10))
-    assert encoded == [(torch.uint8, (1, 3, WINDOW_FRAMES, 512, 512))]
+    assert encoded == [(torch.uint8, (1, 3, 9, 512, 512))]
     assert {"encode", "denoise_chain", "decode"} <= set(ops)
     assert [op for op in ops if op.startswith(("load_", "unload_"))] == [
         f"{action}_{model}" for model in ("encoder", "transformer", "decoder") for action in ("load", "unload")
