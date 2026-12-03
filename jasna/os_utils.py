@@ -5,6 +5,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
@@ -358,8 +359,25 @@ def atomic_write(path: Path, mode: str):
     commit_file(partial, path)
 
 
+_REPLACE_ATTEMPTS = 40
+_REPLACE_RETRY_SECONDS = 0.25
+
+
+def _replace(partial: Path, path: Path) -> None:
+    """Rename ``partial`` over ``path``; on Windows waits up to 10 s while another program
+    (a virus scanner, the search indexer, a sync client) still has either file open."""
+    for attempt in range(1, _REPLACE_ATTEMPTS + 1):
+        try:
+            partial.replace(path)
+            return
+        except PermissionError:
+            if sys.platform != "win32" or attempt == _REPLACE_ATTEMPTS:
+                raise
+            time.sleep(_REPLACE_RETRY_SECONDS)
+
+
 def commit_file(partial: Path, path: Path) -> None:
-    partial.replace(path)
+    _replace(partial, path)
     if os.name == "posix":
         descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:

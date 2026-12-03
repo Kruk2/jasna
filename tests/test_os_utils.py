@@ -424,3 +424,27 @@ def test_scratch_folder_has_the_default_folder_mode(tmp_path):
     (tmp_path / "plain").mkdir()
     with os_utils.scratch_folder(tmp_path, ".ltx-") as folder:
         assert folder.stat().st_mode == (tmp_path / "plain").stat().st_mode
+
+
+@pytest.mark.parametrize(("platform", "busy_renames", "committed"), [("win32", 3, True), ("linux", 1, False)])
+def test_commit_file_waits_for_another_program_only_on_windows(monkeypatch, tmp_path, platform, busy_renames, committed):
+    partial, target = tmp_path / "latent.pt.part", tmp_path / "latent.pt"
+    partial.write_bytes(b"new")
+    real_replace = Path.replace
+    busy = iter(range(busy_renames))
+
+    def replace_while_busy(self, destination):
+        if next(busy, None) is not None:
+            raise PermissionError(13, "The file is being used by another process")
+        return real_replace(self, destination)
+
+    monkeypatch.setattr(os_utils.sys, "platform", platform)
+    monkeypatch.setattr(os_utils.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(Path, "replace", replace_while_busy)
+    if committed:
+        os_utils.commit_file(partial, target)
+        assert target.read_bytes() == b"new"
+    else:
+        with pytest.raises(PermissionError):
+            os_utils.commit_file(partial, target)
+        assert not target.exists()
