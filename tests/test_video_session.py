@@ -52,12 +52,17 @@ def test_video_session_key_includes_active_secondary_knobs() -> None:
 
 def test_video_session_config_maps_ltx_settings() -> None:
     config = gui_session_config(
-        replace(AppSettings(), restoration_model="ltx", ltx_seed=7, ltx_fast=True, ltx_large_canvas=True)
+        replace(
+            AppSettings(), restoration_model="ltx", ltx_seed=7, ltx_fast=True, ltx_large_canvas=True,
+            ltx_previous_models=True,
+        )
     )
 
     assert config.restoration_model_name == "ltx"
     assert config.restoration_model_path == GUI_WEIGHTS_DIR / "ltx-restore"
-    assert (config.ltx_seed, config.ltx_fast, config.ltx_large_canvas) == (7, True, True)
+    assert (config.ltx_seed, config.ltx_fast, config.ltx_large_canvas, config.ltx_previous_models) == (
+        7, True, True, True
+    )
     assert config.ltx_window_hop == 104
 
 
@@ -109,6 +114,7 @@ def test_video_session_key_tracks_model_and_ltx_variant() -> None:
 
     assert video_session_key(ltx) != video_session_key(AppSettings())
     assert video_session_key(replace(ltx, ltx_fast=True)) != video_session_key(ltx)
+    assert video_session_key(replace(ltx, ltx_previous_models=True)) != video_session_key(ltx)
     assert video_session_key(replace(ltx, ltx_seed=1, ltx_large_canvas=True)) == video_session_key(ltx)
 
 

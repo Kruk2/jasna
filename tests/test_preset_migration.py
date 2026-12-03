@@ -83,3 +83,8 @@ def test_the_old_reduce_to_30_fps_switch_becomes_a_mode(saved, mode):
 @pytest.mark.parametrize(("saved", "routing"), [({"ltx_auto_split": False}, False), ({"ltx_auto_split": True}, True), ({}, False)])
 def test_a_saved_routing_choice_is_kept_and_presets_without_one_do_not_route(saved, routing):
     assert AppSettings(**_migrate_preset_dict({"restoration_model": "ltx", **saved})).ltx_auto_split is routing
+
+
+@pytest.mark.parametrize(("saved", "previous"), [({"ltx_previous_models": True}, True), ({}, False)])
+def test_presets_saved_before_the_previous_models_switch_use_the_current_models(saved, previous):
+    assert AppSettings(**_migrate_preset_dict({"restoration_model": "ltx", **saved})).ltx_previous_models is previous

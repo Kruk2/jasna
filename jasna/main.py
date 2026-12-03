@@ -97,6 +97,7 @@ def _session_config_from_args(
         ltx_seed=int(args.ltx_seed),
         ltx_fast=bool(args.ltx_fast),
         ltx_model=CLI_RESTORATION_MODELS[args.restoration_model_name][1],
+        ltx_previous_models=bool(args.ltx_previous_models),
         ltx_vae_encoder=str(args.ltx_vae_encoder),
         ltx_vae_decoder=str(args.ltx_vae_decoder),
         ltx_trial=bool(args.ltx_trial),

@@ -1,6 +1,7 @@
 """LTX model bundle discovery, tensor access and install state (downloads: ``downloads.py``).
 
-A bundle is one transformer file (the model choice x the precision) plus the shared VAE,
+A bundle is one transformer file (the model choice x the precision, and for the 2- and 4-step
+models the current or the previous release) plus the shared VAE,
 its video encoder and its decoder. Every file name is unique, so all variants can sit in one
 folder.
 """
@@ -34,16 +35,30 @@ class DownloadableFile:
 _TRANSFORMER_NAMES: dict[tuple[LtxModelName, bool], str] = {
     ("distilled1", False): "ltx-restore-alpha1-distill1-int8.safetensors",
     ("distilled1", True): "ltx-restore-alpha1-distill1-nvfp4.safetensors",
-    ("distilled2", False): "ltx-restore-alpha1-distill2-int8.safetensors",
-    ("distilled2", True): "ltx-restore-alpha1-distill2-nvfp4.safetensors",
-    ("distilled4", False): "ltx-restore-alpha1-distill4-int8.safetensors",
-    ("distilled4", True): "ltx-restore-alpha1-distill4-nvfp4.safetensors",
+    ("distilled2", False): "ltx-restore-alpha2-distill2-int8.safetensors",
+    ("distilled2", True): "ltx-restore-alpha2-distill2-nvfp4.safetensors",
+    ("distilled4", False): "ltx-restore-alpha2-distill4-int8.safetensors",
+    ("distilled4", True): "ltx-restore-alpha2-distill4-nvfp4.safetensors",
     ("distilled", False): "ltx-restore-alpha1-distill8-int8.safetensors",
     ("distilled", True): "ltx-restore-alpha1-distill8-nvfp4.safetensors",
     ("undistilled", False): "ltx-restore-alpha1-int8.safetensors",
     ("undistilled", True): "ltx-restore-alpha1-nvfp4.safetensors",
 }
+# The models these replaced, kept for users who prefer their look ("previous models").
+_PREVIOUS_TRANSFORMER_NAMES: dict[tuple[LtxModelName, bool], str] = {
+    ("distilled2", False): "ltx-restore-alpha1-distill2-int8.safetensors",
+    ("distilled2", True): "ltx-restore-alpha1-distill2-nvfp4.safetensors",
+    ("distilled4", False): "ltx-restore-alpha1-distill4-int8.safetensors",
+    ("distilled4", True): "ltx-restore-alpha1-distill4-nvfp4.safetensors",
+}
 _VAE_NAME = "vae.safetensors"
+
+
+def transformer_name(model: LtxModelName, *, fast: bool, previous: bool) -> str:
+    """The transformer file of ``model``; ``previous`` picks the previous release where one exists."""
+    if previous and (model, fast) in _PREVIOUS_TRANSFORMER_NAMES:
+        return _PREVIOUS_TRANSFORMER_NAMES[(model, fast)]
+    return _TRANSFORMER_NAMES[(model, fast)]
 
 # Video encoders: the VAE's own, or one distilled from it with about half / a third of its residual
 # blocks (encode -45 % / -63 % on an RTX 5090).
@@ -67,22 +82,26 @@ DEFAULT_VAES: dict[LtxModelName, tuple[str, str]] = {
 LTX_DOWNLOADS: dict[str, DownloadableFile] = {
     name: DownloadableFile(name, size, checksum)
     for name, size, checksum in (
-        ("ltx-restore-alpha1-distill1-int8.safetensors", 13_368_048_765, "440c591479d052916d1d23018477b95f4ccc172e0ac58fc2d7eccc0e4c484a3b"),
-        ("ltx-restore-alpha1-distill1-nvfp4.safetensors", 7_733_295_013, "cc8ceb39fe642cf00a492fd25e658b59b020a2bd3ed3bcad6cf5a077bc176919"),
-        ("ltx-restore-alpha1-distill2-int8.safetensors", 13_368_048_765, "e7ed596b067efcc23f8442e60a8619b69d97544e577979cc81e5b0c28767f0bc"),
-        ("ltx-restore-alpha1-distill2-nvfp4.safetensors", 7_733_295_013, "3facccfc19bade4d6ffe73fa56ae9251152a8495ce2415ca7a5face5543efc9d"),
-        ("ltx-restore-alpha1-distill4-int8.safetensors", 13_368_048_765, "61f421368e2087c64efde578c88b083c665513f12ffeea687e42de72b64324de"),
-        ("ltx-restore-alpha1-distill4-nvfp4.safetensors", 7_733_295_013, "47f7d2a2de8e4a424de3ad1b2f5d47bd75bbd287bacd4b481dbca3bf82f9fc6e"),
-        ("ltx-restore-alpha1-distill8-int8.safetensors", 13_368_048_765, "1bc678374fc0eed0b1cd0a66c6989889f18981a4c5f61ee1ebd20f6f3c63b52f"),
-        ("ltx-restore-alpha1-distill8-nvfp4.safetensors", 7_733_295_013, "1a12d93d9fd1e4b689d72f9dc3df6d687b7803c9140b66f6d2170841138a64af"),
-        ("ltx-restore-alpha1-int8.safetensors", 13_368_048_765, "09d19c35c3c8c65185b57453c5780c28d41c860ef9f126e15448ebfa46da8b94"),
-        ("ltx-restore-alpha1-nvfp4.safetensors", 7_733_295_013, "e2745e1cc7b9fe456838711c9d04584bbfc66b6cfb0235ddcc60bbe3f2f32618"),
-        ("vae.safetensors", 1_472_223_815, "491d9bc1dcec2c306f9dfba2ea4706f6edb56b2ca3ac76452b7229e9b8d10df0"),
-        ("vae-decoder-full.safetensors", 38_718_609, "df72fa3b8ab7df51694f6543a96b133d2ad02b27f72d5d66c74eb85f82608005"),
-        ("vae-decoder-half.safetensors", 29_768_681, "48bf7c7f92f9af7e39d00342116e5c7424db21e9a8dd283eeed460e1db580332"),
-        ("vae-decoder-max.safetensors", 25_293_713, "9e2d632987e7caf142fbd400e1aa4f77afe80ff1a7c1fae69e784bbad8181781"),
-        ("vae-encoder-half.safetensors", 329_975_931, "ecf1585fe65ce9aa643575031fb0e11e2a52b473df02b829b5d30f8964bc0197"),
-        ("vae-encoder-max.safetensors", 292_811_931, "580e5447d7bb686a5003488c2ab14c6d6cdedc5f2d19254f5e57d159f6a45393"),
+        ("ltx-restore-alpha1-distill1-int8.safetensors", 13_368_048_765, "2ab106a9306e55307bbd63b2b72cb962cf543217724297769d883b0b97330892"),
+        ("ltx-restore-alpha1-distill1-nvfp4.safetensors", 7_733_295_013, "3f01016845d7a0d0b923ec5ab25da73e6c641552aab99cb9ed464db70202b0f9"),
+        ("ltx-restore-alpha1-distill2-int8.safetensors", 13_368_048_765, "139d4f6e8a7d2eb3638615ebf96e587ad96fde9cd21e12715413acee9ac32e2f"),
+        ("ltx-restore-alpha1-distill2-nvfp4.safetensors", 7_733_295_013, "74e0a6d987eef35f7b1de3a0c97f4d09056b8d2a0a4a846d5675f15dab6c998a"),
+        ("ltx-restore-alpha1-distill4-int8.safetensors", 13_368_048_765, "17e1729b8078593ee55990a7483a88f97706a6f9828e8cb6009381b8fcae0d47"),
+        ("ltx-restore-alpha1-distill4-nvfp4.safetensors", 7_733_295_013, "cb9c37fa6c352e1f323a5e1631181967812cb2fa92cc7a30ef4e225decf418d5"),
+        ("ltx-restore-alpha1-distill8-int8.safetensors", 13_368_048_765, "68c2edec533ab2c4c6ce5651fec8f001efd405f30bd81cb2c01ef1e97f1afb50"),
+        ("ltx-restore-alpha1-distill8-nvfp4.safetensors", 7_733_295_013, "a93f80d8a7d916493992c8284d57e5777e7ab549093da783ccd2bf8d0d2bf150"),
+        ("ltx-restore-alpha1-int8.safetensors", 13_368_048_765, "503bc26b9342ff85a5883273d5d7911f439fc006edef736c9b89b128301a821d"),
+        ("ltx-restore-alpha1-nvfp4.safetensors", 7_733_295_013, "974e2566800304799d12a05a8f52511b8441fed8bd560d1c1fe09de4e5db8ee5"),
+        ("ltx-restore-alpha2-distill2-int8.safetensors", 13_368_048_765, "739cf51a3a5c24353e4b6125e0d4ad7f8df109f78121986484a81f733a5e7883"),
+        ("ltx-restore-alpha2-distill2-nvfp4.safetensors", 7_733_295_013, "371b8e03a981ca128b9ed88fe9aa83d34ba79ef4eae90cdeb71e8f0e07cb57ba"),
+        ("ltx-restore-alpha2-distill4-int8.safetensors", 13_368_048_765, "2d92081858cf817317af2bb20764e0305254a05bbc199f240fadce19f5b3cb97"),
+        ("ltx-restore-alpha2-distill4-nvfp4.safetensors", 7_733_295_013, "60865387fb95538756cbf87217afd7b2ea8233a45b61e4d723a9c37444166955"),
+        ("vae.safetensors", 1_472_223_815, "f2f5caaa7ae049ae1dc272f7823170594c7c6c9dd9a18073bf2fb6ebe8737efc"),
+        ("vae-decoder-full.safetensors", 38_718_609, "b43cf6a510d5eb36830d5aae472981f5b223d3907cd8e7e4a95406bfc5aef570"),
+        ("vae-decoder-half.safetensors", 29_768_681, "b248bee4fd4fc9c1b22aaa8f9d41451ab1c3d268cf020696fdffa1992b9a103a"),
+        ("vae-decoder-max.safetensors", 25_293_713, "19b587f22fc40227fc006e8f227772a88d8649dcbf269bea9021acdbd2938795"),
+        ("vae-encoder-half.safetensors", 329_975_931, "399a3c90686c1dda8c5a2b9e5418dcafdf99f317dd06942aa9409a6a497ab39f"),
+        ("vae-encoder-max.safetensors", 292_811_931, "983149318673b2295b722046f5f5229a85a1ad04060873ba0e6aed35eafc70cf"),
     )
 }
 
@@ -90,22 +109,26 @@ LTX_DOWNLOADS: dict[str, DownloadableFile] = {
 # sha256 of the first MiB of each published file: tells a current file from an older one of
 # the same size without reading it all.
 LTX_DOWNLOAD_HEADS: dict[str, str] = {
-    "ltx-restore-alpha1-distill1-int8.safetensors": "d00e26c6379f6d3e3a8fda2f1fd1ec5a1b39b8c7150578f13ad55596235eed3b",
-    "ltx-restore-alpha1-distill1-nvfp4.safetensors": "46fdbdd8a24292850323734c3583281c94a25d82b33e9e1ac7ecf7ee7cab2e07",
-    "ltx-restore-alpha1-distill2-int8.safetensors": "7ba5ec34869521ef8ae7d7f8350255d6178af2363e32fcfc80bef14cb9858a9b",
-    "ltx-restore-alpha1-distill2-nvfp4.safetensors": "123f38b8e2ff654b7f7c2bac23c7b4c55ef5e1c40bcbb6c66136a29e2cd1267c",
-    "ltx-restore-alpha1-distill4-int8.safetensors": "9e7b3eb53da98af5df082f41a6cb0a885a1addd1c40a5e8c207d7ddf7121159b",
-    "ltx-restore-alpha1-distill4-nvfp4.safetensors": "f36d5cb65c5b0eb41fa3d80af907b03b75421bf84329cc7b22cc9fd8e0835d58",
-    "ltx-restore-alpha1-distill8-int8.safetensors": "bf0b6849a9190c87fe4b12e2a43963e250601a32542680e945b9ba98e1bf9ceb",
-    "ltx-restore-alpha1-distill8-nvfp4.safetensors": "4a65ad70c43a9a720df8cdbb1a7ac7cba4750282c7587e5590939faa91f050f2",
-    "ltx-restore-alpha1-int8.safetensors": "ba6584ba29299f7afdb6e919f6813e80397862d3a4f5acba5cb2ab93724547e8",
-    "ltx-restore-alpha1-nvfp4.safetensors": "9b54d531844e6f3221a68c1f397a8ffdb324dc0209d0fbe7136954fcb1cb5278",
-    "vae.safetensors": "d932e58705da2d5d1154b150c0e0a282c013a7d77ef0943b6ea909ed8839b299",
-    "vae-decoder-full.safetensors": "a63aa936e9c0bd42eb92beb7cb04a4f693e513760474b3d4712cc3f60c872c10",
-    "vae-decoder-half.safetensors": "6386f36f6b270a65b5f243f4250bbad4a519484e4c8249505f68d8a16af4aaed",
-    "vae-decoder-max.safetensors": "71fe2ae3bced0d4cc2b57ca8bab1995b47615e343af293cc5b236e60816b1082",
-    "vae-encoder-half.safetensors": "ecc51d50c263277379482ea3a31fb911894c93bd8c64a4bcf01c438c20db3a83",
-    "vae-encoder-max.safetensors": "9a3c99391e70e9ab02a39a5909c0b15d43c9c52eaae3deaffc45e26f3bbbc759",
+    "ltx-restore-alpha1-distill1-int8.safetensors": "6dd88569ca8d2773591e568dc3305db864ad736abe28327360cbbf500be4403d",
+    "ltx-restore-alpha1-distill1-nvfp4.safetensors": "66c4fd32794a6160f11035e7a424f54ab91d05c4f8434585b93ac164d39255ed",
+    "ltx-restore-alpha1-distill2-int8.safetensors": "d96790d336b19b624a74e671720d43d692d249e53a434f1168daf0000dd81b0c",
+    "ltx-restore-alpha1-distill2-nvfp4.safetensors": "af5bc00e70ad1fe09f4ccd97c916e1dc7be7ccd33b8437377241a7d852b2a944",
+    "ltx-restore-alpha1-distill4-int8.safetensors": "4fc10042dd4c2e098e28583c463a07ba7e9451c470b6408a9537512a7843e0fd",
+    "ltx-restore-alpha1-distill4-nvfp4.safetensors": "3692f84ce36f19643fea5f5fb00acac75acff9669e37df9265d8cbefed7b7dc6",
+    "ltx-restore-alpha1-distill8-int8.safetensors": "fe678750c5a235306cf56bbbf131f4e5ead5dd56235fd121f589695fa456d4c7",
+    "ltx-restore-alpha1-distill8-nvfp4.safetensors": "e2c4b60688bfb7991ab9f5134ebfdbda32ad8fd7fdb9dbd56d402faa73c7a6eb",
+    "ltx-restore-alpha1-int8.safetensors": "f3732d232eee3f9112aa2bced3d6892519b0ba5cfffde0022ff610a6d0c759b6",
+    "ltx-restore-alpha1-nvfp4.safetensors": "8ab9df4f7af892c6c25278c42cc4d90c638f36293dfbe2dbaa485624b8d12b27",
+    "ltx-restore-alpha2-distill2-int8.safetensors": "2c1c198d13857930e087dde5ec1e780ac089ad6616c33cfef90e3fae5995f5e3",
+    "ltx-restore-alpha2-distill2-nvfp4.safetensors": "31aed068b62b5f5704814171a6f8a8c0e2ca78e5b1ee601b3db9ed5a82813bb9",
+    "ltx-restore-alpha2-distill4-int8.safetensors": "a833228e1ed6391c5aa8c0997d399df65cd21a8de20cd668fd14f710a7b0d7aa",
+    "ltx-restore-alpha2-distill4-nvfp4.safetensors": "60e1817093c54032abbab30d480d1f4e67a6b824f517976858dbf58cf2e512e6",
+    "vae.safetensors": "ee56475c4bed4112bbacfa8d87db98a1cd6ec50b4c48b0eb9d9a2f582b373f71",
+    "vae-decoder-full.safetensors": "04de49f6f3c9750a6b76e490cca10a31850ad033ff7cfe85084694dfca56410b",
+    "vae-decoder-half.safetensors": "5c10323bff768516cf4f88bdddbac416fb6fc04dc8cc337695178e95b954d14c",
+    "vae-decoder-max.safetensors": "aefc56cb94fa3fe5b94f55cde54ee000da409a0069447ccb632d70934b6bdb1d",
+    "vae-encoder-half.safetensors": "55c14375c069750188e27200203c3ec98b5302e4d6e5e7c7e1a5c9669feb3afb",
+    "vae-encoder-max.safetensors": "84268a6ab38886096df8f1b9a19ccd82c7955b9ec6cb038974a3160a3c4d3b25",
 }
 _HEAD_BYTES = 1 << 20
 
@@ -118,6 +141,7 @@ class PlaceholderTensors:
 
     part: str
     model: LtxModelName
+    previous: bool = False
 
 
 LTX_TRIAL_NOTICE = "LTX trial mode: output is not restored. Speed matches a real run, except model loading."
@@ -276,31 +300,50 @@ def resolved_vaes(model: LtxModelName, encoder: LtxVaeName, decoder: LtxVaeName)
 
 
 def bundle_names(
-    model: LtxModelName, *, fast: bool, encoder: LtxVaeName = "auto", decoder: LtxVaeName = "auto"
+    model: LtxModelName,
+    *,
+    fast: bool,
+    previous: bool = False,
+    encoder: LtxVaeName = "auto",
+    decoder: LtxVaeName = "auto",
 ) -> tuple[str, ...]:
     """(transformer, vae, decoder[, video encoder]) file names of one model choice; the encoder is
     named only when it is not the VAE's own."""
     encoder, decoder = resolved_vaes(model, encoder, decoder)
     encoder_name = VAE_ENCODERS[encoder]
     return (
-        _TRANSFORMER_NAMES[(model, fast)], _VAE_NAME, VAE_DECODERS[decoder],
+        transformer_name(model, fast=fast, previous=previous), _VAE_NAME, VAE_DECODERS[decoder],
         *((encoder_name,) if encoder_name != _VAE_NAME else ()),
     )
 
 
 def bundle_paths(
-    directory: Path, model: LtxModelName, *, fast: bool, encoder: LtxVaeName = "auto", decoder: LtxVaeName = "auto"
+    directory: Path,
+    model: LtxModelName,
+    *,
+    fast: bool,
+    previous: bool = False,
+    encoder: LtxVaeName = "auto",
+    decoder: LtxVaeName = "auto",
 ) -> list[Path]:
-    paths = [directory / name for name in bundle_names(model, fast=fast, encoder=encoder, decoder=decoder)]
+    names = bundle_names(model, fast=fast, previous=previous, encoder=encoder, decoder=decoder)
+    paths = [directory / name for name in names]
     return [path.with_name(path.name + ".enc") if is_frozen() or not path.is_file() else path for path in paths]
 
 
 def needs_license(
-    directory: Path, model: LtxModelName, *, fast: bool, encoder: LtxVaeName = "auto", decoder: LtxVaeName = "auto"
+    directory: Path,
+    model: LtxModelName,
+    *,
+    fast: bool,
+    previous: bool = False,
+    encoder: LtxVaeName = "auto",
+    decoder: LtxVaeName = "auto",
 ) -> bool:
     """Whether this model choice runs from the protected (``.enc``) files, which need a license."""
     return any(
-        path.suffix == ".enc" for path in bundle_paths(directory, model, fast=fast, encoder=encoder, decoder=decoder)
+        path.suffix == ".enc"
+        for path in bundle_paths(directory, model, fast=fast, previous=previous, encoder=encoder, decoder=decoder)
     )
 
 
@@ -344,18 +387,25 @@ class LtxModelFiles:
         """The transformer's published file name (it names the model and precision); a
         trial's placeholder gets the name of the file it stands in for."""
         if isinstance(self.transformer, PlaceholderTensors):
-            return _TRANSFORMER_NAMES[(self.transformer.model, self.transformer.part == "nvfp4")]
+            source = self.transformer
+            return transformer_name(source.model, fast=source.part == "nvfp4", previous=source.previous)
         return self.transformer.name.removesuffix(".enc")
 
     @classmethod
     def placeholder(
-        cls, model: LtxModelName, *, fast: bool, encoder: LtxVaeName = "auto", decoder: LtxVaeName = "auto"
+        cls,
+        model: LtxModelName,
+        *,
+        fast: bool,
+        previous: bool = False,
+        encoder: LtxVaeName = "auto",
+        decoder: LtxVaeName = "auto",
     ) -> LtxModelFiles:
         """Random weights shaped like ``model``'s files, for the trial: runs every pass at
         full cost with no model files and no license, and restores nothing."""
-        names = bundle_names(model, fast=fast, encoder=encoder, decoder=decoder)[1:]
+        names = bundle_names(model, fast=fast, previous=previous, encoder=encoder, decoder=decoder)[1:]
         return cls(
-            PlaceholderTensors("nvfp4" if fast else "int8", model),
+            PlaceholderTensors("nvfp4" if fast else "int8", model, previous),
             *(PlaceholderTensors(name.removesuffix(".safetensors"), model) for name in names),
         )
 
@@ -366,11 +416,12 @@ class LtxModelFiles:
         model: LtxModelName,
         *,
         fast: bool,
+        previous: bool = False,
         encoder: LtxVaeName = "auto",
         decoder: LtxVaeName = "auto",
     ) -> LtxModelFiles:
         """The bundle of ``model``; ``fast`` picks its NVFP4 transformer over the INT8 one."""
-        paths = bundle_paths(directory, model, fast=fast, encoder=encoder, decoder=decoder)
+        paths = bundle_paths(directory, model, fast=fast, previous=previous, encoder=encoder, decoder=decoder)
         if any(path.suffix == ".enc" for path in paths):
             from jasna.license_api import require_protection
 
@@ -383,22 +434,31 @@ class LtxModelFiles:
         return cls(*paths)
 
 
-def model_installed(directory: Path, model: LtxModelName, *, fast: bool) -> bool:
+def model_installed(directory: Path, model: LtxModelName, *, fast: bool, previous: bool = False) -> bool:
     """Whether this model's files are present, with current encrypted sizes; checks no license."""
-    return all(_current_model_file(path) for path in bundle_paths(directory, model, fast=fast))
+    return all(_current_model_file(path) for path in bundle_paths(directory, model, fast=fast, previous=previous))
 
 
 def bundle_present(directory: Path) -> bool:
     """Whether any LTX model can run from ``directory``; checks no license."""
-    return any(model_installed(directory, model, fast=fast) for model in LTX_MODELS for fast in (False, True))
+    return any(
+        model_installed(directory, model, fast=fast, previous=previous)
+        for model in LTX_MODELS for fast in (False, True) for previous in (False, True)
+    )
 
 
 def missing_downloads(
-    directory: Path, model: LtxModelName, *, fast: bool, encoder: LtxVaeName = "auto", decoder: LtxVaeName = "auto"
+    directory: Path,
+    model: LtxModelName,
+    *,
+    fast: bool,
+    previous: bool = False,
+    encoder: LtxVaeName = "auto",
+    decoder: LtxVaeName = "auto",
 ) -> list[DownloadableFile]:
     """The files this model choice still needs, as published (``.enc`` in releases)."""
     missing = []
-    for path in bundle_paths(directory, model, fast=fast, encoder=encoder, decoder=decoder):
+    for path in bundle_paths(directory, model, fast=fast, previous=previous, encoder=encoder, decoder=decoder):
         if not _current_model_file(path):
             entry = LTX_DOWNLOADS[path.name.removesuffix(".enc")]
             missing.append(DownloadableFile(path.name, entry.size_bytes, entry.sha256))

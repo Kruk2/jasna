@@ -19,7 +19,12 @@ def read_ltx_license(directory: Path, settings: AppSettings) -> LtxLicense:
     if ltx_models.license_blocked():
         return LtxLicense.LOCKED
     if ltx_models.license_missing(
-        directory, settings.ltx_model, settings.ltx_fast, settings.ltx_vae_encoder, settings.ltx_vae_decoder
+        directory,
+        settings.ltx_model,
+        settings.ltx_fast,
+        settings.ltx_previous_models,
+        settings.ltx_vae_encoder,
+        settings.ltx_vae_decoder,
     ):
         return LtxLicense.MISSING
     return LtxLicense.USABLE

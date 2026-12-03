@@ -94,7 +94,7 @@ def _model_identity(path: Path) -> list:
 LATENT_SETTINGS = (
     "device", "fp16", "batch_size", "detection_model_name", "detection_model_path", "detection_score_threshold",
     "restoration_model_name", "ltx_large_canvas", "ltx_window_hop", "ltx_seed", "ltx_fast", "ltx_model",
-    "ltx_trial", "ltx_auto_split_percent", "vr_mode", "vr_projection", "retarget_high_fps", "deinterlace",
+    "ltx_previous_models", "ltx_trial", "ltx_auto_split_percent", "vr_mode", "vr_projection", "retarget_high_fps", "deinterlace",
 )
 
 
@@ -125,6 +125,7 @@ def job_inputs(config: SessionConfig, source: Path, output: Path, metadata, spli
                 config.model_path("ltx"),
                 config.ltx_model,
                 fast=config.ltx_fast,
+                previous=config.ltx_previous_models,
                 encoder=config.ltx_vae_encoder,
                 decoder=config.ltx_vae_decoder,
             )

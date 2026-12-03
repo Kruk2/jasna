@@ -159,6 +159,7 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
          "--ltx-auto-split must be a percentage from 0 to 100; 0 turns it off"),
         (["--ltx-trial"], (), f"--ltx-trial {LTX_NEEDED}"),
         (["--ltx-fast"], (), LTX_NEEDED),
+        (["--ltx-previous-models"], (), LTX_NEEDED),
         (["--ltx-large-canvas"], (), LTX_NEEDED),
         (["--ltx-overlap", "33"], (), LTX_NEEDED),
         (["--ltx-vae-encoder", "max"], (), LTX_NEEDED),
