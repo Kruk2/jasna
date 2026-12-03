@@ -101,11 +101,11 @@ Jasna を更新した場合は、最初からやり直す前に確認します�
 ### LTX を手動でダウンロードする
 
 Jasna でのダウンロードが何度も失敗する場合は、ブラウザで
-[huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.12.1)
-（または [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.12.1)）から
+[huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)
+（または [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.13.0)）から
 ファイルを取得してください。必要なのは選んだモデルのファイルと、その VAE ファイルです（基本画質は 4 ファイル、
 それ以外は 3 ファイル）。
-Jasna 0.11.3 以前では `main` ブランチを使ってください。
+Jasna 0.12 では `0.12.1` ブランチ、0.11.3 以前では `main` ブランチを使ってください。
 
 | 選んだモデル | ファイル |
 | --- | --- |

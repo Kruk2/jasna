@@ -102,9 +102,9 @@ BasicVSR++ jobs without ranges do not resume.
 ### Downloading LTX yourself
 
 If the download in Jasna keeps failing, get the files in your browser from
-[huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.12.1)
-(or [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.12.1)).
-For Jasna 0.11.3 or older, use the `main` branch instead.
+[huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)
+(or [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.13.0)).
+For Jasna 0.12, use the `0.12.1` branch; for 0.11.3 or older, the `main` branch.
 You need the file of the model you picked plus its VAE files (4 files for Basic Quality, 3 for the
 others).
 

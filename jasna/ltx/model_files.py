@@ -22,7 +22,7 @@ from jasna.session_config import LtxModelName, LtxVaeName
 LTX_MODELS: tuple[LtxModelName, ...] = get_args(LtxModelName)
 
 # The Hugging Face branch holding the files of LTX_DOWNLOADS; bump both together.
-LTX_MODEL_BRANCH = "0.12.1"
+LTX_MODEL_BRANCH = "0.13.0"
 
 
 @dataclass(frozen=True)

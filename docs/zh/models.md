@@ -86,10 +86,10 @@ LTX 任务和带区间的任务会边处理边保存进度。用 **Ⅱ** 暂停�
 ### 手动下载 LTX
 
 如果在 Jasna 里下载一直失败，可以用浏览器从
-[hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.12.1)
-（或 [huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.12.1)）
+[hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.13.0)
+（或 [huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)）
 下载。需要你所选模型的文件和它的 VAE 文件（基础画质共 4 个文件，其他画质共 3 个）。
-Jasna 0.11.3 或更早版本请使用 `main` 分支。
+Jasna 0.12 请使用 `0.12.1` 分支，0.11.3 或更早版本请使用 `main` 分支。
 
 | 你选的模型 | 文件 |
 | --- | --- |
