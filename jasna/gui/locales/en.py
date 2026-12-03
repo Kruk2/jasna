@@ -657,7 +657,7 @@ EN = {
         "tip_ltx_overlap": "Frames shared between the chunks LTX restores.\nFewer is faster when a mosaic stays on screen for more than 4 seconds; 33 is the older mode with more overlap.\nDefault: 17",
         "tip_ltx_vae_encoder": "How LTX reads the video before it restores it.\nFull: sharpest, slowest. Half: faster. Max: fastest, slightly softer.\nAuto: Half for Basic Quality, Full for the others.\nA choice you don't have yet is downloaded when you press Start.\nDefault: Auto",
         "tip_ltx_vae_decoder": "How LTX turns its result back into video.\nFull: sharpest, slowest. Half: faster. Max: fastest, slightly softer.\nAuto: Max for Basic Quality, Full for the others.\nA choice you don't have yet is downloaded when you press Start.\nDefault: Auto",
-        "tip_ltx_auto_split": "Restores big mosaics with LTX and smaller ones with the faster BasicVSR++. A mosaic is big when its longest side, at its biggest, is at least this share of the video height.\nDenoise works on the small ones. On by default; turn it off to restore every mosaic with LTX.",
+        "tip_ltx_auto_split": "Restores big mosaics with LTX and smaller ones with the faster BasicVSR++. A mosaic is big when its longest side, at its biggest, is at least this share of the video height.\nDenoise works on the small ones.",
         "tip_ltx_trial": "Runs LTX without the model files to test speed.\nOutput is not restored.",
         "tip_model_basicvsrpp": "Default model. Fast and works well on most videos.",
         "tip_model_ltx": "High quality, but much slower.\nNeeds an NVIDIA RTX or AMD Radeon RX 7000/9000 GPU (AMD integrated GPUs untested). On Windows, AMD is in beta.",

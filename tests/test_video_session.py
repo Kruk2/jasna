@@ -87,8 +87,8 @@ def test_video_session_config_keeps_only_denoise_for_ltx_routing() -> None:
 
 
 @pytest.mark.parametrize(("routing", "percent"), [(True, 10.0), (False, None)])
-def test_ltx_jobs_route_small_mosaics_unless_turned_off(routing, percent) -> None:
-    settings = AppSettings(restoration_model="ltx") if routing else AppSettings(restoration_model="ltx", ltx_auto_split=False)
+def test_ltx_jobs_route_small_mosaics_only_when_turned_on(routing, percent) -> None:
+    settings = AppSettings(restoration_model="ltx", ltx_auto_split=True) if routing else AppSettings(restoration_model="ltx")
 
     assert gui_session_config(settings).ltx_auto_split_percent == percent
 

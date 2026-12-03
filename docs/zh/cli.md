@@ -59,14 +59,14 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-vae-decoder` | `auto` | LTX：LTX 把结果转回视频的方式：`full`、`half` 或 `max`，同上。`auto`：`ltx-basic` 用 `max`，其他用 `full`。与应用里的 **LTX 解码器**相同。 |
 | `--ltx-seed` | `20260923` | LTX：换一个种子，结果会略有不同；同一个种子会重复同样的结果。 |
 | `--ltx-trial` / `--no-ltx-trial` | 关闭 | LTX：不需要模型和许可证即可测试速度。视频不会被修复。 |
-| `--ltx-auto-split` | `10` | LTX：大马赛克（达到视频高度的这个百分比）用 LTX，较小的用 BasicVSR++。`0` 则所有马赛克都用 LTX。`--denoise` 作用于小马赛克。见[LTX 选项](models.md#ltx-选项)。 |
+| `--ltx-auto-split` | 关闭 | LTX：大马赛克（达到视频高度的这个百分比，例如 `10`）用 LTX，较小的用 BasicVSR++。`--denoise` 作用于小马赛克。见[LTX 选项](models.md#ltx-选项)。 |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | 开启 | 为你的 GPU 准备 BasicVSR++：快约 3 倍，几乎不多占显存。首次运行需要 15–60 分钟。仅限 NVIDIA。见[调优](tuning.md)。 |
 | `--max-clip-size` | `90` | 一起修复的帧数。越大越稳定、越快，但占用更多显存。在显存允许的范围内用最大的值。 |
 | `--temporal-overlap` | `8` | 相邻片段共享的帧数，用于隐藏拼接处的闪烁。`8`–`20` 效果好；必须小于 `--max-clip-size` 的一半。 |
 | `--denoise` | `none` | 去除修复区域中的噪点：`low`、`medium`、`high`。 |
 
 `--ltx-*` 选项需要 `--restoration-model-name ltx-basic`、`ltx`、`ltx-4step`、`ltx-8step` 或 `ltx-undistilled`。
-`--no-compile-basicvsrpp` 可用于 `basicvsrpp`，以及未设 `--ltx-auto-split 0` 的 LTX。
+`--no-compile-basicvsrpp` 只能与 `basicvsrpp` 或 `--ltx-auto-split` 一起使用。
 
 ## 检测
 

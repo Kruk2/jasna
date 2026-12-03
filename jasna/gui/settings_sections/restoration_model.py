@@ -192,7 +192,7 @@ class RestorationModelSection:
         self._widgets["ltx_auto_split"].pack(side="right", padx=(0, 10), pady=8)
         for key in ("ltx_auto_split", "ltx_auto_split_percent"):
             Tooltip(self._widgets[key], get_tooltip("ltx_auto_split"))
-        self._set_auto_split(True, LTX_AUTO_DEFAULT_PERCENT)
+        self._set_auto_split(False, LTX_AUTO_DEFAULT_PERCENT)
 
         overlap_row = ctk.CTkFrame(self._ltx_options, fg_color="transparent")
         add_setting_label(overlap_row, "ltx_overlap", in_card=True)

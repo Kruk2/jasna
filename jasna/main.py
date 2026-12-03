@@ -433,7 +433,7 @@ def _reject_options_of_other_restoration_backend(
     parser: argparse.ArgumentParser, args: argparse.Namespace, restoration_backend: str, *, routing: bool
 ) -> None:
     ltx_only = (LTX_ONLY_ARG_DESTS, "ltx-basic, ltx, ltx-4step, ltx-8step or ltx-undistilled")
-    basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp, or LTX without --ltx-auto-split 0")
+    basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp or --ltx-auto-split")
     restoration_only = (RESTORATION_ONLY_ARG_DESTS, "basicvsrpp or an LTX model")
     foreign = {
         "basicvsrpp": [ltx_only],
@@ -569,7 +569,7 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
             if "secondary_restoration" in unsupported:
                 parser.error(f"{model_option} does not support --secondary-restoration {args.secondary_restoration}")
             if "denoise_strength" in unsupported:
-                parser.error(f"{model_option} does not support --denoise with --ltx-auto-split 0")
+                parser.error(f"{model_option} supports --denoise only with --ltx-auto-split")
         _reject_options_of_other_restoration_backend(parser, args, restoration_backend, routing=routing)
 
     return _CliPaths(input_video, output_video, lut_arg or None, input_is_image, input_is_dir)

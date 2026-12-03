@@ -35,7 +35,7 @@ and a command line, and runs on your GPU.
 - **Restore mosaics in videos.** Only the mosaic areas change. [Quick start](#quick-start)
 - **Pick fast or detailed.** BasicVSR++ is fast and free; LTX is slower with more detail (supporters). [Choosing models](docs/en/models.md#restoration-model)
 - **Test LTX for free.** Trial mode shows how fast LTX runs on your PC. [LTX options](docs/en/models.md#ltx-options)
-- **Use LTX only where it helps.** Big mosaics get LTX, the rest BasicVSR++ (on by default). [LTX options](docs/en/models.md#ltx-options)
+- **Use LTX only where it helps.** Big mosaics get LTX, the rest BasicVSR++. [LTX options](docs/en/models.md#ltx-options)
 - **Restore only some scenes.** Choose ranges with a preview in the Segment Editor. [Segment Editor](docs/en/segments.md#segment-editor-gui)
 - **Pause and continue.** Long LTX jobs keep their progress. [Pause and continue](docs/en/models.md#pause-and-continue)
 - **Sharpen restored areas.** UNet 4x, RTX Super Res or Topaz. [Secondary restoration](docs/en/models.md#secondary-restoration)
