@@ -1,8 +1,9 @@
 """The LTX restoration crop camera: a smoothed follow crop with a slowly zooming side.
 
-A track gets one camera; its centre follows the Lada crop, Gaussian-smoothed, and is
-clamped so the mosaic support always stays inside. The crop side follows the raw Lada
-side through a rate-limited envelope (at most ``ZOOM_PER_WINDOW`` per window).
+A track gets one camera; its centre follows the track's crop boxes (``track_crop_boxes``),
+Gaussian-smoothed, and is clamped so the mosaic support always stays inside. The crop side
+follows the raw crop side through a rate-limited envelope (at most ``ZOOM_PER_WINDOW`` per
+window).
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ WINDOW_FRAMES = 121
 ZOOM_PER_WINDOW = 1.25
 ZOOM_LOG_STEP = math.log(ZOOM_PER_WINDOW) / (WINDOW_FRAMES - 1)
 LADA_BORDER_RATIO = 0.06
-LADA_MIN_BORDER = 20
+SMALL_BORDER_RATIO = 0.25
+MIN_BORDER = 20
 FEATHER_FRACTION = 0.028
 
 
@@ -60,7 +62,8 @@ def letterbox(crop_box: tuple[int, int, int, int], canvas: int) -> CropFrame:
     )
 
 
-def _lada_crop_box(box: Box, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
+def _bordered_box(box: Box, frame_w: int, frame_h: int, ratio: float) -> tuple[int, int, int, int]:
+    """``box`` on whole pixels, grown by ``ratio`` of its size on every side, inside the frame."""
     x1 = max(0, min(int(math.floor(box[0])), frame_w))
     y1 = max(0, min(int(math.floor(box[1])), frame_h))
     x2 = max(0, min(int(math.ceil(box[2])), frame_w))
@@ -68,10 +71,13 @@ def _lada_crop_box(box: Box, frame_w: int, frame_h: int) -> tuple[int, int, int,
     if x2 <= x1 or y2 <= y1:
         raise ValueError(f"degenerate mosaic box {box}")
 
-    border = max(LADA_MIN_BORDER, int(max(x2 - x1, y2 - y1) * LADA_BORDER_RATIO))
-    x1, y1 = max(0, x1 - border), max(0, y1 - border)
-    x2, y2 = min(frame_w, x2 + border), min(frame_h, y2 + border)
+    border = max(MIN_BORDER, int(max(x2 - x1, y2 - y1) * ratio))
+    return max(0, x1 - border), max(0, y1 - border), min(frame_w, x2 + border), min(frame_h, y2 + border)
 
+
+def _lada_crop_box(box: Box, frame_w: int, frame_h: int) -> tuple[int, int, int, int]:
+    """The bordered box widened toward the canvas size (at most doubled) where the frame has room."""
+    x1, y1, x2, y2 = _bordered_box(box, frame_w, frame_h, LADA_BORDER_RATIO)
     width, height = x2 - x1, y2 - y1
     down_scale = min(PLAN_CANVAS / width, PLAN_CANVAS / height, 1.0)
     missing_w = int((PLAN_CANVAS - width * down_scale) / down_scale)
@@ -93,7 +99,13 @@ def _lada_crop_box(box: Box, frame_w: int, frame_h: int) -> tuple[int, int, int,
     )
 
 
-def lada_crop_boxes(boxes: Sequence[Box], frame_w: int, frame_h: int) -> np.ndarray:
+def track_crop_boxes(boxes: Sequence[Box], frame_w: int, frame_h: int) -> np.ndarray:
+    """The raw crop box on every frame of one track. A track of small mosaics (its median
+    box with the wide border is still smaller than the canvas) is cropped by box plus that
+    border, so the canvas enlarges it; any other track is widened like Lada's crop."""
+    sides = [max(x2 - x1, y2 - y1) for x1, y1, x2, y2 in boxes]
+    if np.median(sides) * (1 + 2 * SMALL_BORDER_RATIO) < PLAN_CANVAS:
+        return np.asarray([_bordered_box(box, frame_w, frame_h, SMALL_BORDER_RATIO) for box in boxes], dtype=np.int64)
     return np.asarray([_lada_crop_box(box, frame_w, frame_h) for box in boxes], dtype=np.int64)
 
 
@@ -147,9 +159,9 @@ def _feasible_interval(lower: float, upper: float, side: int, extent: int, margi
 def follow_camera(
     boxes: Sequence[Box], sides: np.ndarray, *, frame_w: int, frame_h: int, margin: int
 ) -> list[CropFrame]:
-    """Place a crop of ``sides[i]`` on every frame, centred on the smoothed Lada crop and
+    """Place a crop of ``sides[i]`` on every frame, centred on the smoothed track crop and
     clamped so the mosaic box (plus ``margin`` where it fits) stays inside."""
-    raw = lada_crop_boxes(boxes, frame_w, frame_h)
+    raw = track_crop_boxes(boxes, frame_w, frame_h)
     support = np.asarray(boxes, dtype=np.float64)
     widths = np.minimum(sides, frame_w).astype(int)
     heights = np.minimum(sides, frame_h).astype(int)
@@ -209,7 +221,7 @@ def _edge_gap(crop: tuple[int, int, int, int], box: Box, frame_w: int, frame_h: 
 def track_camera(boxes: Sequence[Box], *, frame_w: int, frame_h: int, feather: int) -> list[CropFrame]:
     """The zooming track camera, widened by a feather per side (with a feather margin)
     when the tight one brings the mask within a feather of an inner crop edge."""
-    raw = lada_crop_boxes(boxes, frame_w, frame_h)
+    raw = track_crop_boxes(boxes, frame_w, frame_h)
     sides = zoom_crop_sides(np.maximum(raw[:, 2] - raw[:, 0], raw[:, 3] - raw[:, 1]))
     tight = follow_camera(boxes, sides, frame_w=frame_w, frame_h=frame_h, margin=0)
     if all(_edge_gap(crop.crop_box, box, frame_w, frame_h) >= feather for crop, box in zip(tight, boxes)):

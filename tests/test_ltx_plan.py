@@ -156,8 +156,9 @@ def test_a_detection_briefly_spanning_two_mosaics_keeps_both_cameras():
     plans = _plan(spanned)
     assert [(p.start, p.stop) for p in plans] == [(0, 300), (0, 300)]
     assert all(set(p.presence) == {1.0} for p in plans)
+    gap = _RIGHT.box[0] - _LEFT.box[2]  # each mosaic takes its half of the gap, plus the border on it
     for plan, alone in zip(plans, _plan(apart), strict=True):
-        assert _widest_crop(plan) <= 1.02 * _widest_crop(alone)
+        assert _widest_crop(plan) <= _widest_crop(alone) + gap
     for frame in (150, 160, 172):
         left, right = (_mask(p.polygons[frame]) for p in plans)
         assert not (left & right).any()
@@ -193,9 +194,10 @@ def test_a_mosaic_breaking_up_beside_another_keeps_both_tracks():
 
 def test_a_lasting_merge_still_hands_over():
     plans = _plan([[_LEFT, _RIGHT] for _ in range(150)] + [[_BOTH] for _ in range(200)])
-    assert [(p.start, p.stop) for p in plans] == [(0, 150 + BLEND_FRAMES), (0, 350)]
-    assert plans[0].presence[-1] < 1.0
-    assert set(plans[1].presence) == {1.0}
+    assert [(p.start, p.stop) for p in plans] == [(0, 150 + BLEND_FRAMES), (0, 150 + BLEND_FRAMES), (150, 350)]
+    assert plans[0].presence[-1] < 1.0 and plans[1].presence[-1] < 1.0
+    assert set(plans[2].presence) == {1.0}
+    assert _widest_crop(plans[1]) < _widest_crop(plans[2])
 
 
 def test_a_mosaic_seen_for_a_few_frames_gets_no_part_of_a_spanning_detection():
@@ -383,6 +385,28 @@ def test_track_camera_contains_support_and_letterboxes():
         assert crop.canvas == PLAN_CANVAS
 
 
+def test_a_small_mosaic_gets_a_crop_of_its_box_and_border_only():
+    """The canvas enlarges the crop: it is not widened toward the canvas size with more of the frame."""
+    camera = track_camera([(900.0, 500.0, 1000.0, 600.0)] * 150, frame_w=1920, frame_h=1080, feather=0)
+    (crop_box,) = {crop.crop_box for crop in camera}
+    x1, y1, x2, y2 = crop_box
+    assert (x1 + x2, y1 + y2) == (1900, 1100)
+    assert x2 - x1 < 2 * 100
+
+
+def test_a_big_mosaic_keeps_the_crop_widened_toward_the_canvas_size():
+    camera = track_camera([(700.0, 300.0, 1100.0, 700.0)] * 150, frame_w=1920, frame_h=1080, feather=0)
+    assert {crop.crop_box for crop in camera} == {(660, 260, 1140, 740)}
+
+
+def test_a_track_is_cropped_one_way_on_all_its_frames():
+    """Mostly small, so its few bigger frames keep the wide border instead of switching to a big mosaic's crop."""
+    bigger = (720.0, 320.0, 1080.0, 680.0)
+    mixed = track_camera([(750.0, 350.0, 1050.0, 650.0)] * 150 + [bigger] * 50, frame_w=1920, frame_h=1080, feather=0)
+    alone = track_camera([bigger] * 50, frame_w=1920, frame_h=1080, feather=0)
+    assert mixed[-1].side > alone[-1].side
+
+
 def _dilated_mosaic(x: float, y: float, width: float, height: float) -> Region:
     """A model box with the outline of its mask dilated by 20 px, as ``regions_per_frame`` traces it."""
     x1, y1, x2, y2 = x - 20, y - 20, x + width + 20, y + height + 20
@@ -565,7 +589,7 @@ def _plan_digest(plans) -> str:
 def test_plan_video_output_matches_the_recorded_plan():
     regions, cuts = _random_video(0, 4000)
     plans = plan_video(regions, cuts, frame_w=1920, frame_h=1080, stereo=None, large_canvas=True, window_hop=window_hop(17), max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
-    assert _plan_digest(plans) == "427a36aed023fcb82ce6497980899613e21e223116e20c8f3d357b6281515fc3"
+    assert _plan_digest(plans) == "2d1fe101f7c695ff5dd5ba6addc88ca6db307fcaec3448e0175e5c5f5fa0c5df"
 
 
 def test_gap_fill_keeps_outlines_inside_the_frame_when_boxes_leave_it():

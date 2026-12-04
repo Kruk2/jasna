@@ -1043,7 +1043,7 @@ def test_the_planned_work_counts_a_short_windows_share_and_its_crop_on_every_fra
     (work,) = planned
     a_33_frame_windows_latents = 5 / 16
     assert (work.frames, work.windows) == (30, {512: a_33_frame_windows_latents})
-    assert work.crop_megapixels == pytest.approx(25 * 64 * 64 / 1e6)
+    assert work.crop_megapixels == pytest.approx(25 * 60 * 60 / 1e6)
 
 
 def test_a_prepared_span_denoises_with_many_seeds(fakes, tmp_path):

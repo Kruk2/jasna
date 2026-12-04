@@ -28,8 +28,8 @@ from jasna.ltx.camera import (
     WINDOW_FRAMES,
     Box,
     feather_pixels,
-    lada_crop_boxes,
     track_camera,
+    track_crop_boxes,
 )
 from jasna.tracking.clip_tracker import compute_iou_matrix, iou_groups
 
@@ -424,7 +424,7 @@ def _size_runs(frames: dict[int, RegionGroup], frame_w: int, frame_h: int) -> li
     crop size, keeping only runs of at least a window (neighbours of similar median size
     with at most ``LEAD_IN_FRAMES`` between count as one: a cut there would cost more
     than it gains); the frames between two runs join the one whose median size is closer."""
-    boxes = lada_crop_boxes([support_box(group, frame_w, frame_h) for group in frames.values()], frame_w, frame_h)
+    boxes = track_crop_boxes([support_box(group, frame_w, frame_h) for group in frames.values()], frame_w, frame_h)
     sizes = np.log(np.maximum(boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1]))
     bounds = [0, *(np.flatnonzero(np.abs(np.diff(sizes)) >= np.log(SEPARATE_GAIN)) + 1), len(sizes)]
     lasting: list[tuple[int, int]] = []
