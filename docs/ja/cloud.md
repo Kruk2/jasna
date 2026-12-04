@@ -15,7 +15,7 @@
   これがないと動画を読み込めず、保存もできません。Vast では Docker
   オプションに `-e NVIDIA_DRIVER_CAPABILITIES=all` を追加します。
 - `root` でログイン。RunPod と Vast は最初からそうなっています。
-- LTX には Vast を使ってください。今のところ RunPod と Modal では LTX が使えません
+- LTX は RunPod と Vast で使えます。今のところ Modal では LTX が使えません
   （BasicVSR++ は使えます）。
 - Docker: コンテナーを `--pid=host` で起動しないでください。
 - LTX には実際の GPU か GPU パススルーが必要です。すべてのプログラムに独自のライブラリを追加する仮想 GPU サービス（`/etc/ld.so.preload`）では起動しません。
@@ -94,7 +94,7 @@ scp -P PORT root@HOST:/root/video-restored.mp4 .
 | `could not reach the license service` または `lost the connection` | マシンのインターネット接続を確認して、もう一度開始する。 |
 | `No activation found` または `Activate Jasna with your License code` | `export` の行を実行してから Jasna を起動し直すか、もう一度有効化する。 |
 | `unsafe Jasna launch environment` | `env -u PYTHONPATH -u PYTHONHOME -u LD_PRELOAD ./jasna ...` で起動する。 |
-| `LTX worker could not start` … `could not verify this library or module` | このマシン(RunPod など)では LTX を使えない。Vast を使う。 |
+| `LTX worker could not start` … `could not verify this library or module` | このマシンでは LTX を使えない。RunPod か Vast で借りる。 |
 | `does not match the installed NVIDIA driver` または `CUDA compatibility package` | コンテナイメージに CUDA 互換ライブラリが入っている。そのフォルダーを `/etc/ld.so.conf.d` から外して `ldconfig` を実行し、もう一度起動する。または互換ライブラリのないイメージを使う。 |
 
 `Bit depth 10 ... not supported` は大丈夫です。その動画の読み込みが少し遅く

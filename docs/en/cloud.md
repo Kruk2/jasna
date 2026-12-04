@@ -14,7 +14,7 @@ while Jasna runs, and it needs internet while you use supporter models. GitHub s
   Jasna can't read or save videos. On Vast, add
   `-e NVIDIA_DRIVER_CAPABILITIES=all` to the Docker options.
 - Log in as `root`. RunPod and Vast do this by default.
-- For LTX, use Vast. LTX doesn't work on RunPod or Modal for now; BasicVSR++
+- LTX works on RunPod and Vast. It doesn't work on Modal for now; BasicVSR++
   does.
 - Docker: don't start the container with `--pid=host`.
 - LTX needs a real GPU or GPU passthrough. It doesn't start on virtual GPU services that
@@ -95,7 +95,7 @@ scp -P PORT root@HOST:/root/video-restored.mp4 .
 | `could not reach the license service` or `lost the connection` | Check the machine's internet, then start again. |
 | `No activation found` or `Activate Jasna with your License code` | Run the `export` line, then start Jasna again, or activate again. |
 | `unsafe Jasna launch environment` | Start it with `env -u PYTHONPATH -u PYTHONHOME -u LD_PRELOAD ./jasna ...` |
-| `LTX worker could not start` … `could not verify this library or module` | This machine (for example RunPod) can't run LTX. Use Vast. |
+| `LTX worker could not start` … `could not verify this library or module` | This machine can't run LTX. Rent one on RunPod or Vast. |
 | `does not match the installed NVIDIA driver` or `CUDA compatibility package` | Your container image adds CUDA compatibility libraries. Remove their folder from `/etc/ld.so.conf.d`, run `ldconfig`, and start again, or use an image without them. |
 
 `Bit depth 10 ... not supported` is OK. Jasna reads that video a bit

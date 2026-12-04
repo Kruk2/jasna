@@ -13,7 +13,7 @@
 - 在模板或实例设置里加上 `NVIDIA_DRIVER_CAPABILITIES=all`，否则 Jasna 读不了也存不了视频。
   Vast 上把 `-e NVIDIA_DRIVER_CAPABILITIES=all` 加到 Docker 选项里。
 - 用 `root` 登录。RunPod 和 Vast 默认就是。
-- 要用 LTX 请选 Vast。目前 RunPod 和 Modal 上不能用 LTX（BasicVSR++ 可以用）。
+- LTX 可以在 RunPod 和 Vast 上用。目前 Modal 上不能用 LTX（BasicVSR++ 可以用）。
 - Docker：不要用 `--pid=host` 启动容器。
 - LTX 需要真实 GPU 或 GPU 直通。在给每个程序加载自己库的虚拟 GPU 服务（`/etc/ld.so.preload`）上无法启动。
 
@@ -84,7 +84,7 @@ scp -P PORT root@HOST:/root/video-restored.mp4 .
 | `could not reach the license service` 或 `lost the connection` | 检查机器的网络，然后重新开始。 |
 | `No activation found` 或 `Activate Jasna with your License code` | 先运行 `export` 那一行，再重新启动 Jasna，或者重新激活。 |
 | `unsafe Jasna launch environment` | 用 `env -u PYTHONPATH -u PYTHONHOME -u LD_PRELOAD ./jasna ...` 启动。 |
-| `LTX worker could not start` … `could not verify this library or module` | 这台机器(比如 RunPod)不能运行 LTX。请用 Vast。 |
+| `LTX worker could not start` … `could not verify this library or module` | 这台机器不能运行 LTX。请在 RunPod 或 Vast 上租一台。 |
 | `does not match the installed NVIDIA driver` 或 `CUDA compatibility package` | 容器镜像带了 CUDA 兼容库。把它的文件夹从 `/etc/ld.so.conf.d` 中删掉,运行 `ldconfig` 后重新启动,或换一个不带兼容库的镜像。 |
 
 看到 `Bit depth 10 ... not supported` 没关系，只是这个视频读得慢一点。
