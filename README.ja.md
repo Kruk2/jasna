@@ -66,7 +66,7 @@ Jasna は動画と画像のモザイクを復元します。無料で、シン�
 - ディスク形式: Windows では NTFS、Linux では ext4、Btrfs、XFS、ZFS。ネットワーク
   ディスクは非対応です。SSD を使ってください。ハードディスク（HDD）では起動と
   モデルの読み込みが遅くなります。
-- LTX には NVIDIA RTX または AMD Radeon RX 7000/9000 GPU（AMD 内蔵 GPU は未検証）、8 GB 以上の VRAM、16 GB 以上の RAM、Linux ではカーネル 5.8 以降が必要です。
+- LTX には NVIDIA GTX 16 シリーズ（とても遅い）、RTX または AMD Radeon RX 7000/9000 GPU（AMD 内蔵 GPU は未検証）、6 GB 以上の VRAM、16 GB 以上の RAM、Linux ではカーネル 5.8 以降が必要です。
   [LTX に必要なもの](docs/ja/models.md#ltx-に必要なもの)をご覧ください。
 
 | AMD GPU | Jasna | LTX |

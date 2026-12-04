@@ -49,10 +49,10 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   [支持本项目](../../README.zh.md#支持本项目)）。没有的话，应用会改为提供
   **试用模式（速度测试）**（见下文）；CLI 会报错停止。
 - **GPU**：NVIDIA RTX 30、40 或 50 系列。RTX 20 系列应该可以用，但只测试过
-  RTX 2080 Ti。GTX 16 系列未测试。AMD Radeon RX 7000/9000 和 Radeon AI PRO R9700
+  RTX 2080 Ti。GTX 16 系列可以用，但非常慢。AMD Radeon RX 7000/9000 和 Radeon AI PRO R9700
   可在 Linux 上使用；Windows AMD 为**测试版**。AMD 核显未测试。
   见 [AMD 显卡表](../../README.zh.md#要求)。
-- **显存**：至少 8 GB。显存越大越快：显存较小的显卡会把模型的一部分放在系统
+- **显存**：至少 6 GB。显存越大越快：显存较小的显卡会把模型的一部分放在系统
   内存中。
 - **系统内存**：至少 16 GB（LTX 约占用 10 GB）。
 - **Linux**：内核 5.8 或更新（用 `uname -r` 查看）。较旧的系统（例如部分 NAS）无法运行 LTX。

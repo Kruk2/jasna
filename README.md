@@ -68,8 +68,9 @@ and a command line, and runs on your GPU.
 - Disk format: NTFS on Windows; ext4, Btrfs, XFS or ZFS on Linux. Network disks
   are not supported. Use an SSD; on a hard disk (HDD) Jasna starts and loads
   models slowly.
-- LTX needs an NVIDIA RTX or AMD Radeon RX 7000/9000 GPU (AMD integrated GPUs
-  untested), at least 8 GB VRAM and 16 GB RAM; on Linux, kernel 5.8 or newer.
+- LTX needs an NVIDIA GTX 16-series (very slow), RTX or AMD Radeon RX 7000/9000
+  GPU (AMD integrated GPUs untested), at least 6 GB VRAM and 16 GB RAM; on Linux,
+  kernel 5.8 or newer.
   See [What LTX needs](docs/en/models.md#what-ltx-needs).
 
 | AMD GPU | Jasna | LTX |

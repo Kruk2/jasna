@@ -54,11 +54,11 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   [プロジェクトを支援する](../../README.ja.md#プロジェクトを支援する)を参照）。ない場合、アプリでは
   代わりに**お試しモード**を選べます（下記参照）。CLI はエラーで止まります。
 - **GPU**: NVIDIA RTX 30、40、50 シリーズ。RTX 20 シリーズも動くはずですが、
-  検証したのは RTX 2080 Ti だけです。GTX 16 シリーズは未検証です。AMD Radeon
+  検証したのは RTX 2080 Ti だけです。GTX 16 シリーズも動きますが、とても遅いです。AMD Radeon
   RX 7000/9000 と Radeon AI PRO R9700 は Linux で動作し、Windows の AMD は
   **ベータ版**です。AMD 内蔵 GPU は未検証です。
   [AMD GPU の表](../../README.ja.md#必要なもの)をご覧ください。
-- **VRAM**: 最低 8 GB。VRAM が多いほど速くなります。少ないカードではモデルの
+- **VRAM**: 最低 6 GB。VRAM が多いほど速くなります。少ないカードではモデルの
   一部をシステム RAM に置きます。
 - **システム RAM**: 最低 16 GB（LTX は約 10 GB 使います）。
 - **Linux**: カーネル 5.8 以降（`uname -r` で確認できます）。一部の NAS など、

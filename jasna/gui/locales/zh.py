@@ -662,7 +662,7 @@ ZH = {
         "tip_ltx_auto_split": "大马赛克用 LTX 修复，较小的用更快的 BasicVSR++。马赛克最大时的最长边达到视频高度的这个比例即算大。\n降噪作用于小马赛克。",
         "tip_ltx_trial": "无需模型文件即可运行 LTX，用于测试速度。\n输出不会被修复。",
         "tip_model_basicvsrpp": "默认模型。速度快，适合大多数视频。",
-        "tip_model_ltx": "画质很高，但慢得多。\n需要 NVIDIA RTX 或 AMD Radeon RX 7000/9000 显卡（AMD 核显未测试）。Windows 上的 AMD 为测试版。",
+        "tip_model_ltx": "画质很高，但慢得多。\n需要 NVIDIA GTX 16（非常慢）、RTX 或 AMD Radeon RX 7000/9000 显卡（AMD 核显未测试）。Windows 上的 AMD 为测试版。",
         "tip_model_none": "不查找也不修复马赛克。只想用补帧、放大、色彩 LUT 或锐化改善整个视频时使用。",
         "tip_model_ltx_distilled": "高画质 LTX 模型：细节更多，比标准画质慢约 2.5 倍。",
         "tip_model_ltx_undistilled": "顶级画质 LTX 模型：比高画质稍好，比标准画质慢约 5 倍，通常不值得。",

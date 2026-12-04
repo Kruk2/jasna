@@ -63,7 +63,7 @@ Jasna 修复视频和图片中的马赛克。Jasna 免费，提供简单的应�
 - AMD：见下表。支持 UNet 4x 二次修复。
 - 磁盘格式：Windows 用 NTFS；Linux 用 ext4、Btrfs、XFS 或 ZFS。不支持网络磁盘。请使用
   固态硬盘（SSD）；在机械硬盘（HDD）上 Jasna 启动和加载模型都很慢。
-- LTX 需要 NVIDIA RTX 或 AMD Radeon RX 7000/9000 显卡（AMD 核显未测试），至少 8 GB 显存和 16 GB 内存；Linux 上需要 5.8 或更新的内核。见
+- LTX 需要 NVIDIA GTX 16 系列（非常慢）、RTX 或 AMD Radeon RX 7000/9000 显卡（AMD 核显未测试），至少 6 GB 显存和 16 GB 内存；Linux 上需要 5.8 或更新的内核。见
   [LTX 需要什么](docs/zh/models.md#ltx-需要什么)。
 
 | AMD 显卡 | Jasna | LTX |

@@ -662,7 +662,7 @@ KO = {
         "tip_ltx_auto_split": "큰 모자이크는 LTX로, 작은 모자이크는 더 빠른 BasicVSR++로 복원합니다. 가장 클 때의 가장 긴 변이 비디오 높이의 이 비율 이상이면 큰 모자이크입니다.\n노이즈 제거는 작은 모자이크에 적용됩니다.",
         "tip_ltx_trial": "모델 파일 없이 LTX를 실행해 속도를 테스트합니다.\n출력은 복원되지 않습니다.",
         "tip_model_basicvsrpp": "기본 모델입니다. 빠르고 대부분의 비디오에 잘 맞습니다.",
-        "tip_model_ltx": "고화질이지만 훨씬 느립니다.\nNVIDIA RTX 또는 AMD Radeon RX 7000/9000 GPU가 필요합니다(AMD 내장 GPU는 테스트되지 않음). Windows의 AMD는 베타입니다.",
+        "tip_model_ltx": "고화질이지만 훨씬 느립니다.\nNVIDIA GTX 16(매우 느림), RTX 또는 AMD Radeon RX 7000/9000 GPU가 필요합니다(AMD 내장 GPU는 테스트되지 않음). Windows의 AMD는 베타입니다.",
         "tip_model_none": "모자이크를 찾거나 복원하지 않습니다. 프레임 생성, 업스케일, LUT 또는 샤프닝으로 비디오 전체만 좋게 만들 때 사용하세요.",
         "tip_model_ltx_distilled": "높은 화질 LTX 모델: 디테일이 더 많고, 표준 화질보다 약 2.5배 느립니다.",
         "tip_model_ltx_undistilled": "최고 화질 LTX 모델: 높은 화질보다 조금 좋고, 표준 화질보다 약 5배 느립니다. 대부분 필요 없습니다.",

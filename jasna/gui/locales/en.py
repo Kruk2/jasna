@@ -662,7 +662,7 @@ EN = {
         "tip_ltx_auto_split": "Restores big mosaics with LTX and smaller ones with the faster BasicVSR++. A mosaic is big when its longest side, at its biggest, is at least this share of the video height.\nDenoise works on the small ones.",
         "tip_ltx_trial": "Runs LTX without the model files to test speed.\nOutput is not restored.",
         "tip_model_basicvsrpp": "Default model. Fast and works well on most videos.",
-        "tip_model_ltx": "High quality, but much slower.\nNeeds an NVIDIA RTX or AMD Radeon RX 7000/9000 GPU (AMD integrated GPUs untested). On Windows, AMD is in beta.",
+        "tip_model_ltx": "High quality, but much slower.\nNeeds an NVIDIA GTX 16 (very slow), RTX or AMD Radeon RX 7000/9000 GPU (AMD integrated GPUs untested). On Windows, AMD is in beta.",
         "tip_model_none": "Finds and restores no mosaics. Use it to only make the whole video better with Frame Generation, Upscale, a Color LUT or Sharpening.",
         "tip_model_ltx_distilled": "High Quality LTX model: more detail, about 2.5x slower than Standard Quality.",
         "tip_model_ltx_undistilled": "Top Quality LTX model: slightly better than High Quality, about 5x slower than Standard Quality. Rarely worth it.",

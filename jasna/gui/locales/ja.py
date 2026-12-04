@@ -662,7 +662,7 @@ JA = {
         "tip_ltx_auto_split": "大きなモザイクは LTX、小さなものは高速な BasicVSR++ で復元します。最も大きいときの最も長い辺が動画の高さのこの割合以上なら大きいとみなします。\nノイズ除去は小さなモザイクに効きます。",
         "tip_ltx_trial": "モデルファイルなしで LTX を動かし、速度を確認します。\n出力は復元されません。",
         "tip_model_basicvsrpp": "標準のモデル。速く、ほとんどの動画でうまく動きます。",
-        "tip_model_ltx": "高画質ですが、かなり遅くなります。\nNVIDIA RTX または AMD Radeon RX 7000/9000 GPU が必要です（AMD 内蔵 GPU は未検証）。Windows の AMD はベータ版です。",
+        "tip_model_ltx": "高画質ですが、かなり遅くなります。\nNVIDIA GTX 16（とても遅い）、RTX または AMD Radeon RX 7000/9000 GPU が必要です（AMD 内蔵 GPU は未検証）。Windows の AMD はベータ版です。",
         "tip_model_none": "モザイクを検出・修復しません。フレーム生成、アップスケール、LUT、シャープネスで動画全体だけを良くしたいときに使います。",
         "tip_model_ltx_distilled": "高画質の LTX モデル：より精細で、標準画質より約 2.5 倍遅くなります。",
         "tip_model_ltx_undistilled": "最高画質の LTX モデル：高画質より少し良く、標準画質より約 5 倍遅くなります。通常は不要です。",
