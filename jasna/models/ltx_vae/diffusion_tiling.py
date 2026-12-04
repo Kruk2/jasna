@@ -26,11 +26,12 @@ from jasna.models.ltx_vae.tiling import (
 
 ResizeAxisMode = Literal["repeat_last", "symmetric"]
 
-# Peak-activation heuristic (bytes), each element in the decoder's dtype:
-#   stage-4 input feature (resident for the whole decode): s4_t x s4_h x s4_w x stage4_channels
-#   accumulator: H x W x (2 x tile_t) x out_channels
-#   stage-5: stage5_tokens x stage5_channels x coef (NA working-set multiplicity)
+# Peak-activation heuristic (bytes):
+#   stage-4 input feature (resident for the whole decode): s4_t x s4_h x s4_w x stage4_channels x bf16
+#   accumulator: H x W x (2 x tile_t) x out_channels x fp16
+#   stage-5: stage5_tokens x stage5_channels x bf16 x coef (NA working-set multiplicity)
 _STAGE5_MEM_COEF: float = 5
+_ELEMENT_SIZE: int = 2
 _MIN_MODEL_BYTES_FLOOR: int = 1 << 30
 _BUDGET_SAFETY_BYTES: int = 1 << 30
 
@@ -43,7 +44,6 @@ def stage4_feature_bytes(
     upsample_strides: Sequence[Tuple[int, int, int]],
     stage4_channels: int,
     natten_trailing_pad_latent_frames: int,
-    element_size: int,
 ) -> int:
     """Resident stages-1-3 output size (full volume, including the trailing latent pad)."""
     latent_frames = (num_frames - 1) // VIDEO_SCALE_FACTORS.time + 1
@@ -54,7 +54,7 @@ def stage4_feature_bytes(
         width // VIDEO_SCALE_FACTORS.width,
         drop_leading_frame=True,
     )
-    return s4_t * s4_h * s4_w * stage4_channels * element_size
+    return s4_t * s4_h * s4_w * stage4_channels * _ELEMENT_SIZE
 
 
 def recommended_decode_tiling_config(
@@ -73,7 +73,6 @@ def recommended_decode_tiling_config(
     model_bytes: int,
     natten_trailing_pad_latent_frames: int,
     out_channels: int,
-    element_size: int,
 ) -> TileSizeConfig:
     """Pick decode tiling from stage-4/5 halos and the activation budget.
 
@@ -102,10 +101,9 @@ def recommended_decode_tiling_config(
         upsample_strides=upsample_strides,
         stage4_channels=stage4_channels,
         natten_trailing_pad_latent_frames=natten_trailing_pad_latent_frames,
-        element_size=element_size,
     )
-    s5_bytes_per_token = max(1.0, float(stage5_channels) * float(element_size) * _STAGE5_MEM_COEF)
-    acc_bytes_per_pixel = out_channels * element_size
+    s5_bytes_per_token = max(1.0, float(stage5_channels) * float(_ELEMENT_SIZE) * _STAGE5_MEM_COEF)
+    acc_bytes_per_pixel = out_channels * _ELEMENT_SIZE
 
     t_cands = _axis_candidates(num_frames, overlap_t, min_t_px, step_t)
     h_cands = _axis_candidates(height, overlap_hw, min_h_px, step_h)

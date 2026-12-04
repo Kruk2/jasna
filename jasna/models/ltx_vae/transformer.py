@@ -16,7 +16,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from jasna.accelerator import KernelBackend, has_fast_fp16, kernel_backend
+from jasna.accelerator import KernelBackend, kernel_backend
 from jasna.models.ltx_vae.eager_na import na3d
 from jasna.tensor_utils import compile_static
 
@@ -174,27 +174,18 @@ def _fp16_eager_na3d(
     return na3d(q.half(), k.half(), v.half(), tuple(kernel_size), query_w_start).to(q.dtype)
 
 
-@torch.compiler.disable
-def _fp32_eager_na3d(
-    q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, kernel_size: list[int], query_w_start: int
-) -> torch.Tensor:
-    """``_fp16_eager_na3d`` in fp32, for GPUs without tensor cores, where fp16 attention is slower."""
-    return na3d(q.float(), k.float(), v.float(), tuple(kernel_size), query_w_start).to(q.dtype)
-
-
 def decoder_kernels(device: torch.device) -> DecoderKernels:
     """Neighborhood attention through jasna's Triton kernel: JIT on NVIDIA (``na_triton``), built
     ahead of time on AMD (``na_hip``, with or without Triton); before SM 8.0, where Triton has no
-    tensor-core dot, through the pure-torch ``na3d`` (fp32 without tensor cores, else fp16). The slab
-    Q/K/V projections run as one fused kernel (JIT ``diffusion_triton`` on NVIDIA, ahead of time
-    ``diffusion_hip`` on AMD), which also serves
+    tensor-core dot, through the fp16 pure-torch ``na3d``. The slab Q/K/V projections run as one fused
+    kernel (JIT ``diffusion_triton`` on NVIDIA, ahead of time ``diffusion_hip`` on AMD), which also serves
     the 512-wide deterministic stages. The residual MLP of every ``FUSED_MLP_DIMS``-wide block runs as two
     fused kernels, and the diffusion blocks' attention output projection and stage-4 context inject run with
     their adds fused (``diffusion_triton`` JIT on NVIDIA with per-GPU launch configs, built ahead of time by
     ``diffusion_hip`` on AMD)."""
     backend = kernel_backend(device)
     if backend is KernelBackend.NVIDIA_PRE_SM80:
-        return DecoderKernels(na3d=_fp16_eager_na3d if has_fast_fp16(device) else _fp32_eager_na3d)
+        return DecoderKernels(na3d=_fp16_eager_na3d)
     if backend.is_amd:
         from jasna.models.ltx_vae import diffusion_hip, na_hip
 

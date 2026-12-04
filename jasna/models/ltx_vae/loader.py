@@ -25,7 +25,7 @@ from jasna.models.ltx_vae.video_encoder import (
     compile_video_encoder,
     encoder_head,
 )
-from jasna.tensor_utils import half_dtype, vae_decoder_dtype
+from jasna.tensor_utils import half_dtype
 
 _VAE_CLASS_NAME = "CausalDiffusionVAE"
 _DECODER_CLASS_NAME = "NADiffusionDecoder"
@@ -226,7 +226,7 @@ def _diffusion_block_count(tensors: Iterable[str]) -> int:
 
 
 def load_video_decoder(vae_path: Path, tuned_decoder_path: Path, device: torch.device) -> DiffusionVideoDecoder:
-    """Eval ``DiffusionVideoDecoder`` in ``vae_decoder_dtype(device)`` (fp16 before SM 8.0) with the
+    """Eval ``DiffusionVideoDecoder`` in ``half_dtype(device)`` (fp16 before SM 8.0) with the
     fine-tuned decoder tensors overlaid. A fine-tune that carries stage-5 diffusion blocks sets how many
     there are (a distilled decoder keeps fewer than the checkpoint), and replaces them all."""
     decoder, complete = None, False
@@ -242,7 +242,7 @@ def load_video_decoder(vae_path: Path, tuned_decoder_path: Path, device: torch.d
         state = decoder_state_dict(checkpoint)
         zero_tensors([state.pop(name) for name in list(state)
                       if name.startswith("diff_blocks.") and int(name.split(".")[1]) >= depth])
-        dtype = vae_decoder_dtype(device)
+        dtype = half_dtype(device)
         decoder = _build(lambda: DiffusionVideoDecoder(**kwargs), state, device, dtype)
         own = decoder.state_dict()
         unknown = sorted(set(tuned) - set(own))

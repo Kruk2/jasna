@@ -27,8 +27,7 @@ def _qkv(shape: tuple[int, ...]) -> list[torch.Tensor]:
     ]
 
 
-@pytest.mark.parametrize("kernel", [na_triton.na3d, T._fp16_eager_na3d, T._fp32_eager_na3d],
-                         ids=["triton", "fp16 eager", "fp32 eager"])
+@pytest.mark.parametrize("kernel", [na_triton.na3d, T._fp16_eager_na3d], ids=["triton", "fp16 eager"])
 @pytest.mark.parametrize("kernel_size", [(3, 5, 5), (11, 11, 11)])
 @pytest.mark.parametrize("query_w", [(0, 14), (5, 4)])
 def test_cuda_na3d_matches_the_eager_windows(kernel, kernel_size, query_w):
@@ -55,14 +54,9 @@ def test_the_triton_na3d_on_fp16_inputs_is_as_close_to_fp32_windows_as_on_bf16(k
     assert distance(torch.float16) <= distance(torch.bfloat16)
 
 
-@pytest.mark.parametrize("name, capability, kernel", [
-    ("NVIDIA GeForce RTX 2080 Ti", (7, 5), T._fp16_eager_na3d),
-    ("NVIDIA GeForce GTX 1660 Ti", (7, 5), T._fp32_eager_na3d),
-    ("NVIDIA GeForce RTX 3090", (8, 6), na_triton.na3d),
-])
-def test_gpus_without_triton_tensor_core_dots_use_an_eager_na3d(name, capability, kernel, cuda_capability, monkeypatch):
+@pytest.mark.parametrize("capability, kernel", [((7, 5), T._fp16_eager_na3d), ((8, 6), na_triton.na3d)])
+def test_gpus_without_triton_tensor_core_dots_use_the_fp16_eager_na3d(capability, kernel, cuda_capability):
     cuda_capability(capability)
-    monkeypatch.setattr(torch.cuda, "get_device_name", lambda device=None: name)
     assert T.decoder_kernels(torch.device("cuda")).na3d is kernel
 
 

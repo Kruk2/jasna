@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import torch
 
-from jasna.accelerator import KernelBackend, has_fast_fp16, has_triton, is_amd_device, kernel_backend
+from jasna.accelerator import KernelBackend, has_triton, is_amd_device, kernel_backend
 
 
 def pad_batch_with_last(x: torch.Tensor, *, batch_size: int) -> torch.Tensor:
@@ -28,14 +28,6 @@ def half_dtype(device: torch.device) -> torch.dtype:
     if device.type == "cuda" and torch.cuda.get_device_properties(device).major < 8:
         return torch.float16
     return torch.bfloat16
-
-
-def vae_decoder_dtype(device: torch.device) -> torch.dtype:
-    """The float the LTX VAE decoder computes in: fp32 on GPUs without tensor cores, else :func:`half_dtype`.
-    A GTX 1660 Ti decodes a 512 px window 2.2x faster in fp32; the decode tiles shrink to the same budget."""
-    if device.type == "cuda" and not has_fast_fp16(device):
-        return torch.float32
-    return half_dtype(device)
 
 
 def compiles(device: torch.device, dtype: torch.dtype) -> bool:
