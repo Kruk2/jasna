@@ -70,7 +70,7 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   | --- | ---: |
   | 標準画質（デフォルト） | 約 15 GB |
   | 高速モード | 約 9 GB |
-  | 基本画質・良好画質・高画質・最高画質（追加） | それぞれさらに約 13 GB |
+  | 基本画質・良好画質・高画質・最高画質・以前のモデル（追加） | それぞれさらに約 13 GB |
 
   Hugging Face に接続できない場合（中国など）は、自動で hf-mirror.com を
   使います。ダウンロードが止まったら、もう一度始めると続きから再開します。
@@ -101,20 +101,21 @@ Jasna を更新した場合は、最初からやり直す前に確認します�
 ### LTX を手動でダウンロードする
 
 Jasna でのダウンロードが何度も失敗する場合は、ブラウザで
-[huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.12.1)
-（または [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.12.1)）から
+[huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)
+（または [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.13.0)）から
 ファイルを取得してください。必要なのは選んだモデルのファイルと、その VAE ファイルです（基本画質は 4 ファイル、
 それ以外は 3 ファイル）。
-Jasna 0.11.3 以前では `main` ブランチを使ってください。
+Jasna 0.12 では `0.12.1` ブランチ、0.11.3 以前では `main` ブランチを使ってください。
 
 | 選んだモデル | ファイル |
 | --- | --- |
 | 基本画質 | `ltx-restore-alpha1-distill1-int8.safetensors.enc` |
 | 基本画質 + 高速モード | `ltx-restore-alpha1-distill1-nvfp4.safetensors.enc` |
-| 標準画質 | `ltx-restore-alpha1-distill2-int8.safetensors.enc` |
-| 標準画質 + 高速モード | `ltx-restore-alpha1-distill2-nvfp4.safetensors.enc` |
-| 良好画質 | `ltx-restore-alpha1-distill4-int8.safetensors.enc` |
-| 良好画質 + 高速モード | `ltx-restore-alpha1-distill4-nvfp4.safetensors.enc` |
+| 標準画質 | `ltx-restore-alpha2-distill2-int8.safetensors.enc` |
+| 標準画質 + 高速モード | `ltx-restore-alpha2-distill2-nvfp4.safetensors.enc` |
+| 良好画質 | `ltx-restore-alpha2-distill4-int8.safetensors.enc` |
+| 良好画質 + 高速モード | `ltx-restore-alpha2-distill4-nvfp4.safetensors.enc` |
+| 標準画質・良好画質 + 以前の LTX モデルを使う | 上の名前の `alpha2` を `alpha1` にしたもの |
 | 高画質 | `ltx-restore-alpha1-distill8-int8.safetensors.enc` |
 | 高画質 + 高速モード | `ltx-restore-alpha1-distill8-nvfp4.safetensors.enc` |
 | 最高画質 | `ltx-restore-alpha1-int8.safetensors.enc` |
@@ -140,6 +141,9 @@ LTX のジョブをもう一度始めると、ダウンロードの確認は出�
   CLI: `--restoration-model-name ltx-basic`（基本）、`ltx`（標準）、`ltx-4step`（良好）、`ltx-8step`（高画質）、`ltx-undistilled`（最高）。
 - **高速モード**（RTX 50 シリーズのみ）: LTX のステップが約 1.4 倍速く（動画全体では約 10 % 速く）、ディテールはわずかに
   減り、ダウンロードも小さくなります。CLI: `--ltx-fast`。
+- **以前の LTX モデルを使う**（**詳細**表示）: 標準画質と良好画質で Jasna 0.12 のモデルを使います。
+  以前の仕上がりが好みならオンにしてください。開始時に Jasna がダウンロードします。
+  CLI: `--ltx-previous-models`。
 - **大きなモザイクをより鮮明に**: 大きなモザイク（クローズアップ、4K）を
   より精細にします。ほとんどの動画に大きなモザイクがあるため、動画全体で最大約 3 倍時間がかかります。空き VRAM が約 9 GB
   必要で、12 GB のカードでも使えます（区間エディターの区間では 16 GB のカード）。足りない場合は通常

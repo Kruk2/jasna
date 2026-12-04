@@ -62,7 +62,7 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   | --- | ---: |
   | 标准画质（默认） | 约 15 GB |
   | 快速模式 | 约 9 GB |
-  | 基础、良好、高画质或顶级画质，额外 | 每个再加约 13 GB |
+  | 基础、良好、高画质、顶级画质或旧版模型，额外 | 每个再加约 13 GB |
 
   如果无法访问 Hugging Face（例如在中国），Jasna 会自动使用 hf-mirror.com。
   下载中断后再次开始，会从中断处继续。
@@ -86,19 +86,20 @@ LTX 任务和带区间的任务会边处理边保存进度。用 **Ⅱ** 暂停�
 ### 手动下载 LTX
 
 如果在 Jasna 里下载一直失败，可以用浏览器从
-[hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.12.1)
-（或 [huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.12.1)）
+[hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.13.0)
+（或 [huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)）
 下载。需要你所选模型的文件和它的 VAE 文件（基础画质共 4 个文件，其他画质共 3 个）。
-Jasna 0.11.3 或更早版本请使用 `main` 分支。
+Jasna 0.12 请使用 `0.12.1` 分支，0.11.3 或更早版本请使用 `main` 分支。
 
 | 你选的模型 | 文件 |
 | --- | --- |
 | 基础画质 | `ltx-restore-alpha1-distill1-int8.safetensors.enc` |
 | 基础画质 + 快速模式 | `ltx-restore-alpha1-distill1-nvfp4.safetensors.enc` |
-| 标准画质 | `ltx-restore-alpha1-distill2-int8.safetensors.enc` |
-| 标准画质 + 快速模式 | `ltx-restore-alpha1-distill2-nvfp4.safetensors.enc` |
-| 良好画质 | `ltx-restore-alpha1-distill4-int8.safetensors.enc` |
-| 良好画质 + 快速模式 | `ltx-restore-alpha1-distill4-nvfp4.safetensors.enc` |
+| 标准画质 | `ltx-restore-alpha2-distill2-int8.safetensors.enc` |
+| 标准画质 + 快速模式 | `ltx-restore-alpha2-distill2-nvfp4.safetensors.enc` |
+| 良好画质 | `ltx-restore-alpha2-distill4-int8.safetensors.enc` |
+| 良好画质 + 快速模式 | `ltx-restore-alpha2-distill4-nvfp4.safetensors.enc` |
+| 标准画质或良好画质 + 使用旧版 LTX 模型 | 把上面文件名里的 `alpha2` 换成 `alpha1` |
 | 高画质 | `ltx-restore-alpha1-distill8-int8.safetensors.enc` |
 | 高画质 + 快速模式 | `ltx-restore-alpha1-distill8-nvfp4.safetensors.enc` |
 | 顶级画质 | `ltx-restore-alpha1-int8.safetensors.enc` |
@@ -123,6 +124,8 @@ Jasna 0.11.3 或更早版本请使用 `main` 分支。
   CLI：`--restoration-model-name ltx-basic`（基础）、`ltx`（标准）、`ltx-4step`（良好）、`ltx-8step`（高画质）或 `ltx-undistilled`（顶级）。
 - **快速模式**（仅限 RTX 50 系列）：LTX 步骤快约 1.4 倍（整个视频快约 10 %），细节略少，下载更小。
   CLI：`--ltx-fast`。
+- **使用旧版 LTX 模型**（**高级**视图）：标准画质和良好画质改用 Jasna 0.12 的模型。
+  如果更喜欢以前的效果，请打开；开始时 Jasna 会下载它们。CLI：`--ltx-previous-models`。
 - **大马赛克更清晰**：大马赛克（特写、4K）细节更多。大多数视频都有大马赛克，整个视频可能慢到约 3 倍。
   需要约 9 GB 空闲显存，12 GB 显卡也能用（区间编辑器中的区间需要 16 GB 显卡）；否则 Jasna 会
   按普通方式修复它们。CLI：`--ltx-large-canvas`。

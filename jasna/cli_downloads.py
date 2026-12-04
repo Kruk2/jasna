@@ -29,6 +29,7 @@ def ensure_ltx_model(config: SessionConfig, segments) -> None:
         directory,
         config.ltx_model,
         fast=config.ltx_fast,
+        previous=config.ltx_previous_models,
         encoder=config.ltx_vae_encoder,
         decoder=config.ltx_vae_decoder,
     )

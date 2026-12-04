@@ -450,12 +450,17 @@ def _ltx_model_files(config: SessionConfig, device: "torch.device") -> "LtxModel
 
         logger.warning(LTX_TRIAL_NOTICE)
         return LtxModelFiles.placeholder(
-            config.ltx_model, fast=config.ltx_fast, encoder=config.ltx_vae_encoder, decoder=config.ltx_vae_decoder
+            config.ltx_model,
+            fast=config.ltx_fast,
+            previous=config.ltx_previous_models,
+            encoder=config.ltx_vae_encoder,
+            decoder=config.ltx_vae_decoder,
         )
     return LtxModelFiles.from_dir(
         config.model_path("ltx"),
         config.ltx_model,
         fast=config.ltx_fast,
+        previous=config.ltx_previous_models,
         encoder=config.ltx_vae_encoder,
         decoder=config.ltx_vae_decoder,
     )

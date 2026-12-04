@@ -118,6 +118,7 @@ _NON_DEFAULT_SETTINGS = AppSettings(
             ltx_seed=99,
             ltx_large_canvas=True,
             ltx_overlap=33,
+            ltx_previous_models=True,
             ltx_vae_encoder="full",
             ltx_vae_decoder="half",
             decode_backend="vali",
@@ -663,6 +664,17 @@ def test_simple_view_keeps_the_ltx_model_choice_and_hides_its_tuning(panel_facto
 
     panel.set_view("expert")
     assert _shown(_widget(panel, "ltx_seed").master)
+
+
+@pytest.mark.parametrize(("view", "shown"), [("simple", False), ("advanced", True), ("expert", True)])
+def test_previous_ltx_models_switch_is_an_advanced_row_kept_while_hidden(panel_factory, view, shown) -> None:
+    panel = panel_factory(True)
+    _apply(panel, replace(AppSettings(), restoration_model="ltx", ltx_previous_models=True))
+
+    panel.set_view(view)
+
+    assert _shown(_widget(panel, "ltx_previous_models").master) is shown
+    assert panel.get_settings().ltx_previous_models is True
 
 
 @pytest.mark.parametrize(

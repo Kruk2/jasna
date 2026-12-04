@@ -37,6 +37,29 @@ def test_every_model_choice_has_its_own_transformer_file():
     assert bundle_names("undistilled", fast=True)[1:] == bundle_names("distilled", fast=False)[1:]
 
 
+@pytest.mark.parametrize("model", model_files.LTX_MODELS)
+@pytest.mark.parametrize("fast", [False, True])
+def test_previous_models_swap_only_the_2_and_4_step_transformers(model, fast):
+    current = bundle_names(model, fast=fast)
+    previous = bundle_names(model, fast=fast, previous=True)
+
+    assert previous[1:] == current[1:]
+    assert (previous[0] != current[0]) is (model in ("distilled2", "distilled4"))
+    assert previous[0] in model_files.LTX_DOWNLOADS
+    placeholder = LtxModelFiles.placeholder(model, fast=fast, previous=True)
+    assert placeholder.transformer_name == previous[0]
+
+
+def test_previous_models_are_downloaded_only_when_chosen(tmp_path):
+    for name in bundle_names("distilled4", fast=False):
+        (tmp_path / name).touch()
+
+    assert model_files.missing_downloads(tmp_path, "distilled4", fast=False) == []
+    assert [f.name for f in model_files.missing_downloads(tmp_path, "distilled4", fast=False, previous=True)] == [
+        bundle_names("distilled4", fast=False, previous=True)[0] + ".enc"
+    ]
+
+
 def test_every_model_has_a_default_vae_and_a_choice_overrides_it():
     transformer = bundle_names("distilled1", fast=False)[0]
     assert set(model_files.DEFAULT_VAES) == set(model_files.LTX_MODELS)
@@ -309,6 +332,19 @@ def test_cli_offers_the_missing_model_only_when_ltx_runs(tmp_path, monkeypatch, 
     with pytest.raises(SystemExit, match="missing"):
         cli_downloads.ensure_ltx_model(ltx, None)
     assert "GB" in asked[0] and "ltx-restore-alpha1-distill8-int8" in asked[0]
+
+
+def test_cli_offers_the_previous_model_only_when_chosen(tmp_path, nvidia_vendor, download_prompt):
+    asked = download_prompt()
+    previous_name = bundle_names("distilled2", fast=False, previous=True)[0]
+    config = session_config(restoration_model_name="ltx", restoration_model_path=tmp_path, ltx_model="distilled2")
+
+    with pytest.raises(SystemExit, match="missing"):
+        cli_downloads.ensure_ltx_model(config, None)
+    with pytest.raises(SystemExit, match="missing"):
+        cli_downloads.ensure_ltx_model(replace(config, ltx_previous_models=True), None)
+
+    assert previous_name not in asked[0] and previous_name in asked[1]
 
 
 def test_cli_without_input_to_read_explains_the_download_instead_of_failing(tmp_path, nvidia_vendor, download_prompt):

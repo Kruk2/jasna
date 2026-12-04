@@ -75,6 +75,7 @@ def session_config(**overrides) -> SessionConfig:
         ltx_seed=0,
         ltx_fast=False,
         ltx_model="distilled",
+        ltx_previous_models=False,
         ltx_vae_encoder="auto",
         ltx_vae_decoder="auto",
         ltx_trial=False,

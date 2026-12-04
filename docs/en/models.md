@@ -71,7 +71,7 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   | --- | ---: |
   | Standard Quality (default) | about 15 GB |
   | Fast mode | about 9 GB |
-  | Basic, Good, High or Top Quality, on top | about 13 GB more each |
+  | Basic, Good, High or Top Quality, or a previous model, on top | about 13 GB more each |
 
   If Hugging Face can't be reached (for example in China), Jasna uses
   hf-mirror.com automatically. If the download stops, start it again: it
@@ -102,9 +102,9 @@ BasicVSR++ jobs without ranges do not resume.
 ### Downloading LTX yourself
 
 If the download in Jasna keeps failing, get the files in your browser from
-[huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.12.1)
-(or [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.12.1)).
-For Jasna 0.11.3 or older, use the `main` branch instead.
+[huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)
+(or [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.13.0)).
+For Jasna 0.12, use the `0.12.1` branch; for 0.11.3 or older, the `main` branch.
 You need the file of the model you picked plus its VAE files (4 files for Basic Quality, 3 for the
 others).
 
@@ -112,10 +112,11 @@ others).
 | --- | --- |
 | Basic Quality | `ltx-restore-alpha1-distill1-int8.safetensors.enc` |
 | Basic Quality + Fast mode | `ltx-restore-alpha1-distill1-nvfp4.safetensors.enc` |
-| Standard Quality | `ltx-restore-alpha1-distill2-int8.safetensors.enc` |
-| Standard Quality + Fast mode | `ltx-restore-alpha1-distill2-nvfp4.safetensors.enc` |
-| Good Quality | `ltx-restore-alpha1-distill4-int8.safetensors.enc` |
-| Good Quality + Fast mode | `ltx-restore-alpha1-distill4-nvfp4.safetensors.enc` |
+| Standard Quality | `ltx-restore-alpha2-distill2-int8.safetensors.enc` |
+| Standard Quality + Fast mode | `ltx-restore-alpha2-distill2-nvfp4.safetensors.enc` |
+| Good Quality | `ltx-restore-alpha2-distill4-int8.safetensors.enc` |
+| Good Quality + Fast mode | `ltx-restore-alpha2-distill4-nvfp4.safetensors.enc` |
+| Standard or Good Quality + Use previous LTX models | the same name with `alpha1` instead of `alpha2` |
 | High Quality | `ltx-restore-alpha1-distill8-int8.safetensors.enc` |
 | High Quality + Fast mode | `ltx-restore-alpha1-distill8-nvfp4.safetensors.enc` |
 | Top Quality | `ltx-restore-alpha1-int8.safetensors.enc` |
@@ -142,6 +143,9 @@ including `.enc`. Start the LTX job again; Jasna will not ask to download.
   `ltx-4step` (Good), `ltx-8step` (High) or `ltx-undistilled` (Top).
 - **Fast mode** (RTX 50-series only): the LTX step is about 1.4x faster (a whole video about 10 % faster), slightly less detail,
   smaller download. CLI: `--ltx-fast`.
+- **Use previous LTX models** (**Advanced** view): Standard and Good Quality use their models from
+  Jasna 0.12. Turn it on if you prefer the old look; Jasna downloads them when you start. CLI:
+  `--ltx-previous-models`.
 - **Sharper large mosaics**: more detail on big mosaics (close-ups, 4K).
   Most videos have some, so a whole video can take up to about 3x longer. Needs about 9 GB of free VRAM, so 12 GB cards can use it (16 GB cards for
   Segment Editor ranges); otherwise Jasna restores them normally. CLI:

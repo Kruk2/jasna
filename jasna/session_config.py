@@ -124,6 +124,8 @@ class SessionConfig:
     ltx_seed: int
     ltx_fast: bool
     ltx_model: LtxModelName
+    ltx_previous_models: bool
+    """The 2- and 4-step models' previous release instead of the current one."""
     ltx_vae_encoder: LtxVaeName
     ltx_vae_decoder: LtxVaeName
     ltx_trial: bool

@@ -72,6 +72,10 @@ CLI_HELP: dict[str, str] = {
         "ltx: about 1.4x faster, slightly less detail. RTX 50-series (Blackwell) only; needs the "
         "fast model file. (default: %(default)s)"
     ),
+    "ltx_previous_models": (
+        "ltx, ltx-4step: use the 2-step and 4-step models from Jasna 0.12 instead of the current ones, "
+        "if you prefer their look. (default: %(default)s)"
+    ),
     "ltx_trial": (
         "ltx: test the speed without the model files. Output is not restored. "
         "(default: %(default)s)"

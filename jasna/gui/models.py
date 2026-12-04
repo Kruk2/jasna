@@ -193,6 +193,7 @@ class AppSettings:
     ltx_model: str = LTX_DEFAULT_MODEL  # distilled1, distilled2, distilled4, distilled, undistilled
     ltx_seed: int = LTX_DEFAULT_SEED
     ltx_fast: bool = False
+    ltx_previous_models: bool = False
     ltx_large_canvas: bool = False
     ltx_overlap: int = LTX_DEFAULT_OVERLAP
     ltx_trial: bool = False

@@ -27,8 +27,8 @@ def model_key(restoration_model: str, ltx_model: str) -> str:
 
 @dataclass(frozen=True)
 class LtxInstallState:
-    """The files each (model, fast) variant still needs with the chosen VAE, and whether they can
-    be downloaded."""
+    """The files each (model, fast) variant still needs with the chosen VAE and model release, and
+    whether they can be downloaded."""
 
     missing: Mapping[Variant, tuple[DownloadableFile, ...]]
     downloadable: bool
@@ -40,12 +40,16 @@ class LtxInstallState:
         return self.downloadable or self.installed(model, fast)
 
 
-def read_install_state(directory: Path, encoder: LtxVaeName, decoder: LtxVaeName) -> LtxInstallState:
+def read_install_state(
+    directory: Path, encoder: LtxVaeName, decoder: LtxVaeName, previous: bool
+) -> LtxInstallState:
     variants = [(model, fast) for model in LTX_MODELS for fast in (False, True)]
     return LtxInstallState(
         {
             (model, fast): tuple(
-                model_files.missing_downloads(directory, model, fast=fast, encoder=encoder, decoder=decoder)
+                model_files.missing_downloads(
+                    directory, model, fast=fast, previous=previous, encoder=encoder, decoder=decoder
+                )
             )
             for model, fast in variants
         },
@@ -91,17 +95,19 @@ def license_blocked() -> bool:
 
 
 def license_missing(
-    directory: Path, model: LtxModelName, fast: bool, encoder: LtxVaeName, decoder: LtxVaeName
+    directory: Path, model: LtxModelName, fast: bool, previous: bool, encoder: LtxVaeName, decoder: LtxVaeName
 ) -> bool:
     """Whether the installed ``model`` needs a license this PC lacks. Verifies the stored
     license only; reads no model data."""
     if not protection_available():
-        names = model_files.bundle_names(model, fast=fast, encoder=encoder, decoder=decoder)
+        names = model_files.bundle_names(model, fast=fast, previous=previous, encoder=encoder, decoder=decoder)
         return not all((directory / name).is_file() for name in names)
     from jasna.protection import ProtectionError
 
     try:
-        if model_files.needs_license(directory, model, fast=fast, encoder=encoder, decoder=decoder):
+        if model_files.needs_license(
+            directory, model, fast=fast, previous=previous, encoder=encoder, decoder=decoder
+        ):
             if not read_license_info()[0]:
                 return True
             from jasna.protection.protected_tensors import check_saved_ltx_license
@@ -120,19 +126,19 @@ class LtxModels:
         self.directory = directory
         self._main_thread = main_thread
         self._on_change = on_change
-        self._vaes: tuple[LtxVaeName, LtxVaeName] = ("auto", "auto")
-        self.state = read_install_state(directory, *self._vaes)
+        self._file_choice: tuple[LtxVaeName, LtxVaeName, bool] = ("auto", "auto", False)
+        self.state = read_install_state(directory, *self._file_choice)
         self.percent: int | None = None
 
     @property
     def downloading(self) -> bool:
         return self.percent is not None
 
-    def set_vaes(self, encoder: LtxVaeName, decoder: LtxVaeName) -> None:
-        """Check the files of this VAE choice from now on."""
-        if (encoder, decoder) != self._vaes:
-            self._vaes = (encoder, decoder)
-            self.state = read_install_state(self.directory, encoder, decoder)
+    def set_file_choice(self, encoder: LtxVaeName, decoder: LtxVaeName, previous: bool) -> None:
+        """Check the files of this VAE choice and model release from now on."""
+        if (encoder, decoder, previous) != self._file_choice:
+            self._file_choice = (encoder, decoder, previous)
+            self.state = read_install_state(self.directory, encoder, decoder, previous)
 
     def ensure(self, model: LtxModelName, fast: bool, *, on_ready: Callable[[], None]) -> bool:
         """True when the variant is installed, or the user agreed to download it and the
@@ -177,7 +183,7 @@ class LtxModels:
         from tkinter import messagebox
 
         self.percent = None
-        self.state = read_install_state(self.directory, *self._vaes)
+        self.state = read_install_state(self.directory, *self._file_choice)
         self._on_change()
         if error:
             messagebox.showerror(t("ltx_download_title"), t("ltx_download_failed", message=error))

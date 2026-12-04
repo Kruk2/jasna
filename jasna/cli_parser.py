@@ -164,6 +164,12 @@ def build_parser() -> argparse.ArgumentParser:
         help=CLI_HELP["ltx_fast"],
     )
     restoration.add_argument(
+        "--ltx-previous-models",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help=CLI_HELP["ltx_previous_models"],
+    )
+    restoration.add_argument(
         "--ltx-trial",
         default=False,
         action=argparse.BooleanOptionalAction,
@@ -594,7 +600,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 LTX_ONLY_ARG_DESTS = (
     "ltx_fast", "ltx_large_canvas", "ltx_overlap", "ltx_vae_encoder", "ltx_vae_decoder", "ltx_seed", "ltx_trial",
-    "ltx_auto_split",
+    "ltx_auto_split", "ltx_previous_models",
 )
 
 BASICVSRPP_ONLY_ARG_DESTS = ("compile_basicvsrpp",)

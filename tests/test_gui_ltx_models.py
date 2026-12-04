@@ -59,14 +59,14 @@ def test_every_model_choice_has_a_name_and_a_tooltip(restoration_model, ltx_mode
 
 def test_availability_without_downloads(tmp_path) -> None:
     _install(tmp_path, "distilled", fast=False)
-    state = read_install_state(tmp_path, "auto", "auto")
+    state = read_install_state(tmp_path, "auto", "auto", False)
 
     assert not state.downloadable
     assert state.installed("distilled", False) and not state.installed("distilled", True)
     assert card_unavailable_reason(NVIDIA) is None
     assert card_unavailable_reason(AMD) is None
     assert card_unavailable_reason(CPU) == "model_ltx_needs_nvidia"
-    assert not trial_only(state) and trial_only(read_install_state(tmp_path / "empty", "auto", "auto"))
+    assert not trial_only(state) and trial_only(read_install_state(tmp_path / "empty", "auto", "auto", False))
     assert run_unavailable_reason(state, "undistilled", False, NVIDIA, trial=False) == "model_ltx_not_installed"
     assert run_unavailable_reason(state, "undistilled", False, NVIDIA, trial=True) is None
     assert run_unavailable_reason(state, "distilled", False, None, trial=False) is None
@@ -78,7 +78,7 @@ def test_ltx_is_unavailable_on_an_old_linux_kernel(tmp_path, monkeypatch) -> Non
     from jasna import system_requirements
 
     _install(tmp_path, "distilled", fast=False)
-    state = read_install_state(tmp_path, "auto", "auto")
+    state = read_install_state(tmp_path, "auto", "auto", False)
     monkeypatch.setattr(system_requirements, "old_linux_kernel_for_ltx", lambda: "5.4.0-216-generic")
 
     assert card_unavailable_reason(NVIDIA) == "model_ltx_needs_newer_linux"
@@ -88,7 +88,7 @@ def test_ltx_is_unavailable_on_an_old_linux_kernel(tmp_path, monkeypatch) -> Non
 
 
 def test_availability_with_downloads(tmp_path, downloadable) -> None:
-    state = read_install_state(tmp_path, "auto", "auto")
+    state = read_install_state(tmp_path, "auto", "auto", False)
 
     assert state.downloadable
     assert not trial_only(state)
@@ -96,7 +96,7 @@ def test_availability_with_downloads(tmp_path, downloadable) -> None:
 
 
 def test_amd_uses_normal_licensed_model_downloads(tmp_path, downloadable) -> None:
-    state = read_install_state(tmp_path, "auto", "auto")
+    state = read_install_state(tmp_path, "auto", "auto", False)
     assert not trial_only(state)
     assert state.usable("distilled2", False)
     assert run_unavailable_reason(state, "distilled2", False, AMD, trial=False) == "model_ltx_not_downloaded"
@@ -106,12 +106,23 @@ def test_vae_choice_decides_which_files_a_model_needs(tmp_path) -> None:
     _install(tmp_path, "distilled1", fast=False)
     models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
     assert models.state.installed("distilled1", False)
-    assert not ltx_models_module.license_missing(tmp_path, "distilled1", False, "auto", "auto")
+    assert not ltx_models_module.license_missing(tmp_path, "distilled1", False, False, "auto", "auto")
 
-    models.set_vaes("full", "full")
+    models.set_file_choice("full", "full", False)
 
     assert [file.name for file in models.state.missing[("distilled1", False)]] == ["vae-decoder-full.safetensors.enc"]
-    assert ltx_models_module.license_missing(tmp_path, "distilled1", False, "full", "full")
+    assert ltx_models_module.license_missing(tmp_path, "distilled1", False, False, "full", "full")
+
+
+def test_previous_models_choice_decides_which_transformer_is_needed(tmp_path) -> None:
+    _install(tmp_path, "distilled2", fast=False)
+    models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
+
+    models.set_file_choice("auto", "auto", True)
+
+    assert [file.name for file in models.state.missing[("distilled2", False)]] == [
+        bundle_names("distilled2", fast=False, previous=True)[0] + ".enc"
+    ]
 
 
 def _answer(monkeypatch, yes: bool) -> list[str]:
@@ -487,7 +498,7 @@ def test_license_missing_only_for_encrypted_models(tmp_path, monkeypatch, downlo
 
     directory = tmp_path / "ltx"
     _install(directory, "distilled", fast=False)
-    assert not ltx_models_module.license_missing(directory, "distilled", False, "auto", "auto")
+    assert not ltx_models_module.license_missing(directory, "distilled", False, False, "auto", "auto")
 
     def refuse(*_args, **_kwargs):
         raise LicenseError("No license found.")
@@ -495,7 +506,7 @@ def test_license_missing_only_for_encrypted_models(tmp_path, monkeypatch, downlo
     monkeypatch.setattr(model_files, "needs_license", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(ltx_models_module, "read_license_info", lambda: (True, True))
     monkeypatch.setattr("jasna.protection.protected_tensors.check_saved_ltx_license", refuse)
-    assert ltx_models_module.license_missing(directory, "distilled", False, "auto", "auto")
+    assert ltx_models_module.license_missing(directory, "distilled", False, False, "auto", "auto")
 
 
 def test_the_progress_stage_is_marked_as_a_trial(tk_root) -> None:
