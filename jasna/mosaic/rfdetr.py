@@ -159,7 +159,8 @@ class RfDetrMosaicDetectionModel:
         return (x - mean) / std
 
     def _infer(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
-        if self.dynamic_batch:
+        # Short batches are padded too: AMD's MIOpen tuning holds only the full batch size.
+        if x.shape[0] == self.batch_size:
             return self.runner.infer({self._input_name: x})
 
         output_parts: dict[str, list[torch.Tensor]] = {

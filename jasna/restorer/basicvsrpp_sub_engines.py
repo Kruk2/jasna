@@ -20,6 +20,7 @@ from jasna.engine_paths import (
     get_basicvsrpp_sub_engine_paths,
 )
 from jasna.restorer.basicvsrpp_fused_body import FusedPropagateBody, has_fused_body_kernels
+from jasna.tensor_utils import pad_batch_with_last
 from jasna.trt.torch_tensorrt_export import (
     compile_and_save_torchtrt_dynamo,
     get_workspace_size_bytes,
@@ -35,6 +36,19 @@ EAGER_UPSAMPLE_BATCH = 8
 PREPROCESS_MIN_BATCH = 3
 
 _CUDAGRAPHS_ENV = "JASNA_TRT_CUDAGRAPHS"
+
+
+def padded_batch_size(frames: int, max_batch: int) -> int:
+    """The power of two that holds ``frames``, capped at ``max_batch``.
+
+    MIOpen tunes every conv per batch size, so the per-frame stages run only these few sizes,
+    which the shipped MIOpen tuning covers; any other size would start a kernel search mid-job.
+    """
+    return min(1 << (frames - 1).bit_length(), max_batch)
+
+
+def preprocess_batch_size(frames: int) -> int:
+    return padded_batch_size(max(frames, PREPROCESS_MIN_BATCH), PREPROCESS_BATCH)
 
 
 def _loop_body_cudagraphs_enabled() -> bool:
@@ -636,8 +650,10 @@ class BasicVSRPlusPlusNetSplit(nn.Module):
             if len(hr_list) < self._upsample_batch and i < t - 1:
                 continue
             stop = i + 1
+            frames = len(hr_list)
+            batch = pad_batch_with_last(torch.cat(hr_list, dim=0), batch_size=padded_batch_size(frames, self._upsample_batch))
             torch.add(
-                self._upsample_engine(torch.cat(hr_list, dim=0)),
+                self._upsample_engine(batch)[:frames],
                 lqs_flat[start:stop],
                 out=out_batch[start:stop],
             )
@@ -649,33 +665,30 @@ class BasicVSRPlusPlusNetSplit(nn.Module):
     def _preprocess(
         self, lqs_flat: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Run the preprocess engine in PREPROCESS_BATCH-sized batches.
+        """Run the preprocess engine on chunks of at most PREPROCESS_BATCH frames.
 
-        SPyNet consumes consecutive frame pairs, so successive batches overlap
-        by one frame: batch [a, b) yields the flows for pairs a..b-2, and the
-        pair (b-1, b) comes from the next batch's first pair. Every batch keeps
-        at least ``PREPROCESS_MIN_BATCH`` frames, the engine profile minimum.
+        SPyNet consumes consecutive frame pairs, so successive chunks overlap
+        by one frame: chunk [a, b) yields the flows for pairs a..b-2, and the
+        pair (b-1, b) comes from the next chunk's first pair. Each chunk is
+        padded with its last frame to a ``preprocess_batch_size``; every output
+        is per frame or per pair, so padding leaves the real frames' outputs alone.
         """
         n = lqs_flat.size(0)
-        if n <= PREPROCESS_BATCH:
-            return self._preprocess_engine(lqs_flat)
-
         feats_parts: list[torch.Tensor] = []
         forward_parts: list[torch.Tensor] = []
         backward_parts: list[torch.Tensor] = []
         start = 0
-        covered = 0
         while True:
             stop = min(start + PREPROCESS_BATCH, n)
-            feats, flows_fwd, flows_bwd = self._preprocess_engine(lqs_flat[start:stop])
-            first_new_pair = max(covered - 1, start) - start
-            feats_parts.append(feats[covered - start : stop - start])
-            forward_parts.append(flows_fwd[first_new_pair:])
-            backward_parts.append(flows_bwd[first_new_pair:])
-            covered = stop
-            if stop >= n:
+            frames = stop - start
+            chunk = pad_batch_with_last(lqs_flat[start:stop], batch_size=preprocess_batch_size(frames))
+            feats, flows_fwd, flows_bwd = self._preprocess_engine(chunk)
+            feats_parts.append(feats[min(start, 1) : frames])
+            forward_parts.append(flows_fwd[: frames - 1])
+            backward_parts.append(flows_bwd[: frames - 1])
+            if stop == n:
                 break
-            start = min(stop - 1, n - PREPROCESS_MIN_BATCH)
+            start = stop - 1
 
         return (
             torch.cat(feats_parts),
@@ -686,20 +699,8 @@ class BasicVSRPlusPlusNetSplit(nn.Module):
     def forward(self, lqs: torch.Tensor) -> torch.Tensor:
         n, t, c, h, w = lqs.size()
 
-        lqs_flat = lqs.view(-1, c, h, w)
-        padded = t < PREPROCESS_MIN_BATCH
-        if padded:
-            pad_count = PREPROCESS_MIN_BATCH - t
-            lqs_flat = torch.cat(
-                [lqs_flat, lqs_flat[-1:].expand(pad_count, -1, -1, -1)], dim=0,
-            )
-
-        feats_, flows_fwd, flows_bwd = self._preprocess(lqs_flat)
+        feats_, flows_fwd, flows_bwd = self._preprocess(lqs.view(-1, c, h, w))
         h_f, w_f = feats_.shape[2:]
-
-        feats_ = feats_[:t]
-        flows_fwd = flows_fwd[:t - 1] if t > 1 else flows_fwd[:0]
-        flows_bwd = flows_bwd[:t - 1] if t > 1 else flows_bwd[:0]
 
         feats_ = feats_.view(n, t, -1, h_f, w_f)
 

@@ -186,19 +186,26 @@ class TestRfDetrCall:
         assert outputs["pred_boxes"][:, 0, 0].tolist() == [1, 1, 2, 2, 3]
         assert mock_runner.infer.call_count == 3
 
-    def test_dynamic_batch_model_does_not_pad(self):
+    def test_dynamic_batch_model_pads_a_short_batch_and_returns_only_its_frames(self):
         model, mock_runner = _build_rfdetr_model()
-        mock_runner.infer.return_value = {
-            "pred_boxes": torch.zeros(1, 1, 4),
-            "pred_logits": torch.full((1, 1, 1), -10.0),
-            "pred_masks": torch.zeros(1, 1, 8, 8),
-        }
+        fed_batches = []
+
+        def infer(inputs):
+            batch = next(iter(inputs.values()))
+            fed_batches.append(batch.shape[0])
+            return {
+                "pred_boxes": torch.zeros(batch.shape[0], 1, 4),
+                "pred_logits": torch.full((batch.shape[0], 1, 1), -10.0),
+                "pred_masks": torch.zeros(batch.shape[0], 1, 8, 8),
+            }
+
+        mock_runner.infer.side_effect = infer
         frames = torch.randint(0, 256, (1, 3, 32, 32), dtype=torch.uint8)
 
-        model(frames, target_hw=(32, 32))
+        detections = model(frames, target_hw=(32, 32))
 
-        fed = next(iter(mock_runner.infer.call_args.args[0].values()))
-        assert fed.shape[0] == 1
+        assert fed_batches == [model.batch_size]
+        assert len(detections.boxes_xyxy) == 1
 
 
 class _BrightnessRunner:

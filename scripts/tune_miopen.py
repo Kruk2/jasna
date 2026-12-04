@@ -1,21 +1,23 @@
-"""Tune MIOpen exhaustively for the LTX VAE encoder and the whole-video upscalers on this AMD GPU and
-store the results in Jasna.
+"""Tune MIOpen exhaustively for the LTX VAE encoder, the whole-video upscalers, BasicVSR++ and RF-DETR on
+this AMD GPU and store the results in Jasna.
 
 MIOpen keys its tuning by conv shape and memory layout, so the encoder runs as both kernel paths do in
 production: the prebuilt path of the releases (eager, NCDHW tail) and the Triton path of Linux source
 installs (compiled, channels-last). Every encoder size (full, half, max) runs at both canvases (512, 768),
 with placeholder weights: tuning depends on shapes only. The upscalers (SPAN, RealPLKSR) run every
-input size their passes see for common sources (480p to 1080p) at each output height. Each run happens in
+input size their passes see for common sources (480p to 1080p) at each output height. BasicVSR++ runs every
+clip length up to one preprocess chunk, which covers every batch size it pads to; each RF-DETR model whose
+weights are in ``model_weights`` runs one batch of the default AMD size. Each run happens in
 its own process with an empty MIOpen user database and ``MIOPEN_FIND_ENFORCE=SEARCH``; the solvers it
 settles on are merged into ``jasna/media/miopen/<arch>.HIP.fdb.txt`` and ``<arch>.db.txt``, so a user's
 first job skips MIOpen's own search. Takes 30-60 minutes.
 
-``--runs prebuilt upscale`` skips the Triton encoder path (Windows needs a Visual Studio build
+``--runs prebuilt upscale basicvsrpp rfdetr`` skips the Triton encoder path (Windows needs a Visual Studio build
 environment for it). ``--install`` instead merges the committed results into the MIOpen databases of the
 installed ROCm (``jasna.miopen_tuning.install``), as release builds do.
 
 Usage (an otherwise idle AMD GPU):
-    python scripts/tune_miopen.py [--runs prebuilt upscale]
+    python scripts/tune_miopen.py [--runs prebuilt upscale basicvsrpp rfdetr]
     python scripts/tune_miopen.py --install
 """
 
@@ -36,7 +38,7 @@ from jasna.miopen_tuning import DATABASE_SUFFIXES, TUNED_DIR, install, merged, r
 CANVASES = (512, 768)
 ENCODERS = ("full", "half", "max")
 BACKENDS = ("prebuilt", "triton")
-RUNS = (*BACKENDS, "upscale")
+RUNS = (*BACKENDS, "upscale", "basicvsrpp", "rfdetr")
 UPSCALE_SOURCES = ((1920, 1080), (1280, 720), (960, 540), (854, 480))
 USER_DATABASE_SUFFIXES = {".HIP.fdb.txt": ".ufdb.txt", ".db.txt": ".udb.txt"}
 
@@ -100,6 +102,50 @@ def run_upscalers() -> None:
         torch.cuda.empty_cache()
 
 
+def run_basicvsrpp() -> None:
+    """Clip lengths 1 to PREPROCESS_BATCH through the production restorer: longer clips reuse their batch sizes."""
+    accelerator.configure_rocm_process_env()
+    from jasna.engine_paths import default_restoration_model_path
+    from jasna.restorer.basicvsrpp_mosaic_restorer import BasicvsrppMosaicRestorer
+    from jasna.restorer.basicvsrpp_sub_engines import INPUT_SIZE, PREPROCESS_BATCH
+
+    device = torch.device("cuda")
+    restorer = BasicvsrppMosaicRestorer(
+        str(default_restoration_model_path("basicvsrpp")), device, PREPROCESS_BATCH, use_tensorrt=False, fp16=True,
+    )
+    frame = torch.randint(0, 256, (3, INPUT_SIZE, INPUT_SIZE), dtype=torch.uint8, device=device)
+    for clip_length in range(1, PREPROCESS_BATCH + 1):
+        restorer.raw_process([frame] * clip_length)
+    torch.cuda.synchronize()
+    print(f"  BasicVSR++ clips of 1-{PREPROCESS_BATCH} frames: tuned", flush=True)
+
+
+def run_rfdetr() -> None:
+    """One full batch through every RF-DETR model present, as AMD detection runs it."""
+    accelerator.configure_rocm_process_env()
+    from jasna.mosaic.detection_registry import (
+        build_detection_model,
+        default_detection_batch_size,
+        discover_available_detection_models,
+        is_rfdetr_model,
+        recommended_score_threshold,
+        require_detection_model_weights,
+    )
+
+    device = torch.device("cuda")
+    batch_size = default_detection_batch_size(device)
+    frames = torch.randint(0, 256, (batch_size, 3, 1080, 1920), dtype=torch.uint8, device=device)
+    for name in filter(is_rfdetr_model, discover_available_detection_models()):
+        model = build_detection_model(
+            name, require_detection_model_weights(name), batch_size=batch_size, device=device,
+            score_threshold=recommended_score_threshold(name), fp16=True,
+        )
+        model(frames, target_hw=(1080, 1920))
+        torch.cuda.synchronize()
+        model.close()
+        print(f"  {name} at batch {batch_size}: tuned", flush=True)
+
+
 def tuned_entries(user_db: Path, user_suffix: str) -> dict[str, str]:
     entries = {}
     for path in sorted(user_db.glob(f"*{user_suffix}")):
@@ -135,6 +181,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.run == "upscale":
         run_upscalers()
+    elif args.run == "basicvsrpp":
+        run_basicvsrpp()
+    elif args.run == "rfdetr":
+        run_rfdetr()
     elif args.run:
         run_encoders(args.run)
     elif args.install:

@@ -9,6 +9,7 @@ import torch.nn as nn
 from jasna.models.basicvsrpp.mmagic.basicvsr_plusplus_net import BasicVSRPlusPlusNet
 from jasna.restorer.basicvsrpp_sub_engines import (
     EAGER_UPSAMPLE_BATCH,
+    PREPROCESS_BATCH,
     PREPROCESS_MIN_BATCH,
     UPSAMPLE_BATCH,
     BasicVSRPlusPlusNetSplit,
@@ -16,6 +17,7 @@ from jasna.restorer.basicvsrpp_sub_engines import (
     _loop_body_cudagraphs_enabled,
     create_eager_split_forward,
     load_sub_engines,
+    padded_batch_size,
 )
 from jasna.engine_paths import (
     all_basicvsrpp_sub_engines_exist as all_sub_engines_exist,
@@ -119,62 +121,66 @@ def test_split_forward_matches_pytorch_forward(T: int) -> None:
         f"T={T} max diff: {(ref - out).abs().max().item()}"
 
 
-def test_upsample_runs_in_fixed_size_batches() -> None:
-    """The upsample stage is per-frame, so it is called in UPSAMPLE_BATCH-sized
-    batches; a b180 TensorRT engine would reserve ~3.2 GB more scratch than b30
-    for the same work."""
+def test_upsample_runs_in_padded_fixed_size_batches() -> None:
+    """The upsample stage is per-frame, so it runs in UPSAMPLE_BATCH-sized batches
+    (a b180 TensorRT engine would reserve ~3.2 GB more scratch than b30) and the
+    last batch is padded to a power of two; padded frames never reach the output."""
 
     batch_sizes: list[int] = []
 
-    class _RecordingUpsample(nn.Module):
+    class _FrameIndexUpsample(nn.Module):
         def forward(self, x: torch.Tensor) -> torch.Tensor:
             batch_sizes.append(x.shape[0])
-            return torch.zeros(x.shape[0], 3, 8, 8)
+            return x[:, :1, :1, :1].expand(-1, 3, 8, 8)
 
-    split = _split(upsample=_RecordingUpsample())
+    split = _split(upsample=_FrameIndexUpsample())
 
     t = 2 * UPSAMPLE_BATCH + 11
-    lqs = torch.randn(1, t, 3, 8, 8)
+    lqs = torch.zeros(1, t, 3, 8, 8)
     feats = {
-        "spatial": [torch.randn(1, 4, 2, 2) for _ in range(t)],
+        "spatial": [torch.full((1, 4, 2, 2), float(i)) for i in range(t)],
         "forward_1": [torch.randn(1, 4, 2, 2) for _ in range(t)],
     }
 
     out = split.upsample(lqs, feats)
 
-    assert batch_sizes == [UPSAMPLE_BATCH, UPSAMPLE_BATCH, 11]
-    assert out.shape == lqs.shape
-    assert torch.equal(out, lqs)
+    assert batch_sizes == [UPSAMPLE_BATCH, UPSAMPLE_BATCH, 16]
+    assert torch.equal(out[0, :, 0, 0, 0], torch.arange(t, dtype=torch.float32))
 
 
-def test_preprocess_runs_in_overlapping_batches() -> None:
-    """Batches overlap by one frame so every consecutive pair still gets a flow,
-    and each batch stays at the engine's minimum size."""
-    from jasna.restorer.basicvsrpp_sub_engines import PREPROCESS_BATCH
+@pytest.mark.parametrize(
+    ("frames", "max_batch", "expected"),
+    [(1, 8, 1), (2, 8, 2), (3, 8, 4), (5, 8, 8), (8, 8, 8), (9, 30, 16), (17, 30, 30)],
+)
+def test_padded_batch_size_rounds_up_to_a_power_of_two_within_the_maximum(frames, max_batch, expected) -> None:
+    assert padded_batch_size(frames, max_batch) == expected
 
-    calls: list[tuple[int, int]] = []
 
-    class _RecordingPreprocess(nn.Module):
+def test_preprocess_covers_every_clip_length_with_a_few_padded_batch_sizes() -> None:
+    """Chunks overlap by one frame so every consecutive pair still gets a flow;
+    each chunk is padded so all clip lengths share a handful of batch sizes,
+    none below the engine's minimum, and padded frames never reach the output."""
+    batch_sizes: set[int] = set()
+
+    class _FrameIndexPreprocess(nn.Module):
         def forward(self, x: torch.Tensor):
-            n = int(x[0, 0, 0, 0].item())
-            calls.append((n, x.shape[0]))
-            frames = torch.arange(n, n + x.shape[0], dtype=torch.float32)
+            batch_sizes.add(x.shape[0])
+            frames = x[:, 0, 0, 0]
             feats = frames.view(-1, 1, 1, 1)
             flows = frames[:-1].view(-1, 1, 1, 1)
             return feats, flows, flows.clone()
 
-    split = _split(preprocess=_RecordingPreprocess())
+    split = _split(preprocess=_FrameIndexPreprocess())
 
-    t = 2 * PREPROCESS_BATCH + 1
-    lqs_flat = torch.arange(t, dtype=torch.float32).view(t, 1, 1, 1).expand(t, 3, 1, 1)
+    for t in range(1, 3 * PREPROCESS_BATCH + 2):
+        lqs_flat = torch.arange(t, dtype=torch.float32).view(t, 1, 1, 1).expand(t, 3, 1, 1)
+        feats, flows_fwd, flows_bwd = split._preprocess(lqs_flat)
+        assert torch.equal(feats.flatten(), torch.arange(t, dtype=torch.float32)), t
+        assert torch.equal(flows_fwd.flatten(), torch.arange(t - 1, dtype=torch.float32)), t
+        assert torch.equal(flows_bwd, flows_fwd)
 
-    feats, flows_fwd, flows_bwd = split._preprocess(lqs_flat)
-
-    assert [start for start, _ in calls] == [0, PREPROCESS_BATCH - 1, t - 3]
-    assert all(size >= PREPROCESS_MIN_BATCH for _, size in calls)
-    assert torch.equal(feats.flatten(), torch.arange(t, dtype=torch.float32))
-    assert torch.equal(flows_fwd.flatten(), torch.arange(t - 1, dtype=torch.float32))
-    assert torch.equal(flows_bwd, flows_fwd)
+    assert len(batch_sizes) <= 5
+    assert min(batch_sizes) >= PREPROCESS_MIN_BATCH
 
 
 def test_eager_split_forward_never_touches_torch_tensorrt(monkeypatch: pytest.MonkeyPatch) -> None:
