@@ -39,6 +39,22 @@ def test_raw_process_feeds_the_model_one_contiguous_clip_in_unit_range(monkeypat
     assert torch.equal(clip[0], torch.stack(frames).float().div(255.0))
 
 
+@pytest.mark.parametrize("fast_fp16, dtype", [(True, torch.float16), (False, torch.float32)])
+def test_pytorch_restoration_runs_fp32_on_gpus_without_fast_fp16(monkeypatch, fast_fp16, dtype) -> None:
+    model = _CaptureIdentityModel()
+    loaded_fp16 = []
+    monkeypatch.setattr(br, "has_fast_fp16", lambda device: fast_fp16)
+    monkeypatch.setattr(br, "load_model", lambda checkpoint_path, device, fp16: loaded_fp16.append(fp16) or model)
+    restorer = br.BasicvsrppMosaicRestorer(
+        checkpoint_path="unused.pth", device=torch.device("cpu"), max_clip_size=30, use_tensorrt=False, fp16=True,
+    )
+
+    restorer.raw_process([torch.randint(0, 256, (3, 256, 256), dtype=torch.uint8)])
+
+    assert loaded_fp16 == [dtype == torch.float16]
+    assert model.captured_inputs.dtype == dtype
+
+
 def test_amd_restores_through_the_eager_split_forward_when_graphs_are_off(monkeypatch) -> None:
     clips = []
 

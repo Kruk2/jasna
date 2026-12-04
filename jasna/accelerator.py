@@ -11,6 +11,7 @@ import itertools
 import logging
 import ntpath
 import os
+import re
 from pathlib import Path
 import sys
 from typing import Any
@@ -226,6 +227,18 @@ def supports_nvfp4(device: torch.device | str) -> bool:
 def supports_frame_generation(device: torch.device | str) -> bool:
     """NVIDIA's Video Frame Generation runs on RTX 40-series (Ada) and newer only."""
     return is_nvidia_device(device) and torch.cuda.get_device_capability(device) >= (8, 9)
+
+
+def lacks_tensor_cores(name: str, capability: tuple[int, int]) -> bool:
+    """Turing GPUs without tensor cores: GTX 16-series, MX450/MX550 and Quadro/NVIDIA T400-T2000.
+    Their fp16 matmuls, convolutions and attention run 3-6x slower than fp32 (GTX 1660 Ti, 2026-12-04)."""
+    return capability == (7, 5) and re.search(r"GTX|\bMX\d{3}\b|\bT\d{3,4}\b", name) is not None
+
+
+def has_fast_fp16(device: torch.device | str) -> bool:
+    """Whether fp16 math beats fp32 on ``device``: every GPU but those that ``lacks_tensor_cores``."""
+    return not (is_nvidia_device(device) and lacks_tensor_cores(
+        torch.cuda.get_device_name(device), torch.cuda.get_device_capability(device)))
 
 
 def cuda_arch_name(device: torch.device | str) -> str:

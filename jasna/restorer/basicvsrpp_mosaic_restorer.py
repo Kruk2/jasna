@@ -6,7 +6,7 @@ import torch
 logger = logging.getLogger(__name__)
 from torch import Tensor
 
-from jasna.accelerator import is_amd_device, is_nvidia_device
+from jasna.accelerator import has_fast_fp16, is_amd_device, is_nvidia_device
 from jasna.models.basicvsrpp.inference import load_model
 from jasna.upscale.nvvfx_effects import on_default_stream
 
@@ -48,6 +48,8 @@ class BasicvsrppMosaicRestorer:
     ):
         self.device = torch.device(device)
         self.max_clip_size = int(max_clip_size)
+        # TensorRT picks fast kernels by itself; PyTorch fp16 runs 4x slower than fp32 on GTX 16 cards.
+        fp16 = fp16 and (use_tensorrt or has_fast_fp16(self.device))
         self.input_dtype = torch.float16 if fp16 else torch.float32
 
         self._split_forward = None

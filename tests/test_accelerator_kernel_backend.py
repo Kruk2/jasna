@@ -51,3 +51,17 @@ def test_gpu_libraries_load_ahead_only_on_a_gpu(monkeypatch):
 def test_gpu_libraries_load_ahead_on_another_thread(dtype):
     with ThreadPoolExecutor(1) as worker:
         assert worker.submit(load_gpu_libraries_ahead, torch.device("cuda"), dtype).result() is None
+
+
+@pytest.mark.parametrize(("name", "capability", "expected"), [
+    ("NVIDIA GeForce GTX 1660 Ti", (7, 5), True),
+    ("NVIDIA GeForce GTX 1650", (7, 5), True),
+    ("NVIDIA GeForce MX450", (7, 5), True),
+    ("NVIDIA T1000 8GB", (7, 5), True),
+    ("NVIDIA GeForce RTX 2080 Ti", (7, 5), False),
+    ("Tesla T4", (7, 5), False),
+    ("Quadro RTX 4000", (7, 5), False),
+    ("NVIDIA GeForce GTX 1080", (6, 1), False),
+])
+def test_only_turing_gpus_without_tensor_cores_lack_them(name, capability, expected):
+    assert accelerator.lacks_tensor_cores(name, capability) is expected
