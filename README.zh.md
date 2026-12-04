@@ -149,6 +149,8 @@ Jasna 是免费的。你的支持用于训练新模型，主要是租用 GPU。�
 
 <img width="200" alt="闲鱼卖家二维码" src="assets/xianyu-qr.png" />
 
+扫不了码？在手机上打开卖家的闲鱼链接：https://m.tb.cn/h.js9k53E?tk=Zd5w68GQLvi
+
 只有这个闲鱼卖家是官方的。闲鱼上其他卖 Jasna 的人都不是官方卖家。
 
 其他出售 Jasna、许可证码或修改版文件的人都是骗子：他们的密钥无法使用，他们的文件
