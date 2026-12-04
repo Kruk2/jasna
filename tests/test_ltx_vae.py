@@ -526,6 +526,14 @@ def test_ltx25_tiling_needs_minimum_budget():
     assert (roomy.frames.tile_size, roomy.height.tile_size, roomy.width.tile_size) == (128, 512, 512)
 
 
+def test_an_fp32_decoder_takes_smaller_tiles_from_the_same_budget():
+    def tile(decoder):
+        config = decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=6 << 30)
+        return config.frames.tile_size * config.height.tile_size * config.width.tile_size
+
+    assert tile(_meta_ltx25_decoder().float()) < tile(_meta_ltx25_decoder())
+
+
 @pytest.mark.parametrize("canvas", [512, 768])
 def test_a_roomy_decode_budget_already_picks_the_layout_of_unlimited_memory(canvas):
     from jasna.ltx.inference import GPU_WINDOWS_MIN_FREE_BYTES
@@ -637,12 +645,12 @@ def test_a_tuned_decoder_with_fewer_diffusion_blocks_sets_and_replaces_stage5(tm
     assert all(torch.equal(decoder.state_dict()[name], tensor.bfloat16()) for name, tensor in student.items())
 
 
-def test_load_video_decoder_builds_in_the_devices_half_dtype(tmp_path, monkeypatch):
+def test_load_video_decoder_builds_in_the_devices_decoder_dtype(tmp_path, monkeypatch):
     source, base = _tiny_decoder_checkpoint(tmp_path)
     tuned = tmp_path / "tuned.safetensors"
     name, tensor = next(iter(source.state_dict().items()))
     save_file({name: tensor.bfloat16()}, str(tuned))
-    monkeypatch.setattr(loader, "half_dtype", lambda device: torch.float16)
+    monkeypatch.setattr(loader, "vae_decoder_dtype", lambda device: torch.float16)
     monkeypatch.setattr(loader, "compile_diffusion_blocks", lambda device, dtype: None)
 
     decoder = loader.load_video_decoder(base, tuned, torch.device("cpu"))

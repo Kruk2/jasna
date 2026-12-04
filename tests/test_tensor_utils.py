@@ -51,6 +51,20 @@ def test_half_dtype_is_fp16_before_sm80(major, dtype, monkeypatch) -> None:
     assert half_dtype(torch.device("cpu")) == torch.bfloat16
 
 
+@pytest.mark.parametrize("name, dtype", [
+    ("NVIDIA GeForce GTX 1660 Ti", torch.float32),
+    ("NVIDIA GeForce RTX 2080 Ti", torch.float16),
+])
+def test_the_ltx_vae_decoder_runs_fp32_without_tensor_cores(name, dtype, monkeypatch, cuda_capability) -> None:
+    from jasna.tensor_utils import vae_decoder_dtype
+
+    cuda_capability((7, 5))
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: SimpleNamespace(major=7))
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda device=None: name)
+    assert vae_decoder_dtype(torch.device("cuda")) == dtype
+    assert vae_decoder_dtype(torch.device("cpu")) == torch.bfloat16
+
+
 def test_compile_static_runs_bf16_eager_where_inductor_has_no_bf16(monkeypatch) -> None:
     from jasna.tensor_utils import compile_static
 

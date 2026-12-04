@@ -162,6 +162,7 @@ class DiffusionVideoDecoder(nn.Module):
             model_bytes=sum(p.numel() * p.element_size() for p in self.parameters()),
             natten_trailing_pad_latent_frames=self._natten_trailing_pad_latent_frames,
             out_channels=self.out_channels,
+            element_size=self.conv_out.weight.element_size(),
         )
 
     def _run_det_stage(self, x: torch.Tensor, stage_i: int, drop_leading_frame: bool) -> torch.Tensor:
