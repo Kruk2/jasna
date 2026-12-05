@@ -15,13 +15,14 @@ import math
 import torch
 from torch.nn import functional
 
-# Element budget for one tile's [Nq, Nk] attention mask (bounds the mask
-# allocation and, on CPU, the math-backend score materialization). CUDA uses a
-# smaller one: smaller tiles waste fewer masked scores (fastest on an RTX 2080 Ti).
+# Element budget for one CPU tile's [Nq, Nk] attention mask (bounds the mask allocation and the
+# math-backend score materialization).
 NA_SCORE_BUDGET = 2**25
-NA_CUDA_SCORE_BUDGET = 2**21
-# Element budget for the stacked K/V copies of one batched SDPA call on CUDA: as fast as
-# 2**28 on an RTX 2080 Ti and ~0.6 GiB lower decode peak, which small cards need.
+# CUDA query tile (T, H, W): small tiles waste few masked scores and keep each tile's K/V window cheap
+# to gather (fastest of 24 shapes on an RTX 2080 Ti).
+NA_CUDA_QUERY_TILE = (8, 4, 4)
+# Element budget for the stacked K/V copies of one batched SDPA call on CUDA. On an RTX 2080 Ti, 2**27
+# decodes 3 % faster for a 0.2 GiB higher peak and 2**28 5 % faster for 0.6 GiB, which small cards lack.
 NA_KV_STACK_BUDGET = 2**26
 
 
@@ -104,7 +105,7 @@ def _build_plan(
     kernels: tuple[int, int, int],
     query_w_start: int,
     query_w: int,
-    score_budget: int,
+    query_tile: tuple[int, int, int],
     stack_budget: int,
     key_row_elements: int,
     dtype: torch.dtype,
@@ -116,7 +117,7 @@ def _build_plan(
     t, h, w = dims
     query_w_stop = query_w_start + query_w
     bounds = [_window_bounds(d, k_) for d, k_ in zip(dims, kernels, strict=True)]
-    tile_t, tile_h, tile_w = _pick_tiles((t, h, query_w), list(kernels), score_budget)
+    tile_t, tile_h, tile_w = query_tile
 
     groups: dict[
         tuple[
@@ -180,9 +181,12 @@ def na3d(
     kernels = tuple(min(k_, d) for k_, d in zip(kernel_size, dims, strict=True))
     device = q.device
     on_cuda = device.type == "cuda"
+    query_tile = (
+        NA_CUDA_QUERY_TILE if on_cuda else tuple(_pick_tiles((t, h, q.shape[3]), list(kernels), NA_SCORE_BUDGET))
+    )
     plan = (_cached_plan if on_cuda else _build_plan)(
-        dims, kernels, query_w_start, q.shape[3], NA_CUDA_SCORE_BUDGET if on_cuda else NA_SCORE_BUDGET,
-        NA_KV_STACK_BUDGET if on_cuda else 0, batch * nh * hd * 2, q.dtype, device,
+        dims, kernels, query_w_start, q.shape[3], query_tile, NA_KV_STACK_BUDGET if on_cuda else 0,
+        batch * nh * hd * 2, q.dtype, device,
     )
 
     # Tokens flattened so that one gather per call collects every stacked tile's Q and K/V and one
