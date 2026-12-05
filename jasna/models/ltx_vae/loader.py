@@ -11,7 +11,9 @@ from pathlib import Path
 from typing import TypeVar
 
 import torch
+import torch.nn.functional as F
 from torch import nn
+from torch.overrides import TorchFunctionMode
 
 from jasna.accelerator import KernelBackend, has_fast_fp16, is_geforce_rtx_20, kernel_backend
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
@@ -302,9 +304,10 @@ def decode_latent(
     tiling = _decode_tiling(decoder, pixels, free_bytes)
     fp16_sums = latent.is_cuda and is_geforce_rtx_20(
         torch.cuda.get_device_name(latent.device), torch.cuda.get_device_capability(latent.device))
+    fp32 = not has_fast_fp16(latent.device)
     while True:
         try:
-            with cublas_fp16_sums(fp16_sums):
+            with cublas_fp16_sums(fp16_sums), fp32_math(fp32):
                 return _decode_in_tiles(decoder, latent, pixels, tiling, generator)
         except torch.OutOfMemoryError as refused:
             free_bytes = free_bytes * 3 // 4
@@ -333,6 +336,35 @@ def cublas_fp16_sums(enabled: bool) -> Iterator[None]:
         yield
     finally:
         matmul.allow_fp16_accumulation = previous
+
+
+_FP32_MATH = frozenset({F.linear, torch.mm})
+
+
+class _Fp32Math(TorchFunctionMode):
+    def __torch_function__(self, func, types, args=(), kwargs=None):
+        kwargs = kwargs or {}
+        if func not in _FP32_MATH or args[0].dtype != torch.float16:
+            return func(*args, **kwargs)
+        out = kwargs.pop("out", None)
+        result = func(*map(_fp32, args), **{name: _fp32(value) for name, value in kwargs.items()})
+        return result.half() if out is None else out.copy_(result)
+
+
+def _fp32(value):
+    return value.float() if isinstance(value, torch.Tensor) and value.dtype == torch.float16 else value
+
+
+@contextlib.contextmanager
+def fp32_math(enabled: bool) -> Iterator[None]:
+    """Every fp16 linear and matrix product inside the block computes in fp32 and rounds its result to fp16 when
+    ``enabled``. GPUs without fast fp16 (GTX 16) run them 5x faster that way, and the decoder's weights and
+    activations keep fp16's size: fp32 ones leave a 6 GB card too little room for the decode tiles."""
+    if not enabled:
+        yield
+        return
+    with _Fp32Math():
+        yield
 
 
 def _decode_tiling(decoder: DiffusionVideoDecoder, pixels: tuple[int, int, int], free_bytes: int) -> TileSizeConfig:

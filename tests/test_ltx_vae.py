@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import torch
+import torch.nn.functional as F
 from safetensors.torch import save_file
 
 from factories import ReadObserver
@@ -942,3 +943,30 @@ def test_cublas_fp16_sums_restore_the_previous_setting_after_an_error():
         assert matmul.allow_fp16_accumulation is True
         raise RuntimeError("decode failed")
     assert matmul.allow_fp16_accumulation is False
+
+
+def _linear(x, w):
+    return F.linear(x, w)
+
+
+def _mm_into_buffer(x, w):
+    out = torch.empty(x.shape[0], w.shape[0], dtype=x.dtype)
+    torch.mm(x, w.t(), out=out)
+    return out
+
+
+def _fp16_operands() -> tuple[torch.Tensor, torch.Tensor]:
+    generator = torch.Generator().manual_seed(0)
+    return tuple((torch.randn(rows, 256, generator=generator) * 8).half() for rows in (64, 128))
+
+
+@pytest.mark.parametrize("op", [_linear, _mm_into_buffer])
+def test_fp32_math_computes_fp16_products_in_fp32_and_keeps_fp16_results(op):
+    x, w = _fp16_operands()
+
+    with loader.fp32_math(True):
+        result = op(x, w)
+
+    assert result.dtype == torch.float16
+    assert torch.equal(result, op(x.float(), w.float()).half())
+
