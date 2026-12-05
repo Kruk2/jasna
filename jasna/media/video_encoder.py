@@ -658,6 +658,7 @@ class VideoEncoder:
         # still holds its input frame after encode() returns, so it gets a new one per frame.
         self._packed: torch.Tensor | None = None
         self._cas_luma: torch.Tensor | None = None
+        self.frames_encoded = 0
 
     def __enter__(self):
         self._sink.open()
@@ -847,4 +848,5 @@ class VideoEncoder:
         if self._worker_error is not None:
             raise self._worker_error
         self._order.push(frame, pts)
+        self.frames_encoded += 1
         self._process_buffer()

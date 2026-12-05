@@ -389,8 +389,9 @@ def _run_videos(
     first_index: int,
     total: int,
 ) -> bool:
-    """Process videos one by one; returns False when a per-video command failed in a folder batch."""
+    """Process videos one by one; returns False when a video or its command failed in a folder batch."""
     from jasna.job_resume import ResumeMismatchError, run_with_resume_prompt
+    from jasna.pipeline import NoFramesWrittenError
     from jasna.post_export_action import PostExportVideoCommandError, run_post_export_video_command
 
     post_export_video_command = str(args.post_export_video_command).strip()
@@ -409,6 +410,12 @@ def _run_videos(
         except ResumeMismatchError as e:
             all_commands_ok = False
             print(f"Error processing {vid.name}: {e}. Run jasna in a terminal to replace it, or delete that folder.")
+            if not in_folder:
+                sys.exit(1)
+            continue
+        except NoFramesWrittenError as e:
+            all_commands_ok = False
+            print(f"Error processing {vid.name}: {e}")
             if not in_folder:
                 sys.exit(1)
             continue

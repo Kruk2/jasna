@@ -72,6 +72,13 @@ log = logging.getLogger(__name__)
 GPU_MEMORY_SAMPLE_SECONDS = 1.0
 
 
+class NoFramesWrittenError(RuntimeError):
+    """The job read no frame of the input, so it wrote no output."""
+
+    def __init__(self) -> None:
+        super().__init__("No video frames could be read from the input; it may be damaged or cut short")
+
+
 def _span_seconds(span: SpliceSpan, index: KeyframeIndex) -> float:
     return float((span.end_pts - span.start_pts) * index.time_base)
 
@@ -236,6 +243,8 @@ class Pipeline:
         self._video_pipe = Y4mOutput(video_stdout(), self._cancel_event) if output_video == STDOUT_OUTPUT else None
         self._ltx_runtime: ModelRuntime | None = None
         self._free_bytes_before_ltx = 0
+        self._output_encoder: VideoEncoder | None = None
+        self._expected_output_frames = 0
         self.completed = False
 
     @property
@@ -405,7 +414,9 @@ class Pipeline:
                 "Fragmented MP4 has no effect on %s output; it is already playable while it grows",
                 self.output_video.suffix,
             )
-        return VideoEncoder(
+        frame_generation = self.config.frame_generation != "none"
+        self._expected_output_frames = frame_rate.output_frame_count(metadata.num_frames) * (2 if frame_generation else 1)
+        self._output_encoder = VideoEncoder(
             str(self.output_video) if self._video_pipe is None else self._video_pipe,
             device=self.device,
             metadata=self._encoder_metadata(metadata),
@@ -417,8 +428,21 @@ class Pipeline:
             output_fps=frame_rate.output_fps,
             fmp4=self.config.fmp4,
             settings=settings,
-            frame_generation=self.config.frame_generation != "none",
+            frame_generation=frame_generation,
         )
+        return self._output_encoder
+
+    def _check_frames_written(self) -> None:
+        """A whole-video job that wrote no frame failed; one that wrote fewer frames than the
+        container states read a damaged or cut-short input and keeps what it read."""
+        written, expected = self._output_encoder.frames_encoded, self._expected_output_frames
+        if written == 0:
+            raise NoFramesWrittenError()
+        # A second of slack: some containers only estimate their frame count.
+        if expected - written > float(self._output_encoder.output_fps):
+            log.warning(
+                "%s: Wrote %d of %d frames; the input may be damaged or cut short", self.input_video, written, expected
+            )
 
     def _lut(self) -> CubeLut | None:
         return parse_cube_file(self.config.lut_path) if self.config.lut_path else None
@@ -899,6 +923,8 @@ class Pipeline:
             self._run_full(metadata)
         if self._video_pipe is not None and self._video_pipe.closed:
             raise VideoPipeClosedError("The program reading the video from stdout closed it before the end")
+        if self._output_encoder is not None and not self._cancel_event.is_set():
+            self._check_frames_written()
         self.completed = not self._cancel_event.is_set()
         if self.completed and self.resume is not None:
             self.resume.finish()

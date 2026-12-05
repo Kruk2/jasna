@@ -16,7 +16,7 @@ from jasna.accelerator import AcceleratorVendor
 from jasna.crop_buffer import RawCrop
 from jasna.media.encoder_settings import AMF_MIN_SIZE
 from jasna.media.probe import UnsupportedVideoError
-from jasna.pipeline import Pipeline
+from jasna.pipeline import NoFramesWrittenError, Pipeline
 from jasna.pipeline_items import ClipRestoreItem, FrameMeta, SENTINEL
 from jasna.pipeline_threads import earliest_blocking_seqs, run_async_secondary, starvation_action
 from jasna.restorer.restoration_pipeline import RestorationPipeline
@@ -166,8 +166,14 @@ def _run(pipeline, *, metadata=None, frames=None, decode_error=None, encode=None
     source = _reader(frames, decode_error)
     blend = _reader(frames)
     reader_cls = MagicMock(side_effect=[source, blend])
-    encoder = MagicMock()
-    encoder.encode.side_effect = encode
+    encoder = MagicMock(frames_encoded=0, output_fps=Fraction(24))
+
+    def encode_frame(frame, pts):
+        encoder.frames_encoded += 1
+        if encode is not None:
+            encode(frame, pts)
+
+    encoder.encode.side_effect = encode_frame
     with ExitStack() as stack:
         stack.enter_context(patch("jasna.pipeline.restoration_metadata", return_value=metadata or _fake_metadata()))
         stack.enter_context(patch("jasna.pipeline_threads.VideoReader", reader_cls))
@@ -195,9 +201,23 @@ def test_run_blends_restored_mosaic_into_the_encoded_frames(secondary):
     assert progress.call_args.args[0] == 100.0
 
 
-def test_run_encodes_nothing_for_an_empty_video():
-    _, _, encoder = _run(_pipeline())
-    encoder.encode.assert_not_called()
+def test_a_run_that_reads_no_frame_fails():
+    pipeline = _pipeline()
+
+    with pytest.raises(NoFramesWrittenError):
+        _run(pipeline)
+
+    assert not pipeline.completed
+
+
+@pytest.mark.parametrize(("stated_frames", "warned"), [(2, False), (26, False), (27, True)])
+def test_a_run_warns_when_it_wrote_over_a_second_less_than_the_container_states(caplog, stated_frames, warned):
+    pipeline = _pipeline()
+
+    _run(pipeline, metadata=video_metadata(fps=24, num_frames=stated_frames), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert pipeline.completed
+    assert (f"Wrote 2 of {stated_frames} frames" in caplog.text) is warned
 
 
 @pytest.mark.parametrize(
@@ -311,7 +331,9 @@ def test_retarget_high_fps_halves_the_rate_for_readers_encoder_and_progress():
     metadata = video_metadata(fps=60, num_frames=5)
 
     with patch("jasna.pipeline.Progressbar") as progress_cls:
-        reader_cls, encoder_cls, _ = _run(_pipeline(retarget_high_fps="on"), metadata=metadata)
+        reader_cls, encoder_cls, _ = _run(
+            _pipeline(retarget_high_fps="on"), metadata=metadata, frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8)
+        )
 
     assert [call.kwargs["frame_stride"] for call in reader_cls.call_args_list] == [2, 2]
     assert encoder_cls.call_args.kwargs["output_fps"] == Fraction(30, 1)
@@ -324,7 +346,9 @@ def test_double_rate_deinterlacing_keeps_every_field_when_60_fps_is_retargeted()
 
     fields = field_rate_metadata(video_metadata(fps=30, num_frames=5, interlaced_field_order="tff"))
 
-    reader_cls, encoder_cls, _ = _run(_pipeline(retarget_high_fps="on", deinterlace="double"), metadata=fields)
+    reader_cls, encoder_cls, _ = _run(
+        _pipeline(retarget_high_fps="on", deinterlace="double"), metadata=fields, frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8)
+    )
 
     assert [call.kwargs["frame_stride"] for call in reader_cls.call_args_list] == [1, 1]
     assert encoder_cls.call_args.kwargs["output_fps"] == Fraction(60, 1)
@@ -334,7 +358,7 @@ def test_double_rate_deinterlacing_keeps_every_field_when_60_fps_is_retargeted()
 def test_the_settings_tag_records_the_deinterlacing_that_ran(field_order, recorded):
     metadata = video_metadata(interlaced_field_order=field_order)
 
-    _, encoder_cls, _ = _run(_pipeline(deinterlace="fast"), metadata=metadata)
+    _, encoder_cls, _ = _run(_pipeline(deinterlace="fast"), metadata=metadata, frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
 
     assert encoder_cls.call_args.kwargs["settings"]["output"]["deinterlace"] == recorded
 

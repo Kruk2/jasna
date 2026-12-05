@@ -809,6 +809,24 @@ def write_transport_stream_with_empty_end(path: Path) -> Path:
     return path
 
 
+def write_cut_short_source(path: Path, *, kept_frame_data: float) -> Path:
+    """Four-second 12 fps H.264 MP4 (48 frames) with its index first, cut after ``kept_frame_data`` of its
+    frame data, like an unfinished download: the container still states all 48 frames."""
+    subprocess.run(
+        [
+            resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
+            # 384 px wide: the narrowest frame hevc_amf encodes.
+            "-f", "lavfi", "-i", "testsrc2=size=384x256:rate=12:duration=4",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path),
+        ],
+        check=True,
+    )
+    data = path.read_bytes()
+    frame_data_start = data.index(b"mdat") + 4
+    path.write_bytes(data[: frame_data_start + int((len(data) - frame_data_start) * kept_frame_data)])
+    return path
+
+
 def creation_times(path: Path) -> list[datetime]:
     """Every ``creation_time`` tag of ``path``: its container's, then its streams'."""
     with av.open(str(path)) as container:

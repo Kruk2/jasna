@@ -14,6 +14,7 @@ from factories import cli_args, cli_environment, cli_image_models, run_cli, writ
 from jasna.cli_parser import build_parser
 from jasna.main import batch_size_from_args, stop_on_termination_signals
 from jasna.media.probe import UnsupportedVideoError
+from jasna.pipeline import NoFramesWrittenError
 from jasna.post_export_action import PostExportVideoCommandError
 from jasna.restorer.denoise import DenoiseStrength
 
@@ -231,15 +232,23 @@ def test_the_session_is_closed_after_the_job(tmp_path, failure):
     close.assert_called_once()
 
 
-def test_unsupported_video_exits_1_with_its_reason(tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (UnsupportedVideoError("yuv422 unsupported"), "yuv422 unsupported"),
+        (NoFramesWrittenError(), "No video frames could be read from the input"),
+    ],
+    ids=["unsupported", "no-frames"],
+)
+def test_a_video_that_cannot_be_restored_exits_1_with_its_reason(tmp_path, capsys, error, reason):
     pipeline = MagicMock()
-    pipeline.run.side_effect = UnsupportedVideoError("yuv422 unsupported")
+    pipeline.run.side_effect = error
 
     with pytest.raises(SystemExit) as exit_info:
         run_cli(cli_args(tmp_path), pipeline=pipeline)
 
     assert exit_info.value.code == 1
-    assert "yuv422 unsupported" in capsys.readouterr().out
+    assert f"Error processing in.mp4: {reason}" in capsys.readouterr().out
 
 
 def test_a_model_the_license_lacks_exits_1_with_its_message_and_no_traceback(tmp_path, capsys):
@@ -342,6 +351,24 @@ def test_unsupported_video_is_skipped_and_the_folder_continues(tmp_path, capsys)
 
     restored.run.assert_called_once()
     assert "Error processing a_vr.mp4: yuv422 unsupported" in capsys.readouterr().out
+
+
+def test_a_video_without_readable_frames_fails_the_folder_after_the_rest(tmp_path, capsys):
+    unreadable, restored = MagicMock(), MagicMock()
+    unreadable.run.side_effect = NoFramesWrittenError()
+
+    with (
+        cli_environment() as pipeline_cls,
+        patch("sys.argv", ["jasna", *_folder_args(tmp_path, ["a.mp4", "b.mp4"])]),
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        pipeline_cls.side_effect = [unreadable, restored]
+        from jasna.main import main
+        main()
+
+    assert exit_info.value.code == 1
+    restored.run.assert_called_once()
+    assert "Error processing a.mp4: No video frames could be read" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
