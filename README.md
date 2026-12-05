@@ -238,6 +238,10 @@ More in
 [Choosing models](docs/en/models.md#how-long-it-takes) and the
 [LTX benchmark report](benchmarks/2026-11-24_ltx_gpus_30min.md).
 
+Jasna 0.13.0 is 25-38 % faster than 0.12.4 on every PC tested, also on rented
+GPUs (RunPod, Vast) with old server CPUs:
+[0.13.0 benchmark report](benchmarks/2026-12-05_ltx_release_cloud.md).
+
 <details>
 <summary>BasicVSR++</summary>
 

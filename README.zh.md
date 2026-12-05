@@ -225,6 +225,10 @@ Jasna 0.12.4 的 LTX 用标准画质模型处理 **1 小时普通 1080p 视频**
 [选择模型](docs/zh/models.md#需要多长时间)和
 [LTX 基准测试报告](benchmarks/2026-11-24_ltx_gpus_30min.md)（英文）。
 
+在所有测试过的电脑上，Jasna 0.13.0 都比 0.12.4 快 25-38 %，使用旧服务器 CPU 的租用 GPU
+（RunPod、Vast）也一样：
+[0.13.0 基准测试报告](benchmarks/2026-12-05_ltx_release_cloud.md)（英文）。
+
 <details>
 <summary>BasicVSR++</summary>
 

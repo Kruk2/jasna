@@ -229,6 +229,10 @@ Jasna 0.12.4 の LTX で**一般的な 1080p 動画 1 時間**（10 分のうち
 詳しくは[モデルの選び方](docs/ja/models.md#所要時間)と
 [LTX ベンチマークレポート](benchmarks/2026-11-24_ltx_gpus_30min.md)（英語）を見てください。
 
+Jasna 0.13.0 は、テストしたすべての PC で 0.12.4 より 25-38 % 速くなりました。古いサーバー CPU の
+レンタル GPU（RunPod、Vast）でも同じです:
+[0.13.0 ベンチマークレポート](benchmarks/2026-12-05_ltx_release_cloud.md)（英語）。
+
 <details>
 <summary>BasicVSR++</summary>
 
