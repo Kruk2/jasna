@@ -494,6 +494,10 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error("--frame-generation is only supported for offline exports")
     if is_streaming and args.upscale != "none":
         parser.error("--upscale is only supported for offline exports")
+    if args.upscale == "dlss5" and sys.platform != "win32":
+        from jasna.upscale.dlss5 import DLSS5_NEEDS_WINDOWS
+
+        parser.error(DLSS5_NEEDS_WINDOWS)
     from jasna.post_export_action import validate_post_export_action
     with _usage_errors(parser):
         validate_post_export_action(str(args.post_export_action), str(args.post_export_command))

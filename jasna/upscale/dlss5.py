@@ -34,6 +34,7 @@ from jasna.engine_paths import model_weights_dir
 from jasna.os_utils import atomic_write
 from jasna.upscale import Size, finish_frame
 
+DLSS5_NEEDS_WINDOWS = "DLSS 5 upscaling runs on Windows only"
 DLSS5_RUNTIME_FILES = ("nvngx.dll", "dxgi.dll", "renodx-dlss5.addon64", "nvngx_dlss.dll", "nvngx_dlssnr.dll")
 DLSS5_RELEASE_PAGE = "https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v3.0"
 DLSS5_RELEASE_URL = (
@@ -82,7 +83,7 @@ def dlss5_unavailable_reason(device: torch.device, runtime_dir: Path) -> str | N
     from jasna.accelerator import is_nvidia_device
 
     if sys.platform != "win32":
-        return "DLSS 5 upscaling runs on Windows only"
+        return DLSS5_NEEDS_WINDOWS
     if not is_nvidia_device(device) or torch.cuda.get_device_capability(device) < _RTX_30:
         return "DLSS 5 upscaling needs an NVIDIA RTX 30-series or newer GPU"
     missing = missing_runtime_files(runtime_dir)

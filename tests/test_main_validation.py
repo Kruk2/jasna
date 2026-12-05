@@ -407,6 +407,14 @@ def test_cli_continues_on_amd_with_the_amf_runtime(capsys):
     assert "AMF" not in capsys.readouterr().out
 
 
+def test_dlss5_outside_windows_is_a_usage_error(tmp_path, capsys):
+    with patch.object(main.sys, "platform", "linux"), pytest.raises(SystemExit) as exit_info:
+        run_cli(cli_args(tmp_path, "--upscale", "dlss5"))
+
+    assert exit_info.value.code == 2
+    assert "jasna: error: DLSS 5 upscaling runs on Windows only" in capsys.readouterr().err
+
+
 def test_frame_generation_on_an_older_gpu_is_a_usage_error(tmp_path, capsys):
     with (
         patch("jasna.accelerator.supports_frame_generation", return_value=False),
