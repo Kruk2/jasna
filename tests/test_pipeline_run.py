@@ -382,6 +382,15 @@ def test_a_job_without_a_restoration_model_and_nothing_to_change_is_refused():
         _run(_pipeline_without_restoration_model(deinterlace="off"))
 
 
+def test_a_job_without_a_restoration_model_that_would_upscale_to_a_smaller_height_says_so():
+    pipeline = _pipeline_without_restoration_model(deinterlace="off", upscale_model="span", upscale_height=720)
+
+    with pytest.raises(UnsupportedVideoError) as refused:
+        _run(pipeline, metadata=video_metadata(video_width=1920, video_height=1080))
+
+    assert str(refused.value) == "Nothing to do: the video is already 1080 px tall, so there is nothing to upscale"
+
+
 def test_a_job_runs_on_the_metadata_its_plan_probed_without_probing_again():
     planned = video_metadata(interlaced_field_order="tff")
     pipeline = _pipeline_without_restoration_model(deinterlace="fast", source_metadata=planned)

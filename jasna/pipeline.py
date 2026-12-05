@@ -50,11 +50,11 @@ from jasna.restorer.secondary_restorer import AsyncSecondaryRestorer
 from jasna.segments import SegmentRange, SegmentRestoration, job_models, job_restoration, resolve_restorations
 from jasna.session_config import RestorationModelName, SessionConfig
 from jasna.session_factory import (
-    NOTHING_TO_DO,
     build_frame_upscaler,
     changes_whole_video,
     ensure_frame_upscale_engines,
     frame_upscale_size,
+    nothing_to_do,
 )
 from jasna.settings_tag import job_settings, settings_comment
 from jasna.upscale import FrameUpscaleWriter, upscaled_metadata
@@ -874,7 +874,7 @@ class Pipeline:
     def _run_restorations(self) -> None:
         metadata = self._source_metadata or restoration_metadata(str(self.input_video), self.config.deinterlace)
         if self.config.restoration_model_name == "none" and not changes_whole_video(self.config, metadata):
-            raise UnsupportedVideoError(NOTHING_TO_DO)
+            raise UnsupportedVideoError(nothing_to_do(self.config, metadata))
         self.prepare(metadata)
         output = self._encoder_metadata(metadata)
         require_encodable_size(self._encoder_vendor, self.config.codec, output.video_width, output.video_height)

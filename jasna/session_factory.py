@@ -219,6 +219,13 @@ NOTHING_TO_DO = (
 )
 
 
+def nothing_to_do(config: SessionConfig, metadata: "VideoMetadata") -> str:
+    """Why a job without a restoration model that does not change the video of ``metadata`` stops."""
+    if config.upscale_model != "none":
+        return f"Nothing to do: the video is already {int(metadata.video_height)} px tall, so there is nothing to upscale"
+    return NOTHING_TO_DO
+
+
 def changes_whole_video(config: SessionConfig, metadata: "VideoMetadata") -> bool:
     """Whether the job changes the video of ``metadata`` beyond restoring mosaics: frame
     generation, an upscale, a LUT, sharpening, deinterlacing or a frame-rate retarget."""
