@@ -19,6 +19,18 @@ so that column compares time only.
 
 ## Results
 
+### RTX 5090 32 GB, Core i9-13900K (desktop)
+
+| Sample | 0.12.4 | 0.13.0 | Another tool |
+|---|---|---|---|
+| M024 busy | 214 | **131 (-39 %)** | - |
+| M024 typical | 176 | **160 (-9 %)** | - |
+| M343 typical | 143 | **136 (-5 %)** | - |
+| M630 | 234 | **200 (-15 %)** | - |
+| M821 | 474 | **287 (-39 %)** | - |
+| S610 4K | 365 | **332 (-9 %)** | - |
+| **Sum (five 3-minute samples)** | **1242** | **914 (-26 %)** | - |
+
 ### RTX 5070 12 GB, Ryzen 9 5950X
 
 | Sample | 0.12.4 | 0.13.0 | Another tool |
@@ -28,17 +40,18 @@ so that column compares time only.
 | M343 typical | 343 | **306 (-11 %)** | 422 |
 | M630 | 644 | **510 (-21 %)** | 593 |
 | M821 | 1389 | **773 (-44 %)** | 842 |
-| **Sum** | **3391** | **2269 (-33 %)** | **2567** |
+| **Sum (five 3-minute samples)** | **3391** | **2269 (-33 %)** | **2567** |
 
 ### RTX 4090 24 GB, Ryzen 5 3600
 
 | Sample | 0.12.4 | 0.13.0 | Another tool |
 |---|---|---|---|
-| M024 busy | - | - | 131 |
-| M024 typical | - | - | 297 |
-| M343 typical | - | - | 229 |
-| M630 | - | - | 321 |
-| M821 | - | - | 519 |
+| M024 busy | 472 | **308 (-35 %)** | 131 |
+| M024 typical | 346 | **282 (-18 %)** | 297 |
+| M343 typical | 269 | **237 (-12 %)** | 229 |
+| M630 | 458 | **376 (-18 %)** | 321 |
+| M821 | 988 | **651 (-34 %)** | 519 |
+| **Sum (five 3-minute samples)** | **2532** | **1853 (-27 %)** | **1497** |
 
 ### RTX 4060 8 GB, Ryzen 7 3700X
 
@@ -48,19 +61,34 @@ so that column compares time only.
 | M024 typical | 930 | **787 (-15 %)** | 879 |
 | M343 typical | 695 | **587 (-16 %)** | 702 |
 | M630 | 1282 | **1002 (-22 %)** | 1064 |
-| M821 | 2870 | - | 1415 |
+| M821 | 2870 | **1459 (-49 %)** | 1415 |
+| **Sum (five 3-minute samples)** | **6930** | **4321 (-38 %)** | **4336** |
 
 ### RTX 3060 Ti 8 GB, Core i7-7700
 
 | Sample | 0.12.4 | 0.13.0 | Another tool |
 |---|---|---|---|
-| M024 busy | 1021 | - | 291 |
+| M024 busy | 1021 | **480 (-53 %)** | 291 |
 | M024 typical | 866 | **762 (-12 %)** | 871 |
 | M343 typical | 655 | **572 (-13 %)** | 701 |
-| M630 | 1240 | - | 1039 |
-| M821 | 2630 | - | 1418 |
+| M630 | 1240 | **1000 (-19 %)** | 1039 |
+| M821 | 2630 | **1441 (-45 %)** | 1418 |
+| **Sum (five 3-minute samples)** | **6413** | **4255 (-34 %)** | **4320** |
+
+### RTX 5080 16 GB, Xeon E5-2690 v4 (2016 server CPU)
+
+| Sample | 0.12.4 | 0.13.0 | Another tool |
+|---|---|---|---|
+| M024 busy | - | - | 219 |
+| M024 typical | 371 | **331 (-11 %)** | 402 |
+| M343 typical | 289 | **274 (-5 %)** | 359 |
+| M630 | 503 | **413 (-18 %)** | 508 |
+| M821 | - | - | - |
 
 ## Notes
 
-- A dash means the run is not finished yet or failed (see the CSV).
+- A dash means the run is not finished yet, failed (see the CSV) or was not run.
+- The other tool was not run again on the home RTX 5090; its times on that PC are in `2026-12-04_ltx_0.12.4_vs_main.md`.
+- A release build spends about a minute per job more than a source install (start-up, loading and unlocking the
+  models). Both release versions pay about the same, so it weighs a lot on a 3-minute sample and little on a whole film.
 - Rented boxes share hosts with other renters, so single numbers can be a few percent off.
