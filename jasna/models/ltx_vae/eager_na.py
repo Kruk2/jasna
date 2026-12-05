@@ -80,20 +80,23 @@ def _group_mask(
     return mask.reshape(1, 1, nq, nk)
 
 
-def _box_rows(origins: list[tuple[int, int, int]], extent: tuple[int, int, int], grid: tuple[int, int]) -> torch.Tensor:
-    """Row-major token indices into a flattened ``(T, H, W)`` grid (``grid`` = H, W) of the boxes of
-    size ``extent`` at ``origins``, box after box."""
+def _box_offsets(extent: tuple[int, int, int], grid: tuple[int, int]) -> torch.Tensor:
+    """Row-major token offsets of a box of size ``extent`` in a flattened ``(T, H, W)`` grid (``grid`` = H, W)."""
     height, width = grid
-    offsets = (
+    return (
         torch.arange(extent[0])[:, None, None] * (height * width)
         + torch.arange(extent[1])[None, :, None] * width
         + torch.arange(extent[2])[None, None, :]
     ).flatten()
-    bases = torch.tensor([(t0 * height + h0) * width + w0 for t0, h0, w0 in origins])
-    return (bases[:, None] + offsets[None, :]).flatten()
 
 
-TilePlan = tuple[tuple[torch.Tensor, tuple[tuple[torch.Tensor, torch.Tensor], ...]], ...]
+def _box_bases(origins: list[tuple[int, int, int]], grid: tuple[int, int]) -> torch.Tensor:
+    """Flattened token index of each box origin ``(t, h, w)`` in a ``(T, H, W)`` grid (``grid`` = H, W)."""
+    height, width = grid
+    return torch.tensor([(t0 * height + h0) * width + w0 for t0, h0, w0 in origins])
+
+
+TilePlan = tuple[tuple[torch.Tensor, int, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor], ...]
 
 
 def _build_plan(
@@ -107,8 +110,9 @@ def _build_plan(
     dtype: torch.dtype,
     device: torch.device,
 ) -> TilePlan:
-    """Per tile-geometry group: its additive mask and, per batched SDPA call, the flattened token
-    indices of the stacked query tiles and of their K/V windows. ``stack_budget`` 0 = one tile per call."""
+    """Per tile-geometry group: its additive mask, how many tiles one SDPA call stacks (``stack_budget``
+    0 = one), and the flattened token index of each query tile's and K/V window's origin with the offsets
+    of the tokens inside them."""
     t, h, w = dims
     query_w_stop = query_w_start + query_w
     bounds = [_window_bounds(d, k_) for d, k_ in zip(dims, kernels, strict=True)]
@@ -148,18 +152,17 @@ def _build_plan(
     plan = []
     for rel, tiles in groups.items():
         mask = _group_mask(rel, dtype, device)
-        nk = mask.shape[3]
-        g_max = max(1, stack_budget // max(1, key_row_elements * nk))
+        g_max = max(1, stack_budget // max(1, key_row_elements * mask.shape[3]))
         query_box = tuple(len(starts) for starts, _ in rel)
         key_box = tuple(max(ends) for _, ends in rel)
-        chunks = tuple(
-            (
-                _box_rows([qo for qo, _ in tiles[c0 : c0 + g_max]], query_box, (h, query_w)).to(device),
-                _box_rows([ko for _, ko in tiles[c0 : c0 + g_max]], key_box, (h, w)).to(device),
-            )
-            for c0 in range(0, len(tiles), g_max)
-        )
-        plan.append((mask, chunks))
+        plan.append((
+            mask,
+            g_max,
+            _box_bases([qo for qo, _ in tiles], (h, query_w)).to(device),
+            _box_offsets(query_box, (h, query_w)).to(device),
+            _box_bases([ko for _, ko in tiles], (h, w)).to(device),
+            _box_offsets(key_box, (h, w)).to(device),
+        ))
     return tuple(plan)
 
 
@@ -186,9 +189,11 @@ def na3d(
     # scatter places its outputs.
     q_rows, k_rows, v_rows = (x.reshape(batch, -1, nh, hd) for x in (q, k, v))
     out = torch.empty(q_rows.shape, device=device, dtype=v.dtype)
-    for mask, chunks in plan:
-        nq, nk = mask.shape[2], mask.shape[3]
-        for q_index, k_index in chunks:
+    for mask, g_max, q_bases, q_offsets, k_bases, k_offsets in plan:
+        nq, nk = q_offsets.numel(), k_offsets.numel()
+        for c0 in range(0, q_bases.numel(), g_max):
+            q_index = (q_bases[c0 : c0 + g_max, None] + q_offsets).flatten()
+            k_index = (k_bases[c0 : c0 + g_max, None] + k_offsets).flatten()
             g = q_index.numel() // nq
             q_s = q_rows.index_select(1, q_index).view(batch * g, nq, nh, hd).transpose(1, 2)
             k_s = k_rows.index_select(1, k_index).view(batch * g, nk, nh, hd).transpose(1, 2)
