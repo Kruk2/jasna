@@ -100,7 +100,12 @@ def limit_cuda_to(gpu: int | str) -> None:
     visible = os.environ.get("CUDA_VISIBLE_DEVICES")
     allowed = None if visible is None else [entry.strip() for entry in visible.split(",")]
     pci_order = os.environ.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID"
-    pci_uuids = [found.uuid for found in read_nvidia_gpus(timeout=5.0)] if isinstance(gpu, str) or pci_order else []
+    needs_list = isinstance(gpu, str) or pci_order or (allowed is None and gpu > 0)
+    listed = read_nvidia_gpus(timeout=5.0) if needs_list else ()
+    pci_uuids = [found.uuid for found in listed]
+
+    def no_such_gpu() -> MissingGpuError:
+        return MissingGpuError(f"this PC has no such GPU; its GPUs: {', '.join(found.name for found in listed)}")
 
     def as_uuid(entry: str) -> str:
         if not (pci_order and entry.isdigit()):
@@ -111,7 +116,7 @@ def limit_cuda_to(gpu: int | str) -> None:
                 "set CUDA_VISIBLE_DEVICES to the GPU's UUID instead"
             )
         if int(entry) >= len(pci_uuids):
-            raise MissingGpuError("this PC has no such GPU")
+            raise no_such_gpu()
         return pci_uuids[int(entry)]
 
     if isinstance(gpu, str):
@@ -121,6 +126,8 @@ def limit_cuda_to(gpu: int | str) -> None:
             raise MissingGpuError(f"CUDA_VISIBLE_DEVICES={visible} leaves out GPU {gpu}")
         chosen = gpu
     elif allowed is None:
+        if listed and gpu >= len(listed):
+            raise no_such_gpu()
         chosen = as_uuid(str(gpu))
     elif gpu < len(allowed):
         chosen = as_uuid(allowed[gpu])

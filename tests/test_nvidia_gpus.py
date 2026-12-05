@@ -66,6 +66,7 @@ def cuda_env(monkeypatch):
     ("gpu", "visible", "pci_order", "smi", "chosen"),
     [
         (1, None, False, TWO_GPUS, "1"),
+        (1, None, False, "", "1"),
         (1, "3, 2", False, TWO_GPUS, "2"),
         (1, "GPU-a,GPU-b", True, TWO_GPUS, "GPU-b"),
         (1, None, True, TWO_GPUS, "GPU-4090"),
@@ -75,7 +76,7 @@ def cuda_env(monkeypatch):
         ("GPU-4090", "GPU-5090,GPU-4090", False, TWO_GPUS, "GPU-4090"),
         ("GPU-4090", "0,1", True, TWO_GPUS, "GPU-4090"),
     ],
-    ids=["index", "within-visible", "visible-uuids", "pci-uuid", "visible-pci-index", "unreadable-card",
+    ids=["index", "index-without-nvidia-smi", "within-visible", "visible-uuids", "pci-uuid", "visible-pci-index", "unreadable-card",
          "uuid", "uuid-within-visible", "uuid-within-visible-pci-indexes"],
 )
 def test_limit_cuda_to_leaves_only_the_chosen_gpu(cuda_env, gpu, visible, pci_order, smi, chosen) -> None:
@@ -90,12 +91,13 @@ def test_limit_cuda_to_leaves_only_the_chosen_gpu(cuda_env, gpu, visible, pci_or
     ("gpu", "visible", "pci_order", "smi", "problem"),
     [
         (1, "0", False, TWO_GPUS, "no such GPU"),
+        (2, None, False, TWO_GPUS, "no such GPU; its GPUs: NVIDIA GeForce RTX 5090, NVIDIA GeForce RTX 4090"),
         (1, None, True, TWO_GPUS.splitlines()[0], "no such GPU"),
         (0, None, True, "", "nvidia-smi"),
         ("GPU-gone", None, False, TWO_GPUS, "GPU-gone"),
         ("GPU-4090", "GPU-5090", False, TWO_GPUS, "CUDA_VISIBLE_DEVICES"),
     ],
-    ids=["past-visible", "past-pci-list", "pci-order-without-nvidia-smi", "gone-uuid", "uuid-outside-visible"],
+    ids=["past-visible", "past-gpu-list", "past-pci-list", "pci-order-without-nvidia-smi", "gone-uuid", "uuid-outside-visible"],
 )
 def test_limit_cuda_to_refuses_a_gpu_that_is_not_there(cuda_env, gpu, visible, pci_order, smi, problem) -> None:
     visible_devices = cuda_env(visible, pci_order=pci_order, smi=smi)
