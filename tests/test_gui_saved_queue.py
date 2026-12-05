@@ -72,7 +72,7 @@ def test_saved_queue_keeps_unfinished_items_in_order_as_pending(user_config_dir,
 
     restored = load_queue()
 
-    assert [job.path.name for job in restored] == ["pending.mp4", "processing.mp4", "error.mp4", "skipped.mp4"]
+    assert [job.path.name for job in restored] == ["pending.mp4", "processing.mp4", "error.mp4"]
     assert {job.status for job in restored} == {JobStatus.PENDING}
 
 
@@ -158,11 +158,12 @@ def test_restored_video_whose_preset_is_gone_follows_the_settings_panel(make_jas
     assert [job.preset for job in load_queue()] == [None]
 
 
-def test_finished_job_leaves_the_saved_queue_while_the_queue_runs(jasna_app, tmp_path) -> None:
+@pytest.mark.parametrize("ending", [JobStatus.COMPLETED, JobStatus.SKIPPED])
+def test_finished_job_leaves_the_saved_queue_while_the_queue_runs(jasna_app, tmp_path, ending) -> None:
     videos = [_video(tmp_path / name) for name in ("a.mp4", "b.mp4")]
     jasna_app._queue_panel.add_jobs(JobItem(path=video) for video in videos)
     finished = jasna_app._queue_panel.get_jobs()[0]
 
-    jasna_app._handle_progress(ProgressUpdate(job_id=finished.id, status=JobStatus.COMPLETED, progress=100.0))
+    jasna_app._handle_progress(ProgressUpdate(job_id=finished.id, status=ending))
 
     assert [job.path for job in load_queue()] == videos[1:]

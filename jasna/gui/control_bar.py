@@ -215,7 +215,6 @@ class ControlBar(ctk.CTkFrame):
         self._start_disabled_tooltip = None
         self._trial = False
         self._resumable = False
-        self._queue_current = 0
 
         self._build_controls()
         self._build_progress()
@@ -426,8 +425,6 @@ class ControlBar(ctk.CTkFrame):
         percent: float = 0.0,
         fps: float = 0.0,
         eta_seconds: float = 0.0,
-        queue_current: int = 0,
-        queue_total: int = 0,
         stage: StageProgress | None = None,
     ):
         self._filename_label.configure(text=filename or t("no_file_processing"))
@@ -439,12 +436,14 @@ class ControlBar(ctk.CTkFrame):
             self._eta_label.configure(text=f"ETA: {format_duration(eta_seconds)}")
         else:
             self._eta_label.configure(text="ETA: --")
-            
-        self._queue_current = queue_current
-        self.set_queue_total(queue_total)
 
-    def set_queue_total(self, queue_total: int) -> None:
-        self._queue_progress.configure(text=f"{self._queue_current} / {queue_total}")
+    def set_queue_position(self, position: int, total: int) -> None:
+        self._queue_progress.configure(text=f"{position} / {total}")
+
+    def set_job_ended(self, text: str) -> None:
+        """A job ended without output: says how, and the bar stays where the job stopped."""
+        self._fps_label.configure(text=text)
+        self._eta_label.configure(text="")
 
     def set_completed(self, elapsed_seconds: float):
         self.set_running(False)

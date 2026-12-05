@@ -247,28 +247,72 @@ def test_resume_confirmation_is_posted_to_main_thread_and_can_be_cancelled(jasna
         assert answer.result() is True
 
 
+def _queued_jobs(app, tmp_path, *names):
+    for name in names:
+        (tmp_path / name).touch()
+    app._queue_panel.add_jobs(JobItem(path=tmp_path / name) for name in names)
+    return app._queue_panel.get_jobs()
+
+
+def _run_job_in_app(app, job, ending, percent=0.0):
+    """Post a job's updates to ``app`` the way the processor does; returns the bar's texts."""
+    job.begin_processing(0.0)
+    app._handle_progress(ProgressUpdate(job_id=job.id, status=JobStatus.PROCESSING, progress=percent))
+    if ending is not JobStatus.PROCESSING:
+        job.end_processing(ending, 1.0)
+        app._handle_progress(ProgressUpdate(job_id=job.id, status=ending, progress=100.0 if ending is JobStatus.COMPLETED else 0.0))
+    bar = app._control_bar
+    return bar._percent_label.cget("text"), bar._fps_label.cget("text"), bar._queue_progress.cget("text")
+
+
 @pytest.mark.parametrize("queue_finished", [False, True])
-def test_only_a_finished_queue_is_reported_as_completed(jasna_app, queue_finished):
-    bar = jasna_app._control_bar
-    bar.set_running(True)
-    bar.update_progress("clip.mp4", 40.0)
+def test_only_a_finished_queue_is_reported_as_completed(jasna_app, tmp_path, queue_finished):
+    [job] = _queued_jobs(jasna_app, tmp_path, "clip.mp4")
+    _run_job_in_app(jasna_app, job, JobStatus.COMPLETED)
 
     jasna_app._handle_complete(queue_finished)
 
-    assert (bar._percent_label.cget("text") == "100%") is queue_finished
+    assert (jasna_app._control_bar._percent_label.cget("text") == "100%") is queue_finished
     assert ("All jobs completed" in [message for _, _, message in jasna_app._log_panel._entries]) is queue_finished
 
 
-def test_changing_the_queue_keeps_the_running_jobs_progress(jasna_app, tmp_path):
+@pytest.mark.parametrize("ending", [JobStatus.SKIPPED, JobStatus.ERROR])
+def test_a_queue_ending_with_a_job_without_output_is_not_reported_as_done(jasna_app, tmp_path, ending):
+    from jasna.gui.locales import t
+
+    [job] = _queued_jobs(jasna_app, tmp_path, "clip.mov")
+    _run_job_in_app(jasna_app, job, ending)
+
+    jasna_app._handle_complete(True)
+
     bar = jasna_app._control_bar
-    bar.update_progress("clip.mp4", 40.0, queue_current=1, queue_total=1)
-    later = tmp_path / "later.mp4"
-    later.touch()
+    assert (bar._percent_label.cget("text"), bar._fps_label.cget("text")) == ("0%", t(f"job_{ending.value}"))
 
-    jasna_app._queue_panel.add_jobs([JobItem(path=later)])
 
+def test_queue_counter_follows_the_queue_after_clear_and_queue_again(jasna_app, tmp_path):
+    jobs = _queued_jobs(jasna_app, tmp_path, "a.mp4", "b.mp4", "c.mp4")
+    for job in jobs:
+        _run_job_in_app(jasna_app, job, JobStatus.COMPLETED)
+    jasna_app._handle_complete(True)
+    counter = jasna_app._control_bar._queue_progress
+    assert counter.cget("text") == "3 / 3"
+
+    jasna_app._queue_panel._requeue_job(jobs[0])
+    assert counter.cget("text") == "2 / 3"
+
+    jasna_app._queue_panel._on_clear_completed()
+    assert counter.cget("text") == "0 / 1"
+
+
+def test_changing_the_queue_keeps_the_running_jobs_progress(jasna_app, tmp_path):
+    [running] = _queued_jobs(jasna_app, tmp_path, "clip.mp4")
+    _run_job_in_app(jasna_app, running, JobStatus.PROCESSING, percent=40.0)
+
+    _queued_jobs(jasna_app, tmp_path, "later.mp4")
+
+    bar = jasna_app._control_bar
     texts = (bar._filename_label.cget("text"), bar._percent_label.cget("text"), bar._queue_progress.cget("text"))
-    assert texts == ("clip.mp4", "40%", "1 / 1")
+    assert texts == ("clip.mp4", "40%", "1 / 2")
 
 
 def test_a_failed_license_check_fails_that_job_and_stops_the_queue(tmp_path, fake_job_pipelines, caplog):

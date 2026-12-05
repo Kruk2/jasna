@@ -79,10 +79,10 @@ def job_from_dict(data: dict) -> JobItem:
 
 
 def queue_to_dict(jobs: Iterable[JobItem]) -> dict:
-    """The queue without its finished items."""
+    """The queue without its completed and skipped items; failed ones stay to be tried again."""
     return {
         "format": QUEUE_FORMAT,
-        "jobs": [job_to_dict(job) for job in jobs if job.status is not JobStatus.COMPLETED],
+        "jobs": [job_to_dict(job) for job in jobs if job.status not in (JobStatus.COMPLETED, JobStatus.SKIPPED)],
     }
 
 

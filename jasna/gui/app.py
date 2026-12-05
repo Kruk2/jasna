@@ -41,7 +41,8 @@ from jasna.gui.queues import MainThreadCalls
 from jasna.gui import job_history, saved_queue, tray
 from jasna.gui.history_dialog import HistoryDialog
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
-from jasna.gui.models import AppSettings, JobStatus, PresetManager, job_settings
+from jasna.gui.job_queue import queue_position
+from jasna.gui.models import AppSettings, JobItem, JobStatus, PresetManager, job_settings
 from jasna.gui.start_flow import StartBlock, StartBlocked, jobs_by_preset, read_ltx_license, start_blocker
 from jasna.gui.validation import any_job_uses_ltx, job_is_resumable
 from jasna.gui.locales import get_locale, t
@@ -101,6 +102,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._logs_visible = False
         self._processor: Processor | None = None
         self._processing_start_time: float = 0.0
+        self._last_job_ending: JobStatus | None = None
         self._gpu_support: GpuSupport | None = None  # None until the CUDA warm-up reports the GPU
         self._preview_gpu_owners: set[object] = set()
         self._video_player_dialog = None
@@ -470,8 +472,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self._log_panel.warning(t("wizard_warnings_only"))
             
     def _on_jobs_changed(self):
-        jobs = self._queue_panel.get_jobs()
-        self._control_bar.set_queue_total(len(jobs))
+        self._show_queue_position(self._queue_panel.get_jobs())
         self._update_start_button_state()
         self._save_queue()
 
@@ -708,6 +709,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._log_panel.info(f"Files queued: {len(jobs)}")
 
         self._processing_start_time = time.time()
+        self._last_job_ending = None
         self._run_settings, self._run_presets = settings, presets
         self._processor.start(
             self._queue_panel.job_queue,
@@ -818,28 +820,19 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             messagebox.showerror(t("license_problem_title"), update.message, parent=self)
         jobs = self._queue_panel.get_jobs()
         job_id = update.job_id
+        position = self._show_queue_position(jobs)  # the processor set the job's status before posting
 
         if update.status == JobStatus.PROCESSING:
             if update.resumable is not None:
                 self._control_bar.set_resumable(update.resumable)
-            # Resolve current queue position for control bar display
-            filename = ""
-            queue_current = 0
-            for i, j in enumerate(jobs):
-                if j.id == job_id:
-                    filename = j.filename
-                    queue_current = i + 1
-                    break
             self._control_bar.update_progress(
-                filename=filename,
+                filename=next((job.filename for job in jobs if job.id == job_id), ""),
                 percent=update.progress,
                 fps=update.fps,
                 eta_seconds=update.eta_seconds,
-                queue_current=queue_current,
-                queue_total=len(jobs),
                 stage=update.stage,
             )
-            self._tray.set_title(f"Jasna - {update.progress:.0f}% ({queue_current}/{len(jobs)})")
+            self._tray.set_title(f"Jasna - {update.progress:.0f}% ({position}/{len(jobs)})")
             self._queue_panel.set_running(True, processing_job_id=job_id)
         self._queue_panel.update_job_status(
             job_id,
@@ -850,7 +843,15 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             stage=update.stage,
         )
         if update.status is not JobStatus.PROCESSING:
+            self._last_job_ending = update.status
+            if update.status in (JobStatus.SKIPPED, JobStatus.ERROR):
+                self._control_bar.set_job_ended(t("job_skipped" if update.status is JobStatus.SKIPPED else "job_error"))
             self._save_queue()
+
+    def _show_queue_position(self, jobs: list[JobItem]) -> int:
+        position = queue_position(jobs)
+        self._control_bar.set_queue_position(position, len(jobs))
+        return position
             
     def _on_processor_log(self, level: str, message: str):
         self._main_thread.post(lambda: self._log_panel.add_log(level, message))
@@ -861,12 +862,15 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
     def _handle_complete(self, queue_finished: bool):
         self._header_bar.set_status("IDLE", Colors.STATUS_PENDING)
         self._tray.set_title("Jasna")
-        if queue_finished:
+        if not queue_finished:
+            self._control_bar.reset()
+        elif self._last_job_ending is JobStatus.COMPLETED:
             elapsed_seconds = time.time() - self._processing_start_time if self._processing_start_time else 0.0
             self._control_bar.set_completed(elapsed_seconds)
             self._log_panel.info("All jobs completed")
         else:
-            self._control_bar.reset()
+            self._control_bar.set_running(False)  # the bar keeps showing how the last job ended
+            self._log_panel.info("All jobs completed")
         self._update_start_button_state()
         self._enable_run_settings()
         self._queue_panel.set_running(False)
