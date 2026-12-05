@@ -90,6 +90,7 @@ def test_child_processes_exit_without_dispatch(monkeypatch, child) -> None:
     else:
         monkeypatch.setattr(os, "getpid", lambda: 99999)
         monkeypatch.setenv("JASNA_MAIN_PID", "12345")
+        monkeypatch.setattr("psutil.pid_exists", lambda pid: pid == 12345)
 
     _clear_entry_modules()
     with patch("jasna.gui.run_gui") as gui, patch("jasna.main.main") as cli, pytest.raises(SystemExit) as exit_info:
@@ -98,6 +99,17 @@ def test_child_processes_exit_without_dispatch(monkeypatch, child) -> None:
     assert exit_info.value.code == 0
     assert not gui.called and not cli.called
 
+
+
+def test_jasna_started_again_after_its_main_finished_opens_the_gui(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["jasna"])
+    monkeypatch.setattr(os, "getpid", lambda: 99999)
+    monkeypatch.setenv("JASNA_MAIN_PID", "12345")
+    monkeypatch.setattr("psutil.pid_exists", lambda pid: False)
+
+    gui, cli = _run_entry()
+
+    assert gui.called and not cli.called
 
 _RECORD_TORCH_AT_DLL_SETUP = """
 import runpy, sys

@@ -41,7 +41,7 @@ def test_run_post_export_shutdown_windows(monkeypatch) -> None:
 
     run_post_export_action("shutdown")
 
-    assert calls == [(["shutdown", "/s", "/t", "0"], {"env": None, "creationflags": 1})]
+    assert [(cmd, kwargs["creationflags"]) for cmd, kwargs in calls] == [(["shutdown", "/s", "/t", "0"], 1)]
 
 
 def test_run_post_export_shutdown_linux_without_bundled_libraries(

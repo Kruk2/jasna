@@ -225,13 +225,16 @@ def without_app_library_path(environment: Mapping[str, str], app_dir: PurePosixP
     return child
 
 
-def host_program_environment() -> dict[str, str] | None:
+def host_program_environment() -> dict[str, str]:
     """Environment for programs of the user's system that Jasna starts (shutdown, the user's own
-    commands, the file manager); ``None`` keeps the inherited one off Linux."""
+    commands, the file manager, the update helper and the Jasna it starts again): without Jasna's
+    main-process marker, which makes a Jasna started from it exit at once, and on Linux without the
+    app's library folders."""
+    environment = {name: value for name, value in os.environ.items() if name != "JASNA_MAIN_PID"}
     if sys.platform != "linux":
-        return None
+        return environment
     app_dir = PurePosixPath(sys.executable).parent if is_frozen() else PurePosixPath(sys.prefix)
-    return without_app_library_path(os.environ, app_dir)
+    return without_app_library_path(environment, app_dir)
 
 
 def windows_module_loaded(name: str) -> bool:

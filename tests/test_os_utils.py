@@ -188,10 +188,16 @@ def test_frozen_linux_host_programs_lose_the_bundle_library_folders(monkeypatch)
     assert os_utils.host_program_environment()["LD_LIBRARY_PATH"] == "/usr/local/cuda/lib64"
 
 
-def test_windows_host_programs_inherit_the_environment(monkeypatch) -> None:
-    monkeypatch.setattr(os_utils.sys, "platform", "win32")
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_host_programs_inherit_the_environment_without_the_main_process_marker(monkeypatch, platform) -> None:
+    monkeypatch.setattr(os_utils.sys, "platform", platform)
+    monkeypatch.setenv("JASNA_MAIN_PID", "12345")
+    monkeypatch.setenv("JASNA_TEST_SETTING", "kept")
 
-    assert os_utils.host_program_environment() is None
+    environment = os_utils.host_program_environment()
+
+    assert "JASNA_MAIN_PID" not in environment
+    assert environment["JASNA_TEST_SETTING"] == "kept"
 
 
 def test_subprocess_window_options_are_empty_off_windows(monkeypatch) -> None:

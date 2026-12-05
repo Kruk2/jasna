@@ -57,7 +57,10 @@ if len(sys.argv) >= 3 and sys.argv[1] == "--compile-engines":
 
 _JASNA_MAIN_PID = os.environ.get("JASNA_MAIN_PID")
 if _JASNA_MAIN_PID and str(os.getpid()) != _JASNA_MAIN_PID:
-    if len(sys.argv) < 2 or sys.argv[1] != "--multiprocessing-fork":
+    import psutil
+
+    # A finished main's marker comes from Jasna started again by an update helper (0.13.0 passes it on).
+    if (len(sys.argv) < 2 or sys.argv[1] != "--multiprocessing-fork") and psutil.pid_exists(int(_JASNA_MAIN_PID)):
         sys.exit(0)
 if multiprocessing.parent_process() is not None:
     sys.exit(0)
