@@ -10,6 +10,7 @@ from jasna.gui import scaling
 from jasna.gui.branding import create_xianyu_qr_image
 from jasna.gui.icons import CompactSwitch
 from jasna.user_settings import read_settings, update_settings
+from jasna.gpu_choice import AUTOMATIC_GPU, GPU_SETTING
 from jasna.gui.theme import Colors, Fonts, Sizing
 from jasna.gui.locales import t
 from jasna import update_check
@@ -670,8 +671,6 @@ class ShutdownCountdownDialog(_Dialog):
 
 
 TRAY_SETTING_KEYS = ("minimize_to_tray", "close_to_tray")
-GPU_SETTING = "gpu"
-AUTOMATIC_GPU = ""
 
 
 def gpu_labels(nvidia_gpus) -> dict[str, str]:

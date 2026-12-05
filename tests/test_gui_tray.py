@@ -3,7 +3,7 @@ import os
 import pytest
 
 from jasna.gui import tray
-from jasna.gui.app import limit_cuda_to_chosen_gpu
+from jasna.gpu_choice import limit_cuda_to_chosen_gpu
 from jasna.gui.components import OptionsDialog, gpu_labels
 from jasna.gui.locales import t
 from jasna import nvidia_gpus

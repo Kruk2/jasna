@@ -91,12 +91,19 @@ class MissingGpuError(LookupError):
     pass
 
 
+LIMITED_TO_ENV = "JASNA_CUDA_LIMITED_TO"
+"""The GPU ``limit_cuda_to`` last limited CUDA to, so a second limit to it changes nothing."""
+
+
 def limit_cuda_to(gpu: int | str) -> None:
     """Show CUDA only ``gpu``, so Jasna and every process it starts use it as cuda:0: an int is the
     GPU torch numbers ``cuda:<gpu>``, a str a GPU's UUID. A ``CUDA_VISIBLE_DEVICES`` the user set is
     chosen from, never widened. With ``CUDA_DEVICE_ORDER=PCI_BUS_ID`` a number becomes the GPU's
     UUID, because the LTX worker does not get ``CUDA_DEVICE_ORDER``. Must run before CUDA starts.
-    Raises ``MissingGpuError`` (``CUDA_VISIBLE_DEVICES`` left as it is) when there is no such GPU."""
+    Raises ``MissingGpuError`` (``CUDA_VISIBLE_DEVICES`` left as it is) when there is no such GPU. Limiting
+    again to the same GPU keeps the first limit (launch and then GUI/CLI setup both apply it)."""
+    if os.environ.get(LIMITED_TO_ENV) == str(gpu):
+        return
     visible = os.environ.get("CUDA_VISIBLE_DEVICES")
     allowed = None if visible is None else [entry.strip() for entry in visible.split(",")]
     pci_order = os.environ.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID"
@@ -134,3 +141,4 @@ def limit_cuda_to(gpu: int | str) -> None:
     else:
         raise MissingGpuError("this PC has no such GPU")
     os.environ["CUDA_VISIBLE_DEVICES"] = chosen
+    os.environ[LIMITED_TO_ENV] = str(gpu)

@@ -17,12 +17,11 @@ from jasna.accelerator import AcceleratorVendor
 from jasna.gui.branding import install_window_icon
 from jasna.gui import scaling, system_checks, system_stats
 from jasna import nvidia_gpus, updater
+from jasna.gpu_choice import limit_cuda_to_chosen_gpu
 from jasna.gui import activation_worker, update_worker
 from jasna.gui.update_dialog import UpdateDialog
 from jasna.gui.theme import Colors, Sizing, apply_ui_fonts
 from jasna.gui.components import (
-    AUTOMATIC_GPU,
-    GPU_SETTING,
     XianyuQrDialog,
     Toast,
     ShutdownCountdownDialog,
@@ -900,20 +899,6 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             return
         self._log_panel.info(f"Running post-export action: {action}")
         run_post_export_action_safely(action, settings.post_export_command, self._log_panel.error)
-
-
-def limit_cuda_to_chosen_gpu() -> str | None:
-    """Show CUDA only the graphics card picked in Options, so everything Jasna runs uses it as cuda:0.
-    Must run before CUDA starts. Returns why that card can't be used (gone, or left out of the user's
-    ``CUDA_VISIBLE_DEVICES``), with CUDA left as it is."""
-    chosen = read_settings().get(GPU_SETTING, AUTOMATIC_GPU)
-    if chosen == AUTOMATIC_GPU:
-        return None
-    try:
-        nvidia_gpus.limit_cuda_to(chosen)
-    except nvidia_gpus.MissingGpuError as error:
-        return str(error)
-    return None
 
 
 def run_gui():
