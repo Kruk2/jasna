@@ -71,6 +71,8 @@ date,gpu,cpu,tool,clip,model,pass,value,unit,note
 2026-12-04/05,RTX 5080 16 GB,Xeon E5-2690 v4 (2016 server CPU),Jasna 0.12.4,M630,Standard Quality,whole job,502.6,s,"release build, rented Linux box, HEVC output, second run after a warm-up"
 2026-12-04/05,RTX 5080 16 GB,Xeon E5-2690 v4 (2016 server CPU),Jasna 0.13.0,M630,Standard Quality,whole job,412.5,s,"release build, rented Linux box, HEVC output, second run after a warm-up"
 2026-12-04/05,RTX 5080 16 GB,Xeon E5-2690 v4 (2016 server CPU),Another tool,M630,default LTX model,whole job,507.6,s,"release build, rented Linux box, HEVC output, second run after a warm-up"
+2026-12-04/05,RTX 5080 16 GB,Xeon E5-2690 v4 (2016 server CPU),Jasna 0.12.4,M821,Standard Quality,whole job,1047.4,s,"release build, rented Linux box, HEVC output, second run after a warm-up"
+2026-12-04/05,RTX 5080 16 GB,Xeon E5-2690 v4 (2016 server CPU),Jasna 0.13.0,M821,Standard Quality,whole job,658.2,s,"release build, rented Linux box, HEVC output, second run after a warm-up"
 2026-12-04/05,RTX 5080 16 GB,Xeon E5-2690 v4 (2016 server CPU),Another tool,M821,default LTX model,whole job,739.3,s,"release build, rented Linux box, HEVC output, second run after a warm-up"
 2026-12-04/05,RTX 5090 32 GB,Core i9-13900K (desktop),Jasna 0.12.4,M024 busy,Standard Quality,whole job,214.4,s,"release build, home PC, HEVC output, second run after a warm-up"
 2026-12-04/05,RTX 5090 32 GB,Core i9-13900K (desktop),Jasna 0.13.0,M024 busy,Standard Quality,whole job,131.0,s,"release build, home PC, HEVC output, second run after a warm-up"
