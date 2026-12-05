@@ -53,8 +53,9 @@ def rocm_process_env(monkeypatch):
     monkeypatch.setattr(torch.version, "hip", "7.15.26333")
     monkeypatch.setattr(torch.backends.cuda, "enable_flash_sdp", lambda on: None)
     monkeypatch.setattr(torch.backends.cuda, "enable_mem_efficient_sdp", lambda on: None)
-    for name in ("MIOPEN_FIND_MODE", "MIOPEN_DEBUG_CONV_GEMM", "PYTORCH_ALLOC_CONF", "PYTORCH_HIP_ALLOC_CONF",
-                 "TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL", "PYTORCH_MIOPEN_SUGGEST_NHWC"):
+    for name in ("MIOPEN_FIND_MODE", "MIOPEN_DEBUG_CONV_GEMM", "MIOPEN_DEBUG_CONV_DIRECT_NAIVE_CONV_FWD",
+                 "PYTORCH_ALLOC_CONF", "PYTORCH_HIP_ALLOC_CONF", "TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL",
+                 "PYTORCH_MIOPEN_SUGGEST_NHWC"):
         monkeypatch.delenv(name, raising=False)
     return lambda: os.environ.get("MIOPEN_FIND_MODE")
 

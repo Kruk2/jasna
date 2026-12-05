@@ -48,6 +48,9 @@ HIP_KERNEL_ARCHITECTURES = frozenset({"gfx1030", *TRITON_HIP_ARCHITECTURES, "gfx
 def apply_rocm_env_defaults(environ: MutableMapping[str, str]) -> None:
     environ.setdefault("MIOPEN_FIND_MODE", "HYBRID")
     environ.setdefault("MIOPEN_DEBUG_CONV_GEMM", "0")
+    # MIOpen's find also times its naive conv, which takes seconds on a big 3D conv (an LTX window length
+    # the shipped tuning lacks): past Windows' 2 s GPU timeout the driver resets the GPU mid-job.
+    environ.setdefault("MIOPEN_DEBUG_CONV_DIRECT_NAIVE_CONV_FWD", "0")
     environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:False")
     environ.setdefault("PYTORCH_HIP_ALLOC_CONF", "expandable_segments:False")
     environ.setdefault("TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL", "1")

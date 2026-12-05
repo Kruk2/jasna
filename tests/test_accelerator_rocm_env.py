@@ -17,6 +17,7 @@ from jasna.accelerator import (
 ROCM_ENV_NAMES = (
     "MIOPEN_FIND_MODE",
     "MIOPEN_DEBUG_CONV_GEMM",
+    "MIOPEN_DEBUG_CONV_DIRECT_NAIVE_CONV_FWD",
     "PYTORCH_ALLOC_CONF",
     "PYTORCH_HIP_ALLOC_CONF",
     "TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL",
@@ -29,6 +30,7 @@ ROCM_ENV_NAMES = (
     ("TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL", "1"),
     ("PYTORCH_ALLOC_CONF", "expandable_segments:True"),
     ("MIOPEN_DEBUG_CONV_GEMM", "1"),
+    ("MIOPEN_DEBUG_CONV_DIRECT_NAIVE_CONV_FWD", "1"),
 ])
 def test_a_user_setting_wins(name, value):
     environ = {name: value}
