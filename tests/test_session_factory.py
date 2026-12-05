@@ -8,7 +8,7 @@ import pytest
 
 from jasna.engine_paths import default_restoration_model_path
 from jasna.segments import SegmentRange, SegmentRestoration
-from factories import session_config, video_metadata
+from factories import FakeLtxWorker, session_config, video_metadata
 from jasna.session_config import SessionConfig
 from jasna.session_factory import RestorationSession, build_pipeline, build_restoration_session, changes_whole_video
 
@@ -162,6 +162,39 @@ def test_session_close_closes_restorers() -> None:
     session.close()
 
     assert (primary.closed, secondary.closed) == (1, 1)
+
+
+def _empty_session() -> RestorationSession:
+    import torch
+
+    return RestorationSession(device=torch.device("cpu"), restoration_pipeline=None, log_callback=None)
+
+
+def test_a_session_hands_its_idle_ltx_worker_to_one_job_only() -> None:
+    session, worker = _empty_session(), FakeLtxWorker()
+    session.ltx_worker = worker
+
+    assert session.take_ltx_worker() is worker
+    assert session.take_ltx_worker() is None
+    assert not worker.stopped
+
+
+def test_a_session_starts_over_when_its_idle_ltx_worker_has_died(caplog) -> None:
+    session, worker = _empty_session(), FakeLtxWorker()
+    worker.died = True
+    session.ltx_worker = worker
+
+    assert session.take_ltx_worker() is None
+    assert worker.stopped and "has stopped" in caplog.text
+
+
+def test_closing_a_session_stops_the_idle_ltx_worker_it_holds() -> None:
+    session, worker = _empty_session(), FakeLtxWorker()
+    session.ltx_worker = worker
+
+    session.close()
+
+    assert worker.stopped and session.ltx_worker is None
 
 
 def test_session_reuses_its_detector_until_detection_settings_change() -> None:

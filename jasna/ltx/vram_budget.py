@@ -78,6 +78,14 @@ def large_canvas_fits(requested: bool, free_bytes: int) -> bool:
     return requested
 
 
+def idle_worker_may_stay(large_canvas_requested: bool, free_beside_it: int) -> bool:
+    """Whether the idle LTX worker the previous job left running may stay while this job reads the
+    free VRAM that decides its 768 px canvas. That figure is read with no worker running, and
+    beside an idle one it is short by what the worker holds (~1 GiB): it stays when 768 px is
+    not asked for, or the short figure reaches the limit anyway."""
+    return not large_canvas_requested or free_beside_it >= LARGE_CANVAS_MIN_FREE_BYTES
+
+
 def whole_video_large_canvas(requested: bool, free: int, resume_dir: Path, *, encoder_bytes: int) -> bool:
     """The 768 px decision of a whole-video run: saved work keeps the one it was made with,
     else ``free``, the VRAM free before the job's LTX worker started, decides, less the

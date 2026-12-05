@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from factories import AnsweredReply
-from jasna import accelerator, license_api
+from factories import AnsweredReply, FakeLtxWorker, install_ltx_worker
+from jasna import accelerator
 from jasna.ltx import compose_pass, inference
 from jasna.ltx.model_files import LtxModelFiles
 
@@ -35,12 +35,6 @@ def test_frozen_trial_stays_local_and_mixed_trial_is_rejected(monkeypatch):
 
 def _backend(device: str = "cpu") -> inference.WorkerBackend:
     return inference.WorkerBackend({"transformer": "t.enc", "vae": "v.enc", "tuned_decoder": "d.enc", "encoder": "v.enc", "device": device})
-
-
-def _install_worker_client(monkeypatch, client, cancelled=RuntimeError) -> None:
-    """``client`` stands in for the protected ``WorkerClient`` the runtime starts."""
-    monkeypatch.setattr(license_api, "require_protection", lambda: None)
-    monkeypatch.setitem(sys.modules, "jasna.protection.ltx_worker", SimpleNamespace(WorkerClient=client, WorkerCancelled=cancelled))
 
 
 class _Encoder(torch.nn.Module):
@@ -113,7 +107,7 @@ def test_protected_runtime_never_loads_models_in_parent(monkeypatch, allocator):
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (9 << 30, 32 << 30))
     monkeypatch.setattr(torch.cuda, "synchronize", lambda device: None)
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
-    _install_worker_client(monkeypatch, InProcessWorker)
+    install_ltx_worker(monkeypatch, InProcessWorker)
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
     pixels = torch.zeros(1, 3, 121, 2, 2, dtype=torch.uint8)
     latent = torch.zeros(1, 128, 16, 1, 1, dtype=torch.bfloat16)
@@ -243,6 +237,78 @@ def test_a_failed_start_ahead_fails_the_pass_that_waits_for_it_and_closing_only_
     assert "could not start" in caplog.text
 
 
+def test_a_finished_job_leaves_its_worker_running_for_the_next_jobs_runtime(monkeypatch):
+    install_ltx_worker(monkeypatch, FakeLtxWorker)
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+    runtime.load_encoder()
+
+    worker = runtime.leave_worker()
+
+    assert (worker.jobs_ended, worker.running()) == (1, True)
+    next_job = threading.Event()
+    next_runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), next_job)
+    next_runtime.adopt_worker(worker)
+    assert isinstance(next_runtime.load_encoder(), inference.WorkerEncoder)
+    assert worker.requests == ["load_encoder", "load_encoder"], "the next job loads its models again, in the same worker"
+    assert worker.cancel is next_job
+    next_runtime.close()
+    assert worker.stopped
+
+
+def test_a_worker_that_cannot_end_its_job_is_stopped_instead_of_left(monkeypatch, caplog):
+    started = []
+
+    class Failing(FakeLtxWorker):
+        def __init__(self, config, cancel):
+            super().__init__(config, cancel)
+            started.append(self)
+
+        def end_job(self):
+            raise RuntimeError("LTX inference worker stopped during end_job (signal 9).")
+
+    install_ltx_worker(monkeypatch, Failing)
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+    runtime.load_encoder()
+
+    with caplog.at_level(logging.WARNING, logger=inference.logger.name):
+        assert runtime.leave_worker() is None
+
+    assert [worker.stopped for worker in started] == [True] and "could not be kept" in caplog.text
+
+
+def test_a_worker_that_stopped_while_ending_its_job_is_not_left(monkeypatch):
+    class StopsAtTheEnd(FakeLtxWorker):
+        def end_job(self):
+            self.died = True
+
+    install_ltx_worker(monkeypatch, StopsAtTheEnd)
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+    runtime.load_encoder()
+
+    assert runtime.leave_worker() is None
+
+
+def test_a_job_leaves_no_worker_when_it_started_none(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    local = inference.ModelRuntime(LtxModelFiles.placeholder("distilled", fast=False), torch.device("cpu"), threading.Event())
+    protected = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+
+    assert local.leave_worker() is None
+    assert protected.leave_worker() is None
+
+
+def test_a_job_whose_worker_failed_to_start_ahead_leaves_none(monkeypatch):
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+
+    def request(op, params, tensors, advance=None):
+        raise RuntimeError("LTX worker could not start")
+
+    monkeypatch.setattr(runtime, "request", request)
+    runtime.start_ahead()
+
+    assert runtime.leave_worker() is None
+
+
 LICENSE_CHECK_REFUSAL = "LTX inference failed: the license check did not pass"
 
 
@@ -279,7 +345,7 @@ def test_a_load_the_license_check_refuses_gets_one_fresh_worker_per_job(monkeypa
     class WorkerCancelled(Exception):
         pass
 
-    _install_worker_client(monkeypatch, RefusingFirstWorker, cancelled=WorkerCancelled)
+    install_ltx_worker(monkeypatch, RefusingFirstWorker, cancelled=WorkerCancelled)
     monkeypatch.setattr(inference, "device_free_bytes", lambda device: 9 << 30)
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
@@ -310,6 +376,38 @@ def allocator(monkeypatch):
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda device: stats["peak"])
     monkeypatch.setattr(torch.cuda, "memory_allocated", lambda device: stats["allocated"])
     return stats
+
+
+def test_ending_a_job_leaves_the_worker_backend_holding_what_a_new_one_holds(monkeypatch, allocator):
+    class Source:
+        closed = False
+
+        def __init__(self, path):
+            pass
+
+        def close(self):
+            Source.closed = True
+
+    loads = []
+    monkeypatch.setattr(inference, "load_video_encoder", lambda *_args: loads.append("encoder") or _Encoder())
+    monkeypatch.setattr(inference, "load_video_decoder", lambda *_args: loads.append("decoder") or torch.nn.Linear(1, 1))
+    monkeypatch.setattr(inference, "TransformerSource", Source)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    monkeypatch.setattr(inference, "release_blas_workspaces", lambda: None)
+    backend = _backend()
+    allocator["allocated"] = 3 << 20
+    for op in ("load_encoder", "prepare_transformer", "load_decoder"):
+        backend.dispatch(op, {}, [], lambda _count: None)
+    assert backend.dispatch("stats", {}, [], lambda _count: None) == ({"peak_vram_bytes": 3 << 20}, [])
+
+    assert backend.dispatch("end_job", {}, [], lambda _count: None) == ({}, [])
+
+    assert backend.dispatch("stats", {}, [], lambda _count: None) == ({"peak_vram_bytes": 0}, [])
+    assert (backend.encoder, backend.transformer, backend.decoder) == (None, None, None)
+    assert Source.closed, "the transformer file opened ahead stayed open"
+    backend.dispatch("load_encoder", {}, [], lambda _count: None)
+    assert loads == ["encoder", "decoder", "encoder"]
+    backend.close()
 
 
 def test_backend_rejects_inference_before_load_and_arbitrary_dispatch(allocator):
@@ -351,7 +449,7 @@ def test_runtime_reuses_transport_updates_cancel_and_translates_cancellation(mon
         def close(self):
             self.closed = True
 
-    _install_worker_client(monkeypatch, Client, WorkerCancelled)
+    install_ltx_worker(monkeypatch, Client, WorkerCancelled)
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cuda:0"), threading.Event())
     runtime.request("load_encoder", {}, [])
     assert Path(clients[0].config["transformer"]).is_absolute()
@@ -373,7 +471,7 @@ def test_runtime_reports_its_own_and_the_workers_peak_apart(monkeypatch):
         def request(self, op, params, tensors, advance=None):
             return ({"peak_vram_bytes": 9 << 30} if op == "stats" else {}), []
 
-    _install_worker_client(monkeypatch, Client)
+    install_ltx_worker(monkeypatch, Client)
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda device: 2 << 30)
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cuda:0"), threading.Event())
     assert runtime.peak_vram_bytes() == (2 << 30, None)
@@ -622,7 +720,7 @@ def test_parent_returns_its_cached_vram_before_the_worker_sizes_the_resident_blo
                 return {"steps": 4, "resident": 36, "count": 48}, []
             return {}, []
 
-    _install_worker_client(monkeypatch, Client)
+    install_ltx_worker(monkeypatch, Client)
     runtime = inference.ModelRuntime(_files(".enc"), device, threading.Event())
     torch.cuda.empty_cache()
     reserved = torch.cuda.memory_reserved(device)

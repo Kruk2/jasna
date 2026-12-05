@@ -10,7 +10,10 @@ import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace
 
-from factories import FakeFrameGeneration, make_pipeline, pass_context, primary_result, session_config, video_metadata
+from factories import (
+    FakeFrameGeneration, FakeLtxWorker, FixedDetectorSession, install_ltx_worker, make_pipeline, pass_context,
+    primary_result, session_config, video_metadata,
+)
 from jasna import pipeline_threads
 from jasna.accelerator import AcceleratorVendor
 from jasna.crop_buffer import RawCrop
@@ -373,12 +376,16 @@ def test_frame_generation_doubles_the_frames_and_rate_before_the_encoder():
     assert generator.calls == 1 and generator.closed
 
 
-def _pipeline_without_restoration_model(*, source_metadata=None, **overrides) -> Pipeline:
+def _session_without_models() -> RestorationSession:
+    return RestorationSession(device=torch.device("cpu"), restoration_pipeline=None, log_callback=None)
+
+
+def _pipeline_without_restoration_model(*, source_metadata=None, session=None, **overrides) -> Pipeline:
     return Pipeline(
         config=session_config(
             restoration_model_name="none", restoration_model_path=None, batch_size=2, disable_progress=True, **overrides
         ),
-        session=RestorationSession(device=torch.device("cpu"), restoration_pipeline=None, log_callback=None),
+        session=session or _session_without_models(),
         input_video=Path("in.mp4"),
         output_video=Path("out.mkv"),
         progress_callback=None,
@@ -399,6 +406,111 @@ def test_a_job_without_a_restoration_model_generates_frames_and_restores_no_mosa
     assert all(frame.max() == 0 for frame, _ in encoded), "a mosaic was restored"
     assert pipeline.detection_model is None
     assert pipeline.completed
+
+
+def test_a_job_without_ltx_work_stops_the_ltx_worker_the_previous_job_left():
+    session, worker = _session_without_models(), FakeLtxWorker()
+    session.ltx_worker = worker
+    generator = FakeFrameGeneration(lambda previous, current: previous)
+    pipeline = _pipeline_without_restoration_model(frame_generation="2x", session=session)
+
+    with patch("jasna.frame_generation.RtxFrameGeneration", return_value=generator):
+        _run(pipeline, frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert pipeline.completed and worker.stopped and session.ltx_worker is None
+
+
+class _LtxQueue:
+    """Whole-video LTX jobs of one session on protected model files, with the restoration itself left out: each
+    job's worker is a ``FakeLtxWorker`` and ``free_bytes`` is the free VRAM every job reads."""
+
+    def __init__(self, monkeypatch, tmp_path, free_bytes: int = 24 << 30):
+        from jasna.ltx.model_files import LtxModelFiles
+
+        self.workers: list[FakeLtxWorker] = []
+        self._tmp_path = tmp_path
+        self.session = FixedDetectorSession(
+            device=torch.device("cpu"), restoration_pipeline=None, log_callback=None,
+            ltx_files=LtxModelFiles(*(tmp_path / name for name in ("transformer.enc", "vae.enc", "decoder.enc"))),
+            detector=MagicMock(),
+        )
+
+        def start_worker(config, cancel):
+            self.workers.append(FakeLtxWorker(config, cancel))
+            return self.workers[-1]
+
+        install_ltx_worker(monkeypatch, start_worker)
+        monkeypatch.setattr("jasna.pipeline.device_free_bytes", lambda _device: free_bytes)
+
+    def run(self, name: str, *, keeps_ltx_worker: bool, restore=lambda: None, **config) -> Pipeline:
+        source = self._tmp_path / f"{name}.mp4"
+        source.write_bytes(b"video")
+        pipeline = Pipeline(
+            config=session_config(restoration_model_name="ltx", disable_progress=True, vr_mode="off", **config),
+            session=self.session,
+            input_video=source,
+            output_video=self._tmp_path / f"{name}_out.mkv",
+            progress_callback=None,
+            segments=None,
+            splice_plan=None,
+            keeps_ltx_worker=lambda: keeps_ltx_worker,
+        )
+        encoder = MagicMock(frames_encoded=24, output_fps=Fraction(24))
+        with (
+            patch("jasna.pipeline.restoration_metadata", return_value=_fake_metadata()),
+            patch("jasna.pipeline.VideoEncoder", return_value=encoder),
+            patch("jasna.ltx.restore.restore_video", side_effect=lambda *_args, **_kwargs: restore()),
+        ):
+            pipeline.run()
+        return pipeline
+
+
+def test_a_finished_ltx_job_leaves_its_worker_to_the_next_ltx_job_of_the_session(monkeypatch, tmp_path):
+    queue = _LtxQueue(monkeypatch, tmp_path)
+
+    queue.run("a", keeps_ltx_worker=True)
+
+    (worker,) = queue.workers
+    assert queue.session.ltx_worker is worker and (worker.jobs_ended, worker.stopped) == (1, False)
+    queue.run("b", keeps_ltx_worker=False)
+    assert queue.workers == [worker], "the next job started a worker of its own"
+    assert worker.requests.count("load_encoder") == 2, "the next job did not load its models in the kept worker"
+    assert worker.stopped and queue.session.ltx_worker is None
+
+
+def test_an_ltx_job_that_fails_stops_its_worker_even_when_another_job_follows(monkeypatch, tmp_path):
+    queue = _LtxQueue(monkeypatch, tmp_path)
+
+    def fail():
+        raise RuntimeError("LTX needs more free GPU memory.")
+
+    with pytest.raises(RuntimeError, match="more free GPU memory"):
+        queue.run("a", keeps_ltx_worker=True, restore=fail)
+
+    assert [worker.stopped for worker in queue.workers] == [True] and queue.session.ltx_worker is None
+
+
+def test_the_idle_worker_stops_before_a_free_vram_reading_that_could_cost_the_768_px_canvas(monkeypatch, tmp_path):
+    from jasna.ltx.vram_budget import LARGE_CANVAS_MIN_FREE_BYTES
+
+    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LARGE_CANVAS_MIN_FREE_BYTES - 1)
+    queue.run("a", keeps_ltx_worker=True)
+    (kept,) = queue.workers
+
+    queue.run("b", keeps_ltx_worker=False, ltx_large_canvas=True)
+
+    assert kept.stopped and len(queue.workers) == 2, "the job read its free VRAM beside the idle worker"
+
+
+def test_a_job_that_resumes_saved_ltx_work_stops_the_idle_worker_as_it_starts_none_with_the_job(monkeypatch, tmp_path):
+    queue = _LtxQueue(monkeypatch, tmp_path)
+    queue.run("a", keeps_ltx_worker=True)
+    (kept,) = queue.workers
+    monkeypatch.setattr("jasna.pipeline.saved_ltx_work", lambda config, output: True)
+
+    queue.run("b", keeps_ltx_worker=False)
+
+    assert kept.stopped and queue.workers == [kept], "a resumed job loads no model before its passes ask for one"
 
 
 def test_a_job_without_a_restoration_model_and_nothing_to_change_is_refused():

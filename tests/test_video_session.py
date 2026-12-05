@@ -7,7 +7,7 @@ import pytest
 
 from factories import GUI_WEIGHTS_DIR, gui_session_config
 from jasna.gui.models import AppSettings
-from jasna.gui.video_session import SessionCache, video_session_key
+from jasna.gui.video_session import SessionCache, next_video_keeps_ltx_worker, video_session_key
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
@@ -32,6 +32,22 @@ pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 )
 def test_video_session_key_tracks_only_session_fields(changes, same_session) -> None:
     assert (video_session_key(replace(AppSettings(), **changes)) == video_session_key(AppSettings())) is same_session
+
+
+@pytest.mark.parametrize(
+    ("next_changes", "keeps"),
+    [
+        ({}, True),
+        ({"encoder_cq": 30, "ltx_large_canvas": True}, True),
+        ({"restoration_model": "basicvsrpp"}, False),
+        ({"ltx_model": "distilled"}, False),
+        ({"ltx_vae_decoder": "half"}, False),
+    ],
+)
+def test_an_ltx_worker_stays_only_for_a_next_video_restored_by_the_same_ltx_session(next_changes, keeps) -> None:
+    ltx = replace(AppSettings(), restoration_model="ltx", ltx_model="distilled4", ltx_vae_decoder="full")
+
+    assert next_video_keeps_ltx_worker(ltx, replace(ltx, **next_changes)) is keeps
 
 
 def test_video_session_config_forwards_vr_projection() -> None:

@@ -364,12 +364,12 @@ def _run_streaming(args: argparse.Namespace, make_pipeline, input_video: Path | 
         webbrowser.open(hls_server.page_url)
     try:
         if input_video is not None:
-            run_streaming(make_pipeline(input_video, input_video), hls_server)
+            run_streaming(make_pipeline(input_video, input_video, False), hls_server)
             return
         while True:
             video_path = hls_server.wait_for_video()
             try:
-                run_streaming(make_pipeline(video_path, video_path), hls_server)
+                run_streaming(make_pipeline(video_path, video_path, False), hls_server)
             except UnsupportedVideoError as e:
                 print(f"Error: {e}")
             hls_server.unload_video()
@@ -398,10 +398,13 @@ def _run_videos(
     all_commands_ok = True
     for i, vid in enumerate(videos, start=first_index):
         out_path = output_path_for(vid)
+        another_follows = vid is not videos[-1]
         if in_folder:
             print(f"[{i}/{total}] Processing {vid.name} -> {out_path.name}")
         try:
-            run_with_resume_prompt(lambda: make_pipeline(vid, out_path).run(), _ask_to_replace_progress)
+            run_with_resume_prompt(
+                lambda: make_pipeline(vid, out_path, another_follows).run(), _ask_to_replace_progress
+            )
         except UnsupportedVideoError as e:
             print(f"Error processing {vid.name}: {e}")
             if not in_folder:
@@ -818,8 +821,11 @@ def _main() -> None:
     with device_context(config.device):
         session = build_restoration_session(config, log_callback=None)
 
-        def make_pipeline(vid_input: Path, out_path: Path):
-            return build_job_pipeline(config, session, vid_input, out_path, segment_job, progress_callback=None)
+        def make_pipeline(vid_input: Path, out_path: Path, another_follows: bool):
+            return build_job_pipeline(
+                config, session, vid_input, out_path, segment_job,
+                progress_callback=None, keeps_ltx_worker=lambda: another_follows,
+            )
 
         def output_path_for(vid: Path) -> Path:
             if paths.input_is_dir:

@@ -217,10 +217,14 @@ class Pipeline:
         segments: tuple[SegmentRange, ...] | None,
         splice_plan: SplicePlan | None,
         source_metadata: VideoMetadata | None = None,
+        keeps_ltx_worker: Callable[[], bool] | None = None,
     ) -> None:
         """``source_metadata``: the input's restoration metadata when the job's plan already
-        probed it (interlace detection is slow); otherwise the run probes it."""
+        probed it (interlace detection is slow); otherwise the run probes it. ``keeps_ltx_worker``:
+        see ``session_factory.build_job_pipeline``."""
         self.config = config
+        self._session = session
+        self._keeps_ltx_worker = keeps_ltx_worker
         self._source_metadata = source_metadata
         self.resume: ResumeJob | None = None
         self.input_video = input_video
@@ -871,28 +875,45 @@ class Pipeline:
             _log_peak_gpu_memory(gpu_memory)
 
     def _run_job(self) -> None:
-        self._open_ltx_runtime()
         try:
+            self._open_ltx_runtime()
             self._run_restorations()
         finally:
-            if self._ltx_runtime is not None:
-                self._ltx_runtime.close()
-                self._ltx_runtime = None
+            runtime, self._ltx_runtime = self._ltx_runtime, None
+            if runtime is not None:
+                if self.completed and self._keeps_ltx_worker is not None and self._keeps_ltx_worker():
+                    self._session.ltx_worker = runtime.leave_worker()
+                else:
+                    runtime.close()
 
     def _open_ltx_runtime(self) -> None:
         """The LTX models of a job with LTX work. Their worker starts now, beside the job's setup
         and scan, when ``worker_starts_with_job`` says so; the VRAM free before that start
-        decides the 768 px canvas."""
+        decides the 768 px canvas. The idle worker the session's previous job left stands in
+        for that start; a job that would not start its worker now, or whose reading the idle
+        worker could change (``idle_worker_may_stay``), stops it first and runs as without one."""
         from jasna.ltx.inference import ModelRuntime, worker_starts_with_job
+        from jasna.ltx.vram_budget import idle_worker_may_stay
 
         models = job_models(self.config.restoration_model_name, self.segments)
         if "ltx" not in models:
+            self._session.stop_ltx_worker()
             return
-        self._free_bytes_before_ltx = device_free_bytes(self.device)
         self._ltx_runtime = ModelRuntime(self.ltx_files, self.device, self._cancel_event)
-        if worker_starts_with_job(
+        starts_with_job = worker_starts_with_job(
             models, protected=self._ltx_runtime.protected, resuming=saved_ltx_work(self.config, self._checkpoint_output)
+        )
+        free_bytes = device_free_bytes(self.device)
+        if self._session.ltx_worker is not None and not (
+            starts_with_job and idle_worker_may_stay(self.config.ltx_large_canvas, free_bytes)
         ):
+            self._session.stop_ltx_worker()
+            free_bytes = device_free_bytes(self.device)
+        self._free_bytes_before_ltx = free_bytes
+        worker = self._session.take_ltx_worker()
+        if worker is not None:
+            self._ltx_runtime.adopt_worker(worker)
+        if starts_with_job:
             self._ltx_runtime.start_ahead()
 
     def _run_restorations(self) -> None:

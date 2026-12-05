@@ -22,6 +22,7 @@ from jasna.gui.video_session import (
     build_image_session,
     build_video_session,
     image_session_key,
+    next_video_keeps_ltx_worker,
     release_session_memory,
     restorer_session_key,
     video_session_config,
@@ -500,7 +501,8 @@ class Processor:
         pipeline = None
         try:
             pipeline = build_job_pipeline(
-                config, s, input_path, output_path, segment_job, progress_callback=progress_callback
+                config, s, input_path, output_path, segment_job, progress_callback=progress_callback,
+                keeps_ltx_worker=lambda: self._next_job_keeps_ltx_worker(settings),
             )
             self._current_pipeline = pipeline
             if self._stop_event.is_set():
@@ -510,6 +512,13 @@ class Processor:
                 raise ProcessingStopped("Processing stopped")
         finally:
             self._current_pipeline = None
+
+    def _next_job_keeps_ltx_worker(self, settings: AppSettings) -> bool:
+        next_job = self._jobs.next_pending()
+        if next_job is None or self._stop_event.is_set() or media_files.is_image(next_job.path):
+            return False
+        _, next_settings = job_settings(self._settings, next_job.preset, self._presets.get)
+        return next_video_keeps_ltx_worker(settings, next_settings)
 
     def _close_video_session(self):
         if self._video_sessions.session is None:

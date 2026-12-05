@@ -351,8 +351,9 @@ class FakeJobPipeline:
     """A job's pipeline for GUI processor tests: ``run()`` calls its builder's ``restore(pipeline)``
     and, like the real pipeline, counts as completed unless it was cancelled."""
 
-    def __init__(self, builder: "FakeJobPipelines", input_path: Path, output_path: Path):
+    def __init__(self, builder: "FakeJobPipelines", input_path: Path, output_path: Path, keeps_ltx_worker):
         self.input_path, self.output_path = input_path, output_path
+        self.keeps_ltx_worker = keeps_ltx_worker
         self.cancel_requested = self.completed = False
         self._builder = builder
 
@@ -371,8 +372,10 @@ class FakeJobPipelines:
         self.restore = lambda pipeline: None
         self.built: list[FakeJobPipeline] = []
 
-    def build(self, _config, _session, input_path, output_path, _segment_job, *, progress_callback) -> FakeJobPipeline:
-        self.built.append(FakeJobPipeline(self, input_path, output_path))
+    def build(
+        self, _config, _session, input_path, output_path, _segment_job, *, progress_callback, keeps_ltx_worker
+    ) -> FakeJobPipeline:
+        self.built.append(FakeJobPipeline(self, input_path, output_path, keeps_ltx_worker))
         return self.built[-1]
 
 
@@ -848,6 +851,41 @@ def offload_bundle_targets(path: Path) -> set[str]:
         targets.add(data[offset:offset + id_length].decode())
         offset += id_length
     return targets
+
+
+def install_ltx_worker(monkeypatch, client, cancelled=RuntimeError) -> None:
+    """``client`` stands in for the protected ``WorkerClient`` a ``ModelRuntime`` starts."""
+    from jasna import license_api
+
+    monkeypatch.setattr(license_api, "require_protection", lambda: None)
+    monkeypatch.setitem(
+        sys.modules, "jasna.protection.ltx_worker", SimpleNamespace(WorkerClient=client, WorkerCancelled=cancelled)
+    )
+
+
+class FakeLtxWorker:
+    """Stands in for the protected LTX worker a ``ModelRuntime`` talks to: it answers every
+    request and counts the jobs it ended; ``died`` is a worker that exited on its own."""
+
+    def __init__(self, config=None, cancel=None) -> None:
+        self.cancel = cancel
+        self.requests: list[str] = []
+        self.jobs_ended = 0
+        self.stopped = False
+        self.died = False
+
+    def request(self, op, params, tensors, advance=None):
+        self.requests.append(op)
+        return ({"steps": 8, "resident": 40, "count": 48} if op == "load_transformer" else {}), []
+
+    def end_job(self) -> None:
+        self.jobs_ended += 1
+
+    def running(self) -> bool:
+        return not self.stopped and not self.died
+
+    def close(self) -> None:
+        self.stopped = True
 
 
 class AnsweredReply:

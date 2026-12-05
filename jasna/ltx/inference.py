@@ -15,7 +15,9 @@ from typing import TypeVar
 import torch
 
 from jasna._frozen import is_frozen
-from jasna.accelerator import amd_windows_budget_cap, device_free_bytes, load_gpu_libraries_ahead
+from jasna.accelerator import (
+    amd_windows_budget_cap, device_free_bytes, load_gpu_libraries_ahead, release_blas_workspaces,
+)
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
 from jasna.ltx.sampler import LtxTransformer, TransformerSource
@@ -159,7 +161,9 @@ def worker_starts_with_job(models: frozenset[str], *, protected: bool, resuming:
 
 
 class ModelRuntime:
-    """One lazy worker reused across LTX passes; plaintext development and trial stay local."""
+    """One lazy worker reused across LTX passes; plaintext development and trial stay local.
+    A job owns one runtime; its worker may outlive it for the session's next job
+    (``leave_worker``, ``adopt_worker``)."""
 
     def __init__(self, files: LtxModelFiles, device: torch.device, cancel: threading.Event) -> None:
         self.files = files
@@ -241,6 +245,13 @@ class ModelRuntime:
             )
         self._client.cancel = self.cancel
         return self._client
+
+    def adopt_worker(self, worker) -> None:
+        """Use the idle worker the session's previous job left (``leave_worker``) instead of
+        starting one."""
+        worker.cancel = self.cancel
+        self._client = worker
+        logger.info("[timing] LTX worker: kept from the previous video")
 
     def _cancellable(self, call: Callable):
         from jasna.protection.ltx_worker import WorkerCancelled
@@ -357,11 +368,38 @@ class ModelRuntime:
             logger.debug("LTX worker started ahead of a job that ended first failed: %r", error)
         self._stop()
 
+    def leave_worker(self):
+        """``close`` for a job that finished while the session's next one wants the worker: it
+        stays running with no model, no transformer file and its license check ended, so that
+        job's first load takes a check of its own. Returns it, or None when none stays (local
+        models, none started, or it could not end the job and was stopped)."""
+        if not self.protected or (self._ahead is not None and self._ahead.exception() is not None):
+            self.close()
+            return None
+        self._ahead = None
+        client = self._release_client()
+        if client is None:
+            return None
+        try:
+            client.end_job()
+        except Exception as error:
+            logger.warning("LTX worker could not be kept for the next video, stopping it: %s", error)
+            client.close()
+            return None
+        if not client.running():
+            client.close()
+            return None
+        return client
+
+    def _release_client(self):
+        self._encoder = self._transformer = self._decoder = None
+        self._transformer_opening = False
+        client, self._client = self._client, None
+        return client
+
     def _stop(self) -> None:
         if self.protected:
-            self._encoder = self._transformer = self._decoder = None
-            self._transformer_opening = False
-            client, self._client = self._client, None
+            client = self._release_client()
             if client is not None:
                 client.close()
         else:
@@ -424,6 +462,9 @@ class WorkerBackend:
     def dispatch(self, op: str, params: dict, tensors: list[torch.Tensor], advance: Callable[[int], None]):
         if op == "stats":
             return {"peak_vram_bytes": self.peak_vram_bytes}, []
+        if op == "end_job":
+            self._end_job()
+            return {}, []
         if torch.cuda.is_initialized():
             torch.cuda.reset_peak_memory_stats(self.device)
         native_before = self._native_vram_bytes()
@@ -507,11 +548,22 @@ class WorkerBackend:
             return
         source.close()
 
-    def close(self) -> None:
+    def _unload_models(self) -> None:
         self._drop_prepared()
-        self._preparer.shutdown()
         self._unload_module("encoder")
         if self.transformer is not None:
             self.transformer.close()
             self.transformer = None
         self._unload_module("decoder")
+
+    def _end_job(self) -> None:
+        """Between two jobs the worker holds what a new one holds: no model, no transformer file,
+        no cached or BLAS workspace VRAM, and its peak starts over."""
+        self._unload_models()
+        torch.cuda.empty_cache()
+        release_blas_workspaces()
+        self.peak_vram_bytes = 0
+
+    def close(self) -> None:
+        self._unload_models()
+        self._preparer.shutdown()

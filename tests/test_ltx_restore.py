@@ -583,6 +583,15 @@ def test_an_8_gb_card_decodes_512_px_windows_within_5_gib():
     assert vram_budget.segment_decode_budget(int(7.8 * (1 << 30)), encoder_bytes=0)(512) <= 5 << 30
 
 
+@pytest.mark.parametrize("large_canvas,free,stays", [
+    (False, 2 << 30, True),
+    (True, vram_budget.LARGE_CANVAS_MIN_FREE_BYTES, True),
+    (True, vram_budget.LARGE_CANVAS_MIN_FREE_BYTES - 1, False),
+])
+def test_an_idle_worker_stays_through_the_canvas_reading_only_when_it_cannot_change_the_canvas(large_canvas, free, stays):
+    assert vram_budget.idle_worker_may_stay(large_canvas, free) is stays
+
+
 def test_free_vram_budget_keeps_one_value_while_free_vram_wanders_within_a_step(monkeypatch):
     mib = 1 << 20
     free = iter((6144 * mib + 1, 6400 * mib, 6655 * mib, 6656 * mib))

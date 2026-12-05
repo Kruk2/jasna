@@ -55,6 +55,8 @@ class RestorationSession:
     log_callback: Callable[[str], None] | None
     ltx_files: "LtxModelFiles | None" = None
     ltx_super_res: "LtxSuperRes | None" = None
+    ltx_worker: "object | None" = None
+    """The idle LTX worker a finished job left for the next one (``ModelRuntime.leave_worker``)."""
     _detection_key: tuple | None = None
     _detection_model: "DetectionModel | None" = None
 
@@ -86,7 +88,22 @@ class RestorationSession:
             self._detection_key = key
         return self._detection_model
 
+    def take_ltx_worker(self):
+        """The idle LTX worker left for this job, if it is still running."""
+        worker, self.ltx_worker = self.ltx_worker, None
+        if worker is not None and not worker.running():
+            logger.warning("The LTX worker kept from the previous video has stopped; starting a new one")
+            worker.close()
+            return None
+        return worker
+
+    def stop_ltx_worker(self) -> None:
+        worker, self.ltx_worker = self.ltx_worker, None
+        if worker is not None:
+            worker.close()
+
     def close(self) -> None:
+        self.stop_ltx_worker()
         if self._detection_model is not None:
             self._detection_model.close()
             self._detection_model = None
@@ -663,9 +680,11 @@ def build_pipeline(
     segments: "tuple[SegmentRange, ...] | None" = None,
     splice_plan: "SplicePlan | None" = None,
     source_metadata: "VideoMetadata | None" = None,
+    keeps_ltx_worker: Callable[[], bool] | None = None,
 ) -> "Pipeline":
     """A per-video ``Pipeline``; the session first loads any model the segments ask for.
-    ``source_metadata`` is the restoration metadata a plan already probed."""
+    ``source_metadata`` is the restoration metadata a plan already probed; ``keeps_ltx_worker``
+    as in ``build_job_pipeline`` (None: the job is not part of a queue)."""
     from jasna.pipeline import Pipeline
     from jasna.segments import job_models
 
@@ -681,6 +700,7 @@ def build_pipeline(
         segments=segments,
         splice_plan=splice_plan,
         source_metadata=source_metadata,
+        keeps_ltx_worker=keeps_ltx_worker,
     )
 
 
@@ -692,16 +712,23 @@ def build_job_pipeline(
     segment_job: SegmentJob | None,
     *,
     progress_callback: Callable | None,
+    keeps_ltx_worker: Callable[[], bool],
 ) -> "Pipeline":
-    """The pipeline of a job: ``segment_job`` when it restores ranges, else the whole video."""
+    """The pipeline of a job: ``segment_job`` when it restores ranges, else the whole video.
+    ``keeps_ltx_worker`` is asked once the job finished: whether the session's next job restores
+    with LTX too, so this job's LTX worker stays running for it instead of starting again."""
     if segment_job is None:
-        return build_pipeline(config, session, input_video, output_video, progress_callback=progress_callback)
+        return build_pipeline(
+            config, session, input_video, output_video,
+            progress_callback=progress_callback, keeps_ltx_worker=keeps_ltx_worker,
+        )
     return build_pipeline(
         segment_job.config,
         session,
         input_video,
         output_video,
         progress_callback=progress_callback,
+        keeps_ltx_worker=keeps_ltx_worker,
         segments=segment_job.splice_plan.segments,
         splice_plan=segment_job.splice_plan,
         source_metadata=segment_job.metadata,

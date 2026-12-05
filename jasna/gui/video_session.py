@@ -62,6 +62,15 @@ def restorer_session_key(settings: AppSettings) -> tuple:
     return key
 
 
+def next_video_keeps_ltx_worker(settings: AppSettings, next_settings: AppSettings) -> bool:
+    """Whether the LTX worker of a video that finished with ``settings`` stays running for the
+    next queued video: only when that one restores with LTX in the same restoration session,
+    so the worker never idles beside other work."""
+    return next_settings.restoration_model == "ltx" and (
+        restorer_session_key(next_settings) == restorer_session_key(settings)
+    )
+
+
 GUI_DEVICE = "cuda:0"
 
 

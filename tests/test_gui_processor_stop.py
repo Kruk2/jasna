@@ -56,6 +56,24 @@ def test_completed_job_stays_completed(tmp_path, fake_job_pipelines):
     assert updates[-1].status is JobStatus.COMPLETED
 
 
+@pytest.mark.parametrize(("next_preset", "keeps"), [(None, True), ("Other", False)], ids=["same-ltx", "other-model"])
+def test_an_ltx_job_keeps_its_worker_only_for_a_next_queued_video_of_the_same_ltx_session(
+    tmp_path, fake_job_pipelines, next_preset, keeps
+):
+    asked = []
+    fake_job_pipelines.restore = lambda pipeline: asked.append(pipeline.keeps_ltx_worker())
+    jobs = [JobItem(path=tmp_path / "a.mp4"), JobItem(path=tmp_path / "b.mp4", preset=next_preset)]
+    processor = gui_processor()
+    processor.start(
+        job_queue(jobs), replace(AppSettings(), restoration_model="ltx"), str(tmp_path), "{original}_restored.mp4",
+        presets={"Other": AppSettings()},
+    )
+    processor.join()
+
+    assert [job.status for job in jobs] == [JobStatus.COMPLETED, JobStatus.COMPLETED]
+    assert asked == [keeps, False]
+
+
 def test_failing_job_still_marked_error(tmp_path, fake_job_pipelines):
     def restore(_pipeline):
         raise RuntimeError("boom")
