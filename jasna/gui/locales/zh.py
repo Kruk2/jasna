@@ -675,7 +675,7 @@ ZH = {
         "tip_segments_seed_use": "此区间使用这个种子。",
         "tip_denoise_strength": "降低修复区域的噪点和颗粒感。强度越高画面越平滑，但可能丢失细节。\n\n无：不降噪。低/中：推荐起步值。高：强力平滑。\n默认值：无",
         "tip_decode_backend": "Jasna 读取视频的方式。\n保持自动即可。视频打不开或画面损坏时，试试 CPU（更慢）。\n默认值：自动",
-        "tip_deinterlace": "去除隔行视频（老电视、摄像机和 DVD 录像）的梳状条纹。\n只处理隔行视频。\n快速，帧率翻倍：把每一场变成一帧，动作更流畅；帧数翻倍，耗时约为两倍。\n默认值：关闭",
+        "tip_deinterlace": "去除隔行视频（老电视、摄像机和 DVD 录像）的梳状条纹。\n只处理隔行视频。\n快速，帧率翻倍：把每一场变成一帧，动作更流畅；帧数翻倍，耗时约为两倍。\n不能与区间编辑器的区间一起使用。\n默认值：关闭",
         "tip_secondary_restoration": "可选的第二步处理，让修复区域更清晰，特别是近景和 4K 视频。\n\nUNet 4x：支持 NVIDIA 和 AMD。质量高、速度快。支持者模型，激活 Jasna 后可用。\nRTX Super Res：仅限 NVIDIA。免费且非常快，质量尚可。\nTopaz TVAI：仅限 NVIDIA。需要单独购买并安装 Topaz Video。\n使用 LTX 时：只能用 RTX Super Res，用于大马赛克。",
         "tip_secondary_unet_4x": "可用时的最佳选择。专为此用途制作的支持者模型。\n\n质量高，比 TVAI 快很多，激活后不需要其他应用。",
         "tip_secondary_tvai": "质量高但速度慢。需要单独安装 Topaz Video（付费，仅 Windows）。\n\n质量取决于所选 Topaz 模型和设置。适合明确想使用某个 TVAI 模型时。",
