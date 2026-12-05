@@ -43,7 +43,7 @@ from jasna.media.encoder_settings import (
     resolve_custom_encoder_settings,
 )
 from jasna.media.lut import CubeLut, GpuLutApplier
-from jasna.media.probe import UnsupportedVideoError, VideoMetadata
+from jasna.media.probe import PACING_MAX_FRAMES_OFF, UnsupportedVideoError, VideoMetadata
 from jasna.media.rgb_to_yuv import RgbToYuvConverter
 from jasna.media.source_streams import SourceStreamCopier
 from jasna.media.y4m import FRAME_MARKER, Y4mOutput, y4m_header
@@ -305,13 +305,36 @@ def _mov_container_options(suffix: str, *, fmp4: bool) -> dict[str, str]:
     return {"movflags": flags}
 
 
+# An evenly paced frame moves this share of the way from its slot to its own timestamp.
+_EVEN_PACE_PULL = 50
+
+
+def evened_pts(previous: int, pts: int, frame_ticks: int) -> int | None:
+    """The PTS of the frame stamped ``pts`` after one written at ``previous``, in a video whose
+    frames all last ``frame_ticks``: its slot one frame on, pulled a little toward ``pts`` so
+    the pace stays even and still follows the timestamps' clock. A timestamp within a tick of
+    the slot is kept as it is. None when it is more than ``PACING_MAX_FRAMES_OFF`` frames from
+    the slot: the video is not paced by its frame duration there."""
+    slot = previous + frame_ticks
+    late_by = pts - slot
+    if abs(late_by) <= 1:
+        return pts
+    if abs(late_by) > PACING_MAX_FRAMES_OFF * frame_ticks:
+        return None
+    return slot + round(late_by / _EVEN_PACE_PULL)
+
+
 class EncodeOrder:
     """Pairs frames, in arrival order, with the smallest PTS still waiting once more than
-    ``hold`` frames wait. A repeated PTS moves up by one and handed-out PTS always increase."""
+    ``hold`` frames wait. A repeated PTS moves up by one and handed-out PTS always increase.
+    With ``frame_ticks`` (``VideoMetadata.constant_frame_ticks``, times the frame stride) the
+    frames come out evenly paced (``evened_pts``) until a timestamp leaves that pace; from
+    there on, and with None, they keep their own timestamps."""
 
-    def __init__(self, *, hold: int, pts_origin: int):
+    def __init__(self, *, hold: int, pts_origin: int, frame_ticks: int | None):
         self._hold = hold
         self._pts_origin = pts_origin
+        self._frame_ticks = frame_ticks
         self._frames: deque = deque()
         self._pts_heap: list[int] = []
         self._pts_waiting: set[int] = set()
@@ -334,6 +357,12 @@ class EncodeOrder:
             return None
         pts = heapq.heappop(self._pts_heap)
         self._pts_waiting.remove(pts)
+        if self._frame_ticks is not None and self._last_pts is not None:
+            evened = evened_pts(self._last_pts, pts, self._frame_ticks)
+            if evened is None:
+                self._frame_ticks = None
+            else:
+                pts = evened
         if self._last_pts is not None and pts <= self._last_pts:
             pts = self._last_pts + 1
         self._last_pts = pts
@@ -598,13 +627,15 @@ class VideoEncoder:
         fmp4: bool = False,
         settings: Mapping[str, object] | None = None,
         frame_generation: bool = False,
+        frame_ticks: int | None = None,
     ):
         """``file`` is the output path, or a ``Y4mOutput`` that gets the frames uncompressed in the
         source's bit depth; that needs the CPU ``encoder_vendor`` and ignores ``codec`` and the
         settings. ``encoder_vendor`` is whose encoder runs: the GPU's (NVENC or AMF) or the CPU's
         (``resolve_encoder_vendor``). ``settings`` (from ``settings_tag.job_settings``) become
         the output's comment tag. ``frame_generation`` doubles ``output_fps`` and takes PTS in
-        half the source time base (``jasna.frame_generation.FrameGenerationWriter``)."""
+        half the source time base (``jasna.frame_generation.FrameGenerationWriter``).
+        ``frame_ticks`` paces the frames evenly (``EncodeOrder``); None keeps their timestamps."""
         self.device = torch.device(device)
         self.vendor = vendor_for_device(self.device)
         if self.vendor not in {AcceleratorVendor.NVIDIA, AcceleratorVendor.AMD}:
@@ -630,6 +661,7 @@ class VideoEncoder:
         self.spec = spec
         self.encoder_name = spec.encoder_name
         self.pts_origin = int(pts_origin)
+        self._frame_ticks = frame_ticks
         self.output_fps = Fraction(
             metadata.video_fps_exact if output_fps is None else output_fps
         ) * (2 if frame_generation else 1)
@@ -716,7 +748,9 @@ class VideoEncoder:
             self._host_handoff = SlotHandoff(
                 len(self._host_yuv), self._encode_host_frame, name="HostEncodeWorker"
             )
-        self._order = EncodeOrder(hold=ENCODE_BUFFER_SIZE // 2, pts_origin=self.pts_origin)
+        self._order = EncodeOrder(
+            hold=ENCODE_BUFFER_SIZE // 2, pts_origin=self.pts_origin, frame_ticks=self._frame_ticks
+        )
         self._worker_error: Exception | None = None
 
         self._stop_sentinel = object()

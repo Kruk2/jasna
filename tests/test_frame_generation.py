@@ -27,9 +27,9 @@ def _generate_mean(previous, current):
     return ((previous.int() + current.int()) // 2).to(torch.uint8)
 
 
-def _write(pts: list[int]) -> tuple[RecordingWriter, FakeFrameGeneration]:
+def _write(pts: list[int], frame_ticks: int | None = None) -> tuple[RecordingWriter, FakeFrameGeneration]:
     writer, generate = RecordingWriter(), FakeFrameGeneration(_generate_mean)
-    frame_generation = FrameGenerationWriter(writer, generate)
+    frame_generation = FrameGenerationWriter(writer, generate, frame_ticks)
     for value, frame_pts in zip(range(0, 100, 10), pts):
         frame_generation.write(_frame(value), frame_pts)
     frame_generation.finish()
@@ -51,6 +51,17 @@ def test_variable_frame_intervals_keep_their_midpoints():
     assert [pts for _, pts in writer.written] == [0, 1, 2, 4, 6, 10, 14, 18]
 
 
+def test_a_constant_duration_source_gets_its_frames_generated_on_the_even_pace():
+    stacked_then_a_hole = [0, 1000, 1030, 3000, 4000]
+
+    writer, _ = _write(stacked_then_a_hole, frame_ticks=1000)
+
+    written = [pts for _, pts in writer.written]
+    steps = [later - earlier for earlier, later in zip(written, written[1:])]
+    assert len(written) == 10
+    assert all(980 <= step <= 1020 for step in steps)
+
+
 def test_a_swapped_source_pts_pair_still_gives_even_steps_and_frames_in_order():
     writer, _ = _write([0, 6, 3, 9, 12])
 
@@ -68,7 +79,7 @@ def test_one_frame_is_written_once():
 
 def test_a_stopped_job_closes_without_the_held_frame():
     writer, generate = RecordingWriter(), FakeFrameGeneration(_generate_mean)
-    frame_generation = FrameGenerationWriter(writer, generate)
+    frame_generation = FrameGenerationWriter(writer, generate, None)
     for value, pts in zip(range(0, 60, 10), range(6)):
         frame_generation.write(_frame(value), pts)
     frame_generation.close()

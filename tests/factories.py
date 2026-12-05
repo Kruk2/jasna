@@ -31,7 +31,7 @@ from jasna.pipeline_items import PrimaryRestoreResult, SecondaryRestoreResult
 from jasna.pipeline_threads import PassContext
 from jasna.os_utils import resolve_executable
 from jasna.session_config import SessionConfig
-from jasna.session_factory import RestorationSession
+from jasna.session_factory import RestorationSession, build_pipeline, build_restoration_session
 
 
 def double_onnx(path: Path, shape: list) -> Path:
@@ -598,6 +598,41 @@ def write_variable_frame_rate_source(path: Path) -> Path:
     return path
 
 
+def write_stacked_timestamp_source(tmp_path: Path) -> Path:
+    """Four-second 30 fps H.264 MP4 (120 frames) whose frames all last 1/30 s in the container,
+    with every 30th frame stamped almost onto the frame before it, so a hole of one frame
+    follows it, as some stream downloads are."""
+    plain = tmp_path / "plain_30fps.mp4"
+    subprocess.run(
+        [
+            resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
+            # 384 px wide: the narrowest frame hevc_amf encodes.
+            "-f", "lavfi", "-i", "testsrc2=size=384x256:rate=30:duration=4",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "-g", "30", str(plain),
+        ],
+        check=True,
+    )
+    source = tmp_path / "stacked_timestamps.mp4"
+    with av.open(str(plain)) as src, av.open(str(source), "w") as dst:
+        video_out = dst.add_stream_from_template(src.streams.video[0])
+        packets = [packet for packet in src.demux() if packet.size]
+        for index, packet in enumerate(packets):
+            frame = packet.duration
+            packet.dts = index * frame
+            packet.pts = index * frame + (frame // 32 if index and index % 30 == 0 else frame)
+            packet.stream = video_out
+            dst.mux(packet)
+    return source
+
+
+def video_frame_times(path: Path) -> list[Fraction]:
+    """When each video frame of ``path`` shows, in seconds after its first frame."""
+    with av.open(str(path)) as container:
+        stream = container.streams.video[0]
+        pts = sorted(packet.pts for packet in container.demux(stream) if packet.pts is not None)
+        return [(value - pts[0]) * stream.time_base for value in pts]
+
+
 def write_hrd_timing_sei_source(path: Path) -> Path:
     """29.97 fps H.264 + AAC MP4 with HRD buffering_period/pic_timing SEI whose samples
     end with the next picture's access unit delimiter and SEI, as some muxers store them."""
@@ -810,6 +845,27 @@ def write_transport_stream_with_empty_end(path: Path) -> Path:
     with path.open("ab") as stream:
         stream.write(bytes(17_000_000))
     return path
+
+
+def run_sharpen_only_job(source: Path, output: Path) -> Pipeline:
+    """Run a job that only sharpens ``source`` into ``output``: every frame is decoded and
+    encoded, no model loads."""
+    config = session_config(
+        restoration_model_name="none",
+        restoration_model_path=None,
+        detection_model_path=source.parent / "missing.onnx",
+        sharpen_strength=0.5,
+        deinterlace="off",
+        encoder_settings={},
+        disable_progress=True,
+    )
+    session = build_restoration_session(config, log_callback=None)
+    try:
+        pipeline = build_pipeline(config, session, source, output)
+        pipeline.run()
+    finally:
+        session.close()
+    return pipeline
 
 
 def write_cut_short_source(path: Path, *, kept_frame_data: float) -> Path:

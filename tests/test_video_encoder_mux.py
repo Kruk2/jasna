@@ -28,6 +28,7 @@ from jasna.os_utils import resolve_executable
 
 from factories import (
     creation_times,
+    video_frame_times,
     write_dated_source,
     write_non_utf8_metadata_source,
     write_unknown_codec_audio_source,
@@ -760,17 +761,9 @@ def test_video_pts_deltas_passthrough(tmp_path):
     dst = tmp_path / "out.mp4"
     _transcode(src, dst)
 
-    def _pts(path):
-        with av.open(str(path)) as c:
-            v = c.streams.video[0]
-            values = sorted(p.pts for p in c.demux(v) if p.pts is not None)
-            return [(p - values[0], v.time_base) for p in values]
-
-    src_pts = _pts(src)
-    dst_pts = _pts(dst)
-    assert len(src_pts) == len(dst_pts)
-    src_seconds = [float(p * tb) for p, tb in src_pts]
-    dst_seconds = [float(p * tb) for p, tb in dst_pts]
+    src_seconds = [float(time) for time in video_frame_times(src)]
+    dst_seconds = [float(time) for time in video_frame_times(dst)]
+    assert len(src_seconds) == len(dst_seconds)
     assert src_seconds == pytest.approx(dst_seconds, abs=1e-6)
 
 

@@ -5,7 +5,8 @@ import itertools
 import json
 import logging
 import subprocess
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import TYPE_CHECKING, Literal
@@ -65,6 +66,11 @@ class VideoMetadata:
     """Each field of the interlaced picture is a frame of its own (double-rate deinterlacing):
     ``time_base`` is half the file's, so ``start_pts``, the frame rates and ``num_frames`` count
     fields. The ``coded_*`` properties give the file's own values."""
+    constant_frame_ticks: int | None = None
+    """How long every frame lasts, in ``time_base`` ticks, when the container gives all frames
+    one duration and their timestamps keep to that pace (``constant_frame_ticks``); None on
+    variable-frame-rate video. Such a video is paced by that duration even where a frame's own
+    timestamp is off it."""
 
     @property
     def coded_time_base(self) -> Fraction:
@@ -83,6 +89,41 @@ class VideoMetadata:
         """Frames per second on average. On variable-frame-rate video ``video_fps`` (r_frame_rate)
         is only the timestamp grid and can be far above the rate frames arrive at."""
         return self.average_fps or self.video_fps
+
+
+# Packets read from the start of a video to tell whether every frame lasts the same time.
+_PACING_PROBE_PACKETS = 300
+# The last of those packets can precede frames shown before them (B-frames), so the highest
+# timestamps read have gaps that later packets fill.
+_PACING_REORDER_TAIL = 16
+# How far the frame duration may be from the frame rate's and from the timestamps' average
+# pace: this share of it, or the half tick a coarse time base rounds by.
+_PACING_RATE_TOLERANCE = 0.005
+# A timestamp this many frames off the even pace no longer belongs to it.
+PACING_MAX_FRAMES_OFF = 2
+
+
+def constant_frame_ticks(
+    packets: Sequence[tuple[int | None, int | None]], frame_ticks: Fraction
+) -> int | None:
+    """The ticks every frame lasts, from the ``(pts, duration)`` of a video's first packets and
+    one frame of its frame rate in ticks; None when its frames are not paced by one duration:
+    durations that differ by more than a tick of rounding or are not the frame rate's,
+    timestamps that run at another rate, or one more than ``PACING_MAX_FRAMES_OFF`` frames off
+    the even pace."""
+    if any(pts is None or not duration for pts, duration in packets):
+        return None
+    shown = sorted(pts for pts, _ in packets)[:-_PACING_REORDER_TAIL]
+    durations = Counter(duration for _, duration in packets)
+    if len(shown) < 2 or max(durations) - min(durations) > 1:
+        return None
+    ticks = durations.most_common(1)[0][0]
+    pace = (shown[-1] - shown[0]) / (len(shown) - 1)
+    close = max(0.5, ticks * _PACING_RATE_TOLERANCE)
+    if abs(frame_ticks - ticks) > close or abs(pace - ticks) > close:
+        return None
+    furthest = max(abs(pts - shown[0] - index * pace) for index, pts in enumerate(shown))
+    return ticks if furthest <= PACING_MAX_FRAMES_OFF * ticks else None
 
 
 def resolve_video_start_pts(stream_start_time: int | None, metadata_start_pts: int) -> int:
@@ -274,9 +315,17 @@ def combed_field_order(path: str, start_pts: int, time_base: Fraction, duration:
 
 def get_video_meta_data(path: str) -> VideoMetadata:
     from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
-    json_output = _ffprobe_video_json(path, "-show_streams", "-show_format")
+    json_output = _ffprobe_video_json(
+        path, "-show_streams", "-show_format",
+        "-show_entries", "packet=stream_index,pts,duration", "-read_intervals", f"%+#{_PACING_PROBE_PACKETS}",
+    )
     json_video_stream = json_output["streams"][0]
     json_video_format = json_output["format"]
+    first_packets = [
+        (packet.get("pts"), packet.get("duration"))
+        for packet in json_output.get("packets", ())
+        if packet.get("stream_index") == json_video_stream["index"]
+    ]
 
     # avg_frame_rate is 0/0 when ffprobe cannot count the frames.
     avg_num, avg_den = (int(num) for num in json_video_stream['avg_frame_rate'].split("/"))
@@ -334,6 +383,7 @@ def get_video_meta_data(path: str) -> VideoMetadata:
         stereo_layout=stereo_layout,
         spherical_projection=spherical_projection,
         video_bitrate=parse_video_bitrate(json_video_stream, json_video_format),
+        constant_frame_ticks=constant_frame_ticks(first_packets, 1 / (fps_exact * time_base)),
     )
     return metadata
 

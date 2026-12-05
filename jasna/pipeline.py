@@ -138,6 +138,13 @@ def _log_peak_gpu_memory(sampler: PeakSampler) -> None:
     log.info("Peak GPU memory (whole card, incl. other apps) — %.1f MiB", peak / (1024 ** 2))
 
 
+def _even_frame_ticks(metadata, frame_rate: FrameRateRetarget) -> int | None:
+    """The ticks from one written frame to the next in a video whose frames all last the same
+    time; None when the frames keep their own timestamps."""
+    ticks = metadata.constant_frame_ticks
+    return None if ticks is None else ticks * frame_rate.frame_stride
+
+
 class _OfflineFrameWriter:
     def __init__(self, encoder_ctx: VideoEncoder, encode_heartbeat: list[float]):
         self._encoder_ctx = encoder_ctx
@@ -287,12 +294,15 @@ class Pipeline:
         progress: Progressbar,
         frame_rate: FrameRateRetarget,
         output_frame_count: int,
+        frame_ticks: int | None,
         seek_ts: float | None = None,
         end_pts: int | None = None,
         effect_ranges: tuple[tuple[int, int], ...] | None = None,
     ) -> None:
         encode_heartbeat: list[float] = [time.monotonic()]
-        frame_writer = self._frame_writer(_OfflineFrameWriter(encoder_ctx, encode_heartbeat), metadata)
+        frame_writer = self._frame_writer(
+            _OfflineFrameWriter(encoder_ctx, encode_heartbeat), metadata, frame_ticks
+        )
         try:
             error = run_restoration_pass(
                 self,
@@ -321,15 +331,18 @@ class Pipeline:
             error.__traceback__ = None
             raise error
 
-    def _frame_writer(self, writer: _OfflineFrameWriter, metadata):
+    def _frame_writer(self, writer: _OfflineFrameWriter, metadata, frame_ticks: int | None):
         """``writer``, behind 2x frame generation and then upscaling when the job asks for
-        them; their models take GPU memory from here until the writer closes."""
+        them; their models take GPU memory from here until the writer closes. Frame generation
+        paces the source frames by ``frame_ticks`` (``_even_frame_ticks``)."""
         source_size = (int(metadata.video_width), int(metadata.video_height))
         upscale_size = frame_upscale_size(self.config, *source_size)
         if self.config.frame_generation != "none":
             from jasna.frame_generation import FrameGenerationWriter, RtxFrameGeneration
 
-            writer = FrameGenerationWriter(writer, RtxFrameGeneration(self.device, *(upscale_size or source_size)))
+            writer = FrameGenerationWriter(
+                writer, RtxFrameGeneration(self.device, *(upscale_size or source_size)), frame_ticks
+            )
         if upscale_size is not None:
             upscaler = build_frame_upscaler(self.config, self.device, source_size, upscale_size)
             writer = FrameUpscaleWriter(writer, upscaler)
@@ -433,6 +446,8 @@ class Pipeline:
             fmp4=self.config.fmp4,
             settings=settings,
             frame_generation=frame_generation,
+            # Frame generation paces the source frames itself, before it doubles them.
+            frame_ticks=None if frame_generation else _even_frame_ticks(metadata, frame_rate),
         )
         return self._output_encoder
 
@@ -500,6 +515,7 @@ class Pipeline:
                 frame_rate=frame_rate,
                 effect_ranges=effect_ranges,
                 output_frame_count=output_frame_count,
+                frame_ticks=_even_frame_ticks(metadata, frame_rate),
             )
             finished = not self._cancel_event.is_set()
         finally:
@@ -545,7 +561,9 @@ class Pipeline:
                 self._decoded_frames(metadata, frame_stride=frame_rate.frame_stride, seek_ts=None, end_pts=None),
                 # Opened when compose starts, so frame generation loads after the denoiser is
                 # gone and before the free VRAM sets the first decode's budget.
-                lambda: self._frame_writer(_OfflineFrameWriter(encoder, [time.monotonic()]), metadata),
+                lambda: self._frame_writer(
+                    _OfflineFrameWriter(encoder, [time.monotonic()]), metadata, _even_frame_ticks(metadata, frame_rate)
+                ),
                 detector=self.job_detection_model,
                 files=self.ltx_files,
                 frame_h=int(metadata.video_height),
@@ -830,6 +848,8 @@ class Pipeline:
                         frame_rate=frame_rate,
                         seek_ts=index.seconds_for_pts(span.start_pts),
                         end_pts=span.end_pts,
+                        # A span sits between copied ones, which keep the source's timestamps.
+                        frame_ticks=None,
                         effect_ranges=span.effect_ranges,
                         output_frame_count=max(1, _span_frames(span, index, metadata)),
                     )

@@ -19,13 +19,13 @@ class FrameGenerationWriter:
     half the source time base. The last frame is written twice, the copy half its frame
     interval later, so ``N`` frames become ``2N`` and the output keeps the source duration.
     Frames are paired after the encoder's ``EncodeOrder``, so out-of-order source PTS give
-    even midpoints."""
+    even midpoints, and with ``frame_ticks`` it paces the source frames evenly first."""
 
-    def __init__(self, writer: FrameWriter, generate: RtxFrameGeneration) -> None:
+    def __init__(self, writer: FrameWriter, generate: RtxFrameGeneration, frame_ticks: int | None) -> None:
         """Owns ``generate`` and closes it with ``writer``."""
         self._writer = writer
         self._generate = generate
-        self._order = EncodeOrder(hold=ENCODE_BUFFER_SIZE // 2, pts_origin=0)
+        self._order = EncodeOrder(hold=ENCODE_BUFFER_SIZE // 2, pts_origin=0, frame_ticks=frame_ticks)
         self._previous: tuple[torch.Tensor, int] | None = None
         self._interval = 0
 

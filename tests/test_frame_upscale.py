@@ -144,7 +144,7 @@ def test_an_upscaling_job_encodes_at_the_upscaled_size_and_upscales_every_frame(
 
     encoder = pipeline._video_encoder(metadata, pipeline._resolve_frame_rate(metadata), {"output": {}})
     with patch("jasna.pipeline.build_frame_upscaler", return_value=_NearestUpscaler()):
-        pipeline._frame_writer(inner, metadata).write(torch.zeros(3, 540, 960, dtype=torch.uint8), 0)
+        pipeline._frame_writer(inner, metadata, None).write(torch.zeros(3, 540, 960, dtype=torch.uint8), 0)
 
     assert (encoder.metadata.video_width, encoder.metadata.video_height) == (1920, 1080)
     assert _shapes(inner) == [((3, 1080, 1920), 0)]
@@ -156,7 +156,7 @@ def test_a_video_already_at_the_target_height_is_not_upscaled():
     metadata = video_metadata(video_width=1920, video_height=1080)
     inner = RecordingWriter()
 
-    assert pipeline._frame_writer(inner, metadata) is inner
+    assert pipeline._frame_writer(inner, metadata, None) is inner
 
 
 def test_smart_rendering_is_refused_with_upscaling():
