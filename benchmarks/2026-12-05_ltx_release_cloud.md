@@ -86,6 +86,17 @@ so that column compares time only.
 | M821 | 1047 | **658 (-37 %)** | 739 |
 | **Sum (five 3-minute samples)** | **2690** | **2009 (-25 %)** | **2226** |
 
+### Good and Basic Quality, RTX 5090, Core i9-13900K (desktop)
+
+Same release builds, each model warmed up on a 20-second clip first.
+
+| Model | Sample | 0.12.4 | 0.13.0 |
+|---|---|---|---|
+| Good Quality | M024 busy | 311 | **172 (-45 %)** |
+| Good Quality | M024 typical | 242 | **216 (-11 %)** |
+| Basic Quality | M024 busy | 146 | **108 (-26 %)** |
+| Basic Quality | M024 typical | 123 | **117 (-5 %)** |
+
 ## Notes
 
 - A dash means the run is not finished yet, failed (see the CSV) or was not run.
