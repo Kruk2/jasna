@@ -506,6 +506,7 @@ KO = {
         "license_problem_pc_refresh": "이 버전의 Jasna는 이 PC의 라이선스를 한 번 갱신해야 해서 대기열이 멈췄습니다. 인터넷에 연결하고 Jasna를 다시 시작하세요.",
         "license_problem_pc_changed": "이 PC의 하드웨어가 바뀌어 라이선스를 자동으로 옮기지 못해 대기열이 멈췄습니다. 라이선스 코드를 구입한 곳에 문의하세요.",
         "license_problem_pc_unreadable": "Jasna가 이 PC의 하드웨어 정보를 읽지 못해 LTX를 시작할 수 없습니다. 계속 반복되면 로그를 라이선스 코드를 구입한 곳에 보내세요.",
+        "license_problem_model_not_licensed": "라이선스 코드에 이 LTX 버전이 포함되어 있지 않아 대기열이 멈췄습니다. 라이선스 코드를 구입한 곳에 업그레이드된 키를 요청하세요.",
         "ctx_cut": "잘라내기",
         "ctx_copy": "복사",
         "ctx_paste": "붙여넣기",

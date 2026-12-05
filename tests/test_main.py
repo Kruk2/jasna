@@ -242,6 +242,19 @@ def test_unsupported_video_exits_1_with_its_reason(tmp_path, capsys):
     assert "yuv422 unsupported" in capsys.readouterr().out
 
 
+def test_a_model_the_license_lacks_exits_1_with_its_message_and_no_traceback(tmp_path, capsys):
+    from jasna.protection import ModelNotLicensedError
+
+    pipeline = MagicMock()
+    pipeline.run.side_effect = ModelNotLicensedError("Your key does not include 'ltx-2.5-v4'.")
+
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(cli_args(tmp_path), pipeline=pipeline)
+
+    assert exit_info.value.code == 1
+    assert capsys.readouterr().err.splitlines()[-1:] == ["Your key does not include 'ltx-2.5-v4'."]
+
+
 # ---------------------------------------------------------------------------
 # Folder jobs
 # ---------------------------------------------------------------------------

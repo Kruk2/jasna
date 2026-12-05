@@ -506,6 +506,7 @@ ZH = {
         "license_problem_pc_refresh": "此版本的 Jasna 需要为这台电脑更新一次许可证，队列已停止。请连接网络后重新启动 Jasna。",
         "license_problem_pc_changed": "这台电脑的硬件已更换，Jasna 无法自动转移许可证，队列已停止。请联系购买许可证码的地方寻求帮助。",
         "license_problem_pc_unreadable": "Jasna 无法读取这台电脑的硬件信息，LTX 无法启动。如果反复出现，请把日志发给购买许可证码的地方。",
+        "license_problem_model_not_licensed": "你的许可证码不包含此 LTX 版本，队列已停止。请联系购买许可证码的地方获取升级后的密钥。",
         "ctx_cut": "剪切",
         "ctx_copy": "复制",
         "ctx_paste": "粘贴",

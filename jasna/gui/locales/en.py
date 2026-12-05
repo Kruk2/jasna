@@ -506,6 +506,7 @@ EN = {
         "license_problem_pc_refresh": "This Jasna version needs to refresh your license for this PC once, so the queue stopped. Connect to the internet and start Jasna again.",
         "license_problem_pc_changed": "This PC's hardware changed, and Jasna could not move your license to it automatically, so the queue stopped. Ask where you got your License code for help.",
         "license_problem_pc_unreadable": "Jasna could not read this PC's hardware identity, so LTX cannot start. If this keeps happening, send the log to where you got your License code.",
+        "license_problem_model_not_licensed": "Your License code does not include this LTX version, so the queue stopped. Ask where you got your License code for an upgraded key.",
         "ctx_cut": "Cut",
         "ctx_copy": "Copy",
         "ctx_paste": "Paste",
