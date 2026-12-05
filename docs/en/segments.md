@@ -87,6 +87,7 @@ Limits:
   and LTX ranges can't be used with it.
 - With `--restoration-model-name ltx`, every range uses LTX.
 - Cannot be used with `--retarget-high-fps on`, `--fmp4`, `--frame-generation`, `--deinterlace double` or `--upscale`.
+- Interlaced videos can't be used.
 
 If the input can't be used, Jasna stops with an error before it starts.
 

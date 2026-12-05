@@ -163,7 +163,7 @@ jasna --input video.mp4 --scan-output video.scan.json
 | `--encoder-settings` | — | JSON 对象或逗号分隔的高级 `key=value` 设置，例如 `{"rc-lookahead":32}` 或 `rc-lookahead=32,bf=4`。见下文。 |
 | `--lut` | — | `.cube` 色彩 LUT（1D 或 3D），在写入视频时应用。也可在应用的**输出**标签页中设置**色彩 LUT (.cube)**。 |
 | `--sharpen` | `0` | 编码前锐化画面，取值 `0`（关闭）到 `1`（最强）。与 ffmpeg 的 `cas` 滤镜一致，无需二次转码。见[高级处理](advanced_processing.md)。 |
-| `--deinterlace` | `off` | `fast` 在读取时去掉隔行视频的梳状条纹；`double` 还会把每一场变成一帧（动作更流畅，帧数翻倍，耗时约为两倍）；`off` 保留条纹。只处理隔行视频。见[高级处理](advanced_processing.md#隔行视频)。 |
+| `--deinterlace` | `off` | `fast` 在读取时去掉隔行视频的梳状条纹；`double` 还会把每一场变成一帧（动作更流畅，帧数翻倍，耗时约为两倍）；`off` 保留条纹。只处理隔行视频。隔行视频不能用 `--segments` 只修复部分区间。见[高级处理](advanced_processing.md#隔行视频)。 |
 | `--retarget-high-fps` | auto | 每两帧保留一帧，实现 60 → 30 FPS（以及 59.94 → 29.97）。`auto`：仅在使用 LTX 时；`on`：所有模型；`off`：保持原帧率。其他帧率不变；音频保持同步。使用 `--segments` 时，`auto` 保持原帧率，不能用 `on`。不能与 `--stream` 同时使用。 |
 | `--frame-generation` | `none` | `2x` 用 NVIDIA RTX Video Frame Generation 把帧率翻倍，画面更流畅。需要 RTX 40 系列或更新的显卡。音频和时长不变。不能与 `--stream` 或 `--segments` 同时使用。 |
 | `--fmp4` | 关闭 | `.mp4`/`.mov` 输出在生成过程中即可播放，任务中断后仍可播放。不能与 `--stream` 或 `--segments` 同时使用。见[高级处理](advanced_processing.md)。 |

@@ -94,7 +94,7 @@ and the job takes about twice as long. It can't be used with
 Normal (progressive) videos are not changed. With `Fast` the frame rate stays
 the same. Checking the picture adds a second or two before a job starts. Computer
 graphics with thin moving lines can be taken for interlaced video; set `Off`
-for those.
+for those. Interlaced videos can't be restored in [selected ranges](segments.md).
 
 ## Color LUT
 

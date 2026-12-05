@@ -86,6 +86,7 @@ Jasna は指定した区間を復元し、残りをコピーします。動画�
   すべてのファイルがそうなり、LTX の区間は使えません。
 - `--restoration-model-name ltx` を指定すると、すべての区間が LTX を使います。
 - `--retarget-high-fps on`、`--fmp4`、`--frame-generation`、`--deinterlace double`、`--upscale` とは併用できません。
+- インターレース動画には使えません。
 
 入力が使えない場合、Jasna は処理を始める前にエラーで止まります。
 

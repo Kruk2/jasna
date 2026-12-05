@@ -212,7 +212,8 @@ CLI_HELP: dict[str, str] = {
     "deinterlace": (
         'Remove the comb lines of interlaced video (old TV, camcorder and DVD recordings) while reading it. '
         'Only interlaced videos are changed. Use fast to turn it on; double also makes a frame of each field, '
-        'for smoother motion at twice the frame rate, and takes about twice as long. (default: %(default)s)'
+        'for smoother motion at twice the frame rate, and takes about twice as long. Interlaced videos cannot be '
+        'restored in parts with --segments. (default: %(default)s)'
     ),
     "retarget_high_fps": (
         'Restore 60 fps video at 30 fps (59.94 at 29.97) by keeping every second frame, which takes about '
