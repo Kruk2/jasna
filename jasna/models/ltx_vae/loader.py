@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import json
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import TypeVar
 
 import torch
 from torch import nn
 
-from jasna.accelerator import KernelBackend, kernel_backend
+from jasna.accelerator import KernelBackend, is_geforce_rtx_20, kernel_backend
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.kernel_policy import gpu_architecture
 from jasna.ltx.model_files import open_tensors
@@ -287,9 +288,12 @@ def decode_latent(
     pixels = (frames - 1) * scale.time + 1, height * scale.height, width * scale.width
     noise = generator.get_state() if generator is not None else None
     tiling = _decode_tiling(decoder, pixels, free_bytes)
+    fp16_sums = latent.is_cuda and is_geforce_rtx_20(
+        torch.cuda.get_device_name(latent.device), torch.cuda.get_device_capability(latent.device))
     while True:
         try:
-            return _decode_in_tiles(decoder, latent, pixels, tiling, generator)
+            with cublas_fp16_sums(fp16_sums):
+                return _decode_in_tiles(decoder, latent, pixels, tiling, generator)
         except torch.OutOfMemoryError as refused:
             free_bytes = free_bytes * 3 // 4
             try:
@@ -300,6 +304,23 @@ def decode_latent(
         _free_compile_garbage()
         if noise is not None:
             generator.set_state(noise)
+
+
+@contextlib.contextmanager
+def cublas_fp16_sums(enabled: bool) -> Iterator[None]:
+    """cuBLAS sums fp16 GEMMs in fp16 inside the block when ``enabled`` (the decoder's linears on a GeForce RTX 20;
+    its convs and SDPA attention keep fp32 sums). The switch is process-wide: no other fp16 GEMM runs beside a
+    decode (the LTX worker serves one request at a time, the compose thread works in fp32)."""
+    if not enabled:
+        yield
+        return
+    matmul = torch.backends.cuda.matmul
+    previous = matmul.allow_fp16_accumulation
+    matmul.allow_fp16_accumulation = True
+    try:
+        yield
+    finally:
+        matmul.allow_fp16_accumulation = previous
 
 
 def _decode_tiling(decoder: DiffusionVideoDecoder, pixels: tuple[int, int, int], free_bytes: int) -> TileSizeConfig:

@@ -65,3 +65,16 @@ def test_gpu_libraries_load_ahead_on_another_thread(dtype):
 ])
 def test_only_turing_gpus_without_tensor_cores_lack_them(name, capability, expected):
     assert accelerator.lacks_tensor_cores(name, capability) is expected
+
+
+@pytest.mark.parametrize(("name", "capability", "expected"), [
+    ("NVIDIA GeForce RTX 2080 Ti", (7, 5), True),
+    ("NVIDIA GeForce RTX 2060", (7, 5), True),
+    ("NVIDIA GeForce GTX 1660 Ti", (7, 5), False),
+    ("NVIDIA TITAN RTX", (7, 5), False),
+    ("Quadro RTX 4000", (7, 5), False),
+    ("Tesla T4", (7, 5), False),
+    ("NVIDIA GeForce RTX 3090", (8, 6), False),
+])
+def test_only_geforce_rtx_20_is_geforce_rtx_20(name, capability, expected):
+    assert accelerator.is_geforce_rtx_20(name, capability) is expected

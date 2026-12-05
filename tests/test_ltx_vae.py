@@ -896,3 +896,12 @@ def test_abs_rope_rotates_each_pair_by_its_axis_position(compiling, monkeypatch)
     expected = torch.view_as_real(pairs * torch.polar(torch.ones_like(angles), angles)[:, :, :, None]).reshape(x.shape)
 
     torch.testing.assert_close(T.apply_abs_rope_slab(x, attn, w_pos), expected)
+
+
+def test_cublas_fp16_sums_restore_the_previous_setting_after_an_error():
+    matmul = torch.backends.cuda.matmul
+    assert matmul.allow_fp16_accumulation is False
+    with pytest.raises(RuntimeError, match="decode failed"), loader.cublas_fp16_sums(True):
+        assert matmul.allow_fp16_accumulation is True
+        raise RuntimeError("decode failed")
+    assert matmul.allow_fp16_accumulation is False

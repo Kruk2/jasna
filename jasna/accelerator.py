@@ -238,6 +238,12 @@ def lacks_tensor_cores(name: str, capability: tuple[int, int]) -> bool:
     return capability == (7, 5) and re.search(r"GTX|\bMX\d{3}\b|\bT\d{3,4}\b", name) is not None
 
 
+def is_geforce_rtx_20(name: str, capability: tuple[int, int]) -> bool:
+    """GeForce RTX 20 (Turing): its tensor cores sum fp16 products in fp16 at twice their fp32-sum rate (2080 Ti
+    108 vs 54 TFLOPS). Titan, Quadro and Tesla Turing cards sum in fp32 at the full rate."""
+    return capability == (7, 5) and "GeForce RTX" in name
+
+
 def has_fast_fp16(device: torch.device | str) -> bool:
     """Whether fp16 math beats fp32 on ``device``: every GPU but those that ``lacks_tensor_cores``."""
     return not (is_nvidia_device(device) and lacks_tensor_cores(
