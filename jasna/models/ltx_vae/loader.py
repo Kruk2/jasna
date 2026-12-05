@@ -13,7 +13,7 @@ from typing import TypeVar
 import torch
 from torch import nn
 
-from jasna.accelerator import KernelBackend, is_geforce_rtx_20, kernel_backend
+from jasna.accelerator import KernelBackend, has_fast_fp16, is_geforce_rtx_20, kernel_backend
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.kernel_policy import gpu_architecture
 from jasna.ltx.model_files import open_tensors
@@ -22,6 +22,7 @@ from jasna.models.ltx_vae.tiling import TileSizeConfig
 from jasna.models.ltx_vae.transformer import compile_diffusion_blocks, decoder_kernels, use_kernels
 from jasna.models.ltx_vae.video_encoder import (
     AMD_KITCHEN_DOWN_BLOCKS,
+    FP32_ENCODE_CHUNK_FRAMES,
     VideoEncoder,
     compile_video_encoder,
     encoder_head,
@@ -181,8 +182,8 @@ def _with_res_layers(blocks: list, state: Iterable[str]) -> list:
 def load_video_encoder(vae_path: Path, device: torch.device, encoder_path: Path | None = None) -> VideoEncoder:
     """Eval ``VideoEncoder`` in ``half_dtype(device)`` (before SM 8.0 fp16 with an fp32 tail; on
     AMD and the NVIDIA GPUs in ``ENCODER_HEADS`` a head in fp16 on comfy-kitchen's and
-    ``conv_triton``'s conv3d); call it on
-    ``(B, 3, 1+8k, H, W)`` pixels in [-1, 1] for bf16 latents. ``encoder_path`` holds a distilled
+    ``conv_triton``'s conv3d), on GPUs without fast fp16 in fp32 chunks of ``FP32_ENCODE_CHUNK_FRAMES``;
+    call it on ``(B, 3, 1+8k, H, W)`` pixels in [-1, 1] for bf16 latents. ``encoder_path`` holds a distilled
     encoder's tensors in place of the VAE's own; its residual blocks set each stage's depth."""
     checkpoint, encoder = {}, None
     try:
@@ -199,7 +200,10 @@ def load_video_encoder(vae_path: Path, device: torch.device, encoder_path: Path 
         dtype = half_dtype(device)
         backend = kernel_backend(device)
         bf16_contiguous_weights = list(encoder.state_dict().values())
-        if dtype == torch.float16:
+        fp32_chunks = not has_fast_fp16(device)
+        if fp32_chunks:
+            encoder.float().encode_in_chunks(FP32_ENCODE_CHUNK_FRAMES)
+        elif dtype == torch.float16:
             encoder.to_fp16_with_float32_tail()
         elif (backend.is_amd or backend is KernelBackend.NVIDIA) and (
             head := encoder_head(gpu_architecture(device))
@@ -210,8 +214,16 @@ def load_video_encoder(vae_path: Path, device: torch.device, encoder_path: Path 
                 encoder.run_fp16_convs_on_triton(head.triton_convs)
         # Without Triton the encoder runs eagerly: there MIOpen and ROCm's copies run the tail faster
         # in NCDHW (1.39 -> 1.28 s per 512 window on an R9700); kitchen's head needs channels-last.
+        # The fp32 chunks run faster and lighter in NCDHW (GTX 1660 Ti, 512 window in 32-frame chunks: 17.6 s and
+        # 1.9 GiB against 19.0 s and 2.4 GiB channels-last).
         eager_amd = backend is KernelBackend.AMD_PREBUILT
-        for layer in (encoder.conv_in, *encoder.down_blocks[:AMD_KITCHEN_DOWN_BLOCKS]) if eager_amd else (encoder,):
+        if fp32_chunks:
+            channels_last = ()
+        elif eager_amd:
+            channels_last = (encoder.conv_in, *encoder.down_blocks[:AMD_KITCHEN_DOWN_BLOCKS])
+        else:
+            channels_last = (encoder,)
+        for layer in channels_last:
             layer.to(memory_format=torch.channels_last_3d)
         if eager_amd:
             encoder.release_cache_between_stages()

@@ -238,6 +238,24 @@ def test_load_video_encoder_before_sm80_runs_fp16_with_a_float32_tail(tmp_path, 
     assert encoder.conv_in.conv.weight.is_contiguous(memory_format=torch.channels_last_3d)
 
 
+def test_a_gpu_without_fast_fp16_encodes_in_fp32_chunks_as_a_whole_fp32_window(tmp_path, monkeypatch, eager_encoder):
+    torch.manual_seed(0)
+    path, source = _encoder_checkpoint(tmp_path)
+    reference = VideoEncoder(**encoder_kwargs(_vae_config(TINY_ENCODER_CONFIG, LTX25_DECODER_CONFIG))).eval()
+    reference.load_state_dict({k: v.bfloat16().float() for k, v in source.state_dict().items()})
+    monkeypatch.setattr(loader, "has_fast_fp16", lambda device: False)
+    monkeypatch.setattr(video_encoder, "compile_static", lambda fn, mode, device, dtype: fn)
+    pixels = torch.rand(1, 3, 41, 64, 96) * 2 - 1
+
+    encoder = load_video_encoder(path, torch.device("cpu"))
+    with torch.inference_mode():
+        latent, whole = encoder(pixels), reference(pixels)
+
+    assert all(p.dtype == torch.float32 for p in encoder.parameters())
+    assert encoder.conv_in.conv.weight.is_contiguous()
+    torch.testing.assert_close(latent.float(), whole.float(), atol=1e-6, rtol=2**-7)  # one bf16 rounding step
+
+
 @pytest.mark.parametrize("triton", (True, False))
 def test_an_eager_amd_encoder_keeps_only_the_kitchen_head_channels_last(tmp_path, monkeypatch, eager_encoder, triton):
     path, _ = _encoder_checkpoint(tmp_path)
@@ -401,6 +419,25 @@ def test_fp16_with_float32_tail_splits_at_the_fp16_safe_blocks():
     assert encoder.conv_in.conv.weight.dtype == torch.float16
     assert encoder.conv_out.conv.weight.dtype == torch.float32
     assert encoder.get_buffer("per_channel_statistics.std-of-means").dtype == torch.float32
+
+
+@pytest.mark.parametrize("frames", [8, 16, 40])
+def test_an_encode_in_chunks_gives_the_latents_of_a_whole_window_encode(frames):
+    torch.manual_seed(0)
+    encoder = VideoEncoder(**encoder_kwargs(_vae_config(TINY_ENCODER_CONFIG, LTX25_DECODER_CONFIG))).eval().double()
+    pixels = torch.rand(1, 3, 41, 64, 96, dtype=torch.float64) * 2 - 1
+    with torch.inference_mode():
+        whole = encoder(pixels)
+        encoder.encode_in_chunks(frames)
+        chunked = [encoder(pixels), encoder(pixels)]
+
+    assert all(torch.equal(latent, whole) for latent in chunked)
+
+
+def test_encode_chunks_must_line_up_with_the_latent_frames():
+    encoder = VideoEncoder(**encoder_kwargs(_vae_config(TINY_ENCODER_CONFIG, LTX25_DECODER_CONFIG)))
+    with pytest.raises(ValueError, match="latent frames"):
+        encoder.encode_in_chunks(12)
 
 
 def test_fp16_with_float32_tail_encodes_close_to_float32_and_returns_bf16():

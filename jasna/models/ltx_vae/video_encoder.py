@@ -19,6 +19,10 @@ ENCODER_COMPILE_MODE = "default"
 FP16_DOWN_BLOCKS = 7
 """With the real weights the activations up to ``down_blocks[7]`` stay below ~1e3; the
 low-resolution tail after them reaches ~2e5, past fp16's range."""
+FP32_ENCODE_CHUNK_FRAMES = 8
+"""Frames per chunk of the fp32 encoder of GPUs without fast fp16 (GTX 16): a 512 window takes 17.6 s on a
+GTX 1660 Ti in chunks of 8 to 40 frames alike, with 0.95 GiB of activations in chunks of 8 and 2.2 GiB in
+chunks of 40 (whole-window fp32 does not fit 6 GB; the fp16 encoder takes 72 s)."""
 AMD_KITCHEN_DOWN_BLOCKS = 1
 """On AMD comfy-kitchen's fp16 conv3d beats MIOpen only on the 128-channel full-resolution layers
 (``conv_in`` and ``down_blocks[0]``), and needs no workspace there, where MIOpen's first-run solver
@@ -97,6 +101,24 @@ def encoder_head(architecture: tuple[int, int] | str) -> EncoderHead | None:
     return ENCODER_HEADS.get(architecture, AMD_ENCODER_HEAD if is_amd(architecture) else None)
 
 
+class CarriedFrames:
+    """The last input frames of every causal conv in the previous chunk of a chunked encode: the
+    next chunk's first outputs read them where a whole-window encode reads the frames before."""
+
+    def __init__(self) -> None:
+        self._frames: dict[nn.Module, torch.Tensor] = {}
+
+    def started(self, conv: "CausalConv3d") -> bool:
+        return conv in self._frames
+
+    def continued(self, conv: "CausalConv3d", x: torch.Tensor) -> torch.Tensor:
+        """``x`` after the frames ``conv`` carried, or causally padded in the first chunk; keeps its last frames."""
+        previous = self._frames.get(conv)
+        frames = conv.first_frame_padded(x) if previous is None else torch.concatenate((previous, x), dim=2)
+        self._frames[conv] = frames[:, :, 1 - conv.time_kernel_size:].clone()
+        return frames
+
+
 class CausalConv3d(nn.Module):
     """3x3x3 conv; time is padded causally by repeating the first frame. In fp16 it can run on
     comfy-kitchen's conv3d (``kitchen``) or on ``conv_triton`` (``triton_launch``, which wins)."""
@@ -108,12 +130,20 @@ class CausalConv3d(nn.Module):
         self.conv = nn.Conv3d(in_channels, out_channels, 3, padding=(0, 1, 1), padding_mode="zeros")
         self.kitchen = False
         self.triton_launch: ConvLaunch | None = None
+        self.carried: CarriedFrames | None = None
 
-    def _causal_frames(self, x: torch.Tensor) -> torch.Tensor:
+    def first_frame_padded(self, x: torch.Tensor) -> torch.Tensor:
         # Views of x keep its memory format: a contiguous ``repeat`` beside a channels-last x makes
         # the concatenation a strided transpose, 60x slower on ROCm (an eager encoder 2.26 -> 1.40 s).
         first_frame = x[:, :, :1, :, :]
         return torch.concatenate((first_frame,) * (self.time_kernel_size - 1) + (x,), dim=2)
+
+    def _causal_frames(self, x: torch.Tensor) -> torch.Tensor:
+        return self.first_frame_padded(x) if self.carried is None else self.carried.continued(self, x)
+
+    def continues_chunks(self) -> bool:
+        """Whether this conv runs on a later chunk of a chunked encode."""
+        return self.carried is not None and self.carried.started(self)
 
     def _fp16_kernel_forward(self, x: torch.Tensor, residual: torch.Tensor | None) -> torch.Tensor | None:
         """The conv (plus ``residual``) on its fp16 kernel, None for a layer on the torch conv."""
@@ -188,7 +218,7 @@ class SpaceToDepthDownsample(nn.Module):
         self.conv = CausalConv3d(in_channels, out_channels // math.prod(stride))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if self.stride[0] == 2:
+        if self.stride[0] == 2 and not self.conv.continues_chunks():
             x = torch.cat([x[:, :, :1, :, :], x], dim=2)
 
         x_in = space_to_depth(x, self.stride)
@@ -248,6 +278,7 @@ class VideoEncoder(nn.Module):
         # One extra channel: the checkpoint's (unused) constant log-variance.
         self.conv_out = CausalConv3d(feature_channels, out_channels + 1)
         self.releases_cache_between_stages = False
+        self.chunk_frames: int | None = None
 
     def to_fp16_head(self, down_blocks: int) -> "VideoEncoder":
         """fp16 for ``conv_in`` and the first ``down_blocks`` down blocks; the rest keeps its dtype."""
@@ -283,6 +314,14 @@ class VideoEncoder(nn.Module):
         ~0.7 GiB for ~11 %."""
         self.releases_cache_between_stages = True
 
+    def encode_in_chunks(self, frames: int) -> None:
+        """Encode a window ``frames`` frames at a time (the first chunk one more). The convs are causal, so a
+        chunk that continues from the frames the previous one carried gives the latents of a whole-window
+        encode, with a fraction of its activations."""
+        if frames % self.video_scale_factors.time:
+            raise ValueError(f"encode chunks of {frames} frames do not line up with the latent frames")
+        self.chunk_frames = frames
+
     def to_fp16_with_float32_tail(self) -> "VideoEncoder":
         """fp16 for the high-resolution layers (nearly all the FLOPs), fp32 for the tail."""
         return self.float().to_fp16_head(FP16_DOWN_BLOCKS)
@@ -300,6 +339,8 @@ class VideoEncoder(nn.Module):
             )
             sample = sample[:, :, :-frames_to_crop, ...]
 
+        if self.chunk_frames is not None:
+            return encode_chunks(self, sample, self.chunk_frames).to(torch.bfloat16)
         encode = _encode_cropped if sample.is_cuda else encode_cropped
         return encode(self, sample.to(_weight_dtype(self.conv_in))).to(torch.bfloat16)
 
@@ -348,6 +389,24 @@ def encode_cropped(encoder: VideoEncoder, sample: torch.Tensor) -> torch.Tensor:
 
 
 _encode_cropped = encode_cropped
+
+
+def encode_chunks(encoder: VideoEncoder, sample: torch.Tensor, frames: int) -> torch.Tensor:
+    """Latent means of ``sample`` (``1 + 8k`` frames) encoded eagerly in chunks of ``frames`` after a first
+    chunk of ``1 + frames``, each continuing from the frames the previous chunk carried."""
+    total = sample.shape[2]
+    bounds = [0, *range(1 + frames, total, frames), total]
+    carried = CarriedFrames()
+    convs = [module for module in encoder.modules() if isinstance(module, CausalConv3d)]
+    for conv in convs:
+        conv.carried = carried
+    try:
+        dtype = _weight_dtype(encoder.conv_in)
+        latents = [encode_cropped(encoder, sample[:, :, start:stop].to(dtype)) for start, stop in zip(bounds, bounds[1:])]
+    finally:
+        for conv in convs:
+            conv.carried = None
+    return torch.concatenate(latents, dim=2)
 
 
 def compile_video_encoder(device: torch.device, dtype: torch.dtype) -> None:
