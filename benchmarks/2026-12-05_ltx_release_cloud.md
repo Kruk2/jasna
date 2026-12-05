@@ -99,8 +99,8 @@ Same release builds, each model warmed up on a 20-second clip first.
 
 ## Notes
 
-- A dash means the run is not finished yet, failed (see the CSV) or was not run.
+- A dash means the run failed (see the CSV) or was not run.
 - The other tool was not run again on the home RTX 5090; its times on that PC are in `2026-12-04_ltx_0.12.4_vs_main.md`.
-- A release build spends about a minute per job more than a source install (start-up, loading and unlocking the
+- A release build spends about a minute per job more than a source install (start-up and loading the
   models). Both release versions pay about the same, so it weighs a lot on a 3-minute sample and little on a whole film.
 - Rented boxes share hosts with other renters, so single numbers can be a few percent off.
