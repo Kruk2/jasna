@@ -75,7 +75,7 @@ class DetectionSection:
             Row(vr_row, row_gap, "advanced"),
             Row(gap_row, row_gap, "expert"),
             Row(mindur_row, row_gap, "expert"),
-            Row(scene_row, row_gap, "expert", "standard"),
+            Row(scene_row, row_gap, "expert"),
         ]
 
     def _filter_slider_row(self, inner, key: str):

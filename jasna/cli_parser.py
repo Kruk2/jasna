@@ -612,10 +612,13 @@ LTX_ONLY_ARG_DESTS = (
 
 BASICVSRPP_ONLY_ARG_DESTS = ("compile_basicvsrpp",)
 
+# Options of BasicVSR++ restoring a video in clips, which LTX never does: the small mosaics it
+# sends to BasicVSR++ are restored window by window, without a secondary restoration.
+BASICVSRPP_CLIP_ARG_DESTS = ("temporal_overlap", "rtx_scale")
+
 # Options that only matter when a restoration model finds and restores mosaics.
 RESTORATION_ONLY_ARG_DESTS = (
-    "restoration_model_path", "max_clip_size", "temporal_overlap",
-    "rtx_scale", "rtx_quality", "rtx_denoise", "rtx_deblur",
+    "restoration_model_path", "max_clip_size", "rtx_quality", "rtx_denoise", "rtx_deblur",
     "tvai_ffmpeg_path", "tvai_model", "tvai_scale", "tvai_args", "tvai_workers",
     "detection_model", "detection_model_path", "detection_score_threshold", "max_detection_gap",
     "min_detection_duration", "scene_detection", "vr_mode",

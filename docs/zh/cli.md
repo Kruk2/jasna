@@ -63,7 +63,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-auto-split` | 关闭 | LTX：大马赛克（达到视频高度的这个百分比，例如 `10`）用 LTX，较小的用 BasicVSR++。`--denoise` 作用于小马赛克。见[LTX 选项](models.md#ltx-选项)。 |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | 开启 | 为你的 GPU 准备 BasicVSR++：快约 3 倍，几乎不多占显存。首次运行需要 15–60 分钟。仅限 NVIDIA。见[调优](tuning.md)。 |
 | `--max-clip-size` | `90` | 一起修复的帧数。越大越稳定、越快，但占用更多显存。在显存允许的范围内用最大的值。 |
-| `--temporal-overlap` | `8` | 相邻片段共享的帧数，用于隐藏拼接处的闪烁。`8`–`20` 效果好；必须小于 `--max-clip-size` 的一半。 |
+| `--temporal-overlap` | `8` | 相邻片段共享的帧数，用于隐藏拼接处的闪烁。`8`–`20` 效果好；必须小于 `--max-clip-size` 的一半。仅用于 BasicVSR++。 |
 | `--denoise` | `none` | 去除修复区域中的噪点：`low`、`medium`、`high`。 |
 
 `--ltx-*` 选项需要 `--restoration-model-name ltx-basic`、`ltx`、`ltx-4step`、`ltx-8step` 或 `ltx-undistilled`。
@@ -104,7 +104,7 @@ jasna --input video.mp4 --scan-output video.scan.json
 | 选项 | 默认值 | 说明 |
 | ------ | ------- | ----- |
 | `--secondary-restoration` | `none` | `unet-4x`（NVIDIA 或 AMD）、`tvai` 或 `rtx-super-res`（NVIDIA）。见[模型](models.md)。 |
-| `--rtx-scale` | `4` | RTX Super Res 放大倍数（`2` 或 `4`）。LTX 始终使用 `2`。 |
+| `--rtx-scale` | `4` | RTX Super Res 放大倍数（`2` 或 `4`）。仅用于 BasicVSR++：LTX 始终使用 `2`。 |
 | `--rtx-quality` | `high` | `low`、`medium`、`high`、`ultra`。 |
 | `--rtx-denoise` | `medium` | `none`、`low`、`medium`、`high`、`ultra`。 |
 | `--rtx-deblur` | `none` | `none`、`low`、`medium`、`high`、`ultra`。 |

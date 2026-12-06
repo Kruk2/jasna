@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, get_args
 from jasna.cli_activation import run_activation_options
 from jasna.cli_downloads import ensure_dlss5_runtime, ensure_ltx_model
 from jasna.cli_parser import (
+    BASICVSRPP_CLIP_ARG_DESTS,
     BASICVSRPP_ONLY_ARG_DESTS,
     CLI_RESTORATION_MODELS,
     LTX_ONLY_ARG_DESTS,
@@ -441,11 +442,13 @@ def _reject_options_of_other_restoration_backend(
     ltx_names = [name for name, (backend, _model) in CLI_RESTORATION_MODELS.items() if backend == "ltx"]
     ltx_only = (LTX_ONLY_ARG_DESTS, f"{', '.join(ltx_names[:-1])} or {ltx_names[-1]}")
     basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp or --ltx-auto-split")
+    basicvsrpp_clips = (BASICVSRPP_CLIP_ARG_DESTS, "basicvsrpp")
     restoration_only = (RESTORATION_ONLY_ARG_DESTS, "basicvsrpp or an LTX model")
     foreign = {
         "basicvsrpp": [ltx_only],
-        "ltx": [] if routing else [basicvsrpp_only],  # routing runs BasicVSR++ on smaller mosaics
-        "none": [ltx_only, basicvsrpp_only, restoration_only],
+        # routing runs BasicVSR++ on smaller mosaics
+        "ltx": [basicvsrpp_clips] if routing else [basicvsrpp_clips, basicvsrpp_only],
+        "none": [ltx_only, basicvsrpp_clips, basicvsrpp_only, restoration_only],
     }[restoration_backend]
     for foreign_dests, needed in foreign:
         _reject_given_options(parser, args, foreign_dests, f"needs --restoration-model-name {needed}")

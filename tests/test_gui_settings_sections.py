@@ -424,6 +424,15 @@ def _select_ltx(panel) -> None:
     panel._model_section._cards["ltx"].radio.invoke()
 
 
+def test_ltx_keeps_the_scene_cut_switch(panel_factory) -> None:
+    panel = panel_factory(True)
+    panel.set_view("expert")
+
+    _select_ltx(panel)
+
+    assert _shown(_widget(panel, "scene_detection").master.master)
+
+
 def test_ltx_hides_standard_only_settings_and_restores_them(panel_factory) -> None:
     panel = panel_factory(True)
     panel.set_view("expert")

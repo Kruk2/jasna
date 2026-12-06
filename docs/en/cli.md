@@ -67,7 +67,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-auto-split` | off | LTX: big mosaics (at least this percent of the video height, e.g. `10`) with LTX, smaller ones with BasicVSR++. `--denoise` works on the small ones. See [LTX options](models.md#ltx-options). |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | on | Prepares BasicVSR++ for your GPU: about 3x faster, almost no extra VRAM. The first run takes 15–60 minutes. NVIDIA only. See [Tuning](tuning.md). |
 | `--max-clip-size` | `90` | Frames restored together. Bigger is steadier and faster but uses more VRAM. Use the biggest that fits. |
-| `--temporal-overlap` | `8` | Frames shared by neighboring clips, to hide flicker where they meet. `8`–`20` works well; must be less than half of `--max-clip-size`. |
+| `--temporal-overlap` | `8` | Frames shared by neighboring clips, to hide flicker where they meet. `8`–`20` works well; must be less than half of `--max-clip-size`. BasicVSR++ only. |
 | `--denoise` | `none` | Removes noise in restored areas: `low`, `medium`, `high`. |
 
 The `--ltx-*` options need `--restoration-model-name ltx-basic`, `ltx`, `ltx-4step`, `ltx-8step` or `ltx-undistilled`.
@@ -110,7 +110,7 @@ restore options such as `--codec`, `--segments` or `--restoration-model-name`.
 | Option | Default | Notes |
 | ------ | ------- | ----- |
 | `--secondary-restoration` | `none` | `unet-4x` (NVIDIA or AMD), `tvai`, or `rtx-super-res` (NVIDIA). See [Models](models.md). |
-| `--rtx-scale` | `4` | RTX Super Res upscale factor (`2` or `4`). LTX always uses `2`. |
+| `--rtx-scale` | `4` | RTX Super Res upscale factor (`2` or `4`). BasicVSR++ only: LTX always uses `2`. |
 | `--rtx-quality` | `high` | `low`, `medium`, `high`, `ultra`. |
 | `--rtx-denoise` | `medium` | `none`, `low`, `medium`, `high`, `ultra`. |
 | `--rtx-deblur` | `none` | `none`, `low`, `medium`, `high`, `ultra`. |

@@ -67,7 +67,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-auto-split` | オフ | LTX：大きなモザイク（動画の高さのこの割合以上、例 `10`）を LTX、小さなものを BasicVSR++ で復元します。`--denoise` は小さなモザイクに効きます。[LTX のオプション](models.md#ltx-のオプション)を参照。 |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | オン | BasicVSR++ をお使いの GPU 向けに準備します。約 3 倍速く、VRAM はほとんど増えません。初回は 15～60 分かかります。NVIDIA のみ。詳しくは[調整ガイド](tuning.md)。 |
 | `--max-clip-size` | `90` | 一度に復元するフレーム数。大きいほど安定して速くなりますが、VRAM を多く使います。収まる最大の値を使ってください。 |
-| `--temporal-overlap` | `8` | 隣り合うクリップが共有するフレーム数で、つなぎ目のちらつきを隠します。`8`～`20` が目安で、`--max-clip-size` の半分未満にしてください。 |
+| `--temporal-overlap` | `8` | 隣り合うクリップが共有するフレーム数で、つなぎ目のちらつきを隠します。`8`～`20` が目安で、`--max-clip-size` の半分未満にしてください。BasicVSR++ のみ。 |
 | `--denoise` | `none` | 復元した部分のノイズを除去します: `low`、`medium`、`high`。 |
 
 `--ltx-*` オプションには `--restoration-model-name ltx-basic`、`ltx`、`ltx-4step`、`ltx-8step` または `ltx-undistilled` が必要です。
@@ -110,7 +110,7 @@ jasna --input video.mp4 --scan-output video.scan.json
 | オプション | デフォルト | 説明 |
 | ------ | ------- | ----- |
 | `--secondary-restoration` | `none` | `unet-4x`（NVIDIA・AMD）、`tvai`、または `rtx-super-res`（NVIDIA）。詳しくは[モデル](models.md)。 |
-| `--rtx-scale` | `4` | RTX Super Res の拡大倍率（`2` または `4`）。LTX では常に `2`。 |
+| `--rtx-scale` | `4` | RTX Super Res の拡大倍率（`2` または `4`）。BasicVSR++ のみ：LTX では常に `2`。 |
 | `--rtx-quality` | `high` | `low`、`medium`、`high`、`ultra`。 |
 | `--rtx-denoise` | `medium` | `none`、`low`、`medium`、`high`、`ultra`。 |
 | `--rtx-deblur` | `none` | `none`、`low`、`medium`、`high`、`ultra`。 |
