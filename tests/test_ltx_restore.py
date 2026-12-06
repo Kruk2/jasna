@@ -32,6 +32,9 @@ REAL_BAR = ltx_progress.Progress.bar
 MOSAIC = Region(box=(10.0, 10.0, 40.0, 40.0), polygon=np.array([[10, 10], [40, 10], [40, 40], [10, 40]], dtype=np.int32))
 
 
+VAES = ("half", "half")
+
+
 def _video(frames: int, mosaic: range, pts_step: int = 10) -> list[tuple[torch.Tensor, int]]:
     out = []
     for i in range(frames):
@@ -101,7 +104,7 @@ def fakes(monkeypatch, tmp_path):
     """Fake models; every budget's speed profile has a rate, so no run starts with a speed test."""
     for budget in ("segment", "free VRAM"):
         speed.save_rates(
-            tmp_path / "speed.json", speed.profile_key("Test GPU", "t", budget), {"denoise/window512": 4.0}
+            tmp_path / "speed.json", speed.profile_key("Test GPU", "t", VAES, budget), {"denoise/window512": 4.0}
         )
     budgets = []
     bars = []
@@ -158,7 +161,7 @@ def _render(tmp_path):
         device=torch.device("cpu"),
         speed_profile=tmp_path / "speed.json",
         max_gap=MAX_GAP, min_duration=0, super_res=None, vr_projector=None, frame_numbers=TEN_PTS_PER_FRAME, routing=None,
-        scene_detection=True,
+        scene_detection=True, vaes=VAES,
     )
 
 
@@ -178,7 +181,7 @@ def _restore_video(
         large_canvas=False, window_hop=WINDOW_HOP, seed=seed, device=torch.device("cpu"),
         work_dir=tmp_path, resume_dir=_new_dir(tmp_path), speed_profile=tmp_path / "speed.json", progress=progress,
         cancel=threading.Event(), max_gap=MAX_GAP, min_duration=0, super_res=None, vr_projector=None, routing=routing,
-        frame_numbers=TEN_PTS_PER_FRAME, scene_detection=True, runtime=_runtime(),
+        frame_numbers=TEN_PTS_PER_FRAME, scene_detection=True, vaes=VAES, runtime=_runtime(),
     )
 
 
@@ -1003,14 +1006,14 @@ def test_restore_spans_logs_the_run_summary(fakes, tmp_path, caplog):
         _run_spans(tmp_path, [ltx_spans.LtxSpan(_source(video), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 1),), _Writer)])
     summary, profile = [r.getMessage() for r in caplog.records if r.getMessage().startswith("[timing] LTX")]
     assert "full windows 0.125 at 512" in summary
-    assert profile.endswith(speed.profile_key("Test GPU", "t", "segment"))
+    assert profile.endswith(speed.profile_key("Test GPU", "t", VAES, "segment"))
 
 
 def test_restore_spans_saves_the_speed_profile(fakes, tmp_path):
     (tmp_path / "speed.json").unlink()
     video = _video(12, range(2, 10))
     _run_spans(tmp_path, [ltx_spans.LtxSpan(_source(video), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 1),), _Writer)])
-    key = speed.profile_key("Test GPU", "t", "segment")
+    key = speed.profile_key("Test GPU", "t", VAES, "segment")
     assert speed.load_rates(tmp_path / "speed.json", key) == {}
     assert key in json.loads((tmp_path / "speed.json").read_text())
 
@@ -1019,7 +1022,7 @@ def test_a_whole_video_keeps_its_speed_profile_apart_from_segment_renders(fakes,
     (tmp_path / "speed.json").unlink()
     _restore_video(tmp_path, _source(_video(12, range(2, 10))), _Writer, seed=1, progress=_progress(0))
     assert list(json.loads((tmp_path / "speed.json").read_text())) == [
-        speed.profile_key("Test GPU", "t", "free VRAM")
+        speed.profile_key("Test GPU", "t", VAES, "free VRAM")
     ]
 
 

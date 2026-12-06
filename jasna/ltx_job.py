@@ -55,7 +55,7 @@ def ltx_segment_render(
     from jasna.ltx.restore import LtxRender
     from jasna.ltx.spans import FrameNumbers
     from jasna.ltx.vram_budget import segment_decode_budget, segment_large_canvas
-    from jasna.ltx.speed import profile_path
+    from jasna.ltx.speed import SEGMENT_BUDGET, profile_path
 
     config = video.config
     total_bytes = torch.cuda.get_device_properties(video.device).total_memory
@@ -70,7 +70,7 @@ def ltx_segment_render(
         large_canvas=segment_large_canvas(config.ltx_large_canvas, total_bytes, encoder_bytes=encoder_bytes),
         window_hop=config.ltx_window_hop,
         budget=segment_decode_budget(total_bytes, encoder_bytes=encoder_bytes),
-        budget_name="segment",
+        budget_name=SEGMENT_BUDGET,
         device=video.device,
         speed_profile=profile_path(),
         max_gap=track_max_gap(config.max_detection_gap),
@@ -80,6 +80,7 @@ def ltx_segment_render(
         frame_numbers=FrameNumbers.of_video(metadata),
         routing=_ltx_routing(video),
         scene_detection=video.config.scene_detection,
+        vaes=_vaes(config),
     )
 
 
@@ -116,6 +117,12 @@ def ltx_span(
     )
 
 
+def _vaes(config: SessionConfig) -> tuple[str, str]:
+    from jasna.ltx.model_files import resolved_vaes
+
+    return resolved_vaes(config.ltx_model, config.ltx_vae_encoder, config.ltx_vae_decoder)
+
+
 def ltx_estimate_seconds(video: Pipeline, metadata, frames: int) -> float:
     """About how long LTX takes on ``frames``, before its scan has planned them."""
     from jasna.ltx.speed import profile_path, segment_estimate_seconds
@@ -124,6 +131,7 @@ def ltx_estimate_seconds(video: Pipeline, metadata, frames: int) -> float:
         profile_path(),
         torch.cuda.get_device_name(video.device),
         video.ltx_files.transformer_name,
+        _vaes(video.config),
         frames=frames,
         fps=metadata.mean_fps,
         megapixels=metadata.video_height * metadata.video_width / 1e6,
@@ -259,6 +267,7 @@ class LtxJob:
                 frame_numbers=FrameNumbers.of_video(metadata),
                 routing=_ltx_routing(video),
                 scene_detection=video.config.scene_detection,
+                vaes=_vaes(video.config),
                 runtime=self._runtime,
             )
         except Cancelled:

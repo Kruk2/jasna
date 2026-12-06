@@ -188,6 +188,7 @@ class LtxRender:
     frame_numbers: FrameNumbers
     routing: BasicvsrppRouting | None
     scene_detection: bool
+    vaes: tuple[str, str]
 
 
 @dataclass(frozen=True)
@@ -455,7 +456,9 @@ def _first_frames(frames: FrameSource, count: int) -> FrameSource:
 
 
 def _profile_key(render: LtxRender) -> str:
-    return speed.profile_key(torch.cuda.get_device_name(render.device), render.files.transformer_name, render.budget_name)
+    return speed.profile_key(
+        torch.cuda.get_device_name(render.device), render.files.transformer_name, render.vaes, render.budget_name
+    )
 
 
 def restore_spans(
@@ -562,6 +565,7 @@ def restore_video(
     frame_numbers: FrameNumbers,
     routing: BasicvsrppRouting | None,
     scene_detection: bool,
+    vaes: tuple[str, str],
     runtime: ModelRuntime,
 ) -> None:
     """Restore every mosaic of the video ``frames`` yields as one segment. ``large_canvas``
@@ -579,7 +583,7 @@ def restore_video(
             large_canvas=large_canvas,
             window_hop=window_hop,
             budget=free_vram_budget(device),
-            budget_name="free VRAM",
+            budget_name=speed.FREE_VRAM_BUDGET,
             device=device,
             speed_profile=speed_profile,
             max_gap=max_gap,
@@ -589,6 +593,7 @@ def restore_video(
             frame_numbers=frame_numbers,
             routing=routing,
             scene_detection=scene_detection,
+            vaes=vaes,
         ),
         work_dir=work_dir,
         progress=progress,

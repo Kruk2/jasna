@@ -7,16 +7,21 @@ from jasna.ltx import speed
 from jasna.ltx.model_files import LtxModelFiles
 
 
-def test_profile_key_changes_with_the_version_gpu_transformer_and_decode_budget(monkeypatch):
-    base = speed.profile_key("RTX 5090", "m.safetensors", "segment")
+VAES = ("full", "full")
+
+
+def test_profile_key_changes_with_the_version_gpu_model_files_and_decode_budget(monkeypatch):
+    base = speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment")
     others = {
-        speed.profile_key("RTX 4090", "m.safetensors", "segment"),
-        speed.profile_key("RTX 5090", "n.safetensors", "segment"),
-        speed.profile_key("RTX 5090", "m.safetensors", "frame"),
+        speed.profile_key("RTX 4090", "m.safetensors", VAES, "segment"),
+        speed.profile_key("RTX 5090", "n.safetensors", VAES, "segment"),
+        speed.profile_key("RTX 5090", "m.safetensors", ("half", "full"), "segment"),
+        speed.profile_key("RTX 5090", "m.safetensors", ("full", "max"), "segment"),
+        speed.profile_key("RTX 5090", "m.safetensors", VAES, "frame"),
     }
     monkeypatch.setattr(speed, "__version__", f"{__version__}-next")
-    others.add(speed.profile_key("RTX 5090", "m.safetensors", "segment"))
-    assert len(others) == 4 and base not in others
+    others.add(speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"))
+    assert len(others) == 6 and base not in others
 
 
 def test_a_trial_shares_the_key_of_the_model_it_stands_in_for(tmp_path):
@@ -194,10 +199,10 @@ def test_segment_estimate_uses_the_learned_rates_of_this_gpu_and_model(tmp_path)
     rates = {f"{stage}/fixed": 10.0 for stage in speed.TIMED_PASSES}
     rates.update({"encode/window512": 1.0, "denoise/window512": 4.0, "compose/window512": 2.0})
     rates.update({"encode/frame": 0.01, "compose/crop": 0.1})
-    speed.save_rates(path, speed.profile_key("RTX 5090", "m.safetensors", "segment"), rates)
+    speed.save_rates(path, speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"), rates)
 
     seconds = speed.segment_estimate_seconds(
-        path, "RTX 5090", "m.safetensors", frames=300, fps=30.0, megapixels=2.0, window_hop=88
+        path, "RTX 5090", "m.safetensors", VAES, frames=300, fps=30.0, megapixels=2.0, window_hop=88
     )
 
     windows = 4
@@ -213,10 +218,10 @@ def test_a_segment_that_fits_one_window_is_estimated_at_its_short_windows_share(
     rates = {f"{stage}/fixed": 10.0 for stage in speed.TIMED_PASSES}
     rates.update({"encode/window512": 16.0, "denoise/window512": 32.0, "compose/window512": 16.0})
     rates.update({"encode/frame": 0.0, "compose/crop": 0.0})
-    speed.save_rates(path, speed.profile_key("RTX 5090", "m.safetensors", "segment"), rates)
+    speed.save_rates(path, speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"), rates)
 
     seconds = speed.segment_estimate_seconds(
-        path, "RTX 5090", "m.safetensors", frames=30, fps=30.0, megapixels=2.0, window_hop=88
+        path, "RTX 5090", "m.safetensors", VAES, frames=30, fps=30.0, megapixels=2.0, window_hop=88
     )
 
     latents_of_a_33_frame_window = 5
@@ -225,7 +230,7 @@ def test_a_segment_that_fits_one_window_is_estimated_at_its_short_windows_share(
 
 def test_segment_estimate_without_a_profile_assumes_five_times_the_range(tmp_path):
     seconds = speed.segment_estimate_seconds(
-        tmp_path / "missing.json", "RTX 5090", "m.safetensors", frames=600, fps=30.0, megapixels=2.0, window_hop=88
+        tmp_path / "missing.json", "RTX 5090", "m.safetensors", VAES, frames=600, fps=30.0, megapixels=2.0, window_hop=88
     )
     assert seconds == pytest.approx(30.0 + 5 * 20.0)
 

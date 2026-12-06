@@ -35,8 +35,14 @@ def profile_path() -> Path:
     return model_weights_dir() / "ltx-speed-profile.json"
 
 
-def profile_key(gpu: str, transformer: str, decode_budget: str) -> str:
-    return f"{__version__} | {gpu} | {transformer} | decode {decode_budget}"
+SEGMENT_BUDGET = "segment"
+FREE_VRAM_BUDGET = "free VRAM"
+
+
+def profile_key(gpu: str, transformer: str, vaes: tuple[str, str], decode_budget: str) -> str:
+    """``vaes``: the (encoder, decoder) sizes (``model_files.resolved_vaes``), which set the encode and
+    compose rates; ``decode_budget``: ``SEGMENT_BUDGET`` or ``FREE_VRAM_BUDGET``."""
+    return f"{__version__} | {gpu} | {transformer} | vae {'/'.join(vaes)} | decode {decode_budget}"
 
 
 def load_rates(path: Path, key: str) -> dict[str, float]:
@@ -169,7 +175,8 @@ UNPROFILED_SECONDS_PER_VIDEO_SECOND = 5.0
 
 
 def segment_estimate_seconds(
-    path: Path, gpu: str, transformer: str, *, frames: int, fps: float, megapixels: float, window_hop: int
+    path: Path, gpu: str, transformer: str, vaes: tuple[str, str], *, frames: int, fps: float, megapixels: float,
+    window_hop: int,
 ) -> float:
     """About how long a segment render of ``frames`` takes, for one mosaic at the 512 canvas:
     from this GPU's learned rates when the profile has them, else 30 s plus 5x the range
@@ -181,7 +188,7 @@ def segment_estimate_seconds(
     window_frames = sum(min(WINDOW_FRAMES, frames - start) for start in starts)
     crop_megapixels = window_frames * min(PLAN_CANVAS * PLAN_CANVAS / 1e6, megapixels)
     work = Work(frames, megapixels, {512: len(starts) * window_work(track_window_frames(frames))}, crop_megapixels)
-    estimates = pass_estimates(load_rates(path, profile_key(gpu, transformer, "segment")), work)
+    estimates = pass_estimates(load_rates(path, profile_key(gpu, transformer, vaes, SEGMENT_BUDGET)), work)
     if estimates is None:
         return UNPROFILED_FIXED_SECONDS + UNPROFILED_SECONDS_PER_VIDEO_SECOND * frames / fps
     return sum(fixed + per_unit for fixed, per_unit in estimates.values())
