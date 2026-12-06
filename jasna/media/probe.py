@@ -32,6 +32,11 @@ _COMB_SAMPLE_WIDTH = 640
 _INTERLACED_MAX_HEIGHT = 1088
 
 
+# 8- and 10-bit 4:2:0, the layouts hardware decoding and smart rendering read; "" is a stream
+# whose pixel format ffprobe could not name.
+NATIVE_420_FORMATS = frozenset({"", "yuv420p", "yuvj420p", "nv12", "yuv420p10le", "p010le"})
+
+
 class UnsupportedVideoError(Exception):
     pass
 

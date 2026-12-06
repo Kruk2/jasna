@@ -17,7 +17,7 @@ import av
 from jasna.accelerator import AcceleratorVendor
 from jasna.media.encoder_settings import CODEC_NAMES, GPU_MAX_SIDE
 from jasna.media.frame_rate import resolve_frame_rate_retarget
-from jasna.media.probe import VideoMetadata, resolve_video_start_pts, sampled_frames
+from jasna.media.probe import NATIVE_420_FORMATS, VideoMetadata, resolve_video_start_pts, sampled_frames
 from jasna.media.audio_utils import aac_reencode_args
 from jasna.media.container_utils import (
     CREATION_TIME,
@@ -184,8 +184,7 @@ def validate_smart_render(
         raise SmartRenderCompatibilityError("Smart rendering requires ffmpeg")
 
     pixel_format = metadata.pixel_format.lower()
-    supported_formats = {"", "yuv420p", "yuvj420p", "nv12", "yuv420p10le", "p010le"}
-    if pixel_format not in supported_formats:
+    if pixel_format not in NATIVE_420_FORMATS:
         raise SmartRenderCompatibilityError(
             f"Smart rendering requires 4:2:0 input; pixel format {pixel_format!r} is unsupported"
         )

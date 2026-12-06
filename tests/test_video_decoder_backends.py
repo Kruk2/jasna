@@ -83,19 +83,27 @@ def test_pyav_sw_backend_decodes_on_the_cpu_without_hardware_decoders(monkeypatc
 
 
 @pytest.mark.parametrize(
-    ("backend", "codec", "vendor", "expected"),
+    ("backend", "codec", "pixel_format", "vendor", "expected"),
     [
-        ("auto", "h264", AcceleratorVendor.NVIDIA, "vali"),
+        ("auto", "h264", "yuv420p", AcceleratorVendor.NVIDIA, "vali"),
+        ("auto", "hevc", "yuv420p10le", AcceleratorVendor.NVIDIA, "vali"),
+        ("auto", "h264", "", AcceleratorVendor.NVIDIA, "vali"),
         # Issue #811: NVDEC shows stale or green pictures for VC-1 skipped frames.
-        ("auto", "vc1", AcceleratorVendor.NVIDIA, "pyav-sw"),
-        ("auto", "vc1", AcceleratorVendor.AMD, "pyav-hw"),
-        ("auto", "h264", AcceleratorVendor.AMD, "pyav-hw"),
-        ("pyav-hw", "vc1", AcceleratorVendor.NVIDIA, "pyav-hw"),
-        ("vali", "vc1", AcceleratorVendor.NVIDIA, "vali"),
+        ("auto", "vc1", "yuv420p", AcceleratorVendor.NVIDIA, "pyav-sw"),
+        ("auto", "vc1", "yuv420p", AcceleratorVendor.AMD, "pyav-hw"),
+        ("auto", "h264", "yuv420p", AcceleratorVendor.AMD, "pyav-hw"),
+        ("pyav-hw", "vc1", "yuv420p", AcceleratorVendor.NVIDIA, "pyav-hw"),
+        ("vali", "vc1", "yuv420p", AcceleratorVendor.NVIDIA, "vali"),
+        # Hardware frames are read as NV12/P010, which these formats are not.
+        ("auto", "h264", "yuv422p10le", AcceleratorVendor.NVIDIA, "pyav-sw"),
+        ("auto", "hevc", "yuv420p12le", AcceleratorVendor.NVIDIA, "pyav-sw"),
+        ("auto", "hevc", "yuv444p", AcceleratorVendor.AMD, "pyav-sw"),
+        ("pyav-hw", "hevc", "yuv422p", AcceleratorVendor.NVIDIA, "pyav-sw"),
+        ("vali", "hevc", "yuv422p", AcceleratorVendor.NVIDIA, "vali"),
     ],
 )
-def test_decode_path_for_codec(backend, codec, vendor, expected) -> None:
-    assert module._decode_path(backend, codec, vendor) == expected
+def test_decode_path(backend, codec, pixel_format, vendor, expected) -> None:
+    assert module._decode_path(backend, codec, pixel_format, vendor) == expected
 
 
 def test_pyav_source_skips_frames_without_planes(monkeypatch, tmp_path) -> None:

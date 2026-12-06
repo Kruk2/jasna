@@ -23,7 +23,7 @@ from jasna.accelerator import (
 )
 from jasna.media.container_utils import demux_video, idle_decoder_threads, keyframe_seek_pts
 from jasna.media.deinterlace import Deinterlacer
-from jasna.media.probe import FieldOrder, VideoMetadata, resolve_video_start_pts
+from jasna.media.probe import NATIVE_420_FORMATS, FieldOrder, VideoMetadata, resolve_video_start_pts
 from jasna.media.cuda_kernel import create_stream, destroy_stream
 from jasna.media.yuv_to_rgb import YuvToRgbConverter
 from jasna.segments import format_timestamp
@@ -57,9 +57,15 @@ _CODECS_DECODED_IN_SOFTWARE_ON_NVIDIA = frozenset({"vc1"})
 DecodePath = Literal["vali", "pyav-hw", "pyav-sw"]
 
 
-def _decode_path(backend: DecodeBackendName, codec_name: str, vendor: AcceleratorVendor) -> DecodePath:
+def _decode_path(
+    backend: DecodeBackendName, codec_name: str, pixel_format: str, vendor: AcceleratorVendor
+) -> DecodePath:
     """The decoder ``VideoReader`` opens first; "pyav-hw" is AMF on AMD, and a
-    failing VALI open under "auto" still falls back to "pyav-hw"."""
+    failing VALI open under "auto" still falls back to "pyav-hw". Hardware frames are
+    read as NV12 or P010, so other pixel formats decode in software unless VALI, which
+    checks its surface format, is forced."""
+    if backend != "vali" and pixel_format.lower() not in NATIVE_420_FORMATS:
+        return "pyav-sw"
     if backend != "auto":
         return backend
     if vendor is not AcceleratorVendor.NVIDIA:
@@ -891,7 +897,7 @@ class VideoReader:
     def __enter__(self):
         current_stream(self.device)
         backend = self.decode_backend
-        path = _decode_path(backend, self.metadata.codec_name, self.vendor)
+        path = _decode_path(backend, self.metadata.codec_name, self.metadata.pixel_format, self.vendor)
         if self.field_order is not None:
             log.info("Deinterlacing %s (%s)", self.file, self.field_order)
         if path == "vali":
