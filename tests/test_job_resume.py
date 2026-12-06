@@ -394,7 +394,7 @@ def test_denoise_keeps_ltx_latents_unless_routed_mosaics_were_restored_with_it(j
 
 
 def test_find_ranges_checkpoint_with_effective_codec(job):
-    from jasna.session_factory import segment_job_config
+    from jasna.segment_job import segment_job_config
 
     config, source, output, metadata = job
     config = replace(config, codec="av1")

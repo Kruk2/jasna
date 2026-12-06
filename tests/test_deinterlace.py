@@ -14,7 +14,7 @@ from jasna.media.splice import SmartRenderCompatibilityError
 from jasna.media.video_decoder import VideoReader
 from jasna.media.yuv_to_rgb import YuvToRgbConverter
 from jasna.os_utils import resolve_executable
-from jasna.session_factory import splice_source
+from jasna.segment_job import splice_source
 from factories import session_config, write_interlaced_source
 
 def _bwdif_graph(width: int, height: int, pixel_format: str, field_order: str, mode: str):

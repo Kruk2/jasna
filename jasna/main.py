@@ -47,7 +47,7 @@ from jasna.session_config import (
 )
 
 if TYPE_CHECKING:
-    from jasna.session_factory import SegmentJob
+    from jasna.segment_job import SegmentJob
 
 
 def batch_size_from_args(args: argparse.Namespace) -> int:
@@ -286,7 +286,7 @@ def _plan_segments(
     """The job of --segments; its output keeps the input codec."""
     from jasna.media.splice import SmartRenderCompatibilityError
     from jasna.segments import parse_segments
-    from jasna.session_factory import plan_segment_job, splice_source
+    from jasna.segment_job import plan_segment_job, splice_source
 
     try:
         spliced = splice_source(config, input_video, output_video)

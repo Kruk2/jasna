@@ -34,14 +34,8 @@ from jasna.post_export_action import uses_log_placeholder
 from jasna.progressbar import StageProgress
 from jasna.session_config import SessionConfig
 from jasna.system_report import log_system_summary
-from jasna.session_factory import (
-    ImageSession,
-    RestorationSession,
-    build_job_pipeline,
-    find_resume_output,
-    plan_segment_job,
-    splice_source,
-)
+from jasna.segment_job import plan_segment_job, splice_source
+from jasna.session_factory import ImageSession, RestorationSession, build_job_pipeline, find_resume_output
 
 logger = logging.getLogger(__name__)
 
