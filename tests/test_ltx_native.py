@@ -433,6 +433,28 @@ def test_newer_triton_runs_sm86_and_sm89_int8_gemms_on_cublas(monkeypatch, cuda_
             "rotate_quantize", "gated_rotate_quantize", "epilogue" if cublas else "mm"})
 
 
+@pytest.mark.parametrize("capability", sorted(kernel_policy.AMPERE_GATES_SINCE_TRITON))
+@pytest.mark.parametrize("installed", [(), (3, 7), (3, 9)], ids=["no Triton", "Triton 3.7", "Triton 3.9"])
+@pytest.mark.parametrize("built_with", [(3, 7), (3, 9)], ids=["built on 3.7", "built on 3.9"])
+def test_shipped_kernels_decide_the_gemm_family_the_block_launches(
+        monkeypatch, cuda_capability, tmp_path, triton_version, capability, installed, built_with):
+    """A kernel set built under another Triton than the installed one (or under one that has no metadata
+    where it runs) must not leave the first GEMM without its kernel."""
+    cuda_capability(capability)
+    monkeypatch.setattr(kernel_policy, "programs", lambda device: 82)
+    dims = aot.BlockDims(4096, 16384, 32)
+    triton_version(*built_with)
+    shipped = [{"family": variant.family, "constexprs": {}} for variant in aot.variants(capability, dims, fp4=False)]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(shipped))
+    triton_version(*installed)
+    module = SimpleNamespace(Config=SimpleNamespace, Block=lambda config: config)
+    config = native.NativeBlockForward(module, torch.device("cuda", 0), dims, manifest).block
+    assert config.cublas_int8 is (built_with >= (3, 8))
+    assert {entry["family"] for entry in config.kernels} == {
+        "rotate_quantize", "gated_rotate_quantize", "epilogue" if config.cublas_int8 else "mm"}
+
+
 @pytest.mark.parametrize("installed, expected", [
     ("3.7.1", (3, 7)), ("3.9.0", (3, 9)), ("3.7.1.post27", (3, 7)), ("3.10.0+git1234", (3, 10)), ("garbage", None)])
 def test_triton_version_reads_the_package_metadata(monkeypatch, installed, expected):

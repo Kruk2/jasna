@@ -407,13 +407,25 @@ def block_parameters(architecture: tuple[int, int] | str, heads: int) -> dict[st
     }
 
 
+def _gemm_on_cublas(kernels: list[dict], policy_choice: bool) -> bool:
+    """Whether the block launches the cuBLAS GEMM's ``epilogue`` kernels rather than the Triton ``mm`` ones. A
+    kernel set holds one of the two families, chosen by the Triton that built it (``aot.variants``), and the
+    block has to launch the family it holds: a shipped set can come from another Triton than the installed one,
+    or from one that is not installed at all, and the first GEMM would find no kernel. A set with neither
+    (NVFP4: its GEMM is cuBLASLt) keeps the policy."""
+    families = {entry["family"] for entry in kernels}
+    return "epilogue" in families if families & {"epilogue", "mm"} else policy_choice
+
+
 def config_values(device: torch.device, dims: BlockDims, manifest: Path) -> dict[str, object]:
     """Typed native-block configuration shared by public and protected bindings."""
+    kernels = json.loads(manifest.read_text())
+    parameters = block_parameters(policy.gpu_architecture(device), dims.heads)
     return {
         "device": device.index if device.index is not None else torch.cuda.current_device(),
-        **block_parameters(policy.gpu_architecture(device), dims.heads),
+        **(parameters | {"cublas_int8": _gemm_on_cublas(kernels, parameters["cublas_int8"])}),
         "programs": policy.programs(device),
-        "kernels": json.loads(manifest.read_text()), "kernel_directory": str(manifest.parent),
+        "kernels": kernels, "kernel_directory": str(manifest.parent),
     }
 
 
