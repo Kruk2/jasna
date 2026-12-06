@@ -215,10 +215,11 @@ def _limit_cuda_to_device(device: str) -> str:
     Must run before CUDA starts."""
     import torch
 
+    from jasna.accelerator import is_nvidia_device
     from jasna.nvidia_gpus import MissingGpuError, limit_cuda_to
 
     resolved = torch.device(device)
-    if resolved.type != "cuda" or torch.version.hip:
+    if resolved.type != "cuda" or not is_nvidia_device(resolved):
         return device
     try:
         limit_cuda_to(resolved.index or 0)

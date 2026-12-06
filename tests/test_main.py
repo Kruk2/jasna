@@ -12,7 +12,7 @@ import pytest
 
 from factories import cli_args, cli_environment, cli_image_models, run_cli, write_test_image
 from jasna.cli_parser import build_parser
-from jasna.main import batch_size_from_args, stop_on_termination_signals
+from jasna.main import _limit_cuda_to_device, batch_size_from_args, stop_on_termination_signals
 from jasna.media.probe import UnsupportedVideoError
 from jasna.pipeline import NoFramesWrittenError
 from jasna.post_export_action import PostExportVideoCommandError
@@ -36,6 +36,16 @@ def _folder_args(tmp_path, names, *extra, output=None) -> list[str]:
     for name in names:
         (folder / name).touch()
     return ["--input", str(folder), "--output", str(output or tmp_path / "out"), *_model_args(tmp_path), *extra]
+
+
+def test_amd_build_keeps_the_device_index(monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.version, "hip", "7.15.26333")
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+
+    assert _limit_cuda_to_device("cuda:1") == "cuda:1"
+    assert "CUDA_VISIBLE_DEVICES" not in os.environ
 
 
 def test_benchmark_flag_runs_the_benchmark_instead_of_a_job():

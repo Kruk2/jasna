@@ -1,6 +1,7 @@
 """Choose supported AMD adapters before importing PyTorch."""
 from __future__ import annotations
 
+from importlib.util import find_spec
 import logging
 import os
 from pathlib import Path
@@ -17,6 +18,11 @@ TRITON_HIP_ARCHITECTURES = ("gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1150
 
 INTEGRATED_HIP_ARCHITECTURES = frozenset({"gfx1033", "gfx1035", "gfx1036", "gfx1103", "gfx1150", "gfx1151", "gfx1152", "gfx1153"})
 """AMD integrated GPUs; a supported discrete GPU in the same PC is used instead."""
+
+
+def is_rocm_build() -> bool:
+    """Whether this Jasna runs on AMD's ROCm PyTorch, answered without importing PyTorch."""
+    return find_spec("_rocm_sdk_core") is not None
 
 
 def kernel_pack_architectures(torch_dir: Path) -> frozenset[str] | None:

@@ -121,9 +121,10 @@ def install_platform() -> str | None:
     only)."""
     if not is_frozen() or platform.machine().lower() not in ("amd64", "x86_64"):
         return None
-    import torch
+    from jasna.accelerator import AcceleratorVendor, vendor_for_device
 
-    return f"{'windows' if sys.platform == 'win32' else 'linux'}-{'amd' if torch.version.hip else 'nvidia'}"
+    vendor = "amd" if vendor_for_device() is AcceleratorVendor.AMD else "nvidia"
+    return f"{'windows' if sys.platform == 'win32' else 'linux'}-{vendor}"
 
 
 def updates_dir() -> Path:
