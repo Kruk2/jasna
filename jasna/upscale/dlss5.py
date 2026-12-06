@@ -30,6 +30,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from jasna.accelerator import RTX_30_CAPABILITY, RTX_40_CAPABILITY, is_nvidia_device
 from jasna.engine_paths import model_weights_dir
 from jasna.os_utils import atomic_write
 from jasna.upscale import Size, finish_frame
@@ -64,9 +65,6 @@ _TRUNCATED_STREAM_EXIT = 7
 _FLOW_WIDTH = 640
 _SCENE_CUT_DIFFERENCE = 0.24
 _LOG_LINES = 200
-# The bundled DLSS 5 runtime is a cross-generation build: RTX 50 and 40 run it, RTX 30 runs it slowly.
-_RTX_30 = (8, 6)
-_RTX_40 = (8, 9)
 
 logger = logging.getLogger(__name__)
 
@@ -80,11 +78,9 @@ def missing_runtime_files(runtime_dir: Path) -> list[str]:
 
 
 def dlss5_unavailable_reason(device: torch.device, runtime_dir: Path) -> str | None:
-    from jasna.accelerator import is_nvidia_device
-
     if sys.platform != "win32":
         return DLSS5_NEEDS_WINDOWS
-    if not is_nvidia_device(device) or torch.cuda.get_device_capability(device) < _RTX_30:
+    if not is_nvidia_device(device) or torch.cuda.get_device_capability(device) < RTX_30_CAPABILITY:
         return "DLSS 5 upscaling needs an NVIDIA RTX 30-series or newer GPU"
     missing = missing_runtime_files(runtime_dir)
     if missing:
@@ -188,7 +184,8 @@ class Dlss5FrameUpscaler:
         strength: float,
         runtime_dir: Path,
     ) -> None:
-        if torch.cuda.get_device_capability(device) < _RTX_40:
+        # The bundled runtime is a cross-generation build: RTX 50 and 40 run it, RTX 30 runs it slowly.
+        if torch.cuda.get_device_capability(device) < RTX_40_CAPABILITY:
             logger.warning("DLSS 5 on an RTX 30-series GPU is experimental and can be very slow")
         self._device = device
         self._output_size = output_size

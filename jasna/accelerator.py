@@ -223,13 +223,20 @@ def log_amd_backend(device: torch.device) -> None:
     )
 
 
+RTX_30_CAPABILITY = (8, 6)
+RTX_40_CAPABILITY = (8, 9)
+
+
 def supports_nvfp4(device: torch.device | str) -> bool:
-    return is_nvidia_device(device) and torch.cuda.get_device_capability(device)[0] >= 10
+    """The GPUs the LTX FP4 kernels are built for."""
+    from jasna.ltx.kernel_policy import FP4_ARCHS
+
+    return is_nvidia_device(device) and torch.cuda.get_device_capability(device) in FP4_ARCHS
 
 
 def supports_frame_generation(device: torch.device | str) -> bool:
     """NVIDIA's Video Frame Generation runs on RTX 40-series (Ada) and newer only."""
-    return is_nvidia_device(device) and torch.cuda.get_device_capability(device) >= (8, 9)
+    return is_nvidia_device(device) and torch.cuda.get_device_capability(device) >= RTX_40_CAPABILITY
 
 
 def lacks_tensor_cores(name: str, capability: tuple[int, int]) -> bool:

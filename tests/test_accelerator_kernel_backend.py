@@ -27,6 +27,40 @@ def test_each_gpu_resolves_to_one_kernel_backend(monkeypatch, hip, triton, capab
     assert backend.is_amd == (hip is not None)
 
 
+@pytest.mark.parametrize(("hip", "capability", "supported"), [
+    (None, (12, 0), True), (None, (12, 1), True), (None, (10, 0), False), (None, (8, 9), False), ("7.15", (12, 0), False),
+])
+def test_nvfp4_runs_where_the_fp4_kernels_are_built(monkeypatch, hip, capability, supported):
+    monkeypatch.setattr(torch.version, "hip", hip)
+    monkeypatch.setattr(torch.version, "cuda", None if hip else "13.0")
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda device=None: capability)
+
+    assert accelerator.supports_nvfp4("cuda:0") is supported
+
+
+def test_each_nvidia_architecture_in_a_gpu_table_is_decided_in_the_others():
+    from jasna.ltx import kernel_policy
+    from jasna.models.ltx_vae import diffusion_triton, video_encoder
+
+    tables = {
+        "INT8_MM_TILES": kernel_policy.INT8_MM_TILES,
+        "FP4_ARCHS": kernel_policy.FP4_ARCHS,
+        "NVIDIA_LAUNCH": diffusion_triton.NVIDIA_LAUNCH,
+        "ENCODER_HEADS": video_encoder.ENCODER_HEADS,
+    }
+    architectures = {key for table in tables.values() for key in table if isinstance(key, tuple)}
+
+    missing = {key: {name for name, table in tables.items() if key not in table} for key in architectures}
+
+    assert missing == {
+        (8, 6): {"FP4_ARCHS"},
+        (8, 9): {"FP4_ARCHS"},
+        (12, 0): set(),
+        # Default decoder launch and bf16 encoder head until someone tunes them on this GPU.
+        (12, 1): {"NVIDIA_LAUNCH", "ENCODER_HEADS"},
+    }
+
+
 def test_the_cpu_has_no_gpu_kernels():
     assert kernel_backend(torch.device("cpu")) is KernelBackend.CPU
 
