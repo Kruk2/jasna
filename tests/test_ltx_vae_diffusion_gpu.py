@@ -13,7 +13,10 @@ from jasna.models.ltx_vae import diffusion_hip
 from jasna.models.ltx_vae import transformer as T
 
 pytestmark = pytest.mark.skipif(
-    not torch.cuda.is_available() or importlib.util.find_spec("triton") is None, reason="needs a GPU and Triton"
+    not torch.cuda.is_available()
+    or importlib.util.find_spec("triton") is None
+    or (not is_amd_device("cuda") and torch.cuda.get_device_capability()[0] < 8),
+    reason="needs a GPU that runs these kernels (AMD, or NVIDIA from SM 8.0) and Triton",
 )
 
 

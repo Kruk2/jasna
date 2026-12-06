@@ -158,6 +158,8 @@ def test_compiled_fp16_encoder_with_float32_tail_survives_large_activations(monk
     torch.testing.assert_close(compiled.float(), reference.float(), atol=5e-2, rtol=5e-2)
 
 
+@pytest.mark.skipif(torch.cuda.is_available() and torch.cuda.get_device_capability()[0] < 8,
+                    reason="the Triton conv3d runs only in the encoder heads of SM 8.6 and newer")
 @pytest.mark.parametrize(("batch", "frames", "residual"), [(1, 5, False), (1, 5, True), (2, 3, True)])
 @pytest.mark.parametrize(("channels", "out_channels", "launch"), [
     (64, 64, video_encoder.ConvLaunch(64, 64, 32, 4, 2, 1)),
