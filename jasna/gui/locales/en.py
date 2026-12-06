@@ -729,6 +729,8 @@ EN = {
         "engine_name_yolo": "YOLO (detection)",
         "engine_name_basicvsrpp": "BasicVSR++ (restoration)",
         "engine_name_unet_4x": "UNet 4x (upscaling)",
+        "engine_name_span": "SPAN (upscaling)",
+        "engine_name_realplksr": "RealPLKSR (upscaling)",
         # About dialog
         "btn_close": "Close",
 

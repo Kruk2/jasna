@@ -3,8 +3,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from jasna.gui.models import AppSettings
+from jasna.gui.models import AppSettings, JobItem
+
+if TYPE_CHECKING:
+    import torch
+
+    from jasna.engine_compiler import EngineCompilationRequest
 
 
 @dataclass(frozen=True)
@@ -31,12 +37,6 @@ def first_run_warning(missing_keys: Sequence[str]) -> str:
     return f"{t('engine_first_run_body')}\n\n{t('engine_first_run_missing')}\n{missing_lines}"
 
 
-def _detection_weights_path(settings: AppSettings) -> Path:
-    from jasna.mosaic.detection_registry import coerce_detection_model_name, detection_model_weights_path
-
-    return detection_model_weights_path(coerce_detection_model_name(str(settings.detection_model)))
-
-
 def _engine_on_disk(path: Path, gpu: str) -> bool:
     """Whether the engine at ``path`` exists, or its legacy file the run renames to it."""
     from jasna.engine_paths import legacy_engine_path
@@ -44,57 +44,65 @@ def _engine_on_disk(path: Path, gpu: str) -> bool:
     return path.is_file() or legacy_engine_path(path, gpu).is_file()
 
 
-def run_engine_preflight(settings: AppSettings) -> EnginePreflightResult:
-    import torch
-
-    from jasna.accelerator import cuda_arch_name, is_nvidia_device
+def _requested_engine_files(request: EngineCompilationRequest, device: torch.device, gpu: str) -> dict[str, tuple[Path, ...]]:
+    """The engine files of ``request`` by their ``engine_name_*`` key."""
     from jasna.engine_paths import (
         basicvsrpp_tensorrt_on_device,
-        default_restoration_model_path,
         expected_unet4x_engine_path,
         get_basicvsrpp_sub_engine_paths,
     )
-    from jasna.mosaic.detection_registry import (
-        coerce_detection_model_name,
-        default_detection_batch_size,
-        detection_engine_path,
-        is_rfdetr_model,
-        is_yolo_model,
-    )
+    from jasna.mosaic.detection_registry import detection_engine_path, is_rfdetr_model
+    from jasna.upscale.network import UPSCALE_NETWORKS, network_engine_path
+
+    files = {}
+    if request.detection:
+        files["rfdetr" if is_rfdetr_model(request.detection_model_name) else "yolo"] = (detection_engine_path(
+            request.detection_model_name, Path(request.detection_model_path), request.detection_batch_size,
+            fp16=request.fp16, gpu=gpu,
+        ),)
+    if basicvsrpp_tensorrt_on_device(device, requested=request.basicvsrpp, fp16=request.fp16):
+        files["basicvsrpp"] = tuple(
+            Path(path) for path in get_basicvsrpp_sub_engine_paths(request.basicvsrpp_model_path, request.fp16, gpu).values()
+        )
+    if request.unet4x:
+        files["unet_4x"] = (expected_unet4x_engine_path(fp16=request.fp16, gpu=gpu),)
+    if request.upscale_model:
+        network = UPSCALE_NETWORKS[request.upscale_model]
+        files[request.upscale_model] = tuple(
+            network_engine_path(network, size, fp16=request.fp16, gpu=gpu) for size in request.upscale_input_sizes
+        )
+    return files
+
+
+def run_engine_preflight(settings: AppSettings, jobs: Sequence[JobItem]) -> EnginePreflightResult:
+    """The TensorRT engines the run of ``jobs`` with ``settings`` compiles, and whether each exists."""
+    import torch
+
+    from jasna.accelerator import cuda_arch_name, is_nvidia_device
+    from jasna.gui.processor import job_config
+    from jasna.media.media_files import is_image
+    from jasna.media.probe import get_video_meta_data
+    from jasna.segments import job_models
+    from jasna.session_factory import engine_requests
+    from jasna.upscale.network import UPSCALE_NETWORKS
 
     device = torch.device("cuda:0")
     if not is_nvidia_device(device) or not torch.cuda.is_available():
         # Only NVIDIA GPUs run TensorRT engines; AMD runs every model through PyTorch.
         return EnginePreflightResult(requirements=())
     gpu = cuda_arch_name(device)
-    fp16 = bool(settings.fp16_mode)
-    reqs: list[EngineRequirement] = []
-
-    det_name = coerce_detection_model_name(str(settings.detection_model))
-    for key, matches in (("rfdetr", is_rfdetr_model), ("yolo", is_yolo_model)):
-        if settings.restoration_model != "none" and matches(det_name):
-            det_engine = detection_engine_path(
-                det_name, _detection_weights_path(settings), default_detection_batch_size(device), fp16=fp16, gpu=gpu
-            )
-            reqs.append(EngineRequirement(key=key, paths=(det_engine,), exists=_engine_on_disk(det_engine, gpu)))
-
-    standard_model = settings.restoration_model == "basicvsrpp"
-    routed = settings.restoration_model == "ltx" and settings.ltx_auto_split
-    if (standard_model or routed) and basicvsrpp_tensorrt_on_device(
-        device, requested=bool(settings.compile_basicvsrpp), fp16=fp16
-    ):
-        sub_paths = get_basicvsrpp_sub_engine_paths(str(default_restoration_model_path("basicvsrpp")), fp16, gpu)
-        all_engine_paths = tuple(Path(p) for p in sub_paths.values())
-        reqs.append(
-            EngineRequirement(
-                key="basicvsrpp",
-                paths=all_engine_paths,
-                exists=all(_engine_on_disk(p, gpu) for p in all_engine_paths),
-            )
-        )
-
-    if standard_model and settings.secondary_restoration == "unet-4x":
-        unet_engine = expected_unet4x_engine_path(fp16=fp16, gpu=gpu)
-        reqs.append(EngineRequirement(key="unet_4x", paths=(unet_engine,), exists=_engine_on_disk(unet_engine, gpu)))
-
-    return EnginePreflightResult(requirements=tuple(reqs))
+    config = job_config(settings)
+    files: dict[str, dict[Path, None]] = {}
+    for job in jobs:
+        source_size = None
+        if not is_image(job.path) and config.upscale_model in UPSCALE_NETWORKS:
+            metadata = get_video_meta_data(str(job.path))
+            source_size = (int(metadata.video_width), int(metadata.video_height))
+        models = job_models(settings.restoration_model, job.snapshot_segments())
+        for request in engine_requests(config, models, source_size):
+            for key, paths in _requested_engine_files(request, device, gpu).items():
+                files.setdefault(key, {}).update(dict.fromkeys(paths))
+    return EnginePreflightResult(requirements=tuple(
+        EngineRequirement(key=key, paths=tuple(paths), exists=all(_engine_on_disk(path, gpu) for path in paths))
+        for key, paths in files.items()
+    ))

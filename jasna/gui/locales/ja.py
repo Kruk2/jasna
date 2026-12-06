@@ -729,6 +729,8 @@ JA = {
         "engine_name_yolo": "YOLO（検出）",
         "engine_name_basicvsrpp": "BasicVSR++（復元）",
         "engine_name_unet_4x": "UNet 4x（拡大）",
+        "engine_name_span": "SPAN（拡大）",
+        "engine_name_realplksr": "RealPLKSR（拡大）",
         # About dialog
         "btn_close": "閉じる",
 

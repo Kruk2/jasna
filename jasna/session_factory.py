@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     import torch
 
     from jasna.accelerator import AcceleratorVendor
+    from jasna.engine_compiler import EngineCompilationRequest
 
     from jasna.ltx.model_files import LtxModelFiles
     from jasna.ltx.super_res import LtxSuperRes
@@ -116,6 +117,21 @@ class RestorationSession:
                 self.restoration_pipeline.secondary_restorer.close()
 
 
+def _detection_engine_request(
+    device: str, detection_model_name: str, detection_model_path: Path, batch_size: int, fp16: bool
+) -> "EngineCompilationRequest":
+    from jasna.engine_compiler import EngineCompilationRequest
+
+    return EngineCompilationRequest(
+        device=device,
+        fp16=fp16,
+        detection=True,
+        detection_model_name=detection_model_name,
+        detection_model_path=str(detection_model_path),
+        detection_batch_size=batch_size,
+    )
+
+
 def build_compiled_detection_model(
     detection_model_name: str,
     detection_model_path: Path,
@@ -127,18 +143,11 @@ def build_compiled_detection_model(
     log_callback: Callable[[str], None] | None,
 ) -> "DetectionModel":
     """Compile the detector's TensorRT engine if it is missing, then load the detector."""
-    from jasna.engine_compiler import EngineCompilationRequest, ensure_engines_compiled
+    from jasna.engine_compiler import ensure_engines_compiled
     from jasna.mosaic.detection_registry import build_detection_model
 
     ensure_engines_compiled(
-        EngineCompilationRequest(
-            device=str(device),
-            fp16=fp16,
-            detection=True,
-            detection_model_name=detection_model_name,
-            detection_model_path=str(detection_model_path),
-            detection_batch_size=batch_size,
-        ),
+        _detection_engine_request(str(device), detection_model_name, detection_model_path, batch_size, fp16),
         log_callback=log_callback,
     )
     return build_detection_model(
@@ -264,21 +273,47 @@ def ensure_frame_upscale_engines(
     log_callback: Callable[[str], None] | None,
 ) -> None:
     """Compile the TensorRT engines a network upscaler needs for this source size (NVIDIA)."""
-    from jasna.engine_compiler import EngineCompilationRequest, ensure_engines_compiled
+    from jasna.engine_compiler import ensure_engines_compiled
+
+    request = _frame_upscale_engine_request(config, source_size, output_size)
+    if request is not None:
+        ensure_engines_compiled(request, log_callback=log_callback)
+
+
+def _frame_upscale_engine_request(
+    config: SessionConfig, source_size: "Size", output_size: "Size"
+) -> "EngineCompilationRequest | None":
+    from jasna.engine_compiler import EngineCompilationRequest
     from jasna.upscale.network import UPSCALE_NETWORKS, network_input_sizes
 
     network = UPSCALE_NETWORKS.get(config.upscale_model)
     if network is None:
-        return
-    ensure_engines_compiled(
-        EngineCompilationRequest(
-            device=config.device,
-            fp16=bool(config.fp16),
-            upscale_model=config.upscale_model,
-            upscale_input_sizes=list(network_input_sizes(network, source_size, output_size)),
-        ),
-        log_callback=log_callback,
+        return None
+    return EngineCompilationRequest(
+        device=config.device,
+        fp16=bool(config.fp16),
+        upscale_model=config.upscale_model,
+        upscale_input_sizes=list(network_input_sizes(network, source_size, output_size)),
     )
+
+
+def engine_requests(
+    config: SessionConfig, models: frozenset[RestorationModelName], source_size: "Size | None"
+) -> tuple["EngineCompilationRequest", ...]:
+    """The TensorRT engine requests of a job that runs ``models`` (``job_models``) on a video of
+    ``source_size``; None (an image) needs no frame upscaler engines."""
+    requests = []
+    if config.restoration_model_name != "none":
+        requests.append(_detection_engine_request(
+            config.device, config.detection_model_name, config.detection_model_path, int(config.batch_size),
+            bool(config.fp16),
+        ))
+    if _runs_basicvsrpp(config, models):
+        requests.append(_basicvsrpp_engine_request(config, config.device))
+    upscale_size = None if source_size is None else frame_upscale_size(config, *source_size)
+    if upscale_size is not None:
+        requests.append(_frame_upscale_engine_request(config, source_size, upscale_size))
+    return tuple(request for request in requests if request is not None)
 
 
 def build_frame_upscaler(
@@ -400,8 +435,7 @@ def provide_restoration_models(
 ) -> None:
     """Load each of ``models`` the session does not hold yet; LTX with ``ltx_auto_split_percent``
     also needs BasicVSR++ for the small mosaics."""
-    routed = "ltx" in models and config.ltx_auto_split_percent is not None
-    if ("basicvsrpp" in models or routed) and session.restoration_pipeline is None:
+    if _runs_basicvsrpp(config, models) and session.restoration_pipeline is None:
         session.restoration_pipeline = _build_basicvsrpp_pipeline(config, session.device, log_callback=log_callback)
     if "ltx" in models and session.ltx_files is None:
         session.ltx_files = _ltx_model_files(config, session.device)
@@ -413,29 +447,36 @@ def provide_restoration_models(
         )
 
 
+def _runs_basicvsrpp(config: SessionConfig, models: frozenset[RestorationModelName]) -> bool:
+    return "basicvsrpp" in models or ("ltx" in models and config.ltx_auto_split_percent is not None)
+
+
+def _basicvsrpp_engine_request(config: SessionConfig, device: str) -> "EngineCompilationRequest":
+    from jasna.engine_compiler import EngineCompilationRequest
+
+    return EngineCompilationRequest(
+        device=device,
+        fp16=bool(config.fp16),
+        basicvsrpp=config.compile_basicvsrpp,
+        basicvsrpp_model_path=str(config.model_path("basicvsrpp")),
+        detection=True,
+        detection_model_name=config.detection_model_name,
+        detection_model_path=str(config.detection_model_path),
+        detection_batch_size=int(config.batch_size),
+        unet4x=(config.secondary_restoration == "unet-4x"),
+    )
+
+
 def _build_basicvsrpp_pipeline(
     config: SessionConfig, device: "torch.device", *, log_callback: Callable[[str], None] | None
 ) -> "RestorationPipeline":
-    from jasna.engine_compiler import EngineCompilationRequest, ensure_engines_compiled
+    from jasna.engine_compiler import ensure_engines_compiled
     from jasna.restorer.basicvsrpp_mosaic_restorer import BasicvsrppMosaicRestorer
     from jasna.restorer.denoise import DenoiseStrength
     from jasna.restorer.restoration_pipeline import RestorationPipeline
 
     model_path = config.model_path("basicvsrpp")
-    compile_result = ensure_engines_compiled(
-        EngineCompilationRequest(
-            device=str(device),
-            fp16=bool(config.fp16),
-            basicvsrpp=config.compile_basicvsrpp,
-            basicvsrpp_model_path=str(model_path),
-            detection=True,
-            detection_model_name=config.detection_model_name,
-            detection_model_path=str(config.detection_model_path),
-            detection_batch_size=int(config.batch_size),
-            unet4x=(config.secondary_restoration == "unet-4x"),
-        ),
-        log_callback=log_callback,
-    )
+    compile_result = ensure_engines_compiled(_basicvsrpp_engine_request(config, str(device)), log_callback=log_callback)
     return RestorationPipeline(
         restorer=BasicvsrppMosaicRestorer(
             checkpoint_path=str(model_path),

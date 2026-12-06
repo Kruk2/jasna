@@ -729,6 +729,8 @@ TH = {
         "engine_name_yolo": "YOLO (ตรวจจับ)",
         "engine_name_basicvsrpp": "BasicVSR++ (ฟื้นฟู)",
         "engine_name_unet_4x": "UNet 4x (อัปสเกล)",
+        "engine_name_span": "SPAN (อัปสเกล)",
+        "engine_name_realplksr": "RealPLKSR (อัปสเกล)",
         # About dialog
         "btn_close": "ปิด",
 

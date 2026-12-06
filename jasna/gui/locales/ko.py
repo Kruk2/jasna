@@ -729,6 +729,8 @@ KO = {
         "engine_name_yolo": "YOLO (감지)",
         "engine_name_basicvsrpp": "BasicVSR++ (복원)",
         "engine_name_unet_4x": "UNet 4x (업스케일)",
+        "engine_name_span": "SPAN (업스케일)",
+        "engine_name_realplksr": "RealPLKSR (업스케일)",
         # About dialog
         "btn_close": "닫기",
 

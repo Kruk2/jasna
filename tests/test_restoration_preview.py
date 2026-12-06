@@ -276,7 +276,7 @@ def start_calls(jasna_app, monkeypatch) -> dict[str, list]:
         return []
 
     monkeypatch.setattr("jasna.gui.validation.validate_gui_start", validate)
-    monkeypatch.setattr("jasna.gui.engine_preflight.run_engine_preflight", lambda _settings: preflight)
+    monkeypatch.setattr("jasna.gui.engine_preflight.run_engine_preflight", lambda _settings, _jobs: preflight)
     monkeypatch.setattr(jasna_app._processor, "start", lambda jobs, *_args, **_kwargs: calls["started"].append(jobs))
     return calls
 

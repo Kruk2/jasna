@@ -672,8 +672,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             from jasna.gui.engine_preflight import first_run_warning, run_engine_preflight
 
             missing = list(dict.fromkeys(
-                requirement.key for _preset, run_settings, _jobs in runs
-                for requirement in run_engine_preflight(run_settings).missing
+                requirement.key for _preset, run_settings, run_jobs in runs
+                for requirement in run_engine_preflight(run_settings, run_jobs).missing
             ))
             if missing:
                 from tkinter import messagebox

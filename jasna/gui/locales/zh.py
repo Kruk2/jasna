@@ -729,6 +729,8 @@ ZH = {
         "engine_name_yolo": "YOLO（检测）",
         "engine_name_basicvsrpp": "BasicVSR++（修复）",
         "engine_name_unet_4x": "UNet 4x（放大）",
+        "engine_name_span": "SPAN（放大）",
+        "engine_name_realplksr": "RealPLKSR（放大）",
         # About dialog
         "btn_close": "关闭",
 
