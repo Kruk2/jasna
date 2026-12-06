@@ -60,7 +60,16 @@ def test_block_dims_come_from_the_weights(quantization):
     assert native.block_quantization(_block_specs(quantization)) == quantization
 
 
-def test_kernel_variants_follow_the_tile_tables():
+@pytest.fixture
+def triton_version(monkeypatch):
+    """Pin the installed Triton the cuBLAS policy reads: ``triton_version(3, 7)``, or none with no arguments."""
+    def pin(*version):
+        monkeypatch.setattr(kernel_policy, "triton_version", lambda: version or None)
+    return pin
+
+
+def test_kernel_variants_follow_the_tile_tables(triton_version):
+    triton_version(3, 7)
     dims = aot.BlockDims(dim=4096, ff_dim=16384, heads=32)
     for capability, tiles in kernel_policy.INT8_MM_TILES.items():
         found = aot.variants(capability, dims, fp4=False)
@@ -71,7 +80,8 @@ def test_kernel_variants_follow_the_tile_tables():
         assert gemm_tiles == {tile[:3] for tile in tiles} | {kernel_policy.SMALL_MM_TILE[:3]}
         assert any(v.family == "mm_stream_k" for v in found) == kernel_policy.has_tma(capability)
         assert not any(v.family == "mm_stream_k" and dict(v.constexprs)["BN"] == kernel_policy.SMALL_MM_TILE[1] for v in found)
-    for capability in kernel_policy.CUBLAS_INT8_MM:
+    for capability in kernel_policy.CUBLAS_INT8_MM | {*kernel_policy.AMPERE_GATES_SINCE_TRITON}:
+        triton_version(*kernel_policy.AMPERE_GATES_SINCE_TRITON.get(capability, (3, 7)))
         found = aot.variants(capability, dims, fp4=False)
         assert {v.family for v in found} == {"rotate_quantize", "gated_rotate_quantize", "epilogue"}
         epilogue_tiles = {(dict(v.constexprs)["BM"], dict(v.constexprs)["BN"]) for v in found if v.family == "epilogue"}
@@ -335,6 +345,19 @@ def test_a_source_run_whose_native_block_fails_to_load_warns_and_runs_the_torch_
     assert "eager PyTorch (no Triton)" in caplog.text and "undefined symbol" in caplog.text
 
 
+def test_a_source_run_whose_kernel_build_hits_a_changed_triton_api_runs_the_torch_path(monkeypatch, cuda_capability, caplog):
+    _native_load_fails(monkeypatch, cuda_capability, frozen=False)
+    monkeypatch.setattr(
+        native, "_kernel_manifest",
+        Mock(side_effect=TypeError("expand_signature() missing 1 required positional argument: 'descriptor_type'")),
+    )
+
+    with caplog.at_level(logging.WARNING, logger=native.logger.name):
+        assert native.load(torch.device("cuda"), _block_specs("int8")) is None
+
+    assert "failed to build or load" in caplog.text and "descriptor_type" in caplog.text
+
+
 def test_a_release_whose_shipped_native_block_fails_to_load_is_broken(monkeypatch, cuda_capability):
     _native_load_fails(monkeypatch, cuda_capability, frozen=True)
 
@@ -377,7 +400,8 @@ def test_config_values_name_the_requested_gpu_else_the_current_one(monkeypatch, 
     assert native.config_values(device, aot.BlockDims(4096, 16384, 32), manifest)["device"] == index
 
 
-def test_rtx_3090_native_block_launches_plain_triton_gemms(monkeypatch, cuda_capability, tmp_path):
+def test_rtx_3090_native_block_launches_plain_triton_gemms(monkeypatch, cuda_capability, tmp_path, triton_version):
+    triton_version(3, 7)
     cuda_capability((8, 6))
     monkeypatch.setattr(kernel_policy, "programs", lambda device: 82)
     manifest = tmp_path / "manifest.json"
@@ -391,6 +415,104 @@ def test_rtx_3090_native_block_launches_plain_triton_gemms(monkeypatch, cuda_cap
     assert {v.family for v in aot.variants((8, 6), aot.BlockDims(4096, 16384, 32), fp4=False)} == {
         "rotate_quantize", "gated_rotate_quantize", "mm"}
     assert "NVFP4 blocks need SM 12.0 / 12.1" in native.unavailable_reason(torch.device("cuda"), _block_specs("nvfp4"))
+
+
+@pytest.mark.parametrize("capability", sorted(kernel_policy.AMPERE_GATES_SINCE_TRITON))
+def test_newer_triton_runs_sm86_and_sm89_int8_gemms_on_cublas(monkeypatch, cuda_capability, tmp_path, triton_version, capability):
+    cuda_capability(capability)
+    monkeypatch.setattr(kernel_policy, "programs", lambda device: 82)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("[]")
+    dims = aot.BlockDims(4096, 16384, 32)
+    module = SimpleNamespace(Config=SimpleNamespace, Block=lambda config: config)
+    for version, cublas in (((3, 7), False), ((3, 8), False), ((3, 9), True), ((4, 0), True)):
+        triton_version(*version)
+        config = native.NativeBlockForward(module, torch.device("cuda", 0), dims, manifest).block
+        assert config.cublas_int8 is cublas
+        assert ({v.family for v in aot.variants(capability, dims, fp4=False)} == {
+            "rotate_quantize", "gated_rotate_quantize", "epilogue" if cublas else "mm"})
+
+
+@pytest.mark.parametrize("capability", sorted(kernel_policy.AMPERE_GATES_SINCE_TRITON))
+@pytest.mark.parametrize("installed", [(), (3, 7), (3, 9)], ids=["no Triton", "Triton 3.7", "Triton 3.9"])
+@pytest.mark.parametrize("built_with", [(3, 7), (3, 9)], ids=["built on 3.7", "built on 3.9"])
+def test_shipped_kernels_decide_the_gemm_family_the_block_launches(
+        monkeypatch, cuda_capability, tmp_path, triton_version, capability, installed, built_with):
+    """A kernel set built under another Triton than the installed one (or under one that has no metadata
+    where it runs) must not leave the first GEMM without its kernel."""
+    cuda_capability(capability)
+    monkeypatch.setattr(kernel_policy, "programs", lambda device: 82)
+    dims = aot.BlockDims(4096, 16384, 32)
+    triton_version(*built_with)
+    shipped = [{"family": variant.family, "constexprs": {}} for variant in aot.variants(capability, dims, fp4=False)]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(shipped))
+    triton_version(*installed)
+    module = SimpleNamespace(Config=SimpleNamespace, Block=lambda config: config)
+    config = native.NativeBlockForward(module, torch.device("cuda", 0), dims, manifest).block
+    assert config.cublas_int8 is (built_with >= (3, 9))
+    assert {entry["family"] for entry in config.kernels} == {
+        "rotate_quantize", "gated_rotate_quantize", "epilogue" if config.cublas_int8 else "mm"}
+
+
+@pytest.mark.parametrize("installed, expected", [
+    ("3.7.1", (3, 7)), ("3.9.0", (3, 9)), ("3.7.1.post27", (3, 7)), ("3.10.0+git1234", (3, 10)), ("garbage", None)])
+def test_triton_version_reads_the_package_metadata(monkeypatch, installed, expected):
+    kernel_policy.triton_version.cache_clear()
+    monkeypatch.setattr(kernel_policy.importlib.metadata, "version", lambda distribution: installed)
+    try:
+        assert kernel_policy.triton_version() == expected
+    finally:
+        kernel_policy.triton_version.cache_clear()
+
+
+def test_triton_version_falls_back_to_the_windows_distribution_and_to_none(monkeypatch):
+    def version(distribution):
+        if distribution == "triton-windows":
+            return "3.7.1.post27"
+        raise kernel_policy.importlib.metadata.PackageNotFoundError(distribution)
+
+    kernel_policy.triton_version.cache_clear()
+    try:
+        monkeypatch.setattr(kernel_policy.importlib.metadata, "version", version)
+        assert kernel_policy.triton_version() == (3, 7)
+        kernel_policy.triton_version.cache_clear()
+        monkeypatch.setattr(kernel_policy.importlib.metadata, "version",
+                            lambda distribution: (_ for _ in ()).throw(kernel_policy.importlib.metadata.PackageNotFoundError(distribution)))
+        assert kernel_policy.triton_version() is None
+    finally:
+        kernel_policy.triton_version.cache_clear()
+
+
+def test_sm86_and_sm89_join_the_sm80_gates_with_a_newer_triton(triton_version):
+    gates = (kernel_policy.cublas_int8_mm, kernel_policy.kitchen_int8_ff, kernel_policy.convrot_int4)
+    for capability in ((8, 6), (8, 9)):
+        triton_version(3, 7)
+        assert not any(gate(capability) for gate in gates)
+        triton_version(3, 8)
+        assert not any(gate(capability) for gate in gates)
+        triton_version(3, 9)
+        assert all(gate(capability) for gate in gates)
+        triton_version()
+        assert not any(gate(capability) for gate in gates)
+    for version in ((3, 7), (3, 9), ()):
+        triton_version(*version)
+        assert kernel_policy.kitchen_int8_ff((8, 0)) and kernel_policy.convrot_int4((8, 0))
+        assert not kernel_policy.kitchen_int8_ff((7, 5)) and not kernel_policy.convrot_int4((12, 0))
+        assert not kernel_policy.kitchen_int8_ff("gfx1201") and not kernel_policy.convrot_int4("gfx1201")
+
+
+def test_cublas_policy_is_fixed_for_sm75_and_sm80_and_needs_a_triton_for_sm86_and_sm89(triton_version):
+    for version in ((3, 7), (3, 9)):
+        triton_version(*version)
+        assert all(kernel_policy.cublas_int8_mm(capability) for capability in kernel_policy.CUBLAS_INT8_MM)
+        assert not kernel_policy.cublas_int8_mm((12, 0)) and not kernel_policy.cublas_int8_mm("gfx1201")
+    triton_version(3, 7)
+    assert not kernel_policy.cublas_int8_mm((8, 6)) and not kernel_policy.cublas_int8_mm((8, 9))
+    triton_version(3, 9)
+    assert kernel_policy.cublas_int8_mm((8, 6)) and kernel_policy.cublas_int8_mm((8, 9))
+    triton_version()  # no Triton installed: the Triton tiles stay
+    assert not kernel_policy.cublas_int8_mm((8, 6)) and not kernel_policy.cublas_int8_mm((8, 9))
 
 
 def test_linear_slots_follow_the_transformer_names():

@@ -31,6 +31,8 @@ import torch.nn.functional as F
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from jasna.accelerator import KernelBackend, amd_gpu_architecture, has_triton, is_amd_device, kernel_backend
+from jasna.ltx import kitchen_ff
+from jasna.ltx.int4 import int4_linear
 from jasna.tensor_utils import half_dtype
 
 Weights = Mapping[str, torch.Tensor]
@@ -282,6 +284,8 @@ def linear(w: Weights, name: str, x: torch.Tensor | QuantizedRows | Fp4Activatio
         )[None]
     weight = w.get(f"{name}.weight")
     if weight is None:
+        if f"{name}.qdata4" in w:
+            return int4_linear(x, w[f"{name}.qdata4"], w[f"{name}.scales4"], bias)
         return int8_linear(x, w[f"{name}.qdata"], w[f"{name}.scales"], bias)
     if weight.dtype == torch.uint8:
         return nvfp4_linear(x, weight, w[f"{name}.weight_scale"], w[f"{name}.weight_scale_2"], bias)
@@ -290,6 +294,7 @@ def linear(w: Weights, name: str, x: torch.Tensor | QuantizedRows | Fp4Activatio
 
 _quant_kernels = None
 _kitchen_int8_linear = None
+_kitchen_feed_forward = None
 
 
 def enable_quant_kernels(device: torch.device) -> str | None:
@@ -297,7 +302,7 @@ def enable_quant_kernels(device: torch.device) -> str | None:
     on the GPU architectures ``kernel_policy.supports``, as opaque ops so they compile as calls (an INT8
     block also fuses its norms, AdaLN modulation and feed-forward residual into them); else on AMD
     comfy-kitchen's ConvRot INT8 linear (Windows ROCm has no Triton). Returns the kernels in use."""
-    global _quant_kernels, _kitchen_int8_linear
+    global _quant_kernels, _kitchen_int8_linear, _kitchen_feed_forward
     if _quant_kernels is None and _kitchen_int8_linear is None and device.type == "cuda":
         amd = is_amd_device(device)
         if kernel_backend(device) is not KernelBackend.AMD_PREBUILT and has_triton():
@@ -305,6 +310,8 @@ def enable_quant_kernels(device: torch.device) -> str | None:
 
             if kernel_policy.supports(device):
                 _quant_kernels = _triton_ops(kernels, attention_epilogues=amd)
+                if kitchen_ff.enabled(device):
+                    _kitchen_feed_forward = kitchen_ff.feed_forward
         if _quant_kernels is None and amd:
             import comfy_kitchen
 
@@ -661,7 +668,7 @@ def prompt_key_value(
     They depend on neither the video tokens nor STG, so every window of a step shares them."""
     kv = w["prompt_scale_shift_table"][None, None] + cond.prompt_rows
     prompt = context * (1 + kv[:, :, 1]) + kv[:, :, 0]
-    if _quant_kernels is not None and context.is_cuda and "ff.net.2.qdata" in w:
+    if _quant_kernels is not None and context.is_cuda and "attn2.to_k.qdata" in w:
         prompt = QuantizedRows(*_quant_kernels.int8_rotate_quantize(prompt[0]))
     prompt = _shared_fp4_input(w, "attn2.to_v", prompt)
     key = rms_norm(linear(w, "attn2.to_k", prompt), w["attn2.k_norm.weight"])
@@ -693,13 +700,30 @@ def block_forward(
     """One transformer block on ``x`` ``[1, 2n, D]`` (target half, then reference half), given
     the block's ``prompt_key_value`` for this step."""
     ada = w["scale_shift_table"][None, None] + cond.block_rows  # [1, 2, 9, D]
-    fused = _quant_kernels is not None and x.is_cuda and "ff.net.2.qdata" in w
-    attn_in = _modulated(x, ada[:, :, 0], ada[:, :, 1], fused)
+    # Each half of the block runs the fused INT8 kernels exactly when its linears are INT8 (a block may keep its
+    # feed-forward INT8 and re-quantize the attention linears, or the reverse).
+    kernels = _quant_kernels is not None and x.is_cuda
+    fused = kernels and "ff.net.2.qdata" in w
+    attn_in = _modulated(x, ada[:, :, 0], ada[:, :, 1], kernels and "attn1.to_v.qdata" in w)
     attn_out = _self_attention(w, attn_in, rope, heads, skip=skip_self_attention)
     x = _residual_linear(w, "attn1.to_out.0", attn_out, x, ada[:, :, 2])
-    query = _modulated(x, ada[:, :, 6], ada[:, :, 7], fused)
+    query = _modulated(x, ada[:, :, 6], ada[:, :, 7], kernels and "attn2.to_q.qdata" in w)
     attn_out = _cross_attention(w, query, prompt, heads)
     x = _residual_linear(w, "attn2.to_out.0", attn_out, x, ada[:, :, 8])
+    if fused and _kitchen_feed_forward is not None:
+        return _kitchen_feed_forward(
+            x[0],
+            ada[0, :, 3],
+            ada[0, :, 4],
+            ada[0, :, 5],
+            w["ff.net.0.proj.qdata"],
+            w["ff.net.0.proj.scales"],
+            w.get("ff.net.0.proj.bias"),
+            w["ff.net.2.qdata"],
+            w["ff.net.2.scales"],
+            w.get("ff.net.2.bias"),
+            CHUNK_ROWS,
+        )[None]
     ff_in = _modulated(x, ada[:, :, 3], ada[:, :, 4], fused)
     if fused:
         return _quant_kernels.int8_feed_forward(

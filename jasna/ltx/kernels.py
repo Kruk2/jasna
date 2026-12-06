@@ -26,7 +26,6 @@ from jasna.accelerator import is_amd_device
 from jasna.ltx.kernel_policy import (
     CUBLAS_EPILOGUE_TILE,
     CUBLAS_EPILOGUE_WARPS,
-    CUBLAS_INT8_MM,
     FP4_ARCHS,
     FP4_QUANTIZE_COLS,
     FP4_QUANTIZE_ROWS,
@@ -37,6 +36,7 @@ from jasna.ltx.kernel_policy import (
     ROTATE_QUANTIZE_WARPS,
     SMALL_MM_MAX_N,
     STREAM_K_MAX_WAVES,
+    cublas_int8_mm,
     gemm_tile,
     gpu_architecture,
     has_tma,
@@ -301,7 +301,7 @@ def _mm(codes, act_scales, qdata, scales, bias, out, *, gelu, residual, gate, ha
         residual if residual is not None else out, gate if gate is not None else scales, out,
     )
     architecture = _cached_gpu_architecture(codes.device)
-    if architecture in CUBLAS_INT8_MM:
+    if cublas_int8_mm(architecture):
         bm, bn = CUBLAS_EPILOGUE_TILE
         # torch._int_mm needs more than 16 rows; on SM 7.5 also a multiple of 16 output features
         acc = torch._int_mm(F.pad(codes, (0, 0, 0, 17 - m)) if m <= 16 else codes, qdata.t())

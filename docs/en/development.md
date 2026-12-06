@@ -326,6 +326,20 @@ kernel timing and the measured commit.
   cache (~1-2 min). Without the toolchain, or on a GPU missing from the kernel
   tables, it uses the `torch.compile`/Triton path.
 - `JASNA_LTX_NATIVE=0` forces `torch.compile`, for an A/B in one tree.
+- On SM 8.0, and on SM 8.6 / 8.9 with Triton 3.9 or newer, the INT8 GEMM runs
+  on cuBLAS with the Triton epilogue (on Triton 3.9.0 a transformer block with the
+  Triton GEMM tiles of SM 8.6 / 8.9 took 2.2-7.1x as long as the same block on the
+  cuBLAS chain: torch path, 8192 rows, median, one GPU per architecture;
+  the native block takes the same GEMM
+  when it builds its kernels; a shipped kernel set decides for itself),
+  and the `torch.compile` path runs the feed-forward on comfy-kitchen's ConvRot
+  int8 linear (`JASNA_LTX_KITCHEN_FF=0` opts out). `JASNA_LTX_INT4=1` opts in
+  to ConvRot W4A4 linears on the same GPUs (torch path only, lower fidelity
+  than int8; a GPU without the path warns and keeps int8). All three are
+  listed in `kernel_policy.py` with the measurements that picked the
+  architectures.
+- A source run whose native kernel build fails (for example on a Triton whose
+  internals changed) logs the reason and runs the `torch.compile` path.
 - `jasna.ltx.native.prebuild(dir)` builds the extension and the kernels of every
   table architecture of the build's vendor for a release (cubins per SM; under
   ROCm `.hsaco` per gfx name, gfx1100-1103/1150/1151/1200/1201); copy `dir` to `jasna/ltx/native/prebuilt/`. Shipped kernels load
