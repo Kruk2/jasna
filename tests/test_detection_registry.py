@@ -92,6 +92,14 @@ def test_coerce_rejects_an_unknown_name(name, message) -> None:
         coerce_detection_model_name(name)
 
 
+def test_unknown_name_error_lists_only_models_jasna_knows() -> None:
+    with pytest.raises(ValueError) as error:
+        coerce_detection_model_name("nonsense")
+
+    assert "rfdetr-v6-large" in str(error.value)
+    assert "rfdetr-v2" not in str(error.value)
+
+
 def test_dynamic_rfdetr_weights_path() -> None:
     assert detection_model_weights_path("rfdetr-v99") == Path("model_weights/rfdetr-v99.onnx")
 

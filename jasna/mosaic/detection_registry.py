@@ -58,19 +58,6 @@ DETECTION_MODEL_SPECS: dict[str, DetectionModelSpec] = {
     ),
 }
 
-RFDETR_MODEL_NAMES: frozenset[str] = frozenset(
-    {
-        "rfdetr-v2",
-        "rfdetr-v3",
-        "rfdetr-v4",
-        "rfdetr-v5",
-        "rfdetr-v6",
-        "rfdetr-v6-large",
-        "rfdetr-vr-v1",
-    }
-)
-
-
 def default_detection_batch_size(device: torch.device | str) -> int:
     """Frames per detector call (and decode batch) when the user sets none.
 
@@ -123,7 +110,7 @@ def detection_model_spec(name: str) -> DetectionModelSpec:
             "rfdetr",
             f"{normalized}{rfdetr_weights_suffix()}",
         )
-    valid = sorted(RFDETR_MODEL_NAMES | set(DETECTION_MODEL_SPECS))
+    valid = sorted({*RFDETR_MODEL_CONFIGS, *DETECTION_MODEL_SPECS})
     raise ValueError(
         f"Unknown detection model '{normalized}'. Valid names: {', '.join(valid)}"
     )
