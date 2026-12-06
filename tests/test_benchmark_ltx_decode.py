@@ -25,3 +25,8 @@ def test_a_variant_swaps_the_decoders_na3d_and_restores_the_shipped_kernels():
         assert decoder.attn.kernels == shipped._replace(na3d=bench.kitchen_na3d)
 
     assert decoder.attn.kernels is shipped
+
+
+@pytest.mark.parametrize(("budget_gib", "expected"), [(None, 16 << 30), (2.5, 5 << 29)])
+def test_decode_budget_defaults_to_the_gpus_segment_budget_without_an_encoder(budget_gib, expected):
+    assert bench.decode_budget(budget_gib, total_bytes=24 << 30, canvas=768) == expected

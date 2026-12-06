@@ -169,6 +169,11 @@ def psnr(a: torch.Tensor, b: torch.Tensor) -> float:
     return math.inf if mse == 0 else 10 * math.log10(4.0 / mse)
 
 
+def decode_budget(budget_gib: float | None, total_bytes: int, canvas: int) -> int:
+    """``--budget-gib`` when given, else this GPU's segment budget (no encoder runs here)."""
+    return int(budget_gib * 2**30) if budget_gib else segment_decode_budget(total_bytes, encoder_bytes=0)(canvas)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--canvas", type=int, choices=(512, 768), default=512)
@@ -191,7 +196,7 @@ def main() -> None:
     )
     decoder = load_video_decoder(files.vae, files.tuned_decoder, device)
     total_bytes = torch.cuda.get_device_properties(device).total_memory
-    budget = int(args.budget_gib * 2**30) if args.budget_gib else segment_decode_budget(total_bytes)(args.canvas)
+    budget = decode_budget(args.budget_gib, total_bytes, args.canvas)
     side = args.canvas // LATENT_SPATIAL_SCALE
     latent = torch.randn(
         1, LATENT_CHANNELS, LATENT_FRAMES, side, side, device=device, dtype=torch.bfloat16,
