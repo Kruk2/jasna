@@ -1,5 +1,5 @@
 """Triton source of the fused BasicVSR++ propagation kernels, which ``scripts/build_basicvsrpp_hipfbs.py``
-builds ahead of time for AMD (``basicvsrpp_fused_body`` launches them)."""
+builds ahead of time for AMD (``jasna.restorer.basicvsrpp_fused_body`` launches them)."""
 
 import triton
 import triton.language as tl

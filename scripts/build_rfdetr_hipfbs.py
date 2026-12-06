@@ -1,6 +1,6 @@
 """Build the fused RF-DETR segmentation-head kernel into committed AMD .hipfb bundles.
 
-One kernel (Triton source: ``jasna/mosaic/rfdetr_triton.py``) runs a whole ``DepthwiseConvBlock``: 3x3 depthwise conv + bias,
+One kernel (Triton source: ``scripts/rfdetr_triton.py``) runs a whole ``DepthwiseConvBlock``: 3x3 depthwise conv + bias,
 LayerNorm, Linear, exact GELU and the residual add, on channels-last fp16
 features with fp32 math, rounded to fp16 where torch rounds. Built per feature
 size: 144x144 (576 px models) and 192x192 (768 px models), 256 channels.
@@ -18,10 +18,10 @@ from __future__ import annotations
 import argparse
 
 import triton
+from rfdetr_triton import dwblock_kernel
 from triton_hipfb import REPO, build
 
 from jasna.mosaic.rfdetr_fused_head import ARGUMENTS
-from jasna.mosaic.rfdetr_triton import dwblock_kernel
 
 LAUNCH_TABLE = REPO / "jasna" / "mosaic" / "rfdetr_hip_launch.py"
 

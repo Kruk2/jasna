@@ -255,10 +255,10 @@ Three AMD paths run Triton kernels compiled ahead of time, on Linux and Windows
 alike: the BasicVSR++ propagation step
 (`restorer/basicvsrpp_fused_body.py`), the RF-DETR segmentation-head blocks
 (`mosaic/rfdetr_fused_head.py`) and the LTX VAE kernels
-(`models/ltx_vae/{na,diffusion,layout}_hip.py`). The Triton sources sit next to
-their launchers (`restorer/basicvsrpp_triton.py`, `mosaic/rfdetr_triton.py`,
-`models/ltx_vae/{na,diffusion,layout}_triton.py`; NVIDIA also runs `na_triton`
-JIT); `scripts/build_basicvsrpp_hipfbs.py`, `scripts/build_rfdetr_hipfbs.py` and
+(`models/ltx_vae/{na,diffusion,layout}_hip.py`). The BasicVSR++ and RF-DETR Triton sources sit next to their build scripts
+(`scripts/basicvsrpp_triton.py`, `scripts/rfdetr_triton.py`), the LTX VAE ones
+next to their launchers (`models/ltx_vae/{na,diffusion,layout}_triton.py`;
+NVIDIA also runs `na_triton` JIT); `scripts/build_basicvsrpp_hipfbs.py`, `scripts/build_rfdetr_hipfbs.py` and
 `scripts/build_ltx_vae_hipfbs.py` list the kernels; all build through
 `scripts/triton_hipfb.py` (compiler: `media/triton_hip.compile_hip`, shared with
 the LTX native block's AMD kernels)

@@ -1,6 +1,6 @@
 """Build the fused BasicVSR++ propagation kernels into committed AMD .hipfb bundles.
 
-The kernels (Triton source: ``jasna/restorer/basicvsrpp_triton.py``) need Triton,
+The kernels (Triton source: ``scripts/basicvsrpp_triton.py``) need Triton,
 which AMD ships for Linux only, so they are compiled ahead of time here and loaded at run time on Linux and Windows through
 ``jasna.media.cuda_kernel`` like the other ``.hipfb`` bundles. Shapes are fixed
 to the propagation step (batch 1, 64 channels, 64x64 features, fp16).
@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import argparse
 
+from basicvsrpp_triton import conv3x3_kernel, dcn_kernel
 from triton_hipfb import REPO, build
 
 from jasna.restorer.basicvsrpp_fused_body import CONV_ARGUMENTS, DCN_ARGUMENTS
-from jasna.restorer.basicvsrpp_triton import conv3x3_kernel, dcn_kernel
 
 LAUNCH_TABLE = REPO / "jasna" / "restorer" / "basicvsrpp_hip_launch.py"
 
