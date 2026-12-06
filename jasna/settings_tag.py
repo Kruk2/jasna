@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from jasna import __version__
-from jasna.engine_paths import basicvsrpp_tensorrt_on_device
 from jasna.ltx.model_files import LTX_MODEL_BRANCH, resolved_vaes
 from jasna.media.frame_rate import FrameRateRetarget
 from jasna.segments import SegmentRange
@@ -90,12 +89,14 @@ def job_settings(
     vr: VrModeResolution,
     ltx_weights: str | None,
     ltx_large_canvas: bool | None,
+    basicvsrpp_tensorrt: bool | None,
     frame_rate: FrameRateRetarget,
     deinterlace: DeinterlaceName,
 ) -> dict[str, object]:
     """Everything that shapes the restored picture, except the encoder options, which
     ``settings_comment`` adds. ``segments`` carry their resolved restorations;
-    ``ltx_large_canvas``, ``frame_rate`` and ``deinterlace`` are what the run did, not the request."""
+    ``ltx_large_canvas``, ``basicvsrpp_tensorrt`` (None for a job without that model),
+    ``frame_rate`` and ``deinterlace`` are what the run did, not the request."""
     settings: dict[str, object] = {"jasna": __version__, "schema": SETTINGS_TAG_SCHEMA}
     if models == {"none"}:
         settings["restoration"] = "none"
@@ -111,9 +112,7 @@ def job_settings(
         basicvsrpp: dict[str, object] = {
             "model": config.model_path("basicvsrpp").name,
             "fp16": config.fp16,
-            "tensorrt": basicvsrpp_tensorrt_on_device(
-                config.device, requested=config.compile_basicvsrpp, fp16=config.fp16
-            ),
+            "tensorrt": basicvsrpp_tensorrt,
             "max_clip_size": config.max_clip_size,
             "temporal_overlap": config.temporal_overlap,
             "denoise": config.denoise_strength,

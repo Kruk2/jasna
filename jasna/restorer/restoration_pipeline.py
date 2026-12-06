@@ -36,6 +36,11 @@ class RestorationPipeline:
         )
 
     @property
+    def basicvsrpp_tensorrt(self) -> bool:
+        """Whether BasicVSR++ loaded its TensorRT engines; otherwise it runs on PyTorch."""
+        return self.restorer.uses_tensorrt
+
+    @property
     def secondary_num_workers(self) -> int:
         if self.secondary_restorer is not None:
             return self.secondary_restorer.num_workers

@@ -6,7 +6,11 @@ import pytest
 import torch
 
 import jasna.restorer.basicvsrpp_sub_engines as sub
-from jasna.engine_paths import basicvsrpp_runs_on_tensorrt, get_basicvsrpp_sub_engine_paths
+from jasna.engine_paths import (
+    basicvsrpp_runs_on_tensorrt,
+    basicvsrpp_tensorrt_on_device,
+    get_basicvsrpp_sub_engine_paths,
+)
 
 GiB = 1024**3
 
@@ -31,6 +35,27 @@ def test_basicvsrpp_runs_on_tensorrt_only_when_asked_on_a_4_gib_nvidia_gpu_in_fp
     facts = {"requested": True, "nvidia": True, "fp16": True, "total_vram_bytes": 4 * GiB, **facts}
 
     assert basicvsrpp_runs_on_tensorrt(**facts) is tensorrt
+
+
+@pytest.mark.parametrize(
+    ("hip", "cuda", "total_memory", "fp16", "tensorrt"),
+    [
+        (None, "13.0", 24 << 30, True, True),
+        ("7.15.26333", None, 24 << 30, True, False),
+        (None, "13.0", (4 << 30) - 1, True, False),
+        (None, "13.0", 24 << 30, False, False),
+    ],
+    ids=["nvidia", "amd", "under-4-gib", "fp32"],
+)
+def test_basicvsrpp_runs_on_tensorrt_only_on_a_device_it_fits(
+    monkeypatch, cuda_total_memory, hip, cuda, total_memory, fp16, tensorrt
+) -> None:
+    monkeypatch.setattr(torch.version, "hip", hip)
+    monkeypatch.setattr(torch.version, "cuda", cuda)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    cuda_total_memory(total_memory)
+
+    assert basicvsrpp_tensorrt_on_device("cuda:0", requested=True, fp16=fp16) is tensorrt
 
 
 def test_compile_skips_when_all_sub_engines_exist(

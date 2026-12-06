@@ -192,7 +192,7 @@ def test_the_settings_tag_records_the_upscaling(overrides, recorded):
     settings = job_settings(
         session_config(**overrides), models=frozenset({"basicvsrpp"}), segments=None,
         vr=VrModeResolution("auto", "off", "", 16 / 9, "raw"), ltx_weights=None, ltx_large_canvas=None,
-        frame_rate=FrameRateRetarget(Fraction(24), Fraction(24)), deinterlace="off",
+        basicvsrpp_tensorrt=False, frame_rate=FrameRateRetarget(Fraction(24), Fraction(24)), deinterlace="off",
     )
 
     assert settings["output"]["upscale"] == recorded

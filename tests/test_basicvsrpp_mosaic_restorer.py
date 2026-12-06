@@ -40,6 +40,23 @@ def test_raw_process_feeds_the_model_one_contiguous_clip_in_unit_range(monkeypat
     assert torch.equal(clip[0], torch.stack(frames).float().div(255.0))
 
 
+@pytest.mark.usefixtures("nvidia_vendor")
+@pytest.mark.parametrize("engines_loaded", [True, False])
+def test_the_restorer_tells_whether_its_tensorrt_engines_loaded(monkeypatch, engines_loaded) -> None:
+    class _SplitForward:
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(br, "load_model", lambda checkpoint_path, device, fp16: _CaptureIdentityModel())
+    monkeypatch.setattr(sub_engines, "create_split_forward", lambda **_kwargs: _SplitForward() if engines_loaded else None)
+
+    restorer = br.BasicvsrppMosaicRestorer(
+        checkpoint_path="unused.pth", device=torch.device("cuda", 0), max_clip_size=30, use_tensorrt=True, fp16=True,
+    )
+
+    assert restorer.uses_tensorrt is engines_loaded
+
+
 @pytest.mark.parametrize("fast_fp16, dtype", [(True, torch.float16), (False, torch.float32)])
 def test_pytorch_restoration_runs_fp32_on_gpus_without_fast_fp16(monkeypatch, fast_fp16, dtype) -> None:
     model = _CaptureIdentityModel()

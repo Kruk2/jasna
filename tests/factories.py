@@ -431,6 +431,7 @@ def make_pipeline(
             secondary_restorer=None,
             secondary_num_workers=1,
             secondary_prefers_cpu_input=False,
+            basicvsrpp_tensorrt=False,
         )
     return Pipeline(
         config=session_config(**config_overrides),

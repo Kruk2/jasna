@@ -55,6 +55,7 @@ class BasicvsrppMosaicRestorer:
         self._split_forward = None
         self._clip_graph = None
         self.model = None
+        self.uses_tensorrt = False
 
         if use_tensorrt and is_nvidia_device(self.device):
             from jasna.restorer.basicvsrpp_sub_engines import create_split_forward
@@ -67,6 +68,7 @@ class BasicvsrppMosaicRestorer:
                 fp16=fp16,
             )
             if self._split_forward is not None:
+                self.uses_tensorrt = True
                 logger.info("BasicVSR++ using TRT sub-engines (fp16=%s)", fp16)
             else:
                 self.model = generator

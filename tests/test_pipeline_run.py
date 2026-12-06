@@ -46,6 +46,7 @@ class _WhitePrimary:
 
     device = torch.device("cpu")
     input_dtype = torch.float32
+    uses_tensorrt = False
 
     def __init__(self, error: Exception | None = None):
         self.error = error
@@ -424,6 +425,16 @@ def test_the_settings_tag_records_the_deinterlacing_that_ran(field_order, record
     _, encoder_cls, _ = _run(_pipeline(deinterlace="fast"), metadata=metadata, frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
 
     assert encoder_cls.call_args.kwargs["settings"]["output"]["deinterlace"] == recorded
+
+
+@pytest.mark.parametrize("loaded_tensorrt", [True, False])
+def test_the_settings_tag_records_whether_basicvsrpp_ran_on_tensorrt(loaded_tensorrt):
+    primary = _WhitePrimary()
+    primary.uses_tensorrt = loaded_tensorrt
+
+    _, encoder_cls, _ = _run(_pipeline(primary=primary), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert encoder_cls.call_args.kwargs["settings"]["basicvsrpp"]["tensorrt"] is loaded_tensorrt
 
 
 def test_frame_generation_doubles_the_frames_and_rate_before_the_encoder():

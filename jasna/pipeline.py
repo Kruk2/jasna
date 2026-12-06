@@ -302,6 +302,7 @@ class Pipeline:
             vr=self.vr_resolution,
             ltx_weights=self.ltx_files.transformer_name if "ltx" in models else None,
             ltx_large_canvas=ltx_large_canvas,
+            basicvsrpp_tensorrt=self.restoration_pipeline.basicvsrpp_tensorrt if "basicvsrpp" in models else None,
             frame_rate=frame_rate,
             deinterlace=self.config.deinterlace_for(metadata),
         )
