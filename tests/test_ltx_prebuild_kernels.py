@@ -15,7 +15,7 @@ from jasna.ltx.native import aot
 
 
 LTX = BlockDims(4096, 16384, 32)
-NVIDIA_PROFILES = [*((capability, LTX, False) for capability in [(7, 5), (8, 6), (8, 9), (12, 0), (12, 1)]),
+NVIDIA_PROFILES = [*((capability, LTX, False) for capability in [(7, 5), (8, 0), (8, 6), (8, 9), (12, 0), (12, 1)]),
                    ((12, 0), LTX, True), ((12, 1), LTX, True)]
 AMD_PROFILES = [(gfx, LTX, False) for gfx in
                 ["gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1150", "gfx1151", "gfx1200", "gfx1201"]]
@@ -44,7 +44,7 @@ def test_prebuild_compiles_every_release_profile_without_a_gpu(monkeypatch, hip,
 
 
 @pytest.mark.parametrize("hip, variable, targets", [
-    (None, "TORCH_CUDA_ARCH_LIST", "7.5;8.6;8.9;12.0;12.1"),
+    (None, "TORCH_CUDA_ARCH_LIST", "7.5;8.0;8.6;8.9;12.0;12.1"),
     ("7.15", "PYTORCH_ROCM_ARCH", ";".join(architecture for architecture, _, _ in AMD_PROFILES)),
 ])
 def test_prebuild_builds_the_extension_for_every_release_gpu(monkeypatch, tmp_path, hip, variable, targets):

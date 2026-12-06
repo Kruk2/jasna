@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import psutil
@@ -238,6 +239,29 @@ class BlockStore:
             reader.read_tensors_into(tuple(group for group, _ in groups), stream)
         finally:
             stream.close()
+
+    def convert_resident(self, convert: Callable[[dict[str, torch.Tensor]], dict[str, torch.Tensor]]) -> bool:
+        """Replace every block's weights by ``convert(weights)``, one block at a time (peak: one converted block
+        beside the old buffer, which is zeroed and freed). Only when every block is resident: streamed blocks keep
+        their layout and one compiled block function serves all blocks. Returns whether it converted."""
+        if self.resident < self.count:
+            return False
+        for index in range(self.count):
+            converted = convert(self._resident[index])
+            layout, nbytes = _layout({name: (tensor.dtype, tuple(tensor.shape)) for name, tensor in converted.items()})
+            buffer = torch.empty(nbytes, dtype=torch.uint8, device=self.device)
+            views = _views(buffer, layout)
+            for name, tensor in converted.items():
+                views[name].copy_(tensor)
+            for name, tensor in converted.items():
+                if tensor.untyped_storage().data_ptr() != self._resident_buffers[index].untyped_storage().data_ptr():
+                    tensor.zero_()
+            self._resident_buffers[index].zero_()
+            self._layouts[index] = layout
+            self._resident_buffers[index] = buffer
+            self._resident[index] = views
+            del converted
+        return True
 
     def _buffer(self, index: int) -> torch.Tensor:
         return self._resident_buffers[index] if index < self.resident else self._host[index - self.resident]

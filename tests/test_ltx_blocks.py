@@ -41,6 +41,37 @@ def test_streaming_blocks_from_ram_is_a_warning(resident, warns, caplog):
     assert any("2 of 5 transformer blocks stream from RAM" in r.getMessage() for r in caplog.records) is warns
 
 
+@needs_cuda
+def test_convert_resident_swaps_each_block_for_the_converted_weights_and_zeroes_the_old_buffer():
+    blocks = _blocks(3)
+    store = block_store(blocks, torch.device("cuda"), resident=3)
+    old_buffers = list(store._resident_buffers)
+
+    def halve(weights):
+        converted = {name: tensor for name, tensor in weights.items() if name != "a.qdata"}
+        converted["a.qdata4"] = (weights["a.qdata"][:, :24] // 2).contiguous()
+        return converted
+
+    assert store.convert_resident(halve) is True
+    assert all(not buffer.any() for buffer in old_buffers)
+    for index, expected in enumerate(blocks):
+        weights = store.acquire(index)
+        assert set(weights) == {"a.qdata4", "a.scales", "norm.weight"}
+        assert torch.equal(weights["a.qdata4"].cpu(), (expected["a.qdata"][:, :24] // 2))
+        assert torch.equal(weights["norm.weight"].cpu(), expected["norm.weight"])
+        store.release(index)
+    store.close()
+
+
+@needs_cuda
+def test_convert_resident_leaves_streamed_blocks_alone():
+    blocks = _blocks(3)
+    store = block_store(blocks, torch.device("cuda"), resident=2)
+    assert store.convert_resident(lambda weights: pytest.fail("converted a streamed store")) is False
+    assert torch.equal(store.acquire(0)["a.qdata"].cpu(), blocks[0]["a.qdata"])
+    store.close()
+
+
 def test_file_order_groups_fill_a_stage_and_read_cpu_tensors_in_place():
     from jasna.ltx.blocks import _file_order_groups
 

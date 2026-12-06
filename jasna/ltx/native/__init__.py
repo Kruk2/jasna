@@ -394,7 +394,7 @@ def block_parameters(architecture: tuple[int, int] | str, heads: int) -> dict[st
     tiles = table.get(architecture, (policy.SMALL_MM_TILE,) * 2)
     return {
         "heads": heads, "eps": T.EPS, "chunk_rows": T.CHUNK_ROWS,
-        "cublas_int8": architecture in policy.CUBLAS_INT8_MM,
+        "cublas_int8": policy.cublas_int8_mm(architecture),
         "narrow_tile": list(tiles[0]), "wide_tile": list(tiles[1]), "small_tile": list(policy.SMALL_MM_TILE),
         "small_max_n": policy.SMALL_MM_MAX_N, "wide_k": policy.WIDE_K, "group_m": policy.GROUP_M,
         "stream_k_max_waves": policy.STREAM_K_MAX_WAVES,
@@ -441,7 +441,9 @@ def load(device: torch.device, block_specs: dict[str, tuple[torch.dtype, tuple[i
             policy.gpu_architecture(device), dims, fp4=block_quantization(block_specs) == "nvfp4"
         )
         return NativeBlockForward(_extension(), device, dims, manifest)
-    except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
+    # TypeError, ImportError and AttributeError: ``aot.py`` compiles through Triton internals that a newer
+    # Triton changes (3.9.0's ``expand_signature`` takes one more argument).
+    except (RuntimeError, OSError, subprocess.CalledProcessError, TypeError, ImportError, AttributeError) as error:
         if is_frozen() and _prebuilt_extension() is not None:
             raise RuntimeError(f"The installed LTX native block does not load ({error}). Reinstall Jasna.") from error
         logger.warning("LTX native blocks failed to build or load; running %s: %s", torch_path, error)

@@ -244,6 +244,30 @@ def test_block_forward_with_kernels_matches_the_torch_path(kernels, monkeypatch,
     assert (with_kernels.float() - expected.float()).norm() / expected.float().norm() < 1e-2
 
 
+@needs_bf16_sdpa
+def test_kitchen_feed_forward_matches_the_triton_feed_forward_chain(kernels, monkeypatch):
+    """comfy-kitchen's ConvRot int8 linears read the model files' codes as they are: the block's output stays that of
+    the Triton chain up to the bf16 rounding of the activations."""
+    pytest.importorskip("comfy_kitchen")
+    from jasna.ltx import kitchen_ff
+
+    generator = torch.Generator().manual_seed(0)
+    dim, heads = 512, 16
+    weights = _quantized_block(dim, heads, False, generator)
+    x, cond, context, rope = ltx_block_inputs(dim, heads, generator, rows=64, context_rows=8, latent_shape=(2, 4, 4),
+                                              device="cuda")
+
+    def run() -> torch.Tensor:
+        return T.block_forward(weights, x, cond, T.prompt_key_value(weights, cond, context, heads=heads), rope, heads=heads)
+
+    monkeypatch.setattr(T, "_kitchen_feed_forward", None)
+    chain = run()
+    monkeypatch.setattr(T, "_kitchen_feed_forward", kitchen_ff.feed_forward)
+    kitchen = run()
+    assert not torch.equal(kitchen, chain)  # the kitchen path ran
+    assert (kitchen.float() - chain.float()).norm() / chain.float().norm() < 1e-2
+
+
 @needs_blackwell
 def test_shared_nvfp4_quantization_matches_quantizing_per_linear(kernels, monkeypatch):
     generator = torch.Generator().manual_seed(0)
@@ -285,6 +309,6 @@ def test_kernels_reject_widths_they_would_compute_wrong(kernels):
         kernels.quantize_fp4(x, torch.ones((), device="cuda"), False)
     codes = torch.zeros(8, 288, dtype=torch.int8, device="cuda")
     weights = torch.zeros(256, 288, dtype=torch.int8, device="cuda")
-    if kernel_policy.gpu_architecture(codes.device) not in kernel_policy.CUBLAS_INT8_MM:  # cuBLAS takes any width divisible by 8
+    if not kernel_policy.cublas_int8_mm(kernel_policy.gpu_architecture(codes.device)):  # cuBLAS takes any width divisible by 8
         with pytest.raises(ValueError):
             kernels.int8_scaled_mm(codes, torch.ones(8, device="cuda"), weights, torch.ones(256, device="cuda"), None, False)

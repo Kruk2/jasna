@@ -21,6 +21,7 @@ import torch
 
 from jasna._frozen import is_frozen
 from jasna.accelerator import allocatable_bytes, warn_over_windows_budget
+from jasna.ltx import int4 as int4_linears
 from jasna.ltx import transformer as T
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_blocks
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
@@ -184,14 +185,14 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
 
 
 def _block_functions(
-    device: torch.device, block_specs: dict[str, tuple[torch.dtype, tuple[int, ...]]]
+    device: torch.device, block_specs: dict[str, tuple[torch.dtype, tuple[int, ...]]], *, int4: bool = False
 ) -> tuple[Callable, Callable, str]:
     """(block forward, prompt key/value, backend name) for plain-tensor blocks: the native block
     when it can run here, with eager prompt keys/values (once per block and step), else both
-    compiled."""
+    compiled. The native block has no int4 linears, so ``int4`` blocks take the compiled path."""
     from jasna.ltx import native
 
-    native_forward = native.load(device, block_specs)
+    native_forward = None if int4 else native.load(device, block_specs)
     if native_forward is not None:
         return native_forward, T.prompt_key_value, "native"
     T.enable_int8_attention(device)
@@ -234,16 +235,32 @@ class LtxTransformer:
                 block_specs = {name: specs[source] for name, source in names[0].items()}
                 self.blocks = _load_blocks(handle, names, device, sizes, lambda: self._resident_blocks(sizes))
             logger.info("LTX quantized linears: %s", T.enable_quant_kernels(device) or "torch")
+            int4 = self._convert_to_int4()
             if isinstance(self.blocks, OpaqueBlockStore):
                 T.enable_int8_attention(device)
             else:
-                self._block_forward, self._prompt_key_value, self.block_backend = _block_functions(device, block_specs)
+                self._block_forward, self._prompt_key_value, self.block_backend = _block_functions(
+                    device, block_specs, int4=int4
+                )
         except BaseException as primary:
             try:
                 self.close()
             except BaseException as cleanup:
                 raise primary from cleanup
             raise
+
+    def _convert_to_int4(self) -> bool:
+        """Re-quantize the resident blocks to ConvRot W4A4 when ``JASNA_LTX_INT4=1`` asks for it on a GPU with the int4 path."""
+        if not int4_linears.requested():
+            return False
+        if not int4_linears.supports(self.device):
+            logger.warning("%s=1 ignored: no ConvRot int4 path on this GPU", int4_linears.ENVIRONMENT_VARIABLE)
+            return False
+        if not isinstance(self.blocks, BlockStore) or not self.blocks.convert_resident(int4_linears.convert_block):
+            logger.warning("LTX linears stay int8: int4 needs plain-tensor blocks that all fit on the GPU")
+            return False
+        logger.info("LTX linears: ConvRot int4 (comfy-kitchen)")
+        return True
 
     def _resident_blocks(self, sizes: list[int]) -> int:
         free = self._free_vram(self.device)

@@ -141,7 +141,7 @@ def variants(architecture: tuple[int, int] | str, dims: BlockDims, *, fp4: bool)
     )
     for n, k, gelu, residual in projections:
         for bias in (False, True):
-            if architecture in policy.CUBLAS_INT8_MM:
+            if policy.cublas_int8_mm(architecture):
                 found.append(_epilogue(bias, gelu, residual))
                 continue
             tile = policy.gemm_tile(n, k, architecture)

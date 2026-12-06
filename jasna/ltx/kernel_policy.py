@@ -6,6 +6,8 @@ missing (Windows ROCm) and runs the kernels a release prebuilt."""
 from __future__ import annotations
 
 import functools
+import importlib.metadata
+import re
 from dataclasses import dataclass
 
 import torch
@@ -48,9 +50,28 @@ INT8_MM_TILES = {
 # 128x256 / 128x128 tiles gave 199, 130 and 193). gfx1200, RDNA3 (gfx110x) and RDNA3.5 (gfx115x)
 # take the same tiles, unmeasured.
 AMD_INT8_MM_TILES = dict.fromkeys(TRITON_HIP_ARCHITECTURES, ((64, 128, 128, 1, 4), (64, 128, 128, 1, 4)))
-# GPUs on which Triton runs dots as scalar FMA (it has no tensor-core dot below SM 8.0): the
-# int8 GEMM runs on cuBLAS (``torch._int_mm``) and only its epilogue in Triton.
-CUBLAS_INT8_MM = {(7, 5)}  # RTX 20 series
+# GPUs whose int8 GEMM runs on cuBLAS (``torch._int_mm``) with only its epilogue in Triton: SM 7.5, where
+# Triton runs dots as scalar FMA (no tensor-core dot below SM 8.0), and SM 8.0, where the Triton int8
+# tiles of SM 8.6 / 8.9 / 12.0 measured 0.23-0.38x of bf16 cuBLAS on an A100-class GA100 against
+# 1.04-1.34x for the fused rotate-quantize + ``torch._int_mm`` + epilogue chain.
+CUBLAS_INT8_MM = {(7, 5), (8, 0)}  # RTX 20 series, A100-class GA100
+# SM 8.6 and 8.9 join SM 8.0 in all three gates (cuBLAS int8 GEMM, kitchen feed-forward, int4) from the Triton version
+# in this table on: Triton 3.8 and later compile the tiles of ``INT8_MM_TILES`` to a GEMM that runs a transformer
+# block in 2.18x (SM 8.9) and 7.12x (SM 8.6) the time of the same block on cuBLAS (Triton 3.9.0, torch path, 8192 rows,
+# denominator: the cuBLAS chain of the same run), and the native block's ahead-of-time build does not run on it.
+# Below it the tiles and the native block stay.
+AMPERE_GATES_SINCE_TRITON = {(8, 6): (3, 8), (8, 9): (3, 8)}
+# GPUs whose linears can run as ConvRot W4A4 on comfy-kitchen's int4 MMA, opt-in with ``JASNA_LTX_INT4=1``. A ConvRot
+# W4A4 linear measured 2.3-3.2x of bf16 cuBLAS at 8192 rows on an A100-class GA100. A whole block runs in 0.80x (SM 8.0),
+# 0.83x (SM 8.9) and 0.85x (SM 8.6) of the cuBLAS int8 chain's time (same process, Triton 3.9.0). Not the default:
+# against the int8 chain's output on identical inputs the velocity error is about 4-5x the int8 run-to-run floor
+# (0.37 vs 0.07-0.09, real LTX-2.5 weights, synthetic inputs). Torch path only; the native block keeps int8.
+CONVROT_INT4_ARCHS = {(8, 0)}
+# GPUs whose INT8 feed-forward runs on comfy-kitchen's ConvRot int8 linear (``JASNA_LTX_KITCHEN_FF=0`` opts out). A whole
+# block runs in 0.93x (SM 8.0), 0.95x (SM 8.9) and 0.95-0.97x (SM 8.6) of its time without it (compiled path, kitchen
+# on against off, alternating in one process, minimum of 9 rounds, Triton 3.9.0); the 4096 x 4096 attention
+# projections run in 1.54x there, so they keep the chain. Torch path only; the native block keeps its own feed-forward.
+KITCHEN_INT8_FF_ARCHS = {(8, 0)}
 FP4_ARCHS = ((12, 0), (12, 1))
 AMD_ATTENTION_KEY_TILE = 64
 """The key tile comfy-kitchen 0.2.38's HIP INT8 attention always launches (``_sage_cta_k``)."""
@@ -117,6 +138,39 @@ def int8_cross_attention(architecture: tuple[int, int] | str) -> bool:
     RDNA4, and Windows ROCm ships no AOTriton kernels) and from SM 12.0 (twice cuDNN's bf16 speed on an
     RTX 5090); elsewhere SDPA."""
     return is_amd(architecture) or architecture[0] >= 12
+
+
+@functools.cache
+def triton_version() -> tuple[int, int] | None:
+    """(major, minor) of the installed Triton, or None without one; read from the package metadata so the
+    policy still imports where Triton is missing."""
+    for distribution in ("triton", "triton-windows"):
+        try:
+            match = re.match(r"(\d+)\.(\d+)", importlib.metadata.version(distribution))
+        except importlib.metadata.PackageNotFoundError:
+            continue
+        if match:
+            return int(match[1]), int(match[2])
+    return None
+
+
+def newer_triton(architecture: tuple[int, int] | str) -> bool:
+    """Whether the installed Triton is one the SM 8.6 / 8.9 ``AMPERE_GATES_SINCE_TRITON`` opens the SM 8.0 gates for."""
+    since, installed = AMPERE_GATES_SINCE_TRITON.get(architecture), triton_version()
+    return since is not None and installed is not None and installed >= since
+
+
+def cublas_int8_mm(architecture: tuple[int, int] | str) -> bool:
+    """Whether the INT8 GEMM of ``architecture`` runs on cuBLAS (``torch._int_mm``) with only its epilogue in Triton."""
+    return architecture in CUBLAS_INT8_MM or newer_triton(architecture)
+
+
+def kitchen_int8_ff(architecture: tuple[int, int] | str) -> bool:
+    return architecture in KITCHEN_INT8_FF_ARCHS or newer_triton(architecture)
+
+
+def convrot_int4(architecture: tuple[int, int] | str) -> bool:
+    return architecture in CONVROT_INT4_ARCHS or newer_triton(architecture)
 
 
 def supports(device: torch.device) -> bool:
