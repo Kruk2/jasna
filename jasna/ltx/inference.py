@@ -22,6 +22,7 @@ from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
 from jasna.ltx.sampler import LtxTransformer, TransformerSource
 from jasna.models.ltx_vae import decode_latent, load_video_decoder, load_video_encoder
+from jasna.pixels import to_uint8
 from jasna.tensor_utils import half_dtype
 
 logger = logging.getLogger(__name__)
@@ -69,8 +70,7 @@ def decoded_frames(
     on ``device``."""
     generator = torch.Generator(device=device).manual_seed(seed)
     video = decode_latent(decoder, latent.to(device), free_bytes, generator)
-    video = ((video + 1.0) / 2.0).clamp(0.0, 1.0)[0].float()
-    return video.mul_(255.0).round_().to(torch.uint8).permute(1, 0, 2, 3).contiguous()
+    return to_uint8(((video + 1.0) / 2.0)[0].float()).permute(1, 0, 2, 3).contiguous()
 
 
 def protected_bundle(files: LtxModelFiles) -> bool:

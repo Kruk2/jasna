@@ -18,6 +18,7 @@ from diffusers.models.attention_processor import AttnProcessor
 from jasna import accelerator
 from jasna._frozen import is_frozen
 from jasna.engine_paths import SD15_CKPT_ENC_PATH, SD15_CKPT_PATH
+from jasna.pixels import to_uint8
 
 logger = logging.getLogger(__name__)
 
@@ -151,7 +152,7 @@ class Sd15InpaintRestorer:
 
         images = self.vae.decode(latents.float() / self.LATENT_SCALE).sample
         out01 = (images * 0.5 + 0.5).clamp(0, 1)
-        return (out01[0] * 255.0).round().to(torch.uint8)
+        return to_uint8(out01[0])
 
     def close(self) -> None:
         self.unet = None

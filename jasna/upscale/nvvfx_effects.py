@@ -13,6 +13,7 @@ from types import ModuleType
 
 import torch
 
+from jasna.pixels import to_uint8
 from jasna.session_config import RtxLevelName, RtxQualityName
 from jasna.upscale import Size
 
@@ -96,7 +97,7 @@ class SuperResChain:
         """Float ``[3, h, w]`` in ``[0, 1]`` to the uint8 ``[3, H, W]`` output, run on ``stream_ptr``."""
         for effect in self._effects:
             image = torch.from_dlpack(effect.run(image, stream_ptr=stream_ptr).image).clone()
-        return image.clamp(0, 1).mul(255.0).round().clamp(0, 255).to(dtype=torch.uint8)
+        return to_uint8(image)
 
     def close(self) -> None:
         for effect in self._effects:

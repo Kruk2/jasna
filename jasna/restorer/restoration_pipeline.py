@@ -9,16 +9,13 @@ from jasna.crop_buffer import (
     prepare_crops_for_restoration,
 )
 from jasna.pipeline_items import PrimaryRestoreResult, SecondaryRestoreResult
+from jasna.pixels import to_uint8
 from jasna.restorer.basicvsrpp_mosaic_restorer import BasicvsrppMosaicRestorer
 from jasna.restorer.denoise import DenoiseStrength, apply_denoise
 from jasna.restorer.secondary_restorer import SecondaryRestorer
 from jasna.tracking.clip_tracker import TrackedClip
 
 logger = logging.getLogger(__name__)
-
-
-def _uint8_frames(frames: torch.Tensor) -> torch.Tensor:
-    return frames.clamp(0, 1).mul(255.0).round().clamp(0, 255).to(dtype=torch.uint8)
 
 
 class RestorationPipeline:
@@ -71,14 +68,14 @@ class RestorationPipeline:
         if self.secondary_restorer is not None:
             restored_frames = self.secondary_restorer.restore(primary_raw, keep_start=keep_start, keep_end=keep_end)
         else:
-            restored_frames = list(_uint8_frames(primary_raw[keep_start:keep_end]).unbind(0))
+            restored_frames = list(to_uint8(primary_raw[keep_start:keep_end]).unbind(0))
 
         return restored_frames
 
     def restore_crops(self, crops: torch.Tensor) -> torch.Tensor:
         """uint8 ``[T, 3, 256, 256]`` crops restored by BasicVSR++ and denoise; the secondary
         restorer is left out (LTX jobs route small mosaics here)."""
-        return _uint8_frames(apply_denoise(self.restorer.raw_process(list(crops.unbind(0))), self._denoise_strength))
+        return to_uint8(apply_denoise(self.restorer.raw_process(list(crops.unbind(0))), self._denoise_strength))
 
     def prepare_and_run_primary(
         self,

@@ -13,6 +13,7 @@ import torch
 import torch.nn.functional as F
 
 from jasna.media.cuda_kernel import Kernel, grid_size, has_precompiled_kernels
+from jasna.pixels import to_uint8
 
 _KERNEL_MODULE = "lut"
 _BLOCK_WIDTH = 32
@@ -221,7 +222,7 @@ class GpuLutApplier:
             out = self._apply_1d(rgb)
 
         if original_dtype == torch.uint8:
-            return out.mul_(255.0).round_().clamp_(0, 255).to(torch.uint8)
+            return to_uint8(out)
         return out.to(original_dtype)
 
     def _apply_3d(self, rgb: torch.Tensor) -> torch.Tensor:

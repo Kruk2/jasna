@@ -18,6 +18,7 @@ from jasna.restorer.tvai_secondary_restorer import (
     _parse_tvai_args_kv,
     frames_to_tensor,
     least_busy_worker,
+    uint8_hwc_frames,
 )
 
 needs_script_ffmpeg = pytest.mark.skipif(
@@ -72,7 +73,7 @@ def _restorer(ffmpeg_path: str, *, num_workers: int = 1) -> TvaiSecondaryRestore
 
 def _numbered_frames(first: int, count: int) -> torch.Tensor:
     """Float frames whose uint8 value is their number."""
-    values = (torch.arange(first, first + count, dtype=torch.float32) + 0.5) / 255.0
+    values = torch.arange(first, first + count, dtype=torch.float32) / 255.0
     return values.view(-1, 1, 1, 1).expand(count, 3, 256, 256).contiguous()
 
 
@@ -145,9 +146,9 @@ def test_push_clip_rejects_a_broken_tvai_install(monkeypatch, tmp_path, data_dir
         restorer.push_clip(torch.rand((1, 3, 256, 256)), keep_start=0, keep_end=1)
 
 
-def test_frames_become_truncated_uint8_hwc_with_nan_as_black():
-    frames = np.array([10.7 / 255, np.nan, 2.0, -1.0], dtype=np.float32).reshape(4, 1, 1, 1).repeat(3, axis=1)
-    assert TvaiSecondaryRestorer._to_numpy_hwc(frames)[:, 0, 0, :].tolist() == [[10] * 3, [0] * 3, [255] * 3, [0] * 3]
+def test_frames_become_rounded_uint8_hwc_with_nan_as_black():
+    frames = torch.tensor([10.7 / 255, float("nan"), 2.0, -1.0]).reshape(4, 1, 1, 1).repeat(1, 3, 1, 1)
+    assert uint8_hwc_frames(frames)[:, 0, 0, :].tolist() == [[11] * 3, [0] * 3, [255] * 3, [0] * 3]
 
 
 def test_frames_to_tensor_stacks_hwc_frames_as_tchw():

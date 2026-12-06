@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import torch
 
 from jasna.media.video_encoder import ENCODE_BUFFER_SIZE, EncodeOrder
+from jasna.pixels import to_uint8
 
 if TYPE_CHECKING:
     from jasna.ltx.spans import FrameWriter
@@ -94,7 +95,7 @@ class RtxFrameGeneration:
         with on_default_stream(self._device):
             image = torch.from_dlpack(self._effect.run_at_timestep(*inputs, 0.5).image)
             # The effect reuses one output buffer, so this copy must be made before the next run.
-            generated = image.clamp(0.0, 1.0).mul_(255.0).round_().to(torch.uint8)
+            generated = to_uint8(image)
         generated.record_stream(torch.cuda.current_stream(self._device))
         return generated
 

@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Protocol
 import torch
 from torch.nn import functional as F
 
+from jasna.pixels import to_uint8
+
 if TYPE_CHECKING:
     from jasna.ltx.spans import FrameWriter
     from jasna.media.probe import VideoMetadata
@@ -46,7 +48,7 @@ def finish_frame(upscaled: torch.Tensor, source: torch.Tensor, size: Size, stren
     if strength < 1.0:
         plain = F.interpolate(source[None].to(upscaled.dtype).div_(255.0), size=(height, width), mode="bicubic")
         upscaled = torch.lerp(plain, upscaled, strength)
-    return upscaled[0].clamp(0.0, 1.0).mul_(255.0).round_().to(torch.uint8)
+    return to_uint8(upscaled[0])
 
 
 class FrameUpscaler(Protocol):

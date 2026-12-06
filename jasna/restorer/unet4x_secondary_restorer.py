@@ -14,6 +14,7 @@ from jasna.engine_paths import (
     get_unet4x_engine_path,
 )
 from jasna.license_api import require_protection
+from jasna.pixels import to_uint8
 
 logger = logging.getLogger(__name__)
 
@@ -232,7 +233,7 @@ class Unet4xSecondaryRestorer:
             self._advance_temporal()
             result[i - ks].copy_(self._g_hr_prev[0])
 
-        kept_nchw = result.permute(0, 3, 1, 2).clamp_(0, 1).mul_(255.0).to(dtype=torch.uint8)
+        kept_nchw = to_uint8(result.permute(0, 3, 1, 2))
         return list(kept_nchw.unbind(0))
 
     def close(self) -> None:

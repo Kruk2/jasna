@@ -65,7 +65,7 @@ def test_torch_restorer_advances_both_previous_frames_and_resets_between_clips(t
     first = torch_restorer.restore(clip, keep_start=0, keep_end=4)
     again = torch_restorer.restore(clip, keep_start=0, keep_end=4)
 
-    assert [int(frame[0, 0, 0]) for frame in first] == [0, 63, 95, 111]
+    assert [int(frame[0, 0, 0]) for frame in first] == [0, 64, 96, 112]
     assert all(torch.equal(left, right) for left, right in zip(first, again))
     assert all(frame.shape == (3, 1024, 1024) and frame.dtype == torch.uint8 for frame in first)
 
