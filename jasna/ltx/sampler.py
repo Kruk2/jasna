@@ -244,6 +244,8 @@ class LtxTransformer:
             raise
 
     def _resident_blocks(self, sizes: list[int]) -> int:
+        # the free reading counts this process's cached VRAM as used
+        torch.cuda.empty_cache()
         free = self._free_vram(self.device)
         if self.device.type != "cuda":
             return resident_block_count(sizes, lambda limit: free)

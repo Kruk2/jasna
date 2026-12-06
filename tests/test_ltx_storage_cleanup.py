@@ -162,6 +162,38 @@ def _native_resident_out_of_memory(resident):
                            f"(allocating {resident} resident blocks on the GPU: CUDA error: out of memory)")
 
 
+class _CachingGpu:
+    """Device-wide free VRAM counts what this process's allocator keeps cached as used, until
+    the process empties its cache."""
+
+    def __init__(self, free_without_cache, cached):
+        self.free_without_cache = free_without_cache
+        self.cached = cached
+
+    def empty_cache(self):
+        self.cached = 0
+
+    def free(self, device):
+        return self.free_without_cache - self.cached
+
+
+def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returned(tmp_path, monkeypatch):
+    """The worker's allocator kept ~430 MiB cached at sizing, two fewer blocks on a 12 GB card."""
+    path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
+    monkeypatch.setattr(sampler, "is_frozen", lambda: True)
+    monkeypatch.setattr(sampler.T, "NUM_BLOCKS", 4)
+    _without_compiling(monkeypatch)
+    _native_store_refusing_more_resident_blocks_than(monkeypatch, 4, lambda _resident: torch.OutOfMemoryError())
+    block = 2 * 2 * 2
+    gpu = _CachingGpu(sampler.ACTIVATION_RESERVE_BYTES + 2 * block + 4 * block, cached=1 << 30)
+    monkeypatch.setattr(torch.cuda, "empty_cache", gpu.empty_cache)
+    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), gpu.free)
+    try:
+        assert (transformer.blocks.resident, transformer.blocks.count) == (4, 4)
+    finally:
+        transformer.close()
+
+
 @pytest.mark.parametrize("refusal", [_native_resident_out_of_memory, lambda _resident: torch.OutOfMemoryError()])
 def test_blocks_that_the_gpu_refuses_after_sizing_stream_from_ram_instead(tmp_path, monkeypatch, refusal):
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
