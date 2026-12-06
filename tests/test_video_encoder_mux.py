@@ -15,6 +15,7 @@ from pathlib import Path
 
 import av
 import numpy as np
+import psutil
 import pytest
 import torch
 
@@ -24,6 +25,7 @@ from jasna.media.probe import get_video_meta_data
 from jasna.media.audio_utils import needs_audio_reencode
 from jasna.media.splice import probe_keyframes
 from jasna.media.video_decoder import VideoReader
+from jasna.media import video_encoder as video_encoder_module
 from jasna.media.video_encoder import VideoEncoder
 from jasna.os_utils import resolve_executable
 
@@ -1045,3 +1047,43 @@ def test_ffv1_keeps_every_pixel_of_the_converted_frames(tmp_path):
 
     # x264 at QP 0 is lossless too, so both files hold the exact YUV frames Jasna converted.
     assert [p.tobytes() for p in planes(outputs["ffv1"])] == [p.tobytes() for p in planes(outputs["h264"])]
+
+
+def _open_paths() -> set[str]:
+    return {Path(file.path).resolve().as_posix() for file in psutil.Process().open_files()}
+
+
+def test_encoder_closes_the_source_when_the_output_cannot_be_opened(tmp_path, monkeypatch):
+    src = _make_source(tmp_path, "leak_src.mp4", acodec=None)
+    open_container = av.open
+
+    def no_output(file, mode="r", **kwargs):
+        if mode == "w":
+            raise OSError("disk full")
+        return open_container(file, mode, **kwargs)
+
+    monkeypatch.setattr(av, "open", no_output)
+    encoder = VideoEncoder(
+        str(tmp_path / "out.mkv"), device=DEVICE, encoder_vendor=AcceleratorVendor.CPU,
+        metadata=get_video_meta_data(str(src)), codec="h264", encoder_settings={},
+    )
+    with pytest.raises(OSError, match="disk full"), encoder:
+        pass
+    assert src.resolve().as_posix() not in _open_paths()
+
+
+def test_encoder_closes_the_output_when_its_conversion_cannot_start(tmp_path, monkeypatch):
+    src = _make_source(tmp_path, "leak_src.mp4", acodec=None)
+    dst = tmp_path / "out.mkv"
+
+    def no_stream(_device):
+        raise RuntimeError("no stream")
+
+    monkeypatch.setattr(video_encoder_module, "new_stream", no_stream)
+    encoder = VideoEncoder(
+        str(dst), device=DEVICE, encoder_vendor=AcceleratorVendor.CPU,
+        metadata=get_video_meta_data(str(src)), codec="h264", encoder_settings={},
+    )
+    with pytest.raises(RuntimeError, match="no stream"), encoder:
+        pass
+    assert not {src.resolve().as_posix(), dst.resolve().as_posix()} & _open_paths()

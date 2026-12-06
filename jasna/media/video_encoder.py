@@ -7,6 +7,7 @@ import logging
 import queue
 import threading
 from collections import deque
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
@@ -470,60 +471,62 @@ class _ContainerSink:
                 f"Encoder {self.encoder_name} (codec {self.codec}) is not available in the "
                 f"bundled FFmpeg libraries: {exc}"
             ) from exc
-        self._src = av.open(self.metadata.video_file, metadata_errors="replace")
-        in_v = self._src.streams.video[0]
+        with ExitStack() as opened:
+            self._src = opened.enter_context(av.open(self.metadata.video_file, metadata_errors="replace"))
+            in_v = self._src.streams.video[0]
 
-        container_options = _mov_container_options(
-            self.output_path.suffix, fmp4=self.fmp4
-        )
-        self.dst = av.open(str(self.output_path), "w", container_options=container_options)
+            container_options = _mov_container_options(
+                self.output_path.suffix, fmp4=self.fmp4
+            )
+            self.dst = opened.enter_context(av.open(str(self.output_path), "w", container_options=container_options))
 
-        stream_kwargs = {
-            "rate": self.output_fps,
-            "options": dict(self.encoder_options),
-        }
-        stream_kwargs.update(_hwaccel_kwargs(self.encoder_vendor, self.device))
-        pix_fmt = encoder_pix_fmt(self.encoder_vendor, self.spec)
-        out_v = self.dst.add_stream(self.encoder_name, **stream_kwargs)
-        if self.codec == "hevc" and self.output_path.suffix.lower() in MOV_SUFFIXES:
-            out_v.codec_tag = "hvc1"
-        out_v.width = self.metadata.video_width
-        out_v.height = self.metadata.video_height
-        out_v.time_base = self.time_base
-        ctx = out_v.codec_context
-        ctx.time_base = self.time_base
-        ctx.framerate = self.output_fps
-        ctx.pix_fmt = pix_fmt
-        if self.smart_fragment:
-            from av.codec.context import Flags
+            stream_kwargs = {
+                "rate": self.output_fps,
+                "options": dict(self.encoder_options),
+            }
+            stream_kwargs.update(_hwaccel_kwargs(self.encoder_vendor, self.device))
+            pix_fmt = encoder_pix_fmt(self.encoder_vendor, self.spec)
+            out_v = self.dst.add_stream(self.encoder_name, **stream_kwargs)
+            if self.codec == "hevc" and self.output_path.suffix.lower() in MOV_SUFFIXES:
+                out_v.codec_tag = "hvc1"
+            out_v.width = self.metadata.video_width
+            out_v.height = self.metadata.video_height
+            out_v.time_base = self.time_base
+            ctx = out_v.codec_context
+            ctx.time_base = self.time_base
+            ctx.framerate = self.output_fps
+            ctx.pix_fmt = pix_fmt
+            if self.smart_fragment:
+                from av.codec.context import Flags
 
-            ctx.flags |= Flags.closed_gop
-        if self.metadata.sample_aspect_ratio != 1:
-            ctx.sample_aspect_ratio = self.metadata.sample_aspect_ratio
-        color_space = color_space_of(self.metadata.color_space)
-        ctx.color_range = int(self.metadata.color_range)
-        ctx.colorspace = color_space.matrix
-        ctx.color_primaries = _COLOR_PRIMARIES.get(self.metadata.color_primaries.lower(), color_space.primaries)
-        ctx.color_trc = _COLOR_TRANSFERS.get(self.metadata.color_transfer.lower(), color_space.transfer)
-        creation_time = output_creation_time(datetime.now(timezone.utc))
-        out_v.metadata.update(reencoded_stream_tags(in_v.metadata, creation_time))
-        out_v.disposition = in_v.disposition
-        self.out_stream = out_v
+                ctx.flags |= Flags.closed_gop
+            if self.metadata.sample_aspect_ratio != 1:
+                ctx.sample_aspect_ratio = self.metadata.sample_aspect_ratio
+            color_space = color_space_of(self.metadata.color_space)
+            ctx.color_range = int(self.metadata.color_range)
+            ctx.colorspace = color_space.matrix
+            ctx.color_primaries = _COLOR_PRIMARIES.get(self.metadata.color_primaries.lower(), color_space.primaries)
+            ctx.color_trc = _COLOR_TRANSFERS.get(self.metadata.color_transfer.lower(), color_space.transfer)
+            creation_time = output_creation_time(datetime.now(timezone.utc))
+            out_v.metadata.update(reencoded_stream_tags(in_v.metadata, creation_time))
+            out_v.disposition = in_v.disposition
+            self.out_stream = out_v
 
-        comment = (
-            None
-            if self.settings is None
-            else settings_comment(self.settings, encoder=self.encoder_name, options=self.encoder_options)
-        )
-        self._source_streams = SourceStreamCopier(
-            self._src,
-            self.dst,
-            self.output_path,
-            video_index=in_v.index,
-            creation_time=creation_time,
-            comment=comment,
-            smart_fragment=self.smart_fragment,
-        )
+            comment = (
+                None
+                if self.settings is None
+                else settings_comment(self.settings, encoder=self.encoder_name, options=self.encoder_options)
+            )
+            self._source_streams = SourceStreamCopier(
+                self._src,
+                self.dst,
+                self.output_path,
+                video_index=in_v.index,
+                creation_time=creation_time,
+                comment=comment,
+                smart_fragment=self.smart_fragment,
+            )
+            opened.pop_all()
 
     def write_host_frame(self, host_yuv: torch.Tensor, pts: int) -> None:
         height = self.metadata.video_height
@@ -678,7 +681,11 @@ class VideoEncoder:
 
     def __enter__(self):
         self._sink.open()
-        self._start_conversion()
+        try:
+            self._start_conversion()
+        except BaseException:
+            self._sink.close()
+            raise
         return self
 
     def _start_conversion(self) -> None:

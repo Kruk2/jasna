@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import av
+import psutil
 import pytest
 import torch
 from av.codec.context import ThreadType
@@ -104,6 +105,19 @@ def test_pyav_sw_backend_decodes_on_the_cpu_without_hardware_decoders(monkeypatc
 )
 def test_decode_path(backend, codec, pixel_format, vendor, expected) -> None:
     assert module._decode_path(backend, codec, pixel_format, vendor) == expected
+
+
+def test_pyav_source_closes_the_file_when_decoder_setup_fails(monkeypatch, tmp_path) -> None:
+    def broken_setup(_self, _ctx):
+        raise RuntimeError("no decoder")
+
+    monkeypatch.setattr(module._PyAvFrameSource, "_setup_amf_decoder", broken_setup)
+    path = write_dated_source(tmp_path / "source.mp4")
+    with pytest.raises(RuntimeError, match="no decoder"):
+        module._PyAvFrameSource(
+            str(path), 4, torch.device("cuda:0"), _metadata(), 1, AcceleratorVendor.AMD, False, None
+        )
+    assert str(path.resolve()) not in {file.path for file in psutil.Process().open_files()}
 
 
 def test_pyav_source_skips_frames_without_planes(monkeypatch, tmp_path) -> None:

@@ -546,22 +546,25 @@ class _PyAvFrameSource:
                 self.container = av.open(file, hwaccel=_cuda_hwaccel(device), metadata_errors="replace")
             else:
                 self.container = av.open(file, metadata_errors="replace")
-            self.video_stream = self.container.streams.video[0]
         except av.FFmpegError as e:
             raise VideoDecodeError(f"Failed to open {file}: {e}") from e
-
-        ctx = self.video_stream.codec_context
-        if software_only:
-            ctx.thread_type = "AUTO"
-        elif vendor is AcceleratorVendor.AMD:
-            self._setup_amf_decoder(ctx)
-        elif not ctx.is_hwaccel:
-            if vendor is AcceleratorVendor.NVIDIA:
-                self._setup_nvdec_decoder(ctx)
-            else:
-                # Definite software decode: let FFmpeg pick frame/slice threading.
-                # CUDA contexts must keep their default threading configuration.
+        try:
+            self.video_stream = self.container.streams.video[0]
+            ctx = self.video_stream.codec_context
+            if software_only:
                 ctx.thread_type = "AUTO"
+            elif vendor is AcceleratorVendor.AMD:
+                self._setup_amf_decoder(ctx)
+            elif not ctx.is_hwaccel:
+                if vendor is AcceleratorVendor.NVIDIA:
+                    self._setup_nvdec_decoder(ctx)
+                else:
+                    # Definite software decode: let FFmpeg pick frame/slice threading.
+                    # CUDA contexts must keep their default threading configuration.
+                    ctx.thread_type = "AUTO"
+        except BaseException:
+            self.container.close()
+            raise
         self.width = ctx.width
         self.height = ctx.height
         self._full_range = (
