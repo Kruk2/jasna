@@ -5,7 +5,7 @@ import threading
 from collections import deque
 from fractions import Fraction
 from queue import Full, Queue
-from typing import Callable, Iterator, Literal, TypeVar
+from typing import Callable, Iterator, Literal, TypeVar, get_args
 
 import av
 import torch
@@ -37,7 +37,7 @@ CORRUPT_PACKET_TOLERANCE = 10
 # - "auto":    NVIDIA tries VALI first and falls back to PyAV hwaccel, then PyAV
 #              software, when VALI cannot open or decode the first frame. AMD
 #              keeps its AMF -> software escalation.
-# - "vali":    VALI only; any failure raises (NVIDIA only).
+# - "vali":    VALI only; any failure raises.
 # - "pyav-hw": skip VALI, use the PyAV hwaccel path with its software fallback.
 # - "pyav-sw": force FFmpeg software decoding with GPU upload on every vendor.
 # PyAV's avcodec_find_decoder returns libdav1d for AV1, which carries no NVDEC
@@ -57,6 +57,14 @@ _CODECS_DECODED_IN_SOFTWARE_ON_NVIDIA = frozenset({"vc1"})
 DecodePath = Literal["vali", "pyav-hw", "pyav-sw"]
 
 
+def decode_backends(vendor: AcceleratorVendor | None) -> tuple[DecodeBackendName, ...]:
+    """The decoders this GPU can use (all until it is known): VALI is NVIDIA only, and on AMD the
+    FFmpeg hardware decoder is what Auto uses anyway."""
+    if vendor in (None, AcceleratorVendor.NVIDIA):
+        return get_args(DecodeBackendName)
+    return ("auto", "pyav-sw")
+
+
 def _decode_path(
     backend: DecodeBackendName, codec_name: str, pixel_format: str, vendor: AcceleratorVendor
 ) -> DecodePath:
@@ -64,6 +72,10 @@ def _decode_path(
     failing VALI open under "auto" still falls back to "pyav-hw". Hardware frames are
     read as NV12 or P010, so other pixel formats decode in software unless VALI, which
     checks its surface format, is forced."""
+    if backend not in decode_backends(vendor):
+        raise VideoDecodeError(
+            f"The {backend} decoder does not work on this GPU; use one of: {', '.join(decode_backends(vendor))}"
+        )
     if backend != "vali" and pixel_format.lower() not in NATIVE_420_FORMATS:
         return "pyav-sw"
     if backend != "auto":
@@ -904,32 +916,29 @@ class VideoReader:
         if self.field_order is not None:
             log.info("Deinterlacing %s (%s)", self.file, self.field_order)
         if path == "vali":
-            if self.vendor is AcceleratorVendor.NVIDIA:
-                try:
-                    self._source = _ValiFrameSource(
-                        self.file,
-                        self.batch_size,
-                        self.device,
-                        self.metadata,
-                        self.frame_stride,
-                        self.field_order,
-                    )
-                except (ImportError, RuntimeError, ValueError) as exc:
-                    if backend == "vali":
-                        raise VideoDecodeError(f"VALI cannot decode {self.file}: {exc}") from exc
-                    log.warning(
-                        "VALI cannot decode %s (codec %s): %s; falling back to PyAV",
-                        self.file,
-                        self.metadata.codec_name,
-                        exc,
-                    )
-                else:
-                    self.width = self._source.width
-                    self.height = self._source.height
-                    log.info("Using VALI NVDEC decoder for %s", self.file)
-                    return self
+            try:
+                self._source = _ValiFrameSource(
+                    self.file,
+                    self.batch_size,
+                    self.device,
+                    self.metadata,
+                    self.frame_stride,
+                    self.field_order,
+                )
+            except (ImportError, RuntimeError, ValueError) as exc:
+                if backend == "vali":
+                    raise VideoDecodeError(f"VALI cannot decode {self.file}: {exc}") from exc
+                log.warning(
+                    "VALI cannot decode %s (codec %s): %s; falling back to PyAV",
+                    self.file,
+                    self.metadata.codec_name,
+                    exc,
+                )
             else:
-                raise VideoDecodeError("The VALI decode backend requires an NVIDIA device")
+                self.width = self._source.width
+                self.height = self._source.height
+                log.info("Using VALI NVDEC decoder for %s", self.file)
+                return self
         self._source = _PyAvFrameSource(
             self.file,
             self.batch_size,

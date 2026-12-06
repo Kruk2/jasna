@@ -62,9 +62,10 @@ def test_forced_vali_backend_raises_on_failure(monkeypatch) -> None:
         reader.__enter__()
 
 
-def test_forced_vali_backend_requires_nvidia(monkeypatch) -> None:
-    reader = _reader(monkeypatch, AcceleratorVendor.AMD, "vali")
-    with pytest.raises(module.VideoDecodeError, match="NVIDIA"):
+@pytest.mark.parametrize("backend", ["vali", "pyav-hw"])
+def test_amd_rejects_a_decoder_it_does_not_offer(monkeypatch, backend) -> None:
+    reader = _reader(monkeypatch, AcceleratorVendor.AMD, backend)
+    with pytest.raises(module.VideoDecodeError, match="use one of: auto, pyav-sw"):
         reader.__enter__()
 
 

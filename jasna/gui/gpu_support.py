@@ -2,11 +2,10 @@
 
 import sys
 from dataclasses import dataclass, replace
-from typing import get_args
 
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.models import AppSettings
-from jasna.session_config import DecodeBackendName
+from jasna.media.video_decoder import decode_backends
 from jasna.session_factory import secondary_restorations_for, upscale_models_for
 
 
@@ -15,14 +14,6 @@ class GpuSupport:
     vendor: AcceleratorVendor
     blackwell: bool
     frame_generation: bool
-
-
-def decode_backends(vendor: AcceleratorVendor | None) -> tuple[DecodeBackendName, ...]:
-    """The decoders this GPU can use (all until it is known): VALI is NVIDIA only, and on AMD the
-    FFmpeg hardware decoder is what Auto uses anyway."""
-    if vendor in (None, AcceleratorVendor.NVIDIA):
-        return get_args(DecodeBackendName)
-    return ("auto", "pyav-sw")
 
 
 def fit_to_gpu(settings: AppSettings, gpu: GpuSupport) -> AppSettings:

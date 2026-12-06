@@ -5,7 +5,7 @@ from typing import get_args
 import customtkinter as ctk
 
 from jasna.accelerator import AcceleratorVendor
-from jasna.gui.gpu_support import decode_backends
+from jasna.media.video_decoder import decode_backends
 from jasna.gui.icons import CompactSwitch
 from jasna.gui.locales import t
 from jasna.gui.settings_sections.widgets import (
