@@ -174,14 +174,27 @@ def test_the_source_comment_stays_inside_the_settings_tag(source_tags, expected)
     assert next(iter(json.loads(comment))) == "jasna"
 
 
-@pytest.mark.parametrize(("hip", "cuda", "tensorrt"), [(None, "13.0", True), ("7.15.26333", None, False)])
-def test_basicvsrpp_records_tensorrt_only_where_it_runs(monkeypatch, hip, cuda, tensorrt):
+@pytest.mark.parametrize(
+    ("hip", "cuda", "total_memory", "fp16", "tensorrt"),
+    [
+        (None, "13.0", 24 << 30, True, True),
+        ("7.15.26333", None, 24 << 30, True, False),
+        (None, "13.0", (4 << 30) - 1, True, False),
+        (None, "13.0", 24 << 30, False, False),
+    ],
+    ids=["nvidia", "amd", "under-4-gib", "fp32"],
+)
+def test_basicvsrpp_records_tensorrt_only_where_it_runs(
+    monkeypatch, cuda_total_memory, hip, cuda, total_memory, fp16, tensorrt
+):
     import torch
 
     monkeypatch.setattr(torch.version, "hip", hip)
     monkeypatch.setattr(torch.version, "cuda", cuda)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    cuda_total_memory(total_memory)
     settings = job_settings(
-        session_config(compile_basicvsrpp=True),
+        session_config(compile_basicvsrpp=True, fp16=fp16),
         models=frozenset({"basicvsrpp"}),
         segments=None,
         vr=FLAT,

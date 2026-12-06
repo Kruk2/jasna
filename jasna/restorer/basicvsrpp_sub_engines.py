@@ -9,7 +9,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import torchvision
 
-from jasna.accelerator import cuda_arch_name, is_nvidia_device
+from jasna.accelerator import cuda_arch_name
 from jasna.engine_paths import (
     BASICVSRPP_DIRECTIONS as DIRECTIONS,
     BASICVSRPP_PREPROCESS_BATCH as PREPROCESS_BATCH,
@@ -17,6 +17,7 @@ from jasna.engine_paths import (
     all_basicvsrpp_sub_engines_exist,
     basicvsrpp_sub_engine_dir,
     basicvsrpp_sub_engine_exists,
+    basicvsrpp_tensorrt_on_device,
     get_basicvsrpp_sub_engine_paths,
 )
 from jasna.restorer.basicvsrpp_fused_body import FusedPropagateBody, has_fused_body_kernels
@@ -769,24 +770,14 @@ def create_eager_split_forward(generator: nn.Module) -> BasicVSRPlusPlusNetSplit
     return BasicVSRPlusPlusNetSplit(generator, loop_bodies, preprocess, upsample, EAGER_UPSAMPLE_BATCH, False)
 
 
-def _gpu_vram_gb(device: torch.device) -> float:
-    idx = torch.cuda.current_device() if device.index is None else int(device.index)
-    return float(torch.cuda.get_device_properties(idx).total_memory) / (1024**3)
-
-
 def compile_basicvsrpp_engines(model_weights_path: str, device: torch.device, fp16: bool) -> bool:
     """Compile the six BasicVSR++ TensorRT sub-engines if missing; True when they all exist."""
-    if not is_nvidia_device(device) or not torch.cuda.is_available():
+    if not basicvsrpp_tensorrt_on_device(device, requested=True, fp16=fp16):
+        logger.info("Skipping TRT compilation: it needs an NVIDIA GPU with 4 GB of VRAM or more and FP16.")
         return False
     gpu = cuda_arch_name(device)
     if all_basicvsrpp_sub_engines_exist(model_weights_path, fp16, gpu):
         return True
-    if _gpu_vram_gb(device) < 4:
-        logger.info("Skipping TRT compilation: GPU VRAM < 4 GB.")
-        return False
-    if not fp16:
-        logger.info("Skipping TRT compilation: FP32 is not recommended for TensorRT. Consider using FP16 instead.")
-        return False
 
     from jasna.models.basicvsrpp.inference import load_model
 

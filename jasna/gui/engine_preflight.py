@@ -49,6 +49,7 @@ def run_engine_preflight(settings: AppSettings) -> EnginePreflightResult:
 
     from jasna.accelerator import cuda_arch_name, is_nvidia_device
     from jasna.engine_paths import (
+        basicvsrpp_tensorrt_on_device,
         default_restoration_model_path,
         expected_unet4x_engine_path,
         get_basicvsrpp_sub_engine_paths,
@@ -79,7 +80,9 @@ def run_engine_preflight(settings: AppSettings) -> EnginePreflightResult:
 
     standard_model = settings.restoration_model == "basicvsrpp"
     routed = settings.restoration_model == "ltx" and settings.ltx_auto_split
-    if (standard_model or routed) and bool(settings.compile_basicvsrpp):
+    if (standard_model or routed) and basicvsrpp_tensorrt_on_device(
+        device, requested=bool(settings.compile_basicvsrpp), fp16=fp16
+    ):
         sub_paths = get_basicvsrpp_sub_engine_paths(str(default_restoration_model_path("basicvsrpp")), fp16, gpu)
         all_engine_paths = tuple(Path(p) for p in sub_paths.values())
         reqs.append(

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from jasna import __version__
+from jasna.engine_paths import basicvsrpp_tensorrt_on_device
 from jasna.ltx.model_files import LTX_MODEL_BRANCH, resolved_vaes
 from jasna.media.frame_rate import FrameRateRetarget
 from jasna.segments import SegmentRange
@@ -107,12 +108,12 @@ def job_settings(
             "scene_cuts": config.scene_detection,
         }
     if "basicvsrpp" in models:
-        from jasna.accelerator import is_amd_device
-
         basicvsrpp: dict[str, object] = {
             "model": config.model_path("basicvsrpp").name,
             "fp16": config.fp16,
-            "tensorrt": config.compile_basicvsrpp and not is_amd_device(config.device),
+            "tensorrt": basicvsrpp_tensorrt_on_device(
+                config.device, requested=config.compile_basicvsrpp, fp16=config.fp16
+            ),
             "max_clip_size": config.max_clip_size,
             "temporal_overlap": config.temporal_overlap,
             "denoise": config.denoise_strength,

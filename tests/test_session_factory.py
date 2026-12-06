@@ -134,12 +134,6 @@ def test_amd_rejects_secondary_restoration(secondary) -> None:
         build_restoration_session(session_config(secondary_restoration=secondary), log_callback=None)
 
 
-def test_amd_disables_basicvsrpp_compilation() -> None:
-    _, compiled, *_ = _build_session(session_config(), amd=True)
-
-    assert compiled.call_args.args[0].basicvsrpp is False
-
-
 class _ClosingRestorer:
     name = "closing"
 

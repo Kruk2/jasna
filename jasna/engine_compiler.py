@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from jasna._frozen import is_frozen
-from jasna.engine_paths import all_basicvsrpp_sub_engines_exist
+from jasna.engine_paths import all_basicvsrpp_sub_engines_exist, basicvsrpp_tensorrt_on_device
 from jasna.license_api import require_protection
 from jasna.os_utils import get_application_executable, subprocess_no_window_kwargs
 
@@ -92,12 +92,13 @@ class _MissingEngines(typing.NamedTuple):
     upscale_input_sizes: tuple[tuple[int, int], ...] = ()
 
 
-def _missing_engines(req: EngineCompilationRequest, *, gpu: str | None) -> _MissingEngines:
+def _missing_engines(req: EngineCompilationRequest, *, gpu: str | None, basicvsrpp_tensorrt: bool) -> _MissingEngines:
     """The engines ``req`` still needs on a GPU of ``gpu`` (``cuda_arch_name``); None off NVIDIA, where
-    nothing runs on TensorRT (AMD runs RF-DETR and YOLO through PyTorch)."""
+    nothing runs on TensorRT (AMD runs RF-DETR and YOLO through PyTorch). ``basicvsrpp_tensorrt`` is
+    whether BasicVSR++ runs on TensorRT there (``basicvsrpp_tensorrt_on_device``)."""
     nvidia = gpu is not None
     return _MissingEngines(
-        basicvsrpp=nvidia and req.basicvsrpp and req.fp16
+        basicvsrpp=basicvsrpp_tensorrt
         and not all_basicvsrpp_sub_engines_exist(req.basicvsrpp_model_path, req.fp16, gpu),
         detection=nvidia and req.detection and not _detection_engine_exists(
             req.detection_model_name,
@@ -118,7 +119,7 @@ def _missing_upscale_engines(req: EngineCompilationRequest, gpu: str) -> tuple[t
     return missing_network_engines(network, tuple(req.upscale_input_sizes), fp16=req.fp16, gpu=gpu)
 
 
-def _adopt_legacy_engines(req: EngineCompilationRequest, device, gpu: str) -> None:
+def _adopt_legacy_engines(req: EngineCompilationRequest, device, gpu: str, *, basicvsrpp_tensorrt: bool) -> None:
     """Keep the engines Jasna 0.12.3 and older named without their GPU architecture. Only on a single-GPU PC:
     there loading an engine proves it was built for this GPU, while with more GPUs torch_tensorrt
     loads it on another GPU it matches."""
@@ -138,7 +139,7 @@ def _adopt_legacy_engines(req: EngineCompilationRequest, device, gpu: str) -> No
     def engine_file_runs_here(path: Path) -> bool:
         return engine_runs_here(path.read_bytes(), device)
 
-    if req.basicvsrpp and req.fp16:
+    if basicvsrpp_tensorrt:
         for path in get_basicvsrpp_sub_engine_paths(req.basicvsrpp_model_path, req.fp16, gpu).values():
             adopt_legacy_engine(path, gpu, lambda legacy: _torchtrt_export_runs_here(legacy, device))
     if req.detection:
@@ -194,9 +195,11 @@ def ensure_engines_compiled(
     nvidia = is_nvidia_device(device) and torch.cuda.is_available()
     gpu = cuda_arch_name(device) if nvidia else None
 
+    basicvsrpp_tensorrt = basicvsrpp_tensorrt_on_device(device, requested=req.basicvsrpp, fp16=req.fp16)
+
     if nvidia:
-        _adopt_legacy_engines(req, device, gpu)
-    missing = _missing_engines(req, gpu=gpu)
+        _adopt_legacy_engines(req, device, gpu, basicvsrpp_tensorrt=basicvsrpp_tensorrt)
+    missing = _missing_engines(req, gpu=gpu, basicvsrpp_tensorrt=basicvsrpp_tensorrt)
     if missing.unet4x:
         from jasna.engine_paths import unet4x_plaintext_available
         if not unet4x_plaintext_available():
@@ -208,11 +211,7 @@ def ensure_engines_compiled(
                     raise lease.LeaseError("offline_check")
                 raise RuntimeError("unet-4x is a supporter feature. Enter your license to enable it.")
 
-    if req.basicvsrpp and nvidia:
-        if not req.fp16:
-            result.use_basicvsrpp_tensorrt = False
-        elif not missing.basicvsrpp:
-            result.use_basicvsrpp_tensorrt = True
+    result.use_basicvsrpp_tensorrt = basicvsrpp_tensorrt and not missing.basicvsrpp
 
     if not any(missing):
         return result
@@ -220,7 +219,7 @@ def ensure_engines_compiled(
     _show("Compiling TensorRT engines (this may take several minutes)...", log_callback)
     if any(missing._replace(unet4x=False)):
         _run_compiler_subprocess(replace(req, unet4x=False), log_callback)
-        if req.basicvsrpp and nvidia:
+        if basicvsrpp_tensorrt:
             result.use_basicvsrpp_tensorrt = all_basicvsrpp_sub_engines_exist(
                 req.basicvsrpp_model_path, req.fp16, gpu
             )
@@ -298,7 +297,11 @@ def compile_missing_engines(req: EngineCompilationRequest) -> None:
 
     device = torch.device(req.device)
     nvidia = is_nvidia_device(device) and torch.cuda.is_available()
-    missing = _missing_engines(req, gpu=cuda_arch_name(device) if nvidia else None)
+    missing = _missing_engines(
+        req,
+        gpu=cuda_arch_name(device) if nvidia else None,
+        basicvsrpp_tensorrt=basicvsrpp_tensorrt_on_device(device, requested=req.basicvsrpp, fp16=req.fp16),
+    )
 
     if missing.basicvsrpp:
         from jasna.restorer.basicvsrpp_sub_engines import compile_basicvsrpp_engines

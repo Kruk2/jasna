@@ -22,12 +22,13 @@ pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
 
 @pytest.fixture(autouse=True)
-def _ada_gpu_and_empty_model_folder(monkeypatch, tmp_path, cuda_capability):
-    """An RTX 40 (sm89) and no model_weights engines: a run renames the legacy engines it finds, so the
-    developer's own stay out of reach."""
+def _ada_gpu_and_empty_model_folder(monkeypatch, tmp_path, cuda_capability, cuda_total_memory):
+    """A 24 GiB RTX 40 (sm89) and no model_weights engines: a run renames the legacy engines it finds, so
+    the developer's own stay out of reach."""
     import torch
 
     cuda_capability((8, 9))
+    cuda_total_memory(24 << 30)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.chdir(tmp_path)
 
@@ -92,6 +93,17 @@ def test_only_an_nvidia_gpu_needs_tensorrt_engines(monkeypatch, gpu, request_fie
     monkeypatch.setattr("jasna.engine_compiler.subprocess.Popen", lambda *_args, **_kwargs: pytest.fail("compiled TensorRT"))
     result = ensure_engines_compiled(EngineCompilationRequest(device="cuda:0", fp16=True, **request_fields))
     assert result.use_basicvsrpp_tensorrt is False
+
+
+@pytest.mark.parametrize(("total_memory", "fp16"), [((4 << 30) - 1, True), (24 << 30, False)], ids=["under-4-gib", "fp32"])
+def test_missing_basicvsrpp_engines_start_no_compiler_where_basicvsrpp_runs_on_pytorch(
+    monkeypatch, cuda_total_memory, total_memory, fp16
+) -> None:
+    cuda_total_memory(total_memory)
+    monkeypatch.setattr("jasna.engine_compiler.subprocess.Popen", lambda *_a, **_kw: pytest.fail("started the compiler"))
+    req = EngineCompilationRequest(device="cuda:0", fp16=fp16, basicvsrpp=True, basicvsrpp_model_path="model.pth")
+
+    assert ensure_engines_compiled(req).use_basicvsrpp_tensorrt is False
 
 
 def test_ensure_spawns_subprocess_on_missing(monkeypatch) -> None:

@@ -416,7 +416,6 @@ def provide_restoration_models(
 def _build_basicvsrpp_pipeline(
     config: SessionConfig, device: "torch.device", *, log_callback: Callable[[str], None] | None
 ) -> "RestorationPipeline":
-    from jasna.accelerator import is_amd_device
     from jasna.engine_compiler import EngineCompilationRequest, ensure_engines_compiled
     from jasna.restorer.basicvsrpp_mosaic_restorer import BasicvsrppMosaicRestorer
     from jasna.restorer.denoise import DenoiseStrength
@@ -427,7 +426,7 @@ def _build_basicvsrpp_pipeline(
         EngineCompilationRequest(
             device=str(device),
             fp16=bool(config.fp16),
-            basicvsrpp=config.compile_basicvsrpp and not is_amd_device(device),
+            basicvsrpp=config.compile_basicvsrpp,
             basicvsrpp_model_path=str(model_path),
             detection=True,
             detection_model_name=config.detection_model_name,

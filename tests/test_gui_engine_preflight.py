@@ -12,10 +12,11 @@ from jasna.gui.models import AppSettings
 
 
 @pytest.fixture(autouse=True)
-def _nvidia_preflight_in_an_empty_model_folder(monkeypatch, tmp_path, cuda_capability):
+def _nvidia_preflight_in_an_empty_model_folder(monkeypatch, tmp_path, cuda_capability, cuda_total_memory):
     import torch
 
     cuda_capability((8, 9))
+    cuda_total_memory(24 << 30)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "model_weights").mkdir()
@@ -95,6 +96,17 @@ def test_preflight_basicvsrpp_missing_then_found() -> None:
     res2 = run_engine_preflight(settings)
     basic_req2 = next(r for r in res2.requirements if r.key == "basicvsrpp")
     assert basic_req2.exists
+
+
+@pytest.mark.parametrize(("total_memory", "fp16"), [((4 << 30) - 1, True), (24 << 30, False)], ids=["under-4-gib", "fp32"])
+def test_preflight_needs_no_basicvsrpp_engines_where_basicvsrpp_runs_on_pytorch(
+    cuda_total_memory, total_memory, fp16
+) -> None:
+    cuda_total_memory(total_memory)
+
+    result = run_engine_preflight(AppSettings(compile_basicvsrpp=True, fp16_mode=fp16))
+
+    assert {r.key for r in result.requirements} == {"rfdetr"}
 
 
 def test_preflight_unet4x_encrypted_engine_satisfies(monkeypatch) -> None:

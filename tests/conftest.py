@@ -13,7 +13,7 @@ import pytest
 _HAS_TENSORRT = find_spec("tensorrt") is not None
 
 if _HAS_TENSORRT and find_spec("tensorrt_libs") is not None:
-    import tensorrt_libs
+    import tensorrt_libs  # noqa: F401
 
 collect_ignore = [] if _HAS_TENSORRT else [
     "test_rtx_superres_restorer.py",
@@ -318,6 +318,19 @@ def cuda_capability(monkeypatch, nvidia_vendor):
 
     def use(capability: tuple[int, int]) -> None:
         monkeypatch.setattr(torch.cuda, "get_device_capability", lambda device=None: capability)
+
+    return use
+
+
+@pytest.fixture
+def cuda_total_memory(monkeypatch):
+    """Report a GPU with the given bytes of VRAM, e.g. ``use(24 << 30)``."""
+    import torch
+
+    def use(total_bytes: int) -> None:
+        monkeypatch.setattr(
+            torch.cuda, "get_device_properties", lambda device=None: SimpleNamespace(total_memory=total_bytes)
+        )
 
     return use
 
