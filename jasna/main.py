@@ -395,7 +395,7 @@ def _run_videos(
     from jasna.post_export_action import PostExportVideoCommandError, run_post_export_video_command
 
     post_export_video_command = str(args.post_export_video_command).strip()
-    all_commands_ok = True
+    every_video_succeeded = True
     for i, vid in enumerate(videos, start=first_index):
         out_path = output_path_for(vid)
         another_follows = vid is not videos[-1]
@@ -405,19 +405,14 @@ def _run_videos(
             run_with_resume_prompt(
                 lambda: make_pipeline(vid, out_path, another_follows).run(), _ask_to_replace_progress
             )
-        except UnsupportedVideoError as e:
-            print(f"Error processing {vid.name}: {e}")
-            if not in_folder:
-                sys.exit(1)
-            continue
         except ResumeMismatchError as e:
-            all_commands_ok = False
+            every_video_succeeded = False
             print(f"Error processing {vid.name}: {e}. Run jasna in a terminal to replace it, or delete that folder.")
             if not in_folder:
                 sys.exit(1)
             continue
-        except NoFramesWrittenError as e:
-            all_commands_ok = False
+        except (UnsupportedVideoError, NoFramesWrittenError) as e:
+            every_video_succeeded = False
             print(f"Error processing {vid.name}: {e}")
             if not in_folder:
                 sys.exit(1)
@@ -431,8 +426,8 @@ def _run_videos(
             print(f"Error post-processing {vid.name}: {e}")
             if not in_folder:
                 sys.exit(1)
-            all_commands_ok = False
-    return all_commands_ok
+            every_video_succeeded = False
+    return every_video_succeeded
 
 
 def _ask_to_replace_progress(error) -> bool:
@@ -836,7 +831,7 @@ def _main() -> None:
             if args.stream:
                 _run_streaming(args, make_pipeline, paths.input)
                 return
-            all_commands_ok = _run_videos(
+            every_video_succeeded = _run_videos(
                 args,
                 make_pipeline,
                 folder_videos if paths.input_is_dir else [paths.input],
@@ -846,7 +841,7 @@ def _main() -> None:
                 total=len(folder_images) + len(folder_videos) if paths.input_is_dir else 1,
             )
             _run_post_export_action()
-            if not all_commands_ok:
+            if not every_video_succeeded:
                 sys.exit(1)
         except UnsupportedVideoError as e:
             print(f"Error: {e}")

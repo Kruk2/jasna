@@ -338,6 +338,46 @@ def test_streaming_pass_worker_failure_stops_a_writer_waiting_for_player_demand(
     assert not cancel.is_set()
 
 
+def test_streaming_pass_raises_a_worker_failure_even_when_a_seek_arrived_with_it():
+    failed = threading.Event()
+    failure = RuntimeError("decode failed")
+    server = _streaming_server()
+
+    def fail_decode(ctx, *args, **kwargs):
+        ctx.error_holder.append(failure)
+        failed.set()
+
+    def seek_once_decode_failed(start_segment):
+        assert failed.wait(timeout=5)
+        return 10
+
+    def wait_for_stop(ctx):
+        assert ctx.stop_event.wait(timeout=5)
+
+    server.consume_seek_for_pass.side_effect = seek_once_decode_failed
+    metadata = video_metadata(num_frames=1)
+    with (
+        patch("jasna.pipeline_threads.VideoReader", return_value=_reader([(torch.zeros(1, 3, 8, 8), [0])])),
+        patch("jasna.pipeline_threads.torch.cuda.set_device"),
+        patch("jasna.pipeline_threads.decode_detect_loop", side_effect=fail_decode),
+        patch("jasna.pipeline_threads.primary_restore_loop", side_effect=wait_for_stop),
+        patch("jasna.pipeline_threads.secondary_restore_loop", side_effect=wait_for_stop),
+        patch("jasna.pipeline_threads.VramOffloader"),
+        pytest.raises(RuntimeError, match="decode failed") as caught,
+    ):
+        _run_streaming_pass(
+            pipeline=_streaming_pipeline(metadata),
+            metadata=metadata,
+            hls_server=server,
+            streaming_encoder=MagicMock(frames_per_segment=1),
+            start_segment=0,
+            start_time=0.0,
+            cancel_event=threading.Event(),
+        )
+
+    assert caught.value is failure
+
+
 @pytest.mark.parametrize("seek", [None, 10], ids=["completes", "seeks"])
 def test_streaming_pass_returns_the_segment_the_player_seeked_to(seek):
     stall = threading.Event()

@@ -172,6 +172,6 @@ def _run_streaming_pass(
         poll=poll,
     )
     error = encoder_error or error
-    if error is not None and seek_target is None:
+    if error is not None:
         raise error
     return seek_target

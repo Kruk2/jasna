@@ -340,35 +340,30 @@ def test_post_export_video_command_failure_continues_folder_and_exits_1(tmp_path
     assert "Error post-processing a.mp4" in capsys.readouterr().out
 
 
-def test_unsupported_video_is_skipped_and_the_folder_continues(tmp_path, capsys):
-    rejected, restored = MagicMock(), MagicMock()
-    rejected.run.side_effect = UnsupportedVideoError("yuv422 unsupported")
-
-    with cli_environment() as pipeline_cls, patch("sys.argv", ["jasna", *_folder_args(tmp_path, ["a_vr.mp4", "b_clip.mp4"])]):
-        pipeline_cls.side_effect = [rejected, restored]
-        from jasna.main import main
-        main()
-
-    restored.run.assert_called_once()
-    assert "Error processing a_vr.mp4: yuv422 unsupported" in capsys.readouterr().out
-
-
-def test_a_video_without_readable_frames_fails_the_folder_after_the_rest(tmp_path, capsys):
-    unreadable, restored = MagicMock(), MagicMock()
-    unreadable.run.side_effect = NoFramesWrittenError()
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (UnsupportedVideoError("yuv422 unsupported"), "Error processing a.mp4: yuv422 unsupported"),
+        (NoFramesWrittenError(), "Error processing a.mp4: No video frames could be read"),
+    ],
+    ids=["unsupported", "no-readable-frames"],
+)
+def test_a_video_that_cannot_be_processed_fails_the_folder_after_the_rest(tmp_path, capsys, error, message):
+    failing, restored = MagicMock(), MagicMock()
+    failing.run.side_effect = error
 
     with (
         cli_environment() as pipeline_cls,
         patch("sys.argv", ["jasna", *_folder_args(tmp_path, ["a.mp4", "b.mp4"])]),
         pytest.raises(SystemExit) as exit_info,
     ):
-        pipeline_cls.side_effect = [unreadable, restored]
+        pipeline_cls.side_effect = [failing, restored]
         from jasna.main import main
         main()
 
     assert exit_info.value.code == 1
     restored.run.assert_called_once()
-    assert "Error processing a.mp4: No video frames could be read" in capsys.readouterr().out
+    assert message in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
