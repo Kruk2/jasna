@@ -61,38 +61,41 @@ def run_benchmark(names: list[str], sweep: bool) -> None:
     device = torch.device("cuda")
     print(torch.cuda.get_device_name(device))
     for name in names:
-        shape, kernel, w_start, w_len = SHAPES[name]
-        batch, t, h, _w, heads, head_dim = shape
-        useful_tflop = 4 * batch * t * h * w_len * math.prod(kernel) * heads * head_dim / 1e12
-        generator = torch.Generator(device=device).manual_seed(0)
-        k, v = (torch.randn(shape, device=device, dtype=torch.bfloat16, generator=generator) for _ in range(2))
-        q_shape = (batch, t, h, w_len, heads, head_dim)
-        q = torch.randn(q_shape, device=device, dtype=torch.bfloat16, generator=generator) * head_dim**-0.5
-        print(f"\n{name} K/V {shape} queries W[{w_start}:{w_start + w_len}] kernel {kernel}")
-
-        def report(label: str, fn) -> None:
-            try:
-                diff = (fn() - reference).abs().max().item()
-            except OutOfResources as error:
-                print(f"  {label:<24} out of resources: {error}")
-                return
-            ms = time_ms(fn)
-            print(f"  {label:<24} {ms:9.2f} ms {useful_tflop / ms * 1e3:6.1f} TFLOPS  diff {diff:.4f}")
-
-        reference = kitchen_na3d(q, k, v, list(kernel), w_start)
-        report("comfy-kitchen", lambda: kitchen_na3d(q, k, v, list(kernel), w_start))
-        if natten is not None:
-            full_q = full_width_queries(q, k, w_start)
-            report(
-                "natten",
-                lambda: natten.na3d(full_q, k, v, kernel_size=kernel, scale=1.0)[:, :, :, w_start : w_start + w_len],
-            )
-        shipped = config_for(kernel, amd_gpu_architecture(device) if torch.version.hip else None)
-        report(f"triton {config_name(shipped)}", lambda: na3d_with_config(q, k, v, kernel, w_start, shipped))
-        for config in SWEEP if sweep else []:
-            report(f"  {config_name(config)}", lambda config=config: na3d_with_config(q, k, v, kernel, w_start, config))
-        del q, k, v, reference
+        benchmark_shape(name, sweep, natten, device)
         torch.cuda.empty_cache()
+
+
+def benchmark_shape(name: str, sweep: bool, natten, device: torch.device) -> None:
+    shape, kernel, w_start, w_len = SHAPES[name]
+    batch, t, h, _w, heads, head_dim = shape
+    useful_tflop = 4 * batch * t * h * w_len * math.prod(kernel) * heads * head_dim / 1e12
+    generator = torch.Generator(device=device).manual_seed(0)
+    k, v = (torch.randn(shape, device=device, dtype=torch.bfloat16, generator=generator) for _ in range(2))
+    q_shape = (batch, t, h, w_len, heads, head_dim)
+    q = torch.randn(q_shape, device=device, dtype=torch.bfloat16, generator=generator) * head_dim**-0.5
+    print(f"\n{name} K/V {shape} queries W[{w_start}:{w_start + w_len}] kernel {kernel}")
+
+    def report(label: str, fn) -> None:
+        try:
+            diff = (fn() - reference).abs().max().item()
+        except OutOfResources as error:
+            print(f"  {label:<24} out of resources: {error}")
+            return
+        ms = time_ms(fn)
+        print(f"  {label:<24} {ms:9.2f} ms {useful_tflop / ms * 1e3:6.1f} TFLOPS  diff {diff:.4f}")
+
+    reference = kitchen_na3d(q, k, v, list(kernel), w_start)
+    report("comfy-kitchen", lambda: kitchen_na3d(q, k, v, list(kernel), w_start))
+    if natten is not None:
+        full_q = full_width_queries(q, k, w_start)
+        report(
+            "natten",
+            lambda: natten.na3d(full_q, k, v, kernel_size=kernel, scale=1.0)[:, :, :, w_start : w_start + w_len],
+        )
+    shipped = config_for(kernel, amd_gpu_architecture(device) if torch.version.hip else None)
+    report(f"triton {config_name(shipped)}", lambda: na3d_with_config(q, k, v, kernel, w_start, shipped))
+    for config in SWEEP if sweep else []:
+        report(f"  {config_name(config)}", lambda config=config: na3d_with_config(q, k, v, kernel, w_start, config))
 
 
 def main() -> None:

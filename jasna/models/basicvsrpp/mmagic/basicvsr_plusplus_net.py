@@ -423,7 +423,7 @@ class SPyNet(BaseModule):
         supp = [(supp - self.mean) / self.std]
 
         # generate downsampled frames
-        for level in range(5):
+        for _ in range(5):
             ref.append(
                 F.avg_pool2d(
                     input=ref[-1],

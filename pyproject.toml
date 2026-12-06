@@ -79,6 +79,7 @@ dev = [
   "nuitka>=2.4",
   "pytest",
   "pytest-cov",
+  "ruff",
   "scikit-build",
   "cmake",
   "ninja",
@@ -98,6 +99,15 @@ include-package-data = false
 [tool.setuptools.packages.find]
 include = ["jasna*"]
 exclude = ["jasna.protection.keytool*", "jasna.protection.tests*"]
+
+[tool.ruff]
+# The private protection submodule is linted in its own repository.
+extend-exclude = ["jasna/protection"]
+
+[tool.ruff.lint]
+select = ["F", "E9", "B"]
+# B905: zip() without strict=; B008: call in a default argument; B023: closures here run inside their loop.
+ignore = ["B905", "B008", "B023"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

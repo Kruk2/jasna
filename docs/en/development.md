@@ -205,6 +205,9 @@ has **Video Decoder** in the Expert view); the default `auto` prefers VALI on NV
 python -m pytest
 ```
 
+`PYTHON=python scripts/check.sh` is the quick check before a commit: it runs
+`ruff check` (the `dev` extra installs ruff) and the fast CPU-only tests.
+
 GUI tests need a screen; on a headless or locked desktop run them under
 `xvfb-run -a -s "-screen 0 1920x1080x24"` (the default 640x480 screen cuts
 off footer widgets). GPU tests need the matching GPU.

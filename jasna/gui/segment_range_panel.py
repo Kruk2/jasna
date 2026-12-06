@@ -129,13 +129,11 @@ class RangePanel(ctk.CTkFrame):
         editor.grid(row=0, column=0, sticky="ew", padx=4, pady=(2, 4))
         editor.bind("<Configure>", self._layout_range_times, add="+")
         self._range_times: list[tuple[ctk.CTkLabel, ctk.CTkEntry, ctk.CTkButton]] = []
-        for column, (label, entry_name, mark_name, mark_text, mark_hint, mark_command) in enumerate(
-            (
-                ("segments_start", "_start_entry", "_mark_in_btn", "segments_mark_in_short",
-                 "segments_mark_in_hint", self.set_mark_in),
-                ("segments_end", "_end_entry", "_mark_out_btn", "segments_mark_out_short",
-                 "segments_mark_out_hint", self.set_mark_out),
-            )
+        for label, entry_name, mark_name, mark_text, mark_hint, mark_command in (
+            ("segments_start", "_start_entry", "_mark_in_btn", "segments_mark_in_short",
+             "segments_mark_in_hint", self.set_mark_in),
+            ("segments_end", "_end_entry", "_mark_out_btn", "segments_mark_out_short",
+             "segments_mark_out_hint", self.set_mark_out),
         ):
             text = ctk.CTkLabel(editor, text=t(label), text_color=Colors.TEXT_PRIMARY)
             entry = ctk.CTkEntry(editor, width=40, font=(Fonts.FAMILY_MONO, Fonts.SIZE_SMALL))

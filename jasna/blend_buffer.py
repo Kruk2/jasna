@@ -110,7 +110,7 @@ class BlendBuffer:
             self._apply_blend(blended, original_frame, frame_idx, track_id, sr, device)
 
         with self._lock:
-            for track_id, sr in ready:
+            for track_id, _sr in ready:
                 if self._result_last_frame.get(track_id) == frame_idx:
                     del self._results[track_id]
                     del self._result_last_frame[track_id]

@@ -83,7 +83,7 @@ class TestVideoDecoderE2E:
         device = torch.device("cuda:0")
         total = 0
         with VideoReader(str(TEST_CLIP), batch_size=8, device=device, metadata=meta, deinterlace="off") as reader:
-            for frames, pts_list in reader.frames():
+            for _frames, pts_list in reader.frames():
                 total += len(pts_list)
         assert total == 300
 
@@ -118,7 +118,7 @@ class TestDetectionE2E:
         )
 
         with VideoReader(str(TEST_CLIP), batch_size=bs, device=device, metadata=meta, deinterlace="off") as reader:
-            for frames, pts_list in reader.frames():
+            for frames, _pts_list in reader.frames():
                 det = model(frames, target_hw=(meta.video_height, meta.video_width))
                 assert len(det.boxes_xyxy) == bs
                 assert len(det.masks) == bs

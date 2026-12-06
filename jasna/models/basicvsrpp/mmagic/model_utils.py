@@ -2,12 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0 AND AGPL-3.0
 # Code vendored from: https://github.com/open-mmlab/mmagic
 
-import logging
-
 import torch.nn as nn
-from mmengine.model.weight_init import (constant_init, kaiming_init,
-                                        normal_init, update_init_info,
-                                        xavier_init)
+from mmengine.model.weight_init import constant_init, kaiming_init
 from mmengine.utils.dl_utils.parrots_wrapper import _BatchNorm
 
 

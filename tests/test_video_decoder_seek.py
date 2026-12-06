@@ -38,7 +38,7 @@ class TestSeekBehavior:
         seek_ts = seek_frame / metadata.video_fps
         all_pts = []
         with VideoReader(video_path, batch_size=24, device=device, metadata=metadata, deinterlace="off") as reader:
-            for batch, pts in reader.frames(seek_ts=seek_ts):
+            for _batch, pts in reader.frames(seek_ts=seek_ts):
                 all_pts.extend(pts)
                 if len(all_pts) >= 72:
                     break

@@ -267,7 +267,7 @@ def verify(decoder, latents: list[torch.Tensor], budget: int, entries: dict, rou
             del reference
         del fp32
         torch.cuda.empty_cache()
-        for name, entry in entries.items():
+        for entry in entries.values():
             with launch_entry(entry):
                 decode(decoder, latents[0], budget, 0)
         for round_index in range(rounds):
