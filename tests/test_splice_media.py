@@ -137,8 +137,9 @@ def _fragment_packets(path: Path) -> list[tuple[int, int | None, bytes]]:
         ]
 
 
-def test_copy_span_stops_reading_at_its_end_with_the_same_packets(tmp_path: Path) -> None:
-    source = tmp_path / "b-frames.mp4"
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_copy_span_stops_reading_at_its_end_with_the_same_packets(tmp_path: Path, suffix: str) -> None:
+    source = tmp_path / f"b-frames{suffix}"
     _ffmpeg(
         "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=12:duration=4",
         "-c:v", "libx264",

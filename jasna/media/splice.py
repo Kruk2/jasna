@@ -65,8 +65,9 @@ class KeyframeIndex:
     max_b_frames: int = 0
     uses_b_references: bool = False
     monotonic_dts: bool = False
-    """Every video packet has a dts no later than its pts and no earlier than the packet
-    before it, so once a packet's dts reaches a time no later packet shows anything earlier."""
+    """Every video packet after the first with a dts has a dts no later than its pts and no
+    earlier than the packet before it, so once a packet's dts reaches a time no later packet
+    shows anything earlier."""
     random_access_pts: tuple[int, ...] = ()
     """Every random-access keyframe, also those ``pts`` leaves out as cut points; they set
     how often re-encoded parts get a keyframe."""
@@ -424,7 +425,11 @@ def _clean_cut_keyframes(packet_pts: list[int], keyframe_positions: list[int]) -
 
 
 def _dts_in_order(packet: av.Packet, previous_dts: int | None) -> bool:
-    if packet.dts is None or packet.pts is None or packet.dts > packet.pts:
+    # FFmpeg derives Matroska's dts from the pts once it knows the reorder delay, so only the
+    # packets before that may lack one.
+    if packet.dts is None:
+        return previous_dts is None
+    if packet.pts is None or packet.dts > packet.pts:
         return False
     return previous_dts is None or packet.dts >= previous_dts
 
@@ -661,7 +666,7 @@ def create_copy_fragment(
         for packet in src.demux(in_stream):
             if not packet.size:
                 continue
-            if index.monotonic_dts and packet.dts >= span.end_pts:
+            if index.monotonic_dts and packet.dts is not None and packet.dts >= span.end_pts:
                 break
             data = bytes(packet)
             cut = _next_access_unit_offset(
