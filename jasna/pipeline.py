@@ -14,7 +14,7 @@ import psutil
 import torch
 
 from jasna import startup_timing
-from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes
+from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes, empty_cache
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
 from jasna.ltx_job import LtxJob, encoder_vram_bytes, ltx_estimate_seconds, ltx_segment_render
 from jasna.media.container_utils import MOV_SUFFIXES
@@ -32,7 +32,7 @@ from jasna.media.y4m import (
 from jasna.media.frame_rate import FrameRateRetarget
 from jasna.media.lut import CubeLut, parse_cube_file
 from jasna.media.splice import H264_SMART_MAX_B_FRAMES, KeyframeIndex, SplicePlan, SpliceSpan
-from jasna.offline_writer import OfflineFrameWriter
+from jasna.offline_writer import OfflineFrameWriter, write_decoded_frames
 from jasna.os_utils import committable_bytes
 from jasna.peak_sampler import PeakSampler
 from jasna.pipeline_threads import run_restoration_pass
@@ -391,18 +391,47 @@ class Pipeline:
         )
         finished = False
         try:
-            self._run_pass(
-                metadata=metadata,
-                encoder_ctx=encoder_ctx,
-                progress=progress,
-                frame_rate=frame_rate,
-                effect_ranges=effect_ranges,
-                output_frame_count=output_frame_count,
-                frame_ticks=_even_frame_ticks(metadata, frame_rate),
-            )
+            if effect_ranges == ():
+                self._write_unrestored(metadata, encoder_ctx, progress, frame_rate)
+            else:
+                self._run_pass(
+                    metadata=metadata,
+                    encoder_ctx=encoder_ctx,
+                    progress=progress,
+                    frame_rate=frame_rate,
+                    effect_ranges=effect_ranges,
+                    output_frame_count=output_frame_count,
+                    frame_ticks=_even_frame_ticks(metadata, frame_rate),
+                )
             finished = not self._cancel_event.is_set()
         finally:
             progress.close(ensure_completed_bar=finished)
+
+    def _write_unrestored(
+        self, metadata, encoder_ctx: VideoEncoder, progress: Progressbar, frame_rate: FrameRateRetarget
+    ) -> None:
+        """Write a video in which nothing is restored: no frame needs detection or blending,
+        so it is decoded once, without the restoration pass."""
+        log.info(
+            "Processing %s: %d frames @ %s fps, %dx%d",
+            self.input_video,
+            frame_rate.output_frame_count(metadata.num_frames),
+            float(frame_rate.output_fps),
+            metadata.video_width,
+            metadata.video_height,
+        )
+        progress.init()
+        frame_writer = self._frame_writer(
+            OfflineFrameWriter(encoder_ctx, [time.monotonic()]), metadata, _even_frame_ticks(metadata, frame_rate)
+        )
+        write_decoded_frames(
+            self.decoded_frames(metadata, frame_stride=frame_rate.frame_stride, seek_ts=None, end_pts=None),
+            frame_writer,
+            progress,
+            self._cancel_event,
+        )
+        empty_cache(self.device)
+        self._log_memory_at_end()
 
     def _frame_writer_adds_work(self, metadata) -> bool:
         """Whether ``_frame_writer`` generates or upscales frames."""

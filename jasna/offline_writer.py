@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import threading
 import time
+from typing import TYPE_CHECKING
 
 import torch
 
 from jasna.media.video_encoder import VideoEncoder
+from jasna.progressbar import Progressbar
+
+if TYPE_CHECKING:
+    from jasna.media.frames import FrameSource, FrameWriter
 
 
 class OfflineFrameWriter:
@@ -37,3 +42,20 @@ class OfflineFrameWriter:
         if self._entered:
             self._entered = False
             self._encoder_ctx.abort()
+
+
+def write_decoded_frames(
+    frames: FrameSource, writer: FrameWriter, progress: Progressbar, cancel: threading.Event
+) -> None:
+    """Write every frame ``frames`` decodes, as it is, and finish ``writer``; a cancel stops at
+    the next batch and leaves the output unfinished."""
+    try:
+        for batch, pts in frames():
+            if cancel.is_set():
+                return
+            for frame, frame_pts in zip(batch, pts):
+                writer.write(frame, frame_pts)
+            progress.update(len(pts))
+        writer.finish()
+    finally:
+        writer.close()

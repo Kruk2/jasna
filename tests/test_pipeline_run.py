@@ -14,7 +14,7 @@ import pytest
 import torch
 
 from factories import (
-    FakeFrameGeneration, FakeLtxWorker, make_pipeline, pass_context,
+    FakeFrameGeneration, FakeLtxWorker, RecordingWriter, make_pipeline, pass_context,
     primary_result, session_config, video_metadata,
 )
 from jasna import pipeline as pipeline_module
@@ -138,11 +138,14 @@ def _pipeline(*, primary=None, secondary=None, **overrides) -> Pipeline:
     )
 
 
-def _reader(frames=None, error: Exception | None = None) -> MagicMock:
+def _reader(frames=None, error: Exception | None = None, batches=None) -> MagicMock:
+    """A decoder that yields ``batches`` of ``(frames, pts)``, or ``frames`` as one batch numbered from 0."""
     reader = MagicMock()
     reader.__enter__.return_value = reader
     if error:
         reader.frames.side_effect = error
+    elif batches is not None:
+        reader.frames.return_value = iter(batches)
     else:
         reader.frames.return_value = iter([] if frames is None else [(frames, list(range(len(frames))))])
     return reader
@@ -170,11 +173,11 @@ def _detect_one_clip(**kwargs):
     return 2
 
 
-def _run(pipeline, *, metadata=None, frames=None, decode_error=None, encode=None):
-    """Run ``pipeline`` over ``frames`` with detection faked and ``encode`` as the encoder's side effect; returns the
-    readers' and encoder's mocks."""
-    source = _reader(frames, decode_error)
-    blend = _reader(frames)
+def _run(pipeline, *, metadata=None, frames=None, decode_error=None, encode=None, batches=None):
+    """Run ``pipeline`` over ``frames`` (or ``batches``, see ``_reader``) with detection faked and ``encode`` as the
+    encoder's side effect; returns the readers' and encoder's mocks."""
+    source = _reader(frames, decode_error, batches)
+    blend = _reader(frames, batches=batches)
     reader_cls = MagicMock(side_effect=[source, blend])
     encoder = MagicMock(frames_encoded=0, output_fps=Fraction(24))
 
@@ -187,6 +190,7 @@ def _run(pipeline, *, metadata=None, frames=None, decode_error=None, encode=None
     with ExitStack() as stack:
         stack.enter_context(patch("jasna.pipeline.restoration_metadata", return_value=metadata or _fake_metadata()))
         stack.enter_context(patch("jasna.pipeline_threads.VideoReader", reader_cls))
+        stack.enter_context(patch("jasna.media.video_decoder.VideoReader", reader_cls))
         encoder_cls = stack.enter_context(patch("jasna.pipeline.VideoEncoder", return_value=encoder))
         stack.enter_context(patch("jasna.pipeline_threads.process_frame_batch", side_effect=_detect_one_clip))
         stack.enter_context(patch("jasna.pipeline_threads.finalize_processing"))
@@ -462,6 +466,40 @@ def test_a_job_without_a_restoration_model_generates_frames_and_restores_no_mosa
     assert all(frame.max() == 0 for frame, _ in encoded), "a mosaic was restored"
     assert pipeline.detection_model is None
     assert pipeline.completed
+
+
+def test_a_job_without_a_restoration_model_decodes_the_video_once_at_the_output_frame_rate():
+    pipeline = _pipeline_without_restoration_model(retarget_high_fps="on")
+
+    reader_cls, _, encoder = _run(
+        pipeline, metadata=video_metadata(fps=60, num_frames=5), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8)
+    )
+
+    assert [call.kwargs["frame_stride"] for call in reader_cls.call_args_list] == [2]
+    assert encoder.frames_encoded == 2 and pipeline.completed
+
+
+def test_decoding_once_writes_the_frames_and_timestamps_the_restoration_pass_wrote():
+    frames = torch.arange(5 * 3 * 8 * 8).reshape(5, 3, 8, 8).to(torch.uint8)
+    batches = [(frames[:2], [0, 1001]), (frames[2:4], [2002, 3003]), (frames[4:], [4004])]
+    metadata = video_metadata(num_frames=5)
+    pipeline = _pipeline_without_restoration_model(sharpen_strength=0.5)
+    from_pass = RecordingWriter()
+
+    with (
+        patch("jasna.pipeline_threads.VideoReader", side_effect=[_reader(batches=batches), _reader(batches=batches)]),
+        patch("jasna.pipeline_threads.torch.cuda.set_device"),
+    ):
+        error = pipeline_threads.run_restoration_pass(
+            pipeline, metadata, from_pass, threading.Event(), seek_ts=None, use_async_secondary=False, effect_ranges=()
+        )
+    reader_cls, _, encoder = _run(pipeline, metadata=metadata, batches=batches)
+
+    assert error is None and reader_cls.call_count == 1
+    written = [call.args for call in encoder.encode.call_args_list]
+    assert [pts for _, pts in written] == [pts for _, pts in from_pass.written] == [0, 1001, 2002, 3003, 4004]
+    assert all(torch.equal(frame, passed) for (frame, _), (passed, _) in zip(written, from_pass.written, strict=True))
+    assert torch.equal(torch.stack([frame for frame, _ in written]), frames)
 
 
 def test_a_job_without_ltx_work_stops_the_ltx_worker_the_previous_job_left():

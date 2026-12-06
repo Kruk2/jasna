@@ -27,7 +27,7 @@ from jasna.media.splice import (
     resolve_smart_encoder_settings,
 )
 from jasna.media.video_encoder import VideoEncoder
-from jasna.offline_writer import OfflineFrameWriter
+from jasna.offline_writer import OfflineFrameWriter, write_decoded_frames
 from jasna.os_utils import commit_file
 from jasna.progressbar import JobProgress, ProgressCallback, Progressbar
 from jasna.segments import SegmentRange, SegmentRestoration, resolve_restorations
@@ -140,16 +140,7 @@ def _reencode_span(
     frames = decoded_frames(
         metadata, frame_stride=1, seek_ts=index.seconds_for_pts(span.start_pts), end_pts=span.end_pts
     )
-    try:
-        for batch, pts in frames():
-            if cancel.is_set():
-                return
-            for frame, frame_pts in zip(batch, pts):
-                writer.write(frame, frame_pts)
-            progress.update(len(pts))
-        writer.finish()
-    finally:
-        writer.close()
+    write_decoded_frames(frames, writer, progress, cancel)
 
 
 def run_smart_render(
