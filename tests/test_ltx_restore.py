@@ -158,6 +158,7 @@ def _render(tmp_path):
         device=torch.device("cpu"),
         speed_profile=tmp_path / "speed.json",
         max_gap=MAX_GAP, min_duration=0, super_res=None, vr_projector=None, frame_numbers=TEN_PTS_PER_FRAME, routing=None,
+        scene_detection=True,
     )
 
 
@@ -177,7 +178,7 @@ def _restore_video(
         large_canvas=False, window_hop=WINDOW_HOP, seed=seed, device=torch.device("cpu"),
         work_dir=tmp_path, resume_dir=_new_dir(tmp_path), speed_profile=tmp_path / "speed.json", progress=progress,
         cancel=threading.Event(), max_gap=MAX_GAP, min_duration=0, super_res=None, vr_projector=None, routing=routing,
-        frame_numbers=TEN_PTS_PER_FRAME, runtime=_runtime(),
+        frame_numbers=TEN_PTS_PER_FRAME, scene_detection=True, runtime=_runtime(),
     )
 
 
@@ -232,7 +233,7 @@ def test_a_segment_plans_the_same_wherever_decoding_starts(fakes):
             window_hop=WINDOW_HOP,
             bar=NullProgressBar(),
             cancel=threading.Event(),
-            max_gap=MAX_GAP, min_duration=0, frame_numbers=TEN_PTS_PER_FRAME, basicvsrpp_below=None,
+            max_gap=MAX_GAP, min_duration=0, frame_numbers=TEN_PTS_PER_FRAME, basicvsrpp_below=None, scene_detection=True,
         )
         results.append((plans, detector.batches))
     assert results[0] == results[1]
@@ -253,7 +254,7 @@ def test_scan_span_logs_the_plan_in_frames_of_the_whole_input(fakes, caplog):
         restore.scan_span(
             _source(video, 3), [ltx_spans.LtxSegment(50, 150, seed=0)], _Detector(), batch_size=4, frame_h=64, frame_w=64,
             stereo=None, large_canvas=False, window_hop=WINDOW_HOP, bar=NullProgressBar(), cancel=threading.Event(),
-            max_gap=MAX_GAP, min_duration=0, frame_numbers=TEN_PTS_PER_FRAME, basicvsrpp_below=None,
+            max_gap=MAX_GAP, min_duration=0, frame_numbers=TEN_PTS_PER_FRAME, basicvsrpp_below=None, scene_detection=True,
         )
     assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
         ("INFO", "LTX plan: 10 frames, 0 scene cuts, 1 tracks (1 LTX, 0 BasicVSR++), 1 windows: 1 at 512; short windows: 1 of 17 frames"),
@@ -269,12 +270,26 @@ def test_scan_span_bridges_detection_gaps_up_to_max_gap(fakes):
         (plans,) = restore.scan_span(
             _source(video), [whole], _Detector(), batch_size=4, frame_h=64, frame_w=64, stereo=None, large_canvas=False,
             window_hop=WINDOW_HOP, bar=NullProgressBar(), cancel=threading.Event(), max_gap=max_gap, min_duration=0,
-            frame_numbers=TEN_PTS_PER_FRAME, basicvsrpp_below=None,
+            frame_numbers=TEN_PTS_PER_FRAME, basicvsrpp_below=None, scene_detection=True,
         )
         return [(plan.start, plan.stop) for plan in plans]
 
     assert spans(MAX_GAP) == [(0, 10), (15, 30)]
     assert spans(5) == [(0, 30)]
+
+
+@pytest.mark.parametrize("scene_detection, tracks", [(True, [(0, 10), (10, 20)]), (False, [(0, 20)])])
+def test_scan_span_ends_tracks_at_scene_cuts_only_when_asked(fakes, scene_detection, tracks):
+    video = _video(20, range(20))
+    for frame, _ in video[10:]:
+        frame[2] = 200
+    (plans,) = restore.scan_span(
+        _source(video), [ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, seed=0)], _Detector(), batch_size=4, frame_h=64,
+        frame_w=64, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, bar=NullProgressBar(), cancel=threading.Event(),
+        max_gap=MAX_GAP, min_duration=0, frame_numbers=TEN_PTS_PER_FRAME, basicvsrpp_below=None,
+        scene_detection=scene_detection,
+    )
+    assert [(plan.start, plan.stop) for plan in plans] == tracks
 
 
 def test_restore_spans_seeds_segments_and_leaves_other_frames_untouched(fakes, tmp_path):

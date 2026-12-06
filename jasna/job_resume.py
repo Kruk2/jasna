@@ -93,7 +93,7 @@ def _model_identity(path: Path) -> list:
 
 PLAN_SETTINGS = (
     "device", "fp16", "batch_size", "detection_model_name", "detection_model_path", "detection_score_threshold",
-    "min_detection_duration", "restoration_model_name", "ltx_large_canvas", "ltx_window_hop", "ltx_fast", "ltx_model",
+    "min_detection_duration", "scene_detection", "restoration_model_name", "ltx_large_canvas", "ltx_window_hop", "ltx_fast", "ltx_model",
     "ltx_previous_models", "ltx_trial", "ltx_auto_split_percent", "vr_mode", "vr_projection", "retarget_high_fps", "deinterlace",
 )
 

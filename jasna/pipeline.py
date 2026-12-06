@@ -598,6 +598,7 @@ class Pipeline:
                 vr_projector=self.vr_projector,
                 frame_numbers=FrameNumbers.of_video(metadata),
                 routing=self._ltx_routing(),
+                scene_detection=self.config.scene_detection,
                 runtime=self._ltx_runtime,
             )
         except Cancelled:
@@ -637,6 +638,7 @@ class Pipeline:
             vr_projector=self.vr_projector,
             frame_numbers=FrameNumbers.of_video(metadata),
             routing=self._ltx_routing(),
+            scene_detection=self.config.scene_detection,
         )
 
     def _ltx_routing(self) -> "BasicvsrppRouting | None":

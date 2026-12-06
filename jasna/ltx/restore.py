@@ -91,17 +91,19 @@ def scan_span(
     min_duration: int,
     frame_numbers: FrameNumbers,
     basicvsrpp_below: float | None,
+    scene_detection: bool,
 ) -> list[list[TrackPlan]]:
     """The track plans of each segment, frame indices counted from the segment's first frame.
     Each plan is logged, its windows (debug) in ``frame_numbers`` of the whole input."""
     regions: list[list[list[Region]]] = [[] for _ in segments]
     cuts: list[set[int]] = [set() for _ in segments]
     input_frames: list[list[int]] = [[] for _ in segments]
-    scenes = [SceneCutDetector() for _ in segments]
+    scenes = [SceneCutDetector() if scene_detection else None for _ in segments]
     for owner, batch, pts in segment_batches(frames(), segments, batch_size):
         check_cancel(cancel)
         if owner is not None:
-            cuts[owner].update(len(regions[owner]) + offset for offset in scenes[owner].find_cuts(batch))
+            if scenes[owner] is not None:
+                cuts[owner].update(len(regions[owner]) + offset for offset in scenes[owner].find_cuts(batch))
             regions[owner].extend(regions_per_frame(detector(batch, target_hw=(frame_h, frame_w)), frame_h, frame_w))
             input_frames[owner].extend(frame_numbers.frame_number(p) for p in pts)
         bar.update(len(batch))
@@ -185,6 +187,7 @@ class LtxRender:
     vr_projector: RegionProjector | None
     frame_numbers: FrameNumbers
     routing: BasicvsrppRouting | None
+    scene_detection: bool
 
 
 @dataclass(frozen=True)
@@ -321,6 +324,7 @@ def _scan_spans(
                     large_canvas=render.large_canvas, window_hop=render.window_hop, bar=bar, cancel=cancel,
                     max_gap=render.max_gap, min_duration=render.min_duration, frame_numbers=render.frame_numbers,
                     basicvsrpp_below=render.routing.below if render.routing is not None else None,
+                    scene_detection=render.scene_detection,
                 )
                 check_cancel(cancel)
                 with atomic_write(plan_path(span, directory), "wb") as stream:
@@ -557,6 +561,7 @@ def restore_video(
     vr_projector: RegionProjector | None,
     frame_numbers: FrameNumbers,
     routing: BasicvsrppRouting | None,
+    scene_detection: bool,
     runtime: ModelRuntime,
 ) -> None:
     """Restore every mosaic of the video ``frames`` yields as one segment. ``large_canvas``
@@ -583,6 +588,7 @@ def restore_video(
             vr_projector=vr_projector,
             frame_numbers=frame_numbers,
             routing=routing,
+            scene_detection=scene_detection,
         ),
         work_dir=work_dir,
         progress=progress,
