@@ -19,7 +19,7 @@ from pathlib import Path
 
 import torch
 
-from jasna.accelerator import device_free_bytes, release_blas_workspaces
+from jasna.accelerator import AcceleratorVendor, device_free_bytes, release_blas_workspaces
 from jasna.gui.models import AppSettings
 from jasna.gui.preview_frames import preview_image
 from jasna.gui.queues import CommandWorker, drain
@@ -32,6 +32,7 @@ from jasna.gui.video_session import (
 )
 from jasna.job_resume import plan_settings
 from jasna.ltx_job import ltx_segment_render, ltx_span
+from jasna.media.encoder_options import resolve_encoder_options
 from jasna.media.probe import VideoMetadata
 from jasna.media.splice import KeyframeIndex, segment_render_span
 from jasna.os_utils import make_scratch_folder
@@ -148,7 +149,16 @@ class SeedRenderer:
         seeded = replace(segment, restoration=SegmentRestoration("ltx", int(seed)))
         session = self._sessions.get(settings, lambda: build_video_session(settings, log=lambda _msg: None))
         pipeline = build_preview_pipeline(settings, session, self.path, self.metadata, segments=(seeded,))
-        render = ltx_segment_render(pipeline, self.metadata)
+        config = pipeline.config
+        # A preview encodes nothing; the range job's fragment encoder shapes the canvas above 4K.
+        render = ltx_segment_render(
+            pipeline,
+            self.metadata,
+            lambda: resolve_encoder_options(
+                AcceleratorVendor(config.encoder_vendor), config.codec, self.metadata, config.encoder_settings,
+                smart_fragment=True,
+            ),
+        )
         if self._runtime is None or self._runtime.files != render.files:
             self._drop_runtime()
             self._runtime = ModelRuntime(render.files, render.device, cancel)

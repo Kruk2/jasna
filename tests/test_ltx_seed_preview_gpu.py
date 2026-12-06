@@ -54,7 +54,9 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
     from jasna.gui.models import AppSettings
     from jasna.gui.video_session import build_video_session, video_session_config
     from jasna.job_resume import ResumeJob
+    from jasna.accelerator import AcceleratorVendor
     from jasna.ltx_job import LtxJob, ltx_segment_render
+    from jasna.media.encoder_options import resolve_encoder_options
     from jasna.media.probe import get_video_meta_data
     from jasna.media.splice import build_splice_plan, probe_keyframes
     from jasna.segments import SegmentRange, SegmentRestoration
@@ -100,7 +102,11 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
             return lambda: capture
 
         ltx.restore_spans(
-            ltx_segment_render(pipeline, metadata),
+            ltx_segment_render(
+                pipeline,
+                metadata,
+                lambda: resolve_encoder_options(AcceleratorVendor.NVIDIA, "hevc", metadata, {}, smart_fragment=True),
+            ),
             metadata,
             index,
             [(span, segments, opener(span)) for span, segments in zip(plan.render_spans, plan.render_span_segments())],

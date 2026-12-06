@@ -612,6 +612,7 @@ class VideoEncoder:
         settings: Mapping[str, object] | None = None,
         frame_generation: bool = False,
         frame_ticks: int | None = None,
+        resolved: tuple[EncoderSpec, dict[str, str]] | None = None,
     ):
         """``file`` is the output path, or a ``Y4mOutput`` that gets the frames uncompressed in the
         source's bit depth; that needs the CPU ``encoder_vendor`` and ignores ``codec`` and the
@@ -619,7 +620,9 @@ class VideoEncoder:
         (``resolve_encoder_vendor``). ``settings`` (from ``settings_tag.job_settings``) become
         the output's comment tag. ``frame_generation`` doubles ``output_fps`` and takes PTS in
         half the source time base (``jasna.frame_generation.FrameGenerationWriter``).
-        ``frame_ticks`` paces the frames evenly (``EncodeOrder``); None keeps their timestamps."""
+        ``frame_ticks`` paces the frames evenly (``EncodeOrder``); None keeps their timestamps.
+        ``resolved`` is what ``resolve_encoder_options`` already gave for this output; None
+        resolves it from ``encoder_settings``."""
         self.device = torch.device(device)
         self.vendor = vendor_for_device(self.device)
         if self.vendor not in {AcceleratorVendor.NVIDIA, AcceleratorVendor.AMD}:
@@ -632,6 +635,8 @@ class VideoEncoder:
         if isinstance(file, Y4mOutput):
             spec = EncoderSpec("rawvideo", "p010le" if metadata.is_10bit else "nv12", MappingProxyType({}))
             self.encoder_options = {}
+        elif resolved is not None:
+            spec, self.encoder_options = resolved
         else:
             spec, self.encoder_options = resolve_encoder_options(
                 encoder_vendor, codec, metadata, encoder_settings, smart_fragment=smart_fragment,

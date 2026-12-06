@@ -145,6 +145,20 @@ def test_smart_run_restores_only_render_spans_and_assembles_every_fragment(tmp_p
     mocks["mux"].assert_called_once()
 
 
+def test_the_ltx_vram_estimate_gets_the_options_the_fragment_encoders_run_with(tmp_path) -> None:
+    pipeline = _smart_pipeline(
+        tmp_path, (SegmentRange(2.5, 3.0), SegmentRange(6.5, 7.0, LTX)), FOUR_SPANS, max_b_frames=3
+    )
+
+    with _smart_run() as mocks:
+        _render(pipeline, mocks)
+
+    (estimated,), _ = mocks["ltx_segment_render"].call_args
+    assert estimated is mocks["encoder"].call_args.kwargs["resolved"]
+    _, options = estimated
+    assert (options["bf"], options["g"]) == ("3", "60")
+
+
 def test_smart_run_uses_working_dir_for_temp_files(tmp_path) -> None:
     pipeline = _smart_pipeline(
         tmp_path, (SegmentRange(2.5, 3.0),), ONE_RENDER,

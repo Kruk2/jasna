@@ -47,16 +47,21 @@ def test_ltx_span_gives_each_effect_range_its_segment_seed() -> None:
     assert ltx.segments == (LtxSegment(2500, 3000, 7), LtxSegment(4000, 5000, 9))
 
 
+def _hevc_fragment_encoder(metadata):
+    """Gives the spec and options of a range job's NVENC HEVC fragment encoder."""
+    return lambda: resolve_encoder_options(AcceleratorVendor.NVIDIA, "hevc", metadata, {}, smart_fragment=True)
+
+
 def test_an_8k_segment_decode_leaves_room_for_the_fragment_encoder(monkeypatch) -> None:
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda _device: SimpleNamespace(total_memory=24 << 30))
 
     def large_window_budget(metadata) -> int:
         pipeline = make_pipeline(restoration_model_name="ltx", ltx_files=TRIAL_FILES, vr_mode="off", codec="hevc")
         pipeline.configure_vr(metadata)
-        return ltx_segment_render(pipeline, metadata).budget(768)
+        return ltx_segment_render(pipeline, metadata, _hevc_fragment_encoder(metadata)).budget(768)
 
     source_8k = video_metadata(video_width=8192, video_height=4096)
-    spec, options = resolve_encoder_options(AcceleratorVendor.NVIDIA, "hevc", source_8k, {}, smart_fragment=True)
+    spec, options = _hevc_fragment_encoder(source_8k)()
     fragment_encoder = nvenc_vram_bytes(spec, options, width=8192, height=4096)
 
     budget_4k = large_window_budget(video_metadata(video_width=3840, video_height=2160))
@@ -77,7 +82,7 @@ def test_a_12_gb_card_restores_segments_at_768_px_whatever_vram_is_free(monkeypa
     )
     pipeline.configure_vr(metadata)
 
-    assert ltx_segment_render(pipeline, metadata).large_canvas is large
+    assert ltx_segment_render(pipeline, metadata, _hevc_fragment_encoder(metadata)).large_canvas is large
 
 
 class _LtxQueue:

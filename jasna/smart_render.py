@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import torch
 
 from jasna.accelerator import AcceleratorVendor
-from jasna.media.encoder_options import resolve_encoder_options
+from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options
 from jasna.media.lut import CubeLut
 from jasna.media.splice import (
     KeyframeIndex,
@@ -168,7 +168,7 @@ def run_smart_render(
     job_settings: Callable[[frozenset[RestorationModelName], bool | None], dict[str, object]],
     decoded_frames: Callable,
     restore_span: Callable[..., None],
-    ltx_segment_render: Callable[[object], LtxRender],
+    ltx_segment_render: Callable[[tuple[EncoderSpec, dict[str, str]]], LtxRender],
     ltx_estimate_seconds: Callable[[object, int], float],
     restore_ltx_spans: Callable[..., None],
 ) -> None:
@@ -176,8 +176,10 @@ def run_smart_render(
     fragments kept under ``checkpoint`` (a restart skips the finished ones), then join them
     into ``output_video``. Standard spans are restored first by ``restore_span`` (a
     restoration pass into the encoder it is given), then every LTX span in one
-    ``restore_ltx_spans`` run. ``job_settings(models, ltx_large_canvas)`` are the settings the
-    output's tag records; ``decoded_frames`` opens the input's frames."""
+    ``restore_ltx_spans`` run. Every fragment encoder runs with one resolved spec and options,
+    which ``ltx_segment_render`` gets for LTX's VRAM estimate.
+    ``job_settings(models, ltx_large_canvas)`` are the settings the output's tag records;
+    ``decoded_frames`` opens the input's frames."""
     index = plan.index
     vendor = AcceleratorVendor(config.encoder_vendor)
     segments_of, ltx_spans, standard_spans = steps.segments_of, steps.ltx_spans, steps.standard_spans
@@ -188,10 +190,11 @@ def run_smart_render(
         config.encoder_settings,
         vendor=vendor,
     )
-    smart_spec, smart_encoder_options = resolve_encoder_options(
+    resolved_encoder = resolve_encoder_options(
         vendor, config.codec, metadata, smart_encoder_settings, smart_fragment=True
     )
-    ltx_render = ltx_segment_render(metadata) if ltx_spans else None
+    smart_spec, smart_encoder_options = resolved_encoder
+    ltx_render = ltx_segment_render(resolved_encoder) if ltx_spans else None
     comment = settings_comment(
         job_settings(
             frozenset(segments[0].restoration.model for segments in segments_of.values()),
@@ -230,6 +233,7 @@ def run_smart_render(
             output_fps=metadata.video_fps_exact,
             pts_origin=span.start_pts,
             smart_fragment=True,
+            resolved=resolved_encoder,
         )
 
     def fragment_writer(fragments: _FragmentDir, span_index: int, span: SpliceSpan):

@@ -520,6 +520,22 @@ def test_ltx_loads_frame_generation_only_when_compose_opens_the_writer(tmp_path)
     generation_cls.assert_called_once_with(torch.device("cpu"), 8, 8)
 
 
+@pytest.mark.usefixtures("nvidia_vendor")
+def test_an_ltx_job_warns_once_about_an_encoder_option_it_resolves_for_the_vram_estimate_and_the_encoder(tmp_path, caplog):
+    metadata = video_metadata(video_width=8192, video_height=4096, video_bitrate=0)
+    pipeline = _pipeline(
+        device=torch.device("cuda", 0), restoration_model_name="ltx", ltx_files=MagicMock(transformer_name="t"),
+        vr_mode="off",
+    )
+    pipeline.resume = MagicMock(directory=tmp_path)
+    pipeline.configure_vr(metadata)
+
+    with patch("jasna.media.frames.video_frames"), patch("jasna.ltx.restore.restore_video"):
+        pipeline._run_ltx(metadata)
+
+    assert caplog.text.count("No source bitrate") == 1
+
+
 def test_run_rejects_a_video_too_small_for_the_amd_encoder_before_processing():
     meta = _fake_metadata()
     meta.video_width, meta.video_height = AMF_MIN_SIZE["hevc"][0] - 2, 240

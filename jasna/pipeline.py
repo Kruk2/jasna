@@ -18,6 +18,7 @@ from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
 from jasna.ltx_job import LtxJob, encoder_vram_bytes, ltx_estimate_seconds, ltx_segment_render
 from jasna.media.container_utils import MOV_SUFFIXES
+from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
 from jasna.media.probe import UnsupportedVideoError, VideoMetadata, restoration_metadata
 from jasna.media.video_encoder import VideoEncoder, require_output_file_type
@@ -144,6 +145,7 @@ class Pipeline:
         self._cancel_event = threading.Event()
         self._video_pipe = Y4mOutput(video_stdout(), self._cancel_event) if output_video == STDOUT_OUTPUT else None
         self._ltx = LtxJob(self, session, self._cancel_event)
+        self._resolved_encoder: tuple[EncoderSpec, dict[str, str]] | None = None
         self._output_encoder: VideoEncoder | None = None
         self._expected_output_frames = 0
         self.completed = False
@@ -327,6 +329,7 @@ class Pipeline:
             frame_generation=frame_generation,
             # Frame generation paces the source frames itself, before it doubles them.
             frame_ticks=None if frame_generation else _even_frame_ticks(metadata, frame_rate),
+            resolved=None if self._video_pipe is not None else self._encoder_options(metadata),
         )
         return self._output_encoder
 
@@ -349,9 +352,21 @@ class Pipeline:
         upscale_size = frame_upscale_size(self.config, int(metadata.video_width), int(metadata.video_height))
         return metadata if upscale_size is None else upscaled_metadata(metadata, upscale_size)
 
+    def _encoder_options(self, metadata) -> tuple[EncoderSpec, dict[str, str]]:
+        """The output encoder's spec and options, resolved once: the encoder runs with what
+        LTX's VRAM estimate counted."""
+        if self._resolved_encoder is None:
+            self._resolved_encoder = resolve_encoder_options(
+                self._encoder_vendor, self.config.codec, self._encoder_metadata(metadata), self.config.encoder_settings,
+                smart_fragment=False, frame_generation=self.config.frame_generation != "none",
+            )
+        return self._resolved_encoder
+
     def _encoder_vram_bytes(self, metadata) -> int:
         """VRAM LTX keeps for the whole video's encode."""
-        return encoder_vram_bytes(self.config, self._encoder_metadata(metadata), smart_fragment=False)
+        return encoder_vram_bytes(
+            self._encoder_vendor, self._encoder_metadata(metadata), lambda: self._encoder_options(metadata)
+        )
 
     def _run_full(
         self, metadata, *, effect_ranges: tuple[tuple[int, int], ...] | None = None
@@ -500,7 +515,7 @@ class Pipeline:
             decoded_frames=self.decoded_frames,
             # A span sits between copied ones, which keep the source's timestamps.
             restore_span=partial(self._run_pass, metadata=metadata, frame_rate=frame_rate, frame_ticks=None),
-            ltx_segment_render=partial(ltx_segment_render, self),
+            ltx_segment_render=lambda fragment_encoder: ltx_segment_render(self, metadata, lambda: fragment_encoder),
             ltx_estimate_seconds=partial(ltx_estimate_seconds, self),
             restore_ltx_spans=self._restore_ltx_spans,
         )

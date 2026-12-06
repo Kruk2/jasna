@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import torch
 
 from jasna.accelerator import AcceleratorVendor, device_free_bytes
-from jasna.media.encoder_options import nvenc_vram_beside_ltx, resolve_encoder_options
+from jasna.media.encoder_options import EncoderSpec, nvenc_vram_beside_ltx
 from jasna.progressbar import ProgressCallback
 from jasna.segments import SegmentRange, job_models
 from jasna.session_config import SessionConfig
@@ -30,26 +30,27 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-def encoder_vram_bytes(config: SessionConfig, encoder_metadata, *, smart_fragment: bool) -> int:
+def encoder_vram_bytes(
+    vendor: AcceleratorVendor, encoder_metadata, resolved: Callable[[], tuple[EncoderSpec, dict[str, str]]]
+) -> int:
     """VRAM LTX keeps for the NVENC encode of ``encoder_metadata``'s frames (smart-render
-    fragments encode the source frames as they are); AMF's is not measured."""
-    vendor = AcceleratorVendor(config.encoder_vendor)
+    fragments encode the source frames as they are); ``resolved`` gives that encoder's spec
+    and options. AMF's is not measured."""
     if vendor is not AcceleratorVendor.NVIDIA:
         return 0
-    spec, options = resolve_encoder_options(
-        vendor, config.codec, encoder_metadata, config.encoder_settings,
-        smart_fragment=smart_fragment,
-        frame_generation=not smart_fragment and config.frame_generation != "none",
-    )
+    spec, options = resolved()
     return nvenc_vram_beside_ltx(
         spec, options, width=encoder_metadata.video_width, height=encoder_metadata.video_height
     )
 
 
-def ltx_segment_render(video: Pipeline, metadata) -> LtxRender:
+def ltx_segment_render(
+    video: Pipeline, metadata, fragment_encoder: Callable[[], tuple[EncoderSpec, dict[str, str]]]
+) -> LtxRender:
     """How LTX restores segments: the 768 px decision and the decode tiles follow the
-    GPU's size and the fragment encoder's share above DCI 4K, never the VRAM free at
-    that moment, so a segment renders the same in a job and in a seed preview."""
+    GPU's size and the fragment encoder's share above DCI 4K (``fragment_encoder`` gives its
+    spec and options), never the VRAM free at that moment, so a segment renders the same in
+    a job and in a seed preview."""
     from jasna.ltx.tracks import track_max_gap
     from jasna.ltx.restore import LtxRender
     from jasna.ltx.spans import FrameNumbers
@@ -58,7 +59,7 @@ def ltx_segment_render(video: Pipeline, metadata) -> LtxRender:
 
     config = video.config
     total_bytes = torch.cuda.get_device_properties(video.device).total_memory
-    encoder_bytes = encoder_vram_bytes(config, metadata, smart_fragment=True)
+    encoder_bytes = encoder_vram_bytes(AcceleratorVendor(config.encoder_vendor), metadata, fragment_encoder)
     return LtxRender(
         detector=video.job_detection_model,
         files=video.ltx_files,
