@@ -286,8 +286,7 @@ class Pipeline:
         self._cancel_event.set()
 
     def prepare(self, metadata) -> None:
-        """Check the video and set up its VR layout; every pass over it needs both."""
-        self.validate_metadata(metadata)
+        """Set up the video's VR layout; every pass over it needs it."""
         self.configure_vr(metadata)
 
     def configure_vr(self, metadata) -> None:
@@ -390,19 +389,6 @@ class Pipeline:
         except Exception:
             log.warning("Could not read the GPU memory in use", exc_info=True)
         log.info("RAM usage at end — %.1f MiB", psutil.Process(os.getpid()).memory_info().rss / (1024 ** 2))
-
-    def validate_metadata(self, metadata) -> None:
-        from av.video.reformatter import Colorspace as AvColorspace
-
-        if metadata.color_space not in (
-            AvColorspace.ITU709,
-            AvColorspace.ITU601,
-            AvColorspace.BT2020,
-        ):
-            raise UnsupportedVideoError(
-                f"Unsupported color space: {metadata.color_space!r} in {self.input_video.name}. "
-                "Only BT.709, BT.601, and BT.2020 non-constant-luminance are supported."
-            )
 
     def _resolve_frame_rate(self, metadata) -> FrameRateRetarget:
         frame_rate = self.config.frame_rate(metadata, keeps_source_rate=bool(self.segments))

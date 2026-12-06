@@ -17,7 +17,7 @@ import av
 import numpy as np
 import torch
 from av.codec.hwaccel import HWAccel
-from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
+from av.video.reformatter import ColorRange as AvColorRange
 
 from jasna.accelerator import (
     AcceleratorVendor,
@@ -43,7 +43,7 @@ from jasna.media.encoder_settings import (
     resolve_custom_encoder_settings,
 )
 from jasna.media.lut import CubeLut, GpuLutApplier
-from jasna.media.probe import PACING_MAX_FRAMES_OFF, UnsupportedVideoError, VideoMetadata
+from jasna.media.probe import PACING_MAX_FRAMES_OFF, UnsupportedVideoError, VideoMetadata, color_space_of
 from jasna.media.rgb_to_yuv import RgbToYuvConverter
 from jasna.media.source_streams import SourceStreamCopier
 from jasna.media.y4m import FRAME_MARKER, Y4mOutput, y4m_header
@@ -52,12 +52,7 @@ from jasna.settings_tag import settings_comment
 
 logger = logging.getLogger(__name__)
 
-# ITU-T H.273 matrix, primaries, and transfer-characteristic code points.
-_COLOR_TAGS = {
-    AvColorspace.ITU709: (1, 1, 1),
-    AvColorspace.ITU601: (6, 6, 6),
-    AvColorspace.BT2020: (9, 9, 14),  # bt2020nc, bt2020 primaries, bt2020-10 transfer
-}
+# ITU-T H.273 primaries and transfer-characteristic code points of tagged sources.
 _COLOR_PRIMARIES = {
     "bt709": 1,
     "bt470bg": 5,
@@ -71,14 +66,7 @@ _COLOR_TRANSFERS = {
     "smpte2084": 16,
     "arib-std-b67": 18,
 }
-_COLOR_VARIANTS = {
-    (AvColorspace.ITU709, AvColorRange.MPEG): "bt709_limited",
-    (AvColorspace.ITU709, AvColorRange.JPEG): "bt709_full",
-    (AvColorspace.ITU601, AvColorRange.MPEG): "bt601_limited",
-    (AvColorspace.ITU601, AvColorRange.JPEG): "bt601_full",
-    (AvColorspace.BT2020, AvColorRange.MPEG): "bt2020_limited",
-    (AvColorspace.BT2020, AvColorRange.JPEG): "bt2020_full",
-}
+_RANGE_NAMES = {AvColorRange.MPEG: "limited", AvColorRange.JPEG: "full"}
 
 _NVENC_PITCH_ALIGNMENT = 16
 ENCODE_BUFFER_SIZE = 8
@@ -512,13 +500,11 @@ class _ContainerSink:
             ctx.flags |= Flags.closed_gop
         if self.metadata.sample_aspect_ratio != 1:
             ctx.sample_aspect_ratio = self.metadata.sample_aspect_ratio
-        matrix, primaries, transfer = _COLOR_TAGS[self.metadata.color_space]
-        primaries = _COLOR_PRIMARIES.get(self.metadata.color_primaries.lower(), primaries)
-        transfer = _COLOR_TRANSFERS.get(self.metadata.color_transfer.lower(), transfer)
+        color_space = color_space_of(self.metadata.color_space)
         ctx.color_range = int(self.metadata.color_range)
-        ctx.colorspace = matrix
-        ctx.color_primaries = primaries
-        ctx.color_trc = transfer
+        ctx.colorspace = color_space.matrix
+        ctx.color_primaries = _COLOR_PRIMARIES.get(self.metadata.color_primaries.lower(), color_space.primaries)
+        ctx.color_trc = _COLOR_TRANSFERS.get(self.metadata.color_transfer.lower(), color_space.transfer)
         creation_time = output_creation_time(datetime.now(timezone.utc))
         out_v.metadata.update(reencoded_stream_tags(in_v.metadata, creation_time))
         out_v.disposition = in_v.disposition
@@ -653,9 +639,7 @@ class VideoEncoder:
                 encoder_vendor, codec, metadata, encoder_settings, smart_fragment=smart_fragment,
                 frame_generation=frame_generation,
             )
-        color_variant = _COLOR_VARIANTS.get((metadata.color_space, metadata.color_range))
-        if color_variant is None:
-            raise ValueError(f"Unsupported color space or color range: {metadata.color_space} {metadata.color_range}")
+        color_variant = f"{color_space_of(metadata.color_space).name}_{_RANGE_NAMES[metadata.color_range]}"
         pixel_format = "p010" if spec.ten_bit else "nv12"
         self.metadata = metadata
         self.spec = spec

@@ -13,6 +13,7 @@ from jasna.media.encoder_settings import (
     validate_encoder_settings,
 )
 from jasna.media.probe import (
+    UnsupportedVideoError,
     constant_frame_ticks,
     is_stream_10bit,
     get_video_meta_data,
@@ -227,7 +228,7 @@ def test_probe_reads_the_video_stream():
         (dict(color_space="smpte170m"), "color_space", AvColorspace.ITU601),
         (dict(color_range="jpeg"), "color_range", AvColorRange.JPEG),
         (dict(drop=("color_range",)), "color_range", AvColorRange.MPEG),
-        (dict(drop=("color_space",)), "color_space", AvColorspace.ITU709),
+        (dict(color_space="bt2020nc"), "color_space", AvColorspace.BT2020),
         (dict(sample_aspect_ratio="8:9"), "sample_aspect_ratio", Fraction(8, 9)),
         (dict(side_data_list=[{"side_data_type": "Stereo 3D", "type": "side by side"}]), "stereo_layout", "side by side"),
         (dict(side_data_list=[{"side_data_type": "Spherical Mapping", "projection": "equirectangular"}]),
@@ -238,6 +239,27 @@ def test_probe_reads_the_video_stream():
 )
 def test_probe_reads_color_and_spatial_metadata(stream, field, expected):
     assert getattr(_probe(**stream), field) == expected
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "expected"),
+    [
+        (1920, 1080, AvColorspace.ITU709),
+        (1280, 544, AvColorspace.ITU709),
+        (960, 720, AvColorspace.ITU709),
+        (720, 576, AvColorspace.ITU601),
+        (720, 480, AvColorspace.ITU601),
+    ],
+)
+@pytest.mark.parametrize("tag", [dict(drop=("color_space",)), dict(color_space="unknown"), dict(color_space="gbr")])
+def test_untagged_color_space_follows_the_picture_size(width, height, expected, tag):
+    assert _probe(width=width, height=height, **tag).color_space == expected
+
+
+@pytest.mark.parametrize("name", ["smpte240m", "bt2020c", "fcc", "ycgco"])
+def test_probe_refuses_an_unsupported_color_space(name):
+    with pytest.raises(UnsupportedVideoError, match="Only BT.709, BT.601, and BT.2020"):
+        _probe(color_space=name)
 
 
 def test_missing_frame_count_falls_back_to_counting():

@@ -304,9 +304,8 @@ def test_color_tags_and_frame_count(tmp_path):
         assert v.codec_context.name == "hevc"
         assert v.codec_tag == "hvc1"
         assert int(v.codec_context.color_range) == 1  # tv/mpeg
-        assert int(v.codec_context.colorspace) == 1  # bt709
-        assert int(v.codec_context.color_primaries) == 1
-        assert int(v.codec_context.color_trc) == 1
+        # The untagged source is SD, so it reads and is tagged as BT.601.
+        assert (int(v.codec_context.colorspace), int(v.codec_context.color_primaries), int(v.codec_context.color_trc)) == (6, 6, 6)
         n = sum(1 for _ in c.decode(v))
         assert n == 24
 
@@ -879,9 +878,8 @@ def test_codec_smoke_matrix(tmp_path, codec, suffix, require_codec):
         assert ctx.codec.canonical_name == name
         assert ctx.pix_fmt == pix_fmt
         assert int(ctx.color_range) == 1  # tv/mpeg
-        assert int(ctx.colorspace) == 1  # bt709
-        assert int(ctx.color_primaries) == 1
-        assert int(ctx.color_trc) == 1
+        # The untagged source is SD, so it reads and is tagged as BT.601.
+        assert (int(ctx.colorspace), int(ctx.color_primaries), int(ctx.color_trc)) == (6, 6, 6)
         assert ctx.profile == profile
 
         frames = [f for p in c.demux(v) for f in p.decode()]

@@ -5,6 +5,7 @@ import torch
 from av.video.reformatter import Colorspace as AvColorspace
 
 from jasna.media.cuda_kernel import Kernel, grid_size, has_precompiled_kernels
+from jasna.media.probe import color_space_of
 
 # YUV->RGB from standard luma coefficients (Kr, Kb):
 #   R = Y' + 2(1-Kr) * V'
@@ -104,15 +105,7 @@ class YuvToRgbConverter:
         self.height = height
         self.width = width
         self.is_10bit = is_10bit
-        color_names = {
-            AvColorspace.ITU601: "bt601",
-            AvColorspace.ITU709: "bt709",
-            AvColorspace.BT2020: "bt2020",
-        }
-        try:
-            name = color_names[color_space]
-        except KeyError as exc:
-            raise ValueError(f"Unsupported YUV color space: {color_space}") from exc
+        name = color_space_of(color_space).name
 
         self._cuda_kernel = None
         if has_precompiled_kernels(device):

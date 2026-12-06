@@ -12,7 +12,6 @@ import numpy as np
 import psutil
 import pytest
 import torch
-from av.video.reformatter import Colorspace as AvColorspace
 
 from factories import (
     FakeFrameGeneration, FakeLtxWorker, FixedDetectorSession, install_ltx_worker, make_pipeline, pass_context,
@@ -646,25 +645,6 @@ def test_ltx_loads_frame_generation_only_when_compose_opens_the_writer(tmp_path)
 
     assert isinstance(writer, FrameGenerationWriter)
     generation_cls.assert_called_once_with(torch.device("cpu"), 8, 8)
-
-
-@pytest.mark.parametrize(
-    ("color_space", "supported"),
-    [
-        (AvColorspace.ITU709, True),
-        (AvColorspace.ITU601, True),
-        (AvColorspace.BT2020, True),
-        (AvColorspace.SMPTE240M, False),
-    ],
-)
-def test_validate_metadata_accepts_only_supported_color_spaces(color_space, supported):
-    metadata = _fake_metadata()
-    metadata.color_space = color_space
-    if supported:
-        make_pipeline().validate_metadata(metadata)
-    else:
-        with pytest.raises(UnsupportedVideoError, match="Only BT.709, BT.601, and BT.2020"):
-            make_pipeline().validate_metadata(metadata)
 
 
 def test_run_rejects_a_video_too_small_for_the_amd_encoder_before_processing():

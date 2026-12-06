@@ -182,7 +182,6 @@ def test_saved_progress_wins_over_file_conflict(tmp_path, monkeypatch, file_conf
 
     monkeypatch.setattr(Pipeline, "_run_smart", restore)
     monkeypatch.setattr(Pipeline, "_run_ltx", restore)
-    monkeypatch.setattr(Pipeline, "validate_metadata", lambda *_a: None)
     monkeypatch.setattr(Pipeline, "configure_vr", lambda *_a: None)
 
     monkeypatch.setattr(

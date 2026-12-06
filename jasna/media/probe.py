@@ -41,6 +41,47 @@ class UnsupportedVideoError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class ColorSpace:
+    """A YUV matrix Jasna converts: the name its RGB kernels use, the ffprobe names it reads
+    from, and the H.273 matrix, primaries and transfer codes an output of it is tagged with."""
+    name: str
+    ffprobe_names: frozenset[str]
+    matrix: int
+    primaries: int
+    transfer: int
+
+
+# Keyed by PyAV ``Colorspace`` member name.
+COLOR_SPACES = {
+    "ITU709": ColorSpace("bt709", frozenset({"bt709"}), 1, 1, 1),
+    "ITU601": ColorSpace("bt601", frozenset({"bt601", "bt470bg", "smpte170m"}), 6, 6, 6),
+    # bt2020nc matrix, bt2020 primaries, bt2020-10 transfer
+    "BT2020": ColorSpace("bt2020", frozenset({"bt2020", "bt2020nc", "bt2020_ncl"}), 9, 9, 14),
+}
+# RGB-coded video ("gbr") is converted to YUV by Jasna, so it takes the untagged default.
+_UNTAGGED_MATRICES = frozenset({"", "unknown", "gbr"})
+
+
+def color_space_of(color_space: AvColorspace) -> ColorSpace:
+    return COLOR_SPACES[color_space.name]
+
+
+def probed_color_space_name(ffprobe_name: str, width: int, height: int) -> str:
+    """The ``COLOR_SPACES`` key of a stream's ffprobe matrix name. Untagged video follows the
+    players' convention: BT.709 from 1280 wide or above 576 lines (HD), BT.601 below."""
+    ffprobe_name = ffprobe_name.lower()
+    if ffprobe_name in _UNTAGGED_MATRICES:
+        return "ITU709" if width >= 1280 or height > 576 else "ITU601"
+    for key, color_space in COLOR_SPACES.items():
+        if ffprobe_name in color_space.ffprobe_names:
+            return key
+    raise UnsupportedVideoError(
+        f"Unsupported color space {ffprobe_name!r}. Only BT.709, BT.601, and BT.2020 "
+        "non-constant-luminance are supported."
+    )
+
+
 @dataclass
 class VideoMetadata:
     video_file: str
@@ -345,14 +386,10 @@ def get_video_meta_data(path: str) -> VideoMetadata:
         if range_name in {"pc", "jpeg", "full"}
         else AvColorRange.MPEG
     )
-    color_space_name = (json_video_stream.get("color_space") or "").lower()
-    if color_space_name in {"bt601", "bt470bg", "smpte170m"}:
-        color_space = AvColorspace.ITU601
-    elif color_space_name in {"bt2020", "bt2020nc", "bt2020_ncl"}:
-        color_space = AvColorspace.BT2020
-    else:
-        color_space = AvColorspace.ITU709
-
+    width, height = int(json_video_stream["width"]), int(json_video_stream["height"])
+    color_space = AvColorspace[
+        probed_color_space_name(json_video_stream.get("color_space") or "", width, height)
+    ]
 
     num_frames = int(json_video_stream.get('nb_frames', 0))
     if num_frames == 0:
@@ -366,8 +403,8 @@ def get_video_meta_data(path: str) -> VideoMetadata:
 
     metadata = VideoMetadata(
         video_file=path,
-        video_height=int(json_video_stream['height']),
-        video_width=int(json_video_stream['width']),
+        video_height=height,
+        video_width=width,
         video_fps=fps,
         average_fps=average_fps,
         video_fps_exact=fps_exact,

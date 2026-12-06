@@ -304,11 +304,6 @@ class TestSharpening:
         assert eight_bit._cas.peak == 255.0
 
 class TestColorHandling:
-    @pytest.mark.parametrize("codec", ["hevc", "h264", "av1"])
-    def test_unsupported_color_range_raises(self, tmp_path, codec):
-        with pytest.raises(ValueError, match="Unsupported color space or color range"):
-            _make_encoder(tmp_path, codec=codec, color_range=AvColorRange.UNSPECIFIED)
-
     @pytest.mark.parametrize(
         ("color_space", "color_range", "expected"),
         [
