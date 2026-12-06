@@ -1,0 +1,38 @@
+date,gpu,stage,decoder,variant,commit,budget_gib,value,unit,note
+2026-12-05,RTX 2080 Ti 11 GB,decode,full,fp32 sums (before),1ed86474,6.0,7.358,s/window,"512 window, tile 80x512x512, median of 6 alternating rounds; measured on 30d9eef9 with fp16 sums switched off"
+2026-12-05,RTX 2080 Ti 11 GB,decode,full,fp16 sums,30d9eef9,6.0,7.070,s/window,"512 window, tile 80x512x512, median of 6 alternating rounds"
+2026-12-05,RTX 2080 Ti 11 GB,decode,max,fp32 sums (before),1ed86474,6.0,2.431,s/window,"512 window, tile 72x512x512, median of 6 alternating rounds; measured on 30d9eef9 with fp16 sums switched off"
+2026-12-05,RTX 2080 Ti 11 GB,decode,max,fp16 sums,30d9eef9,6.0,2.306,s/window,"512 window, tile 72x512x512, median of 6 alternating rounds"
+2026-12-05,RTX 2080 Ti 11 GB,decode distance from fp32 decoder,full,fp32 sums (before),1ed86474,3.0,69.43,dB,mean of 8 real windows (min 68.55); measured on 30d9eef9 with fp16 sums switched off
+2026-12-05,RTX 2080 Ti 11 GB,decode distance from fp32 decoder,full,fp16 sums,30d9eef9,3.0,65.94,dB,mean of 8 real windows (min 64.90)
+2026-12-05,RTX 2080 Ti 11 GB,decode distance from fp32 decoder,max,fp32 sums (before),1ed86474,3.0,69.41,dB,mean of 8 real windows (min 68.53); measured on 30d9eef9 with fp16 sums switched off
+2026-12-05,RTX 2080 Ti 11 GB,decode distance from fp32 decoder,max,fp16 sums,30d9eef9,3.0,65.92,dB,mean of 8 real windows (min 64.98)
+2026-12-05,RTX 2080 Ti 11 GB,decode,full,per-tile attention copies (before),30d9eef9,6.0,7.131,s/window,"512 window, alternating rounds"
+2026-12-05,RTX 2080 Ti 11 GB,decode,full,one gather per attention call,dc80059f,6.0,5.577,s/window,"512 window, alternating rounds; output bit-identical; side-branch build with the same LTX VAE code"
+2026-12-05,RTX 2080 Ti 11 GB,decode,full,tile origins in the cached plan,fb82e894,6.0,5.59,s/window,512 window; output bit-identical; peak 3.36 GiB; plans 179 MiB; side-branch build with the same LTX VAE code
+2026-12-05,RTX 2080 Ti 11 GB,decode,full,8x4x4 query tiles,a7f53e10,6.0,5.22,s/window,512 window; peak 3.19 GiB; plan masks 15 MiB; side-branch build with the same LTX VAE code
+2026-12-05,RTX 2080 Ti 11 GB,decode,full,comfy-kitchen attention (not used),fb82e894,6.0,11.22,s/window,512 window; peak 4.08 GiB; comfy-kitchen na3d swapped in for the comparison
+2026-12-05,RTX 2080 Ti 11 GB,decode,max,per-tile attention copies (before),30d9eef9,6.0,2.306,s/window,"512 window, alternating rounds"
+2026-12-05,RTX 2080 Ti 11 GB,decode,max,one gather per attention call,dc80059f,6.0,1.666,s/window,512 window; output bit-identical; side-branch build with the same LTX VAE code
+2026-12-05,RTX 2080 Ti 11 GB,decode,max,tile origins in the cached plan,fb82e894,6.0,1.67,s/window,512 window; output bit-identical; peak 3.24 GiB; side-branch build with the same LTX VAE code
+2026-12-05,RTX 2080 Ti 11 GB,decode,max,8x4x4 query tiles,a7f53e10,6.0,1.50,s/window,512 window; peak 2.97 GiB; side-branch build with the same LTX VAE code
+2026-12-05,RTX 2080 Ti 11 GB,decode,max,comfy-kitchen attention (not used),fb82e894,6.0,3.69,s/window,512 window; comfy-kitchen na3d swapped in for the comparison
+2026-12-05,GTX 1660 Ti 6 GB,encode,-,fp16 with fp32 tail (before),30d9eef9,-,72.3,s/window,"512 window, 121 frames; activations 2.55 GiB"
+2026-12-05,GTX 1660 Ti 6 GB,encode,-,fp32 in 8-frame chunks,782d21d0,-,17.6,s/window,"512 window, 121 frames; activations 0.95 GiB; latents equal a whole-window fp32 encode; side-branch build with the same LTX VAE code"
+2026-12-05,GTX 1660 Ti 6 GB,decode,full,fp16 (before),30d9eef9,3.0,262.7,s/window,"512 window, tile 80x320x320"
+2026-12-05,GTX 1660 Ti 6 GB,decode,full,fp32 math on fp16 storage,f717235b,3.0,93.3,s/window,"512 window, tile 80x320x320; side-branch build with the same LTX VAE code"
+2026-12-05,GTX 1660 Ti 6 GB,decode distance from fp32 decoder,full,fp16 (before),30d9eef9,3.0,69.57,dB,mean of 5 real windows (min 68.55)
+2026-12-05,GTX 1660 Ti 6 GB,decode distance from fp32 decoder,full,fp32 math on fp16 storage,f717235b,3.0,69.58,dB,mean of 5 real windows (min 68.56); side-branch build with the same LTX VAE code
+2026-12-05,GTX 1660 Ti 6 GB,LTX pass of a CLI trial job,full,before,30d9eef9,4.0,403.5,s,"2 s 1080p trial clip, stand-in detector, transformer in-process; decode lowest free VRAM 2.29 GiB"
+2026-12-05,GTX 1660 Ti 6 GB,LTX pass of a CLI trial job,full,fp32 encoder chunks + fp32 decoder math,f717235b,4.0,200.8,s,"2 s 1080p trial clip, stand-in detector, transformer in-process; decode lowest free VRAM 1.07 GiB; side-branch build with the same LTX VAE code"
+2026-12-06,GTX 1660 SUPER 6 GB,decode,full,per-tile attention copies (before),f717235b,4.0,94.8,s/window,"512 window, tile 80x320x320 (same at 3 GiB), mean of 2 warm runs"
+2026-12-06,GTX 1660 SUPER 6 GB,decode,full,one gather + cached plans,fb82e894,4.0,89.33,s/window,output bit-identical; plans keep 271 MiB; side-branch build with the same LTX VAE code
+2026-12-06,GTX 1660 SUPER 6 GB,decode,full,8x4x4 query tiles,a7f53e10,4.0,80.83,s/window,median of 5; plans keep 31 MiB; 74.9-77.4 dB from the before output; side-branch build with the same LTX VAE code
+2026-12-06,GTX 1660 SUPER 6 GB,decode,full,4x4x4 query tiles in fp32,367c7924,4.0,77.97,s/window,median of 3; plans keep 11 MiB; measured as a7f53e10 with its tile set to 4x4x4
+2026-12-06,GTX 1660 SUPER 6 GB,decode,max,per-tile attention copies (before),f717235b,4.0,20.49,s/window,"512 window, tile 40x512x512, mean of 2 warm runs"
+2026-12-06,GTX 1660 SUPER 6 GB,decode,max,one gather + cached plans,fb82e894,4.0,19.22,s/window,output bit-identical; plans keep 388 MiB; side-branch build with the same LTX VAE code
+2026-12-06,GTX 1660 SUPER 6 GB,decode,max,8x4x4 query tiles,a7f53e10,4.0,17.09,s/window,median of 6; plans keep 35 MiB; 74.5-77.0 dB from the before output; side-branch build with the same LTX VAE code
+2026-12-06,GTX 1660 SUPER 6 GB,decode,max,4x4x4 query tiles in fp32,367c7924,4.0,16.68,s/window,median of 5; plans keep 12 MiB; measured as a7f53e10 with its tile set to 4x4x4
+2026-12-06,GTX 1660 SUPER 6 GB,decode,max,per-tile attention copies (before),f717235b,3.0,24.47,s/window,"512 window, tile 40x192x512, one warm run"
+2026-12-06,GTX 1660 SUPER 6 GB,decode,max,one gather + cached plans,fb82e894,3.0,21.76,s/window,one warm run; side-branch build with the same LTX VAE code
+2026-12-06,GTX 1660 SUPER 6 GB,decode,max,8x4x4 query tiles,a7f53e10,3.0,18.64,s/window,one warm run; side-branch build with the same LTX VAE code
