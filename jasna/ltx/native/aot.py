@@ -29,6 +29,14 @@ from jasna.ltx import kernels
 from jasna.ltx.kernel_policy import BlockDims, is_amd
 from jasna.media.triton_hip import compile_hip
 
+# Triton 3.9 made the descriptor type an argument of ``expand_signature``. NVIDIA's launcher passes "nvTmaDesc",
+# which is the token ``block.cpp`` expects for a tensor descriptor; earlier Triton versions take no such argument.
+_DESCRIPTOR_TYPE = ("nvTmaDesc",) if "descriptor_type" in inspect.signature(expand_signature).parameters else ()
+
+
+def _expand(signature: list[str], tensordesc: list[dict]) -> list[str]:
+    return expand_signature(signature, tensordesc, *_DESCRIPTOR_TYPE)
+
 
 @dataclass(frozen=True)
 class Variant:
@@ -181,10 +189,10 @@ def _compile(variant: Variant, architecture: tuple[int, int] | str, directory: P
     cubin = directory / (hashlib.sha256(variant.key.encode()).hexdigest()[:16] + ".cubin")
     cubin.write_bytes(compiled.asm["cubin"])
     tensordesc = [dict(meta) for meta in metadata.tensordesc_meta or ()]
-    args = expand_signature([signature[name] for name in runtime], tensordesc)
+    args = _expand([signature[name] for name in runtime], tensordesc)
     divisible, position = [], 0
     for name, kind in zip(runtime, variant.types):
-        width = len(expand_signature([kind], [tensordesc[position]] if kind.startswith("tensordesc") else []))
+        width = len(_expand([kind], [tensordesc[position]] if kind.startswith("tensordesc") else []))
         position += kind.startswith("tensordesc")
         divisible += [name in variant.divisible] + [False] * (width - 1)
     return _entry(variant, cubin.name, metadata, args, divisible, tensordesc)
