@@ -10,7 +10,7 @@ import customtkinter as ctk
 
 from jasna.gui import scaling
 from jasna.gui.components import AutoHidingScrollableFrame, ScrollableFrame, Tooltip
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.segment_editor_state import RangeOutOfBoundsError, SegmentEditorState
 from jasna.gui.theme import Colors, Fonts, Sizing
 from jasna.segments import SegmentRange, format_timestamp, parse_timestamp

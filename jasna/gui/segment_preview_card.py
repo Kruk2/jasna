@@ -10,7 +10,7 @@ from PIL import Image
 
 from jasna.gui.components import Tooltip
 from jasna.gui.icons import CompactSwitch
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.preview_canvas import PREVIEW_ZOOM_MAX, PREVIEW_ZOOM_STEP, PreviewCanvas
 from jasna.gui.settings_sections.widgets import ValueOptionMenu
 from jasna.gui.theme import Colors, Fonts, Sizing

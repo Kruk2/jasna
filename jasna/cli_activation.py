@@ -39,7 +39,7 @@ def _saved_activation_exists(parser: argparse.ArgumentParser) -> bool:
 
 def _print_activation_status(parser: argparse.ArgumentParser) -> None:
     from jasna.license_status import license_status_key, read_license_info
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     try:
         licensed, mode = read_license_info()

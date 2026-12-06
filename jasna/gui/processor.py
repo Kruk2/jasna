@@ -14,7 +14,7 @@ from jasna.license_api import LicenseCheckStopped
 from jasna.gui.job_history import add_to_history, entry_from_job
 from jasna.gui.job_log import JobLog, job_log_path
 from jasna.gui.job_queue import JobQueue
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, JobItem, JobProcessingSnapshot, JobStatus, AppSettings, job_settings
 from jasna.gui.video_session import (
     GUI_DEVICE,

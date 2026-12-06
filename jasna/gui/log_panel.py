@@ -6,7 +6,7 @@ import customtkinter as ctk
 from datetime import datetime
 from pathlib import Path
 from jasna.gui.theme import Colors, Fonts, Sizing
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.log_export import export_log_entries_txt, log_timestamp
 from jasna.gui.log_filter import should_include_log_entry
 from jasna.gui.settings_sections.widgets import option_menu

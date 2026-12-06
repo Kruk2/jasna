@@ -10,7 +10,7 @@ import customtkinter as ctk
 
 from jasna.gui.components import Tooltip
 from jasna.gui.icons import NativeIconButton
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.ltx_models import reason_text
 from jasna.gui.segment_editor_state import SegmentEditorState
 from jasna.gui.segment_seed_panel import SeedPanel

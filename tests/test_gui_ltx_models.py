@@ -9,7 +9,7 @@ import pytest
 from factories import CallsAtOnce, ltx_models, write_sparse_file
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui import ltx_models as ltx_models_module
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.ltx_models import (
     LtxModels,
     card_unavailable_reason,

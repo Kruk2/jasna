@@ -9,7 +9,7 @@ from jasna.gui.font_backend import (
     font_backend_problem,
     font_backend_status_json,
 )
-from jasna.gui.locales import TRANSLATIONS
+from jasna.locales import TRANSLATIONS
 from jasna.gui.theme import Fonts, apply_ui_fonts, font_families_for_platform
 
 

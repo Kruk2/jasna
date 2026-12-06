@@ -11,7 +11,7 @@ from PIL import Image
 from jasna.gui import video_session
 from jasna.gui.image_restore_worker import interactive_output_path
 from jasna.gui.interactive_image_restore import InteractiveImageRestoreDialog, _dialog_geometry_for_image
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings
 
 

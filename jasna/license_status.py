@@ -71,7 +71,7 @@ def device_use_text(use) -> str:
     """The devices in use and, when the service lists them, one line per slot with this PC marked."""
     from datetime import datetime
 
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     lines = [t("license_devices_count", used=use.used, limit=use.limit, offline=use.offline, online=use.online)]
     for slot in use.slots:

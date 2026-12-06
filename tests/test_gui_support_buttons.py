@@ -11,7 +11,7 @@ from jasna.gui.components import (
     XianyuQrDialog,
     _SupportButton,
 )
-from jasna.gui.locales import TRANSLATIONS
+from jasna.locales import TRANSLATIONS
 
 
 def test_xianyu_button_shows_the_qr_code(tk_root):
@@ -22,7 +22,7 @@ def test_xianyu_button_shows_the_qr_code(tk_root):
 
 
 def test_the_unofficial_copy_note_sits_above_the_same_qr_code(tk_root):
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     def texts(dialog):
         return [child.cget("text") for child in dialog.winfo_children()[0].winfo_children()]

@@ -10,7 +10,7 @@ import customtkinter as ctk
 from jasna import system_requirements
 from jasna.gui import scaling
 from jasna.gui.theme import Colors, Fonts, Sizing
-from jasna.gui.locales import get_locale, t
+from jasna.locales import get_locale, t
 from jasna.gui.components import KofiButton, UnifansButton, XianyuButton, grab_modal, shows_xianyu_seller
 from jasna.gui.system_checks import evaluate_check_results, is_warning_only, start_system_checks, system_check_keys
 

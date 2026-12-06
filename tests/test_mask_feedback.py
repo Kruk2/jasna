@@ -221,7 +221,7 @@ def test_dialog_hide_shapes_toggle(tk_root):
     dialog._toggle_shapes()
     assert dialog._shapes_hidden
     assert len(dialog._canvas.find_all()) < visible_items
-    from jasna.gui.locales import t
+    from jasna.locales import t
     assert dialog._hide_btn.cget("text") == t("mask_editor_show_shapes")
     assert dialog._submit_btn.cget("state") == "normal"
 

@@ -20,7 +20,7 @@ from jasna.gui import (
     segment_scan_panel,
     segment_seed_panel,
 )
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.ltx_models import ltx_model_name, ltx_model_tooltip
 from jasna.gui.ltx_seed_preview import LtxSeedPreviewWorker, SeedFrame, SeedProgress, SeedReady
 from jasna.gui.models import AppSettings, JobItem

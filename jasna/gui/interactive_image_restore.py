@@ -8,7 +8,7 @@ from PIL import Image
 
 from jasna.gui.components import grab_modal
 from jasna.gui import scaling
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings
 from jasna.gui.image_restore_worker import ImageRestoreWorker, save_restored_image
 from jasna.gui.queues import MainThreadCalls

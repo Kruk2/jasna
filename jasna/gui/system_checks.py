@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable
 
 from jasna import os_utils, system_requirements
 from jasna.accelerator import AcceleratorVendor
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.video_session import GUI_DEVICE
 from jasna.gui.workers import run_in_background
 

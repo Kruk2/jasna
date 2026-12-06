@@ -123,7 +123,7 @@ def test_public_activation_dialog_stays_disabled(public_checkout, tmp_path):
     result = run_public(public_checkout, tmp_path, """
 import customtkinter as ctk
 from jasna.gui.license_dialog import LicenseDialog
-from jasna.gui.locales import t
+from jasna.locales import t
 root = ctk.CTk()
 root.update()
 dialog = LicenseDialog(root, on_activated=lambda: None)

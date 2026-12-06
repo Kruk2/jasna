@@ -230,7 +230,7 @@ def build_image_session(
     import torch
 
     from jasna.engine_paths import SD15_DIR
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.mosaic.detection_registry import default_detection_batch_size, resolve_detection_model
     from jasna.restorer.sd15_download import bundle_present
     from jasna.session_factory import build_image_session as build_session

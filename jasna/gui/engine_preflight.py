@@ -32,7 +32,7 @@ class EnginePreflightResult:
 
 def first_run_warning(missing_keys: Sequence[str]) -> str:
     """The note shown before a run that first has to build the engines named by ``missing_keys``."""
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     missing_lines = "\n".join(f"- {t(f'engine_name_{key}')}" for key in missing_keys)
     return f"{t('engine_first_run_body')}\n\n{t('engine_first_run_missing')}\n{missing_lines}"

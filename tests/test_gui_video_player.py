@@ -14,7 +14,7 @@ from factories import pick, tk_event, video_metadata
 from jasna.gui import raw_player
 from jasna.gui import video_player as video_player_module
 from jasna.gui import windows_playback
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings, JobItem
 from jasna.gui.raw_player import PlayerFrame
 from jasna.gui.player_settings_card import available_player_secondary_restorations

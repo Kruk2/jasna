@@ -212,7 +212,7 @@ def test_saved_progress_wins_over_file_conflict(tmp_path, monkeypatch, file_conf
 
 def test_control_bar_shows_pause_for_ltx_and_uses_pause_confirmation(tk_root, monkeypatch):
     from jasna.gui.control_bar import ControlBar
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     asked: list[tuple[str, str]] = []
     stopped: list[bool] = []
@@ -296,7 +296,7 @@ def test_only_a_finished_queue_is_reported_as_completed(jasna_app, tmp_path, que
 
 @pytest.mark.parametrize("ending", [JobStatus.SKIPPED, JobStatus.ERROR])
 def test_a_queue_ending_with_a_job_without_output_is_not_reported_as_done(jasna_app, tmp_path, ending):
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     [job] = _queued_jobs(jasna_app, tmp_path, "clip.mov")
     _run_job_in_app(jasna_app, job, ending)
@@ -334,7 +334,7 @@ def test_changing_the_queue_keeps_the_running_jobs_progress(jasna_app, tmp_path)
 
 
 def test_a_failed_license_check_fails_that_job_and_stops_the_queue(tmp_path, fake_job_pipelines, caplog):
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.license_api import LicenseCheckStopped
 
     class ConnectionLost(LicenseCheckStopped):

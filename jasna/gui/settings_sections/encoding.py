@@ -7,7 +7,7 @@ from typing import get_args
 from jasna.accelerator import AcceleratorVendor, vendor_for_device
 from jasna.gui.components import Tooltip
 from jasna.gui.icons import CompactSwitch
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.settings_sections.widgets import (
     SLIDER_WIDTH,
     Row,

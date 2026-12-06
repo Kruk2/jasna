@@ -7,7 +7,7 @@ import customtkinter as ctk
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.gpu_support import offered_decode_backends
 from jasna.gui.icons import CompactSwitch
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.settings_sections.widgets import (
     SLIDER_WIDTH,
     Row,

@@ -11,7 +11,7 @@ import customtkinter as ctk
 from PIL import Image
 
 from jasna.gui.components import Tooltip, format_duration
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.ltx_models import reason_text
 from jasna.gui.ltx_seed_preview import LtxSeedPreviewWorker, SeedFailed, SeedFrame, SeedProgress, SeedReady
 from jasna.gui.models import AppSettings

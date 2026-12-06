@@ -77,7 +77,7 @@ def _logged_warnings(app) -> list[str]:
 @pytest.mark.parametrize("all_passed", [False, True])
 def test_continuing_with_warnings_does_not_record_a_pass(jasna_app, rerun, all_passed):
     from jasna import __version__
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     previous = jasna_app._preset_manager.get_system_check_passed_version()
     jasna_app._on_system_check_complete(True, all_passed, quit_when_blocked=not rerun)
@@ -92,7 +92,7 @@ def test_startup_warns_only_when_windhawk_is_loaded(jasna_app, monkeypatch, load
     from tkinter import messagebox
 
     from jasna import os_utils
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     monkeypatch.setattr(os_utils, "windows_module_loaded", lambda name: loaded and name == "windhawk.dll")
     shown = []
@@ -108,7 +108,7 @@ def test_startup_warns_only_when_windhawk_is_loaded(jasna_app, monkeypatch, load
 @pytest.mark.parametrize("hard_disk", [True, False])
 def test_startup_warns_when_installed_on_a_hard_disk(jasna_app, monkeypatch, hard_disk):
     from jasna import system_requirements
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     monkeypatch.setattr(system_requirements, "install_on_hard_disk", lambda: hard_disk)
 
@@ -122,7 +122,7 @@ def test_startup_warns_when_an_older_version_left_dlls_in_the_folder(jasna_app, 
     from tkinter import messagebox
 
     from jasna import system_requirements
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     monkeypatch.setattr(system_requirements, "leftover_install_dll", lambda: leftover)
     shown = []
@@ -214,7 +214,7 @@ def wizard_factory(tk_root, monkeypatch):
 
 @pytest.mark.parametrize("driver_ok,can_continue", [(None, True), (False, False)])
 def test_wizard_distinguishes_an_unverified_driver_from_an_old_one(wizard_factory, driver_ok, can_continue):
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.gui.theme import Colors
 
     def checks(results):
@@ -269,7 +269,7 @@ def test_wizard_close_button_releases_the_user(wizard_factory) -> None:
 
 def test_wizard_stops_waiting_on_a_wedged_check_thread(wizard_factory, monkeypatch) -> None:
     from jasna.gui import wizard as wizard_module
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     monkeypatch.setattr(wizard_module, "_CHECKS_TIMEOUT_SECONDS", 0.0)
     release = threading.Event()
@@ -294,7 +294,7 @@ def test_wizard_stops_waiting_on_a_wedged_check_thread(wizard_factory, monkeypat
     (None, OSError("unreadable"), "license_chip_inactive"),
 ])
 def test_license_chip_names_how_jasna_checks_the_license(jasna_app, info, error, key):
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     jasna_app._header_bar._license_chip_ready(info, error)
     assert jasna_app._header_bar._license_chip.cget("text") == t(key)
@@ -355,7 +355,7 @@ def test_a_job_refused_for_an_unofficial_activation_shows_the_note(jasna_app, sh
 
 
 def test_a_failed_license_check_tells_the_user_why(jasna_app, shown_errors):
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.gui.models import JobStatus
     from jasna.gui.processor import ProgressUpdate
 

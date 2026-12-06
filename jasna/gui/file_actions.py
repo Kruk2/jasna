@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from tkinter import messagebox
 
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.os_utils import host_program_environment
 
 logger = logging.getLogger(__name__)

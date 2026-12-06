@@ -20,7 +20,7 @@ from jasna.gui.job_history import (
     get_history_path,
     load_history,
 )
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings, JobItem, JobStatus
 from jasna.gui.processor import ProgressUpdate
 from jasna.gui.saved_queue import job_to_dict

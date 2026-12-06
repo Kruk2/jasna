@@ -8,7 +8,7 @@ from tkinter import filedialog
 
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.components import Tooltip
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.settings_sections.widgets import (
     Row,
     add_info_icon,

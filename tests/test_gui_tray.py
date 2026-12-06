@@ -5,7 +5,7 @@ import pytest
 from jasna.gui import tray
 from jasna.gpu_choice import limit_cuda_to_chosen_gpu
 from jasna.gui.components import OptionsDialog, gpu_labels
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna import nvidia_gpus
 from jasna.nvidia_gpus import NvidiaGpu
 from jasna.user_settings import read_settings, update_settings

@@ -5,7 +5,7 @@ from typing import Callable
 
 import customtkinter as ctk
 
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import DEFAULT_OUTPUT_PATTERN
 from jasna.gui.settings_sections.widgets import add_info_icon, folder_button
 from jasna.gui.theme import Colors, Fonts, Sizing

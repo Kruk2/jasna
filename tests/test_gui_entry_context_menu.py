@@ -6,7 +6,7 @@ from __future__ import annotations
 import customtkinter as ctk
 
 from jasna.gui.components import attach_entry_context_menu
-from jasna.gui.locales import t
+from jasna.locales import t
 
 
 def test_menu_has_clipboard_actions(tk_root):

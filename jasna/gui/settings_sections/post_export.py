@@ -2,7 +2,7 @@
 
 import customtkinter as ctk
 
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.settings_sections.widgets import (
     Row,
     add_setting_label,

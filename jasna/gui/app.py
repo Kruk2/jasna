@@ -44,7 +44,7 @@ from jasna.gui.job_queue import queue_position
 from jasna.gui.models import AppSettings, JobItem, JobStatus, PresetManager, job_settings
 from jasna.gui.start_flow import StartBlock, StartBlocked, jobs_by_preset, read_ltx_license, start_blocker
 from jasna.gui.validation import any_job_uses_ltx, job_is_resumable
-from jasna.gui.locales import get_locale, t
+from jasna.locales import get_locale, t
 from jasna.media.media_files import IMAGE_EXTENSIONS, file_dialog_patterns
 from jasna.gui.font_backend import (
     GuiFontBackendError,

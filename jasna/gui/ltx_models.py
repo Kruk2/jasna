@@ -8,7 +8,7 @@ from jasna import system_requirements
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.download_worker import start_download
 from jasna.license_status import read_license_info
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings
 from jasna.gui.queues import MainThreadCalls
 from jasna import downloads

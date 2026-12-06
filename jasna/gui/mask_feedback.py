@@ -24,7 +24,7 @@ from PIL import Image
 
 from jasna.gui.components import grab_modal
 from jasna.gui import scaling
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.preview_canvas import PREVIEW_ZOOM_STEP, PreviewCanvas, Transform, canvas_to_image, image_to_canvas
 from jasna.gui.theme import Colors, Fonts
 

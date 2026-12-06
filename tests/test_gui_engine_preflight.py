@@ -9,7 +9,7 @@ import pytest
 
 from factories import write_dated_source
 from jasna.gui import engine_preflight
-from jasna.gui.locales import TRANSLATIONS
+from jasna.locales import TRANSLATIONS
 from jasna.gui.models import AppSettings, JobItem
 from jasna.mosaic.detection_registry import detection_model_weights_path
 from jasna.segments import SegmentRange, SegmentRestoration
@@ -204,7 +204,7 @@ def test_preflight_needs_the_upscaler_engines_for_each_video_size(tmp_path, mode
 @pytest.mark.parametrize("language", sorted(TRANSLATIONS))
 def test_first_run_warning_names_every_missing_engine_in_the_ui_language(gui_language, language) -> None:
     from jasna.gui.engine_preflight import first_run_warning
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     gui_language(language)
 

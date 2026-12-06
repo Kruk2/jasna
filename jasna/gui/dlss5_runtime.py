@@ -4,7 +4,7 @@ box and runs the download on a worker thread, reporting back on the main thread.
 from collections.abc import Callable
 
 from jasna.gui.download_worker import start_download
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.queues import MainThreadCalls
 
 

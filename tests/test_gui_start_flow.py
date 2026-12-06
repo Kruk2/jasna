@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings, JobItem
 from jasna.gui.start_flow import LtxLicense, StartBlock, StartBlocked, start_blocker
 

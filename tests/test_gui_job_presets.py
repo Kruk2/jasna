@@ -13,7 +13,7 @@ from jasna.gui import engine_preflight, preset_bar
 from jasna.gui.engine_preflight import EnginePreflightResult
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.job_list_item import shorten_to_width
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings, JobItem, JobStatus, job_settings
 from jasna.gui.queue_panel import QueuePanel
 from jasna.gui.saved_queue import load_queue

@@ -3,7 +3,7 @@
 import customtkinter as ctk
 
 from jasna.gui.icons import CompactSwitch
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.queues import MainThreadCalls
 from jasna.gui.download_worker import start_download
 from jasna.gui.settings_sections.widgets import (

@@ -20,7 +20,7 @@ from jasna.gui.components import (
 )
 from jasna.gui.icons import create_icon
 from jasna.gui.license_dialog import LicenseDialog
-from jasna.gui.locales import LANGUAGE_NAMES, get_locale, t
+from jasna.locales import LANGUAGE_NAMES, get_locale, t
 from jasna.gui.queues import MainThreadCalls
 from jasna.gui.settings_sections.widgets import ValueOptionMenu
 from jasna.gui.theme import Colors, Fonts, Sizing

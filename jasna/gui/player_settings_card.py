@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import customtkinter as ctk
 
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings
 from jasna.gui.settings_sections.widgets import option_menu, set_widgets_enabled
 from jasna.gui.theme import Colors, Sizing

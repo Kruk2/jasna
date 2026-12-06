@@ -6,7 +6,7 @@ from tkinter import messagebox
 import customtkinter as ctk
 from jasna.gui.theme import Colors, Fonts, Sizing
 from jasna.gui.components import Tooltip, format_duration
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.system_stats import SystemStats
 from jasna.progressbar import StageProgress
 

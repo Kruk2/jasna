@@ -8,7 +8,7 @@ import customtkinter as ctk
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.components import Tooltip
 from jasna.gui.icons import CompactSwitch, NativeIconButton
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.ltx_models import (
     LtxModels,
     card_unavailable_reason,

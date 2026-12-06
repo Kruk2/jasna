@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings
 from jasna.gui.validation import validate_gui_start
 

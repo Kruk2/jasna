@@ -9,7 +9,7 @@ from jasna import session_config as sc
 from jasna import system_requirements
 from jasna.accelerator import AcceleratorVendor
 from jasna.cli_help import CLI_HELP
-from jasna.gui.locales import TRANSLATIONS
+from jasna.locales import TRANSLATIONS
 from jasna.image_restore import SD15_MAX_STRENGTH
 from jasna.ltx.super_res import SUPER_RES_SCALE
 from jasna.ltx.tracks import MAX_GAP as LTX_MAX_GAP
@@ -165,7 +165,7 @@ def test_large_canvas_cli_help_quotes_the_vram_limit_of_the_768_px_canvas() -> N
 def test_first_run_language_follows_system_locale(monkeypatch, tmp_path) -> None:
     import locale
 
-    import jasna.gui.locales as locales
+    import jasna.locales as locales
     from jasna import user_settings
 
     monkeypatch.setattr(user_settings, "get_settings_path", lambda: tmp_path / "missing.json")

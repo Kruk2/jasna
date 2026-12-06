@@ -6,7 +6,7 @@ import pytest
 
 from jasna import license_status, update_check, updater
 from jasna.gui.components import CloseWhileProcessingDialog, OptionsDialog
-from jasna.gui.locales import TRANSLATIONS, t
+from jasna.locales import TRANSLATIONS, t
 from jasna.gui.update_dialog import UpdateDialog, update_offer
 from jasna.gui.tray import TraySupport
 from jasna.updater import UpdateError

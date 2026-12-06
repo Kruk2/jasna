@@ -19,7 +19,7 @@ from jasna.gui.output_location_bar import OutputLocationBar
 from jasna.gui.icons import create_icon
 from jasna.gui.file_actions import open_containing_folder
 from jasna.gui.file_actions import open_file
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.progressbar import StageProgress
 
 from jasna.media.media_files import (

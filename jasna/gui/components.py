@@ -12,7 +12,7 @@ from jasna.gui.icons import CompactSwitch
 from jasna.user_settings import read_settings, update_settings
 from jasna.gpu_choice import AUTOMATIC_GPU, GPU_SETTING
 from jasna.gui.theme import Colors, Fonts, Sizing
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna import update_check
 
 KOFI_URL = "https://ko-fi.com/kruk2"

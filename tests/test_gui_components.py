@@ -10,7 +10,7 @@ from jasna.gui import components, job_list_item
 from jasna.gui.components import StatusPill, grab_modal
 from jasna.gui.job_list_item import JobListItem
 from jasna.gui.control_bar import ControlBar, status_text
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.progressbar import StageProgress
 
 

@@ -66,7 +66,7 @@ ACTIVATION_MESSAGES = [
 def test_cli_license_code_activates_says_why_it_works_online_and_exits_before_gpu_setup(monkeypatch, lease_api, capsys,
                                                                                         online_reason, messages):
     from jasna import main
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.protection import lease
 
     monkeypatch.setattr(sys, "platform", "linux")
@@ -232,7 +232,7 @@ def controlled_activation_workers(monkeypatch):
 
 def test_dialog_locks_input_while_activating(tk_root, controlled_activation_workers):
     from jasna.gui.license_dialog import LicenseDialog
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.protection.activation import ActivationServiceError
 
     pending = controlled_activation_workers
@@ -284,7 +284,7 @@ def test_dialog_ignores_worker_result_after_close(tk_root, controlled_activation
 def test_lease_dialog_activates_with_the_license_code_only(tk_root, lease_api, settle_activation, monkeypatch, online_reason,
                                                            messages):
     from jasna.gui.license_dialog import LicenseDialog
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.protection import lease
 
     lease_api.return_value = lease.Activated(["ltx-2.5-v2"], online_reason)
@@ -342,7 +342,7 @@ def test_cli_license_code_environment_variable_activates_only_a_pc_without_activ
 
 def test_lease_dialog_activates_online_when_chosen_and_explains_an_offline_pc(tk_root, lease_api, settle_activation):
     from jasna.gui.license_dialog import LicenseDialog
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.protection import lease
 
     lease_api.side_effect = lease.LeaseError("already_offline")
@@ -361,7 +361,7 @@ def test_lease_dialog_activates_online_when_chosen_and_explains_an_offline_pc(tk
                                                 ("license_not_found", "license_service_license_not_found")])
 def test_lease_dialog_explains_a_failed_activation(tk_root, lease_api, settle_activation, code, message):
     from jasna.gui.license_dialog import LicenseDialog
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.protection.activation import ActivationServiceError
 
     lease_api.side_effect = ActivationServiceError(code)
@@ -378,7 +378,7 @@ def test_lease_dialog_names_the_saved_activation_when_reopened(tk_root, saved_ac
                                                                 grant, token, mode, message):
     from jasna import license_status
     from jasna.gui.license_dialog import LicenseDialog
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     saved_activation(grant=grant, token=token)
     assert license_status.read_license_info() == (True, mode)
@@ -394,7 +394,7 @@ def test_device_list_marks_this_pc_and_says_where_to_report_an_activation_error(
     from datetime import datetime
 
     from jasna import license_status
-    from jasna.gui import locales
+    from jasna import locales
     from jasna.protection import lease
 
     since = int(datetime(2026, 11, 5, 12).timestamp() * 1000)
@@ -414,7 +414,7 @@ def test_device_list_marks_this_pc_and_says_where_to_report_an_activation_error(
 
 def test_device_count_failure_keeps_the_activation_status(tk_root, saved_activation, settle_activation):
     from jasna.gui.license_dialog import LicenseDialog
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.protection.activation import ActivationServiceError
 
     saved_activation(token={"token": "t", "models": []}, devices=ActivationServiceError("network_error"))
@@ -427,7 +427,7 @@ def test_device_count_failure_keeps_the_activation_status(tk_root, saved_activat
 
 def test_device_count_waits_on_screen_and_a_new_activation_hides_it(tk_root, controlled_activation_workers):
     from jasna.gui.license_dialog import LicenseDialog
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.protection import lease
 
     pending = controlled_activation_workers
@@ -453,7 +453,7 @@ def test_device_count_waits_on_screen_and_a_new_activation_hides_it(tk_root, con
 def test_cli_activation_status_shows_devices_in_use_and_exits_before_gpu_setup(monkeypatch, saved_activation, capsys,
                                                                               grant, token, mode, status):
     from jasna import main
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     saved_activation(grant=grant, token=token)
     monkeypatch.setattr(sys, "argv", ["jasna", "--activation-status"])
@@ -466,7 +466,7 @@ def test_cli_activation_status_shows_devices_in_use_and_exits_before_gpu_setup(m
 
 
 def test_cli_activation_status_without_activation_fails(monkeypatch, lease_api, capsys):
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.main import main
 
     monkeypatch.setattr(sys, "argv", ["jasna", "--activation-status"])
@@ -477,7 +477,7 @@ def test_cli_activation_status_without_activation_fails(monkeypatch, lease_api, 
 
 
 def test_cli_activation_status_reports_an_unreachable_service_and_succeeds(monkeypatch, saved_activation, capsys):
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.main import main
     from jasna.protection.activation import ActivationServiceError
 
@@ -497,7 +497,7 @@ def test_cli_activation_status_reports_an_unreachable_service_and_succeeds(monke
 def test_cli_activation_status_after_a_new_activation_says_activated_once(monkeypatch, lease_api, saved_activation,
                                                                           capsys, online_reason, grant, token):
     from jasna import main
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.protection import lease
 
     monkeypatch.setattr(sys, "platform", "linux")
@@ -555,7 +555,7 @@ def test_cli_windows_warns_about_the_permission_prompt_only_for_offline_activati
 def test_windows_dialog_warns_about_the_permission_prompt_only_for_offline_activation(
         tk_root, controlled_activation_workers, monkeypatch, mode, status_key):
     from jasna.gui.license_dialog import LicenseDialog
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     pending = controlled_activation_workers
     dialog = LicenseDialog(tk_root, on_activated=lambda: None)

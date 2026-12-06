@@ -10,7 +10,7 @@ import customtkinter as ctk
 from jasna import update_check
 from jasna.gui import scaling, update_worker
 from jasna.gui.components import _Dialog, grab_modal
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.queues import MainThreadCalls
 from jasna.gui.theme import Colors, Fonts
 

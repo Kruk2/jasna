@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings
 from jasna.gui.queues import queued_now
 from jasna.gui.restoration_preview import (

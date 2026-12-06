@@ -8,7 +8,7 @@ from jasna.gui import scaling
 from jasna.gui.components import ConfirmDialog, ScrollableFrame, _Dialog, format_duration, grab_modal
 from jasna.gui.file_actions import open_containing_folder, open_file
 from jasna.gui.job_history import HistoryEntry, format_period
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import JobStatus
 from jasna.gui.theme import Colors, Fonts, Sizing
 

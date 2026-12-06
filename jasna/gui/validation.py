@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from jasna.gui.models import AppSettings, JobItem
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.video_session import SETTINGS_LEFT_OUT, job_option_problems, settings_left_out
 from jasna.media.media_files import is_image
 from jasna.os_utils import tvai_setup_problems

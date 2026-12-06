@@ -8,7 +8,7 @@ import customtkinter as ctk
 
 from jasna.gui.components import ConfirmDialog, PresetDialog, Tooltip
 from jasna.gui.icons import NativeIconButton
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings, PresetManager
 from jasna.gui.theme import Colors, Fonts, Sizing
 

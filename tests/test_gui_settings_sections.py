@@ -534,7 +534,7 @@ def test_amd_secondary_choices_and_busy_state(panel_factory, monkeypatch, tmp_pa
 
 
 def test_amd_offers_only_the_decoders_it_can_use_and_drops_vali(panel_factory) -> None:
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     panel = panel_factory()
     _apply(panel, replace(AppSettings(), decode_backend="vali"))
@@ -578,7 +578,7 @@ def test_gpu_support_disables_ltx_and_shows_fast_mode_on_blackwell(panel_factory
 
 @pytest.mark.parametrize("downloadable", [True, False])
 def test_amd_without_source_models_offers_downloads_or_a_locked_trial(panel_factory, monkeypatch, downloadable) -> None:
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     monkeypatch.setattr(ltx_models_module, "protection_available", lambda: downloadable)
     panel = panel_factory(False)
@@ -735,7 +735,7 @@ def test_simple_view_shows_restored_areas_with_the_tvai_path(panel_factory) -> N
 
 
 def _offered_tabs(panel) -> list[str]:
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     labels = list(panel._tab_bar.cget("values"))
     return [tab for tab in ("model", "detection", "upscale", "output", "images") if t(f"tab_{tab}") in labels]
@@ -809,7 +809,7 @@ def test_simple_view_offers_three_ltx_models_and_keeps_another_chosen_one(panel_
     [("advanced", ["none", "shutdown"]), ("expert", ["none", "shutdown", "command"])],
 )
 def test_running_a_command_after_the_queue_is_an_expert_choice(panel_factory, view, offered) -> None:
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     panel = panel_factory()
     panel.set_view(view)
@@ -899,7 +899,7 @@ _USER_CHANGES = {
 
 @pytest.mark.parametrize("change", _USER_CHANGES)
 def test_every_setting_the_user_changes_marks_the_preset_modified(panel_factory, change) -> None:
-    from jasna.gui.locales import t
+    from jasna.locales import t
 
     panel = panel_factory()
 

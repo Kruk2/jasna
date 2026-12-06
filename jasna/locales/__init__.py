@@ -1,10 +1,10 @@
-"""Localization system for Jasna GUI."""
+"""Localization: the language choice and the translated texts of the GUI and CLI."""
 
-from jasna.gui.locales.en import EN
-from jasna.gui.locales.zh import ZH
-from jasna.gui.locales.ja import JA
-from jasna.gui.locales.ko import KO
-from jasna.gui.locales.th import TH
+from jasna.locales.en import EN
+from jasna.locales.zh import ZH
+from jasna.locales.ja import JA
+from jasna.locales.ko import KO
+from jasna.locales.th import TH
 from jasna.user_settings import update_settings, user_language
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from jasna.gui import system_checks, wizard
-from jasna.gui.locales import t
+from jasna.locales import t
 from factories import label_texts
 
 

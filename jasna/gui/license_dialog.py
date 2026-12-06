@@ -8,7 +8,7 @@ from jasna.gui import activation_worker
 from jasna.gui.components import XianyuButton, _Dialog, attach_entry_context_menu, grab_modal, shows_xianyu_seller
 from jasna.gui.queues import MainThreadCalls
 from jasna.gui.theme import Colors, Fonts
-from jasna.gui.locales import get_locale, t
+from jasna.locales import get_locale, t
 from jasna.license_api import protection_available
 from jasna import license_status
 

@@ -14,7 +14,7 @@ from PIL import Image
 
 from jasna.gui.components import Tooltip
 from jasna.gui.icons import CompactSwitch
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.models import AppSettings
 from jasna.gui.queues import queued_now
 from jasna.gui.mosaic_scan import (

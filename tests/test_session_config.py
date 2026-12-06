@@ -104,7 +104,7 @@ def test_gui_ltx_keeps_only_the_secondary_restoration_it_supports(secondary, rou
 
 
 def test_gui_image_session_requires_installed_sd15_bundle(monkeypatch) -> None:
-    from jasna.gui.locales import t
+    from jasna.locales import t
     from jasna.restorer import sd15_download
 
     monkeypatch.setattr(sd15_download, "bundle_present", lambda _path: False)

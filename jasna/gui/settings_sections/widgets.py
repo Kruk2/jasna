@@ -9,7 +9,7 @@ import customtkinter as ctk
 from jasna.gui import scaling
 from jasna.gui.components import Tooltip
 from jasna.gui.icons import create_icon
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.theme import Colors, Fonts
 from jasna.image_restore import SD15_MAX_STRENGTH
 from jasna.ltx.super_res import SUPER_RES_SCALE

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from PIL import Image
 
 from jasna.gui.branding import LOGO_PNG, brand_asset_path
-from jasna.gui.locales import t
+from jasna.locales import t
 
 logger = logging.getLogger(__name__)
 

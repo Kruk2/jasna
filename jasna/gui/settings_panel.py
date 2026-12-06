@@ -5,7 +5,7 @@ import customtkinter as ctk
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.components import AutoHidingScrollableFrame, Toast
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
-from jasna.gui.locales import t
+from jasna.locales import t
 from jasna.gui.ltx_models import LtxModels
 from jasna.gui.models import AppSettings, PresetManager
 from jasna.gui.preset_bar import PresetBar
