@@ -45,7 +45,7 @@ standalone Python with a `no-xft` Tk renders every GUI font as bitmap `fixed`.
 ```bash
 uv venv --python /usr/bin/python3.13 --no-managed-python --no-python-downloads .venv
 source .venv/bin/activate
-uv pip install -e ".[nvidia,dev]" --extra-index-url https://download.pytorch.org/whl/cu130
+uv pip install -U -e ".[nvidia,dev]" --extra-index-url https://download.pytorch.org/whl/cu132
 ```
 
 Ubuntu 22.04 has no Python 3.13 package; build one against `tk-dev` and
@@ -182,9 +182,9 @@ On GB10 this prints
 | --- | --- | --- |
 | PyTorch CUDA | works | native `win_arm64` wheels from [NVIDIA's index](https://pypi.nvidia.com/nvtorch_oot/), `sm_121` |
 | Restoration inference (torch path, e.g. BasicVSR++ checkpoints) | works | model forward passes verified on GB10 hardware |
-| Mosaic detection (RF-DETR / YOLO) | does not work yet | the NVIDIA path builds TensorRT engines; `tensorrt==10.16.1.11` has no `win_arm64` wheel, and engine builds with the 11.x ARM64 wheels fail |
+| Mosaic detection (RF-DETR / YOLO) | does not work yet | the NVIDIA path builds TensorRT engines; `tensorrt` has no `win_arm64` wheel, and engine builds with the 11.x ARM64 wheels fail |
 | Output encoding | does not work yet | PyAV `win_arm64` wheels ship without NVENC (`hevc_nvenc` missing in `av==18.1.0`) and there is no CPU encoder fallback |
-| LTX | not verified | `comfy-kitchen==0.2.38` does ship a `win_arm64` wheel; the Triton kernels have not been exercised on `sm_121` |
+| LTX | not verified | `comfy-kitchen` ships a `win_arm64` wheel; the Triton kernels have not been exercised on `sm_121` |
 
 The detection and encoder gaps are being worked on as separate small PRs,
 tracked in [#641](https://github.com/Kruk2/jasna/issues/641).
