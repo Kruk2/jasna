@@ -34,6 +34,7 @@ from factories import (
     write_dated_source,
     write_double_adts_aac_source,
     write_hrd_timing_sei_source,
+    write_late_video_source,
     write_variable_frame_rate_source,
     write_non_utf8_metadata_source,
     write_unknown_codec_audio_source,
@@ -294,22 +295,6 @@ _LATE_VIDEO_ENCODERS = [
 ]
 
 
-def _late_video_source(tmp_path: Path, codec: str, encoder: str, options: list[str]) -> Path:
-    """MKV whose video starts 0.25 s after its audio, as MKV keeps an audio priming delay."""
-    source = tmp_path / f"late-video-{codec}.mkv"
-    _ffmpeg(
-        "-itsoffset", "0.25",
-        "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=12:duration=3",
-        "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=3",
-        "-c:v", encoder,
-        "-pix_fmt", "yuv420p",
-        *options,
-        "-c:a", "libopus",
-        str(source),
-    )
-    return source
-
-
 def _video_delay_after_audio(path: Path) -> float:
     with av.open(str(path)) as container:
         video, audio = container.streams.video[0], container.streams.audio[0]
@@ -320,7 +305,7 @@ def _video_delay_after_audio(path: Path) -> float:
 def test_copy_span_of_video_starting_after_audio_holds_only_its_frames(
     tmp_path: Path, codec: str, encoder: str, options: list[str]
 ) -> None:
-    source = _late_video_source(tmp_path, codec, encoder, options)
+    source = write_late_video_source(tmp_path, codec, encoder, options)
     with av.open(str(source)) as container:
         assert container.streams.video[0].start_time * container.streams.video[0].time_base == pytest.approx(0.25)
         source_frames = [frame.to_ndarray(format="rgb24") for frame in container.decode(video=0)]
@@ -343,7 +328,7 @@ def test_copy_span_of_video_starting_after_audio_holds_only_its_frames(
 def test_final_mux_keeps_the_video_start_after_the_audio(
     tmp_path: Path, codec: str, encoder: str, options: list[str], suffix: str
 ) -> None:
-    source = _late_video_source(tmp_path, codec, encoder, options)
+    source = write_late_video_source(tmp_path, codec, encoder, options)
     source_delay = _video_delay_after_audio(source)
     assert source_delay > 0.2
     index = probe_keyframes(source, get_video_meta_data(str(source)))

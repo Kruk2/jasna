@@ -7,12 +7,16 @@ import subprocess
 import threading
 from pathlib import Path
 
+import av
 import torch
 
 from jasna.accelerator import AcceleratorVendor, vendor_for_device
 from jasna.media.lut import lut_applier
 from jasna.media.audio_utils import aac_reencode_args, needs_audio_reencode, source_audio_codec
+from jasna.media.container_utils import video_start_delay
 from jasna.media.probe import VideoMetadata
+from jasna.media.video_encoder import gpu_encoder_failure
+from jasna.media.y4m import require_constant_frame_rate
 from jasna.os_utils import find_executable, subprocess_no_window_kwargs
 from jasna.streaming import SegmentTimeline, clear_segments
 
@@ -39,9 +43,15 @@ class StreamingEncoder:
         segment_duration: float,
         metadata: VideoMetadata,
         source_video: str,
-        device: torch.device | None = None,
+        device: torch.device,
         lut_path: str | None = None,
     ):
+        require_constant_frame_rate(metadata)
+        failure = gpu_encoder_failure(str(device), "h264")
+        if failure is not None:
+            raise StreamingEncodeError(
+                f"Streaming needs the GPU video encoder, which cannot make H.264 video on this PC ({failure})"
+            )
         self.segments_dir = Path(segments_dir)
         self.segment_duration = float(segment_duration)
         self.metadata = metadata
@@ -56,16 +66,18 @@ class StreamingEncoder:
         self.frames_per_segment = self._timeline.frames_per_segment
         self._frame_bytes = self._width * self._height * 3
 
-        gpu_idx = 0
-        if device is not None and device.type == 'cuda':
-            gpu_idx = device.index if device.index is not None else 0
-        self._gpu_index = gpu_idx
+        self._gpu_index = device.index or 0
 
         self._ffmpeg = find_executable('ffmpeg')
         if self._ffmpeg is None:
             raise RuntimeError(
                 "ffmpeg not found (bundled tools/ or PATH); required for HLS streaming"
             )
+        self._has_source = bool(source_video) and os.path.isfile(source_video)
+        self._video_start_delay = 0.0
+        if self._has_source:
+            with av.open(source_video, metadata_errors="replace") as container:
+                self._video_start_delay = video_start_delay(container, container.streams.video[0])
         self._process: subprocess.Popen | None = None
         self._stderr_thread: threading.Thread | None = None
         self._write_queue: queue.Queue = queue.Queue(maxsize=_WRITE_QUEUE_SIZE)
@@ -140,13 +152,16 @@ class StreamingEncoder:
 
         cmd: list[str] = [self._ffmpeg, '-y', '-hide_banner', '-loglevel', 'warning']
 
-        has_source = self.source_video and os.path.isfile(self.source_video)
+        has_source = self._has_source
         if has_source:
             if seek_time > 0:
                 cmd += ['-ss', f'{seek_time:.3f}']
             cmd += ['-i', self.source_video]
 
+        # ffmpeg starts the source at its earliest stream, so a video that began after the audio
+        # needs that delay put back.
         cmd += [
+            '-itsoffset', f'{self._video_start_delay:.6f}',
             '-f', 'rawvideo',
             '-pix_fmt', 'rgb24',
             '-s', f'{self._width}x{self._height}',

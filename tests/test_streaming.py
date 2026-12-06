@@ -15,7 +15,8 @@ import av
 import pytest
 import torch
 
-from factories import video_metadata
+from factories import video_metadata, write_dated_source, write_late_video_source
+from jasna.media.probe import UnsupportedVideoError, get_video_meta_data
 from jasna.os_utils import resolve_executable
 from jasna.streaming import (
     SEGMENT_WAIT_SECONDS,
@@ -368,25 +369,32 @@ def _ffmpeg_process():
 
 
 def _encoder(
-    tmp_path, *, segment_duration=4.0, source_video="nonexistent.mp4", device=None, lut_path=None, **metadata
+    tmp_path,
+    *,
+    segment_duration=4.0,
+    source_video="nonexistent.mp4",
+    device=torch.device("cpu"),
+    lut_path=None,
+    metadata=None,
+    **metadata_overrides,
 ) -> StreamingEncoder:
-    return StreamingEncoder(
-        segments_dir=tmp_path,
-        segment_duration=segment_duration,
-        metadata=_metadata(duration=20.0, **metadata),
-        source_video=source_video,
-        device=device,
-        lut_path=lut_path,
-    )
+    with patch("jasna.streaming_encoder.gpu_encoder_failure", return_value=None):
+        return StreamingEncoder(
+            segments_dir=tmp_path,
+            segment_duration=segment_duration,
+            metadata=metadata or _metadata(duration=20.0, **metadata_overrides),
+            source_video=source_video,
+            device=device,
+            lut_path=lut_path,
+        )
 
 
 def _ffmpeg_command(tmp_path, *, start_number=0, audio_codec=None, **encoder_options) -> list[str]:
     """The ffmpeg command an encoder starts with; ``audio_codec`` gives the source an audio track."""
     if audio_codec is not None:
-        encoder_options["source_video"] = "existing.mp4"
+        encoder_options["source_video"] = str(write_dated_source(tmp_path / "existing.mp4"))
     with (
         patch("jasna.streaming_encoder.subprocess.Popen", return_value=_ffmpeg_process()) as popen,
-        patch("jasna.streaming_encoder.os.path.isfile", return_value=audio_codec is not None),
         patch("jasna.streaming_encoder.source_audio_codec", return_value=audio_codec or None),
     ):
         encoder = _encoder(tmp_path, **encoder_options)
@@ -404,6 +412,35 @@ def test_ffmpeg_encodes_with_nvenc_on_the_chosen_gpu_with_keyframes_only_on_gop_
 
     assert (_option(command, "-c:v"), _option(command, "-gpu"), _option(command, "-no-scenecut")) == ("h264_nvenc", "2", "1")
     assert _option(_ffmpeg_command(tmp_path, device=torch.device("cuda")), "-gpu") == "0"
+
+
+def test_streaming_refuses_a_variable_frame_rate_video(tmp_path):
+    with pytest.raises(UnsupportedVideoError, match="variable frame rate"):
+        _encoder(tmp_path, average_fps=24.0, video_fps=30.0)
+
+
+def test_streaming_refuses_a_gpu_without_an_h264_encoder(tmp_path):
+    with (
+        patch("jasna.streaming_encoder.gpu_encoder_failure", return_value="h264_nvenc: no capable devices found"),
+        pytest.raises(StreamingEncodeError, match="no capable devices found"),
+    ):
+        StreamingEncoder(tmp_path, 4.0, _metadata(), "nonexistent.mp4", torch.device("cuda:0"))
+
+
+@pytest.mark.parametrize("start_number", [0, 2])
+def test_video_starting_after_the_audio_keeps_its_delay(tmp_path, start_number):
+    source = write_late_video_source(tmp_path)
+    metadata = get_video_meta_data(str(source))
+    with patch("jasna.streaming_encoder.subprocess.Popen", return_value=_ffmpeg_process()) as popen:
+        encoder = _encoder(tmp_path, source_video=str(source), metadata=metadata)
+        encoder.start(start_number=start_number)
+        encoder.stop()
+    command = popen.call_args.args[0]
+    pipe_input = command.index("pipe:0")
+
+    assert command.index("-i") < command.index("-itsoffset") < pipe_input
+    assert "-i" not in command[command.index("-itsoffset"):pipe_input - 1]
+    assert float(_option(command, "-itsoffset")) == pytest.approx(0.25, abs=0.01)
 
 
 @pytest.mark.parametrize(("sar", "filter"), [(Fraction(8, 9), "setsar=8/9"), (Fraction(1, 1), None)])
@@ -435,7 +472,7 @@ def test_audio_copied_only_when_browsers_play_it(tmp_path, source_codec, expecte
 
     audio_start = command.index(expected_audio_args[0])
     assert command[audio_start:audio_start + len(expected_audio_args)] == expected_audio_args
-    assert _option(command, "-i") == "existing.mp4"
+    assert Path(_option(command, "-i")).name == "existing.mp4"
     assert float(_option(command, "-ss")) == pytest.approx(12.0)
 
 

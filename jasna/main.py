@@ -495,6 +495,10 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error("--retarget-high-fps on is only supported for offline exports")
     if is_streaming and args.fmp4:
         parser.error("--fmp4 is only supported for offline exports")
+    if is_streaming:
+        _reject_given_options(
+            parser, args, ("codec", "video_encoder", "cq", "encoder_settings"), "is only supported for offline exports"
+        )
     if is_streaming and args.frame_generation != "none":
         parser.error("--frame-generation is only supported for offline exports")
     if is_streaming and args.upscale != "none":

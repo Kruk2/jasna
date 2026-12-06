@@ -359,7 +359,7 @@ named after the input video.
 
 | Option | Default | Notes |
 | ------ | ------- | ----- |
-| `--stream` | off | HLS streaming mode, no file output. See [Streaming](streaming.md). |
+| `--stream` | off | HLS streaming mode, no file output. Always H.264 from the GPU encoder; needs a constant frame rate video. Not with `--codec`, `--video-encoder`, `--cq` or `--encoder-settings`. See [Streaming](streaming.md). |
 | `--stream-host` | `0.0.0.0` | Address to listen on. `0.0.0.0` lets other devices on your network open the player; `127.0.0.1` allows only this PC. |
 | `--stream-port` | `8765` | HTTP port. |
 | `--stream-segment-duration` | `4.0` | HLS segment length in seconds. |

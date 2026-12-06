@@ -164,23 +164,12 @@ def gpu_encoder_failure(device: str, codec: str) -> str | None:
     failure = _gpu_encode_failure(device, codec)
     if failure is None:
         _working_gpu_encoders.add((device, codec))
-    else:
-        _warn_cpu_fallback(codec, failure)
     return failure
-
-
-def _warn_cpu_fallback(codec: str, failure: str) -> None:
-    logger.warning(
-        "The GPU video encoder cannot make %s video on this PC (%s); Jasna encodes on the CPU "
-        "instead, which is slower",
-        codec.upper(),
-        failure,
-    )
 
 
 @functools.cache
 def _missing_gpu_encoder(device: str, codec: str) -> str | None:
-    """Why ``device`` has no GPU encoder for ``codec`` at all, logged once; None when it has one."""
+    """Why ``device`` has no GPU encoder for ``codec`` at all; None when it has one."""
     vendor = vendor_for_device(torch.device(device))
     if vendor not in {AcceleratorVendor.NVIDIA, AcceleratorVendor.AMD}:
         failure = f"{vendor.value} has no GPU video encoder"
@@ -191,7 +180,6 @@ def _missing_gpu_encoder(device: str, codec: str) -> str | None:
             return None
         except ValueError:  # av.codec.codec.UnknownCodecError
             failure = f"{encoder_name} is missing from the bundled FFmpeg libraries"
-    _warn_cpu_fallback(codec, failure)
     return failure
 
 
@@ -231,7 +219,16 @@ def _gpu_encode_failure(device: str, codec: str) -> str | None:
 def resolve_encoder_vendor(choice: VideoEncoderName, device: torch.device | str, codec: str) -> AcceleratorVendor:
     """Whose encoder a job uses: the CPU's when chosen or for a codec only it encodes, else the GPU's,
     or the CPU's with a warning when the GPU cannot encode ``codec`` here."""
-    if choice == "cpu" or codec in FIXED_QUALITY_CODECS or gpu_encoder_failure(str(torch.device(device)), codec) is not None:
+    if choice == "cpu" or codec in FIXED_QUALITY_CODECS:
+        return AcceleratorVendor.CPU
+    failure = gpu_encoder_failure(str(torch.device(device)), codec)
+    if failure is not None:
+        logger.warning(
+            "The GPU video encoder cannot make %s video on this PC (%s); Jasna encodes on the CPU "
+            "instead, which is slower",
+            codec.upper(),
+            failure,
+        )
         return AcceleratorVendor.CPU
     return vendor_for_device(device)
 

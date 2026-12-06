@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import tkinter
+from collections.abc import Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
@@ -811,6 +812,28 @@ def write_dated_source(path: Path) -> Path:
         check=True,
     )
     return path
+
+
+def write_late_video_source(
+    tmp_path: Path, codec: str = "h264", encoder: str = "libx264", options: Sequence[str] = ()
+) -> Path:
+    """MKV whose video starts 0.25 s after its audio, as MKV keeps an audio priming delay."""
+    source = tmp_path / f"late-video-{codec}.mkv"
+    subprocess.run(
+        [
+            resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
+            "-itsoffset", "0.25",
+            "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=12:duration=3",
+            "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=3",
+            "-c:v", encoder,
+            "-pix_fmt", "yuv420p",
+            *options,
+            "-c:a", "libopus",
+            str(source),
+        ],
+        check=True,
+    )
+    return source
 
 
 def write_unknown_codec_audio_source(path: Path) -> Path:

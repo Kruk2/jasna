@@ -159,6 +159,7 @@ def test_streaming_encoder_selects_amf(monkeypatch, tmp_path) -> None:
 
     monkeypatch.setattr(module, "find_executable", lambda _name: "/ffmpeg")
     monkeypatch.setattr(module, "vendor_for_device", lambda _device: AcceleratorVendor.AMD)
+    monkeypatch.setattr(module, "gpu_encoder_failure", lambda _device, _codec: None)
     popen = MagicMock(stderr=[], returncode=0)
     monkeypatch.setattr(module.subprocess, "Popen", MagicMock(return_value=popen))
     encoder = module.StreamingEncoder(tmp_path, 4.0, _metadata(), "missing.mp4", torch.device("cuda:0"))

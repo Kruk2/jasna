@@ -343,7 +343,7 @@ jasna --input in.mp4 --output - | ffmpeg -i - -i in.mp4 -map 0:v -map 1:a? -c:v 
 
 | 选项 | 默认值 | 说明 |
 | ------ | ------- | ----- |
-| `--stream` | 关闭 | HLS 流媒体模式，不输出文件。见[流媒体](streaming.md)。 |
+| `--stream` | 关闭 | HLS 流媒体模式，不输出文件。始终用 GPU 编码器输出 H.264，需要固定帧率的视频。不能与 `--codec`、`--video-encoder`、`--cq` 或 `--encoder-settings` 一起使用。见[流媒体](streaming.md)。 |
 | `--stream-host` | `0.0.0.0` | 监听的地址。`0.0.0.0` 让同一网络中的其他设备也能打开播放器；`127.0.0.1` 只允许本机。 |
 | `--stream-port` | `8765` | HTTP 端口。 |
 | `--stream-segment-duration` | `4.0` | HLS 分段长度（秒）。 |

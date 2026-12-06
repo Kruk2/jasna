@@ -54,11 +54,12 @@ def frame_rate_drift_frames(metadata: VideoMetadata) -> float:
 
 
 def require_constant_frame_rate(metadata: VideoMetadata) -> None:
-    """Y4M has no timestamps, so a variable frame rate video would play at the wrong speed."""
+    """Y4M and streaming send frames without timestamps, so a variable frame rate video would
+    play at the wrong speed."""
     if frame_rate_drift_frames(metadata) > _VFR_DRIFT_FRAMES:
         raise UnsupportedVideoError(
             f"This video has a variable frame rate ({metadata.average_fps:.3f} fps on average, "
-            f"{metadata.video_fps:.3f} fps nominal), and Y4M output needs a constant one. "
+            f"{metadata.video_fps:.3f} fps nominal), and Y4M output and streaming need a constant one. "
             "Save to a video file instead, or convert the video to a constant frame rate first."
         )
 

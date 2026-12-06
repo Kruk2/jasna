@@ -26,6 +26,7 @@ from jasna.media.container_utils import (
     log_stream_plan,
     output_creation_time,
     source_stream_plan,
+    video_start_delay,
 )
 from jasna.os_utils import find_executable, resolve_executable, subprocess_no_window_kwargs
 from jasna.segments import SegmentRange, normalize_segments
@@ -763,13 +764,6 @@ def concatenate_fragments(
         raise RuntimeError(f"Failed to concatenate smart-render video fragments: {errors.strip()}")
 
 
-def _video_delay(container: av.container.InputContainer, video: av.VideoStream) -> float:
-    """Seconds from the start of ``container`` (its earliest stream) to the start of ``video``."""
-    if video.start_time is None or container.start_time is None:
-        return 0.0
-    return float(video.start_time * video.time_base - Fraction(container.start_time, av.time_base))
-
-
 def mux_final_output(
     video: Path,
     source: Path,
@@ -793,7 +787,7 @@ def mux_final_output(
         # ffmpeg starts each input at its earliest stream: the assembled video at 0, the source's
         # audio where it began, so a video that began later needs that delay put back.
         args = [
-            "-itsoffset", _seconds(_video_delay(container, primary_video)),
+            "-itsoffset", _seconds(video_start_delay(container, primary_video)),
             "-i", str(video),
             "-i", str(source),
             "-map", "0:v:0",

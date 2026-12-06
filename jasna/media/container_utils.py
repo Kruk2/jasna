@@ -4,6 +4,7 @@ import logging
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from fractions import Fraction
 from io import BytesIO
 from typing import Literal
 
@@ -17,6 +18,13 @@ logger = logging.getLogger(__name__)
 _MOV_FORMATS = frozenset({"mov", "mp4", "m4a", "3gp", "3g2", "mj2"})
 MOV_SUFFIXES = frozenset({".mp4", ".mov"})
 CREATION_TIME = "creation_time"
+
+
+def video_start_delay(container: av.container.InputContainer, video: av.VideoStream) -> float:
+    """Seconds from the start of ``container`` (its earliest stream) to the start of ``video``."""
+    if video.start_time is None or container.start_time is None:
+        return 0.0
+    return float(video.start_time * video.time_base - Fraction(container.start_time, av.time_base))
 
 
 @dataclass(frozen=True)
