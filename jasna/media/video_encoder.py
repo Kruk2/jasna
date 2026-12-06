@@ -774,6 +774,8 @@ class VideoEncoder:
             )
         finally:
             self._sink.close()
+            # Freed here: at interpreter exit PyAV can no longer free it cleanly.
+            self._cuda_ctx = None
         if copy_rest_of_source and self._worker_error is not None:
             raise self._worker_error
 
