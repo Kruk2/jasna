@@ -1,0 +1,10 @@
+date,gpu,path,variant,commit,value,unit,note
+2026-12-06,GTX 1660 6 GB,native block,INT8 self + fp16 cross attention (before),d12500be,56.35,s/window-step,"canvas 512, 2 windows x 8 steps, STG off; peak VRAM 3.05 GiB; 6/48 blocks resident; compile + first step 113.4 s"
+2026-12-06,GTX 1660 6 GB,native block,fp32 attention,8c01d878,45.45,s/window-step,"canvas 512, 2 windows x 8 steps, STG off; peak VRAM 3.07 GiB; 6/48 blocks resident; compile + first step 91.6 s; side-branch build with the same code"
+2026-12-06,GTX 1660 6 GB,torch path (eager),INT8 self + fp16 cross attention (before),d12500be,57.01,s/window-step,"canvas 512, 2 windows x 8 steps, STG off; peak VRAM 3.05 GiB; 6/48 blocks resident; compile + first step 115.6 s"
+2026-12-06,GTX 1660 6 GB,torch path (eager),fp32 attention,8c01d878,45.89,s/window-step,"canvas 512, 2 windows x 8 steps, STG off; peak VRAM 3.07 GiB; 6/48 blocks resident; compile + first step 92.7 s; side-branch build with the same code"
+2026-12-06,GTX 1660 6 GB,native block,INT8 self + fp16 cross attention (before),d12500be,32.3,s attention GPU time/window-step,"profile: INT8 self-attention 25.4 s + fp16 cross-attention 6.9 s; GEMMs 22.5 s; all kernels 57.9 s"
+2026-12-06,GTX 1660 6 GB,native block,fp32 attention,8c01d878,20.6,s attention GPU time/window-step,"profile: one fp32 attention kernel for both; GEMMs 22.5 s; all kernels 46.2 s; side-branch build with the same code"
+2026-12-06,RTX 5090 32 GB (GTX 16 path forced),torch path,INT8 self + fp16 cross attention (before),d12500be,37.16,dB,"distance of a 3-window x 2-step chain from fp64 exact attention, real weights and real reference latents"
+2026-12-06,RTX 5090 32 GB (GTX 16 path forced),torch path,fp32 attention,8c01d878,37.80,dB,"distance of a 3-window x 2-step chain from fp64 exact attention, real weights and real reference latents"
+2026-12-06,RTX 5090 32 GB (GTX 16 path forced),native block,fp32 attention,8c01d878,37.70,dB,"distance of a 3-window x 2-step chain from fp64 exact attention, real weights and real reference latents"
