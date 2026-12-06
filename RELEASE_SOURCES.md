@@ -19,7 +19,6 @@ notices, and full license texts.
 | PyAV | Unmodified PyPI `av` 18.1.1, tag [`v18.1.1`](https://github.com/PyAV-Org/PyAV/commit/d12635cad7465c12c16f6b9755800c6c6cc32ae6) |
 | VALI | [`fc39271be92ece6d2b3fd043367aa235f0b73366`](https://codeberg.org/Kruk2/vali/commit/fc39271be92ece6d2b3fd043367aa235f0b73366) in the public Kruk2 fork |
 | RF-DETR | [`1.8.3` / `3bd6bffbcb13cac3a5b1c37da5a0fd5453b50c86`](https://github.com/roboflow/rf-detr/commit/3bd6bffbcb13cac3a5b1c37da5a0fd5453b50c86) |
-| MMagic compatibility patch | [`patches/fix_loading_mmengine_weights_on_torch26_and_higher.diff`](patches/fix_loading_mmengine_weights_on_torch26_and_higher.diff) |
 
 The VALI fork contains the complete modified source, including Jasna's decode
 status, corrupt-packet handling, timestamp, decoder-construction, and negative

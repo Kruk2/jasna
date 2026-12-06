@@ -29,7 +29,7 @@ commits, dependency versions, archive hashes, and build flags are in
 | python-vlc | LGPL-2.1-or-later | [python-vlc](https://github.com/oaubert/python-vlc) |
 | PyTorch and torchvision | BSD-3-Clause | [PyTorch](https://github.com/pytorch/pytorch), [torchvision](https://github.com/pytorch/vision) |
 | RF-DETR | Apache-2.0 | [roboflow/rf-detr](https://github.com/roboflow/rf-detr) |
-| MMagic and MMEngine | Apache-2.0 | [OpenMMLab MMagic](https://github.com/open-mmlab/mmagic), [MMEngine](https://github.com/open-mmlab/mmengine) |
+| MMagic | Apache-2.0 | [OpenMMLab MMagic](https://github.com/open-mmlab/mmagic) |
 | diffusers, accelerate, transformers, huggingface-hub | Apache-2.0 | [Hugging Face](https://github.com/huggingface) |
 | OpenCV | Apache-2.0 | [OpenCV](https://github.com/opencv/opencv) |
 | Ultralytics | AGPL-3.0 | [ultralytics](https://github.com/ultralytics/ultralytics) |
