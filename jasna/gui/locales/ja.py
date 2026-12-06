@@ -742,6 +742,8 @@ JA = {
         "error_start_title": "開始できません",
         "error_ltx_ranges_unavailable": "この PC では LTX を使えません。次の動画には LTX が必要です：{files}",
         "error_ranges_need_restoration_model": "範囲には修復モデルが必要です。BasicVSR++ か LTX を選ぶか、次の動画の範囲を消してください：{files}",
+        "error_ranges_with_upscale": "範囲のある動画は拡大できません。範囲の外は元のサイズのままだからです。「動画を拡大」をオフにするか、次の動画の範囲を消してください：{files}",
+        "error_ranges_with_frame_generation": "範囲のある動画ではフレーム生成を使えません。範囲の外は元のフレームレートのままだからです。「フレーム生成」をオフにするか、次の動画の範囲を消してください：{files}",
         "error_post_export_command_required": "エクスポート後のカスタムコマンドが必要です",
         "error_upscale_height": "出力の高さは {min}〜{max} の偶数にしてください。",
 

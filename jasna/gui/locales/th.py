@@ -742,6 +742,8 @@ TH = {
         "error_start_title": "เริ่มไม่ได้",
         "error_ltx_ranges_unavailable": "PC เครื่องนี้ใช้ LTX ไม่ได้ วิดีโอเหล่านี้ต้องใช้ LTX: {files}",
         "error_ranges_need_restoration_model": "ช่วงต้องใช้โมเดลฟื้นฟู เลือก BasicVSR++ หรือ LTX หรือล้างช่วงของ: {files}",
+        "error_ranges_with_upscale": "วิดีโอที่มีช่วงขยายไม่ได้ เพราะส่วนนอกช่วงยังคงขนาดเดิม ปิด \"ขยายวิดีโอ\" หรือล้างช่วงของ: {files}",
+        "error_ranges_with_frame_generation": "วิดีโอที่มีช่วงใช้การสร้างเฟรมเพิ่มไม่ได้ เพราะส่วนนอกช่วงยังคงอัตราเฟรมเดิม ปิด \"สร้างเฟรมเพิ่ม\" หรือล้างช่วงของ: {files}",
         "error_post_export_command_required": "ต้องระบุคำสั่งกำหนดเองหลังส่งออก",
         "error_upscale_height": "ความสูงของผลลัพธ์ต้องเป็นเลขคู่ตั้งแต่ {min} ถึง {max}",
 

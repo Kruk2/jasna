@@ -19,7 +19,6 @@ from jasna.cli_parser import (
 )
 from jasna.engine_paths import default_restoration_model_path
 from jasna.license_api import LicenseCheckStopped
-from jasna.media.frame_rate import retarget_requested
 from jasna.media.probe import UnsupportedVideoError
 from jasna.media.y4m import STDOUT_OUTPUT, VideoPipeClosedError, video_stdout
 from jasna.os_utils import check_amd_amf_runtime, confirm_in_terminal, escape_unencodable_output
@@ -42,7 +41,7 @@ from jasna.session_config import (
     DEFAULT_CODEC,
     DecodeBackendName,
     SessionConfig,
-    ltx_unsupported_options,
+    option_problems,
 )
 
 if TYPE_CHECKING:
@@ -474,6 +473,29 @@ _RESTORES_VIDEO = (
 """Options of a restoration, which ``--scan-output`` does not run."""
 
 
+_OPTION_PROBLEMS = {
+    "ranges_need_restoration_model":
+        "--segments needs a restoration model; --restoration-model-name none changes the whole video",
+    "ranges_with_streaming": "--segments cannot be combined with --stream",
+    "ranges_with_upscale": "--upscale cannot be combined with --segments",
+    "ranges_with_frame_generation": "--frame-generation cannot be combined with --segments",
+    "ranges_with_fmp4": "--fmp4 cannot be combined with --segments",
+    "streaming_without_restoration_model": "--restoration-model-name none does not support --stream",
+    "streaming_with_ltx": "--restoration-model-name {model} does not support --stream",
+    "streaming_with_retarget": "--retarget-high-fps on is only supported for offline exports",
+    "streaming_with_fmp4": "--fmp4 is only supported for offline exports",
+    "streaming_with_frame_generation": "--frame-generation is only supported for offline exports",
+    "streaming_with_upscale": "--upscale is only supported for offline exports",
+    "secondary_without_restoration_model":
+        "--secondary-restoration needs --restoration-model-name basicvsrpp or an LTX model",
+    "ltx_secondary": "--restoration-model-name {model} does not support --secondary-restoration {secondary}",
+    "denoise_without_restoration_model": "--denoise needs --restoration-model-name basicvsrpp or an LTX model",
+    "ltx_denoise": "--restoration-model-name {model} supports --denoise only with --ltx-auto-split",
+    "tvai_denoise_without_tvai": "--tvai-denoise needs --secondary-restoration tvai",
+}
+"""Each ``session_config.option_problems`` rule in the words of the command line."""
+
+
 @dataclass(frozen=True)
 class _CliPaths:
     input: Path | None
@@ -491,20 +513,10 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
             parser.error("--scan-output only scans and writes no video; leave out --output")
         _reject_given_options(parser, args, _RESTORES_VIDEO, "does not work with --scan-output, which only scans")
     is_streaming = bool(args.stream)
-    if is_streaming and retarget_requested(
-        args.retarget_high_fps, args.restoration_model_name, keeps_source_rate=True, field_rate=False
-    ):
-        parser.error("--retarget-high-fps on is only supported for offline exports")
-    if is_streaming and args.fmp4:
-        parser.error("--fmp4 is only supported for offline exports")
     if is_streaming:
         _reject_given_options(
             parser, args, ("codec", "video_encoder", "cq", "encoder_settings"), "is only supported for offline exports"
         )
-    if is_streaming and args.frame_generation != "none":
-        parser.error("--frame-generation is only supported for offline exports")
-    if is_streaming and args.upscale != "none":
-        parser.error("--upscale is only supported for offline exports")
     if args.upscale == "dlss5" and sys.platform != "win32":
         from jasna.upscale.dlss5 import DLSS5_NEEDS_WINDOWS
 
@@ -547,18 +559,10 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     if not 0 <= args.ltx_auto_split <= 100:
         parser.error("--ltx-auto-split must be a percentage from 0 to 100; 0 turns it off")
     if segments_spec:
-        if is_streaming:
-            parser.error("--segments cannot be combined with --stream")
         if input_is_image:
             parser.error("--segments requires a single video input, not an image")
         if input_is_dir:
             parser.error("--segments requires a single video input, not a folder")
-        if args.fmp4:
-            parser.error("--fmp4 cannot be combined with --segments")
-        if args.frame_generation != "none":
-            parser.error("--frame-generation cannot be combined with --segments")
-        if args.upscale != "none":
-            parser.error("--upscale cannot be combined with --segments")
     if is_streaming and input_is_dir:
         parser.error("--stream does not support folder input")
     if is_streaming and input_is_image:
@@ -566,26 +570,26 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
 
     restoration_backend = CLI_RESTORATION_MODELS[args.restoration_model_name][0]
     if not input_is_image:
-        if restoration_backend == "none":
-            if is_streaming:
-                parser.error("--restoration-model-name none does not support --stream")
-            if segments_spec:
-                parser.error("--segments needs a restoration model; --restoration-model-name none changes the whole video")
-        if restoration_backend == "ltx":
-            model_option = f"--restoration-model-name {args.restoration_model_name}"
-            if is_streaming:
-                parser.error(f"{model_option} does not support --stream")
-            if (kernel := old_linux_kernel_for_ltx()) is not None:
-                minimum = ".".join(map(str, LTX_MIN_LINUX_KERNEL))
-                parser.error(f"LTX needs Linux kernel {minimum} or newer; this system runs {kernel}. "
-                             "Update the system to use LTX.")
-            unsupported = ltx_unsupported_options(
-                routing=routing, secondary_restoration=args.secondary_restoration, denoise_strength=args.denoise
-            )
-            if "secondary_restoration" in unsupported:
-                parser.error(f"{model_option} does not support --secondary-restoration {args.secondary_restoration}")
-            if "denoise_strength" in unsupported:
-                parser.error(f"{model_option} supports --denoise only with --ltx-auto-split")
+        for problem in option_problems(
+            restoration_model=restoration_backend,
+            routing=routing,
+            secondary_restoration=args.secondary_restoration,
+            denoise_strength=args.denoise,
+            tvai_denoise=args.tvai_denoise,
+            upscale_model=args.upscale,
+            frame_generation=args.frame_generation,
+            fmp4=args.fmp4,
+            retarget_high_fps=args.retarget_high_fps,
+            has_ranges=bool(segments_spec),
+            streaming=is_streaming,
+        ):
+            parser.error(_OPTION_PROBLEMS[problem.key].format(
+                model=args.restoration_model_name, secondary=args.secondary_restoration
+            ))
+        if restoration_backend == "ltx" and (kernel := old_linux_kernel_for_ltx()) is not None:
+            minimum = ".".join(map(str, LTX_MIN_LINUX_KERNEL))
+            parser.error(f"LTX needs Linux kernel {minimum} or newer; this system runs {kernel}. "
+                         "Update the system to use LTX.")
         _reject_options_of_other_restoration_backend(parser, args, restoration_backend, routing=routing)
 
     return _CliPaths(input_video, output_video, lut_arg or None, input_is_image, input_is_dir)
@@ -817,15 +821,17 @@ def _main() -> None:
     ensure_ltx_model(config, segment_job.splice_plan.segments if segment_job is not None else None)
     ensure_dlss5_runtime(config)
 
-    from jasna.session_factory import build_job_pipeline, build_restoration_session
+    from jasna.session_factory import build_job_pipeline, build_restoration_session, capability_problems
 
+    for reason in capability_problems(config):
+        parser.error(reason)
     with device_context(config.device):
         session = build_restoration_session(config, log_callback=None)
 
         def make_pipeline(vid_input: Path, out_path: Path, another_follows: bool):
             return build_job_pipeline(
                 config, session, vid_input, out_path, segment_job,
-                progress_callback=None, keeps_ltx_worker=lambda: another_follows,
+                progress_callback=None, keeps_ltx_worker=lambda: another_follows, streaming=bool(args.stream),
             )
 
         def output_path_for(vid: Path) -> Path:

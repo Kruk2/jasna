@@ -374,7 +374,7 @@ class FakeJobPipelines:
         self.built: list[FakeJobPipeline] = []
 
     def build(
-        self, _config, _session, input_path, output_path, _segment_job, *, progress_callback, keeps_ltx_worker
+        self, _config, _session, input_path, output_path, _segment_job, *, progress_callback, keeps_ltx_worker, streaming
     ) -> FakeJobPipeline:
         self.built.append(FakeJobPipeline(self, input_path, output_path, keeps_ltx_worker))
         return self.built[-1]

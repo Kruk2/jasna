@@ -1,7 +1,6 @@
 import importlib.util
 import subprocess
 import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -9,10 +8,9 @@ import torch
 
 from factories import FakeFrameGeneration, RecordingWriter, session_config, video_metadata
 from jasna.frame_generation import FrameGenerationWriter
-from jasna.media.splice import SmartRenderCompatibilityError
 from jasna.accelerator import AcceleratorVendor
 from jasna.media.encoder_options import resolve_encoder_options
-from jasna.session_factory import FRAME_GENERATION_NEEDS_RTX_40, build_restoration_session, splice_source
+from jasna.session_factory import FRAME_GENERATION_NEEDS_RTX_40, capability_problems
 
 
 def _values(writer: RecordingWriter) -> list[tuple[int, int]]:
@@ -100,11 +98,6 @@ def test_the_bitrate_cap_doubles_with_frame_generation():
     assert int(options[True]["bufsize"]) == 2 * int(options[False]["bufsize"])
 
 
-def test_smart_rendering_is_refused_with_frame_generation():
-    with pytest.raises(SmartRenderCompatibilityError, match="frame generation"):
-        splice_source(session_config(frame_generation="2x"), Path("in.mp4"), Path("out.mp4"))
-
-
 @pytest.mark.parametrize(("vendor", "capability", "supported"), [
     ("nvidia", (8, 9), True), ("nvidia", (12, 0), True), ("nvidia", (8, 6), False), ("amd", (12, 0), False),
 ])
@@ -118,12 +111,9 @@ def test_frame_generation_needs_an_nvidia_rtx_40_or_newer(vendor, capability, su
         assert accelerator.supports_frame_generation("cuda:0") is supported
 
 
-def test_a_session_refuses_frame_generation_on_an_unsupported_gpu():
-    with (
-        patch("jasna.accelerator.supports_frame_generation", return_value=False),
-        pytest.raises(ValueError, match=FRAME_GENERATION_NEEDS_RTX_40),
-    ):
-        build_restoration_session(session_config(device="cpu", frame_generation="2x"), log_callback=None)
+def test_a_job_refuses_frame_generation_on_an_unsupported_gpu():
+    with patch("jasna.accelerator.supports_frame_generation", return_value=False):
+        assert FRAME_GENERATION_NEEDS_RTX_40 in capability_problems(session_config(frame_generation="2x"))
 
 
 GPU_SCRIPT = """

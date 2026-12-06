@@ -13,9 +13,8 @@ from torch.nn import functional as F
 
 from factories import RecordingWriter, make_pipeline, session_config, video_metadata
 from jasna.media.frame_rate import FrameRateRetarget
-from jasna.media.splice import SmartRenderCompatibilityError
 from jasna.models.span import SPAN_BLOCKS, Span
-from jasna.session_factory import UPSCALE_RTX_NEEDS_NVIDIA, build_restoration_session, splice_source
+from jasna.session_factory import UPSCALE_RTX_NEEDS_NVIDIA, upscale_model_unavailable_reason
 from jasna.settings_tag import job_settings
 from jasna.upscale import FrameUpscaleWriter, finish_frame, upscaled_metadata, upscaled_size
 from jasna.upscale.dlss5 import (
@@ -159,20 +158,21 @@ def test_a_video_already_at_the_target_height_is_not_upscaled():
     assert pipeline._frame_writer(inner, metadata, None) is inner
 
 
-def test_smart_rendering_is_refused_with_upscaling():
-    with pytest.raises(SmartRenderCompatibilityError, match="upscaling"):
-        splice_source(session_config(upscale_model="span"), Path("in.mp4"), Path("out.mp4"))
-
-
-def test_an_amd_session_refuses_rtx_upscaling():
+@pytest.mark.parametrize(
+    ("vendor", "model", "reason"),
+    [
+        ("amd", "rtx-super-res", UPSCALE_RTX_NEEDS_NVIDIA),
+        ("cpu", "span", "Upscaling needs a GPU"),
+        ("cpu", "rtx-super-res", "Upscaling needs a GPU"),
+        ("amd", "realplksr", None),
+        ("nvidia", "rtx-super-res", None),
+    ],
+)
+def test_an_upscaler_the_gpu_cannot_run_names_the_cause(vendor, model, reason):
     from jasna.accelerator import AcceleratorVendor
 
-    with (
-        patch("jasna.accelerator.vendor_for_device", return_value=AcceleratorVendor.AMD),
-        patch("jasna.accelerator.log_amd_backend"),
-        pytest.raises(ValueError, match=UPSCALE_RTX_NEEDS_NVIDIA),
-    ):
-        build_restoration_session(session_config(upscale_model="rtx-super-res"), log_callback=None)
+    with patch("jasna.accelerator.vendor_for_device", return_value=AcceleratorVendor(vendor)):
+        assert upscale_model_unavailable_reason(torch.device("cuda", 0), model) == reason
 
 
 @pytest.mark.parametrize(

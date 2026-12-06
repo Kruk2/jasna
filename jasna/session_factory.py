@@ -21,7 +21,6 @@ from jasna.session_config import (
     SecondaryRestorationName,
     SessionConfig,
     UpscaleModelName,
-    ltx_unsupported_options,
 )
 
 if TYPE_CHECKING:
@@ -381,44 +380,72 @@ def upscale_models_for(vendor: "AcceleratorVendor", platform: str) -> tuple[Upsc
     return ("none",)
 
 
+def secondary_restoration_unavailable_reason(vendor: "AcceleratorVendor", name: SecondaryRestorationName) -> str | None:
+    """Why a GPU of ``vendor`` cannot run the secondary restorer ``name``, or None when it can."""
+    from jasna.accelerator import AcceleratorVendor
+
+    if name in secondary_restorations_for(vendor):
+        return None
+    if vendor is AcceleratorVendor.AMD:
+        return f"Secondary restoration '{name}' is not available in the AMD build yet"
+    return f"Secondary restoration '{name}' needs a GPU"
+
+
+def upscale_model_unavailable_reason(device: "torch.device", name: UpscaleModelName) -> str | None:
+    """Why the GPU ``device`` cannot run the whole-video upscaler ``name`` on this system, or
+    None when it can."""
+    from jasna.accelerator import AcceleratorVendor, vendor_for_device
+
+    if name == "dlss5":
+        from jasna.upscale.dlss5 import dlss5_runtime_dir, dlss5_unavailable_reason
+
+        return dlss5_unavailable_reason(device, dlss5_runtime_dir())
+    vendor = vendor_for_device(device)
+    if name in upscale_models_for(vendor, sys.platform):
+        return None
+    return "Upscaling needs a GPU" if vendor is AcceleratorVendor.CPU else UPSCALE_RTX_NEEDS_NVIDIA
+
+
+def capability_problems(config: SessionConfig) -> list[str]:
+    """Why this PC cannot run a job with ``config``: what its options need that the GPU
+    ``config.device`` or the system lacks."""
+    import torch
+
+    from jasna.accelerator import supports_frame_generation, vendor_for_device
+
+    device = torch.device(config.device)
+    reasons = (
+        FRAME_GENERATION_NEEDS_RTX_40
+        if config.frame_generation != "none" and not supports_frame_generation(device) else None,
+        secondary_restoration_unavailable_reason(vendor_for_device(device), config.secondary_restoration),
+        upscale_model_unavailable_reason(device, config.upscale_model),
+    )
+    return [reason for reason in reasons if reason is not None]
+
+
+def require_runnable(config: SessionConfig, *, has_ranges: bool, streaming: bool) -> None:
+    """The last check before a job runs. The CLI and the GUI report these mistakes in their own
+    words before they start a job, so a raise here is a job that skipped them."""
+    problems = [problem.message for problem in config.option_problems(has_ranges=has_ranges, streaming=streaming)]
+    problems += capability_problems(config)
+    if problems:
+        raise ValueError(problems[0])
+
+
 def build_restoration_session(
     config: SessionConfig,
     *,
     log_callback: Callable[[str], None] | None,
 ) -> RestorationSession:
+    """Load the models of ``config``. Whether its options can run is each job's
+    ``require_runnable``: a session is reused by jobs with other options."""
     import torch
 
-    from jasna.accelerator import is_amd_device, log_amd_backend, supports_frame_generation, vendor_for_device
+    from jasna.accelerator import is_amd_device, log_amd_backend
 
     device = torch.device(config.device)
     if is_amd_device(device):
         log_amd_backend(device)
-    if config.frame_generation != "none" and not supports_frame_generation(device):
-        raise ValueError(FRAME_GENERATION_NEEDS_RTX_40)
-    if config.tvai_denoise and config.secondary_restoration != "tvai":
-        raise ValueError("TVAI Denoise requires secondary restoration 'tvai'")
-    vendor = vendor_for_device(device)
-    if config.secondary_restoration not in secondary_restorations_for(vendor):
-        raise ValueError(
-            f"Secondary restoration '{config.secondary_restoration}' is not available in the AMD build yet"
-        )
-    if config.upscale_model == "dlss5":
-        from jasna.upscale.dlss5 import dlss5_runtime_dir, dlss5_unavailable_reason
-
-        reason = dlss5_unavailable_reason(device, dlss5_runtime_dir())
-        if reason:
-            raise ValueError(reason)
-    elif config.upscale_model not in upscale_models_for(vendor, sys.platform):
-        raise ValueError(UPSCALE_RTX_NEEDS_NVIDIA)
-    if config.restoration_model_name == "ltx" and ltx_unsupported_options(
-        routing=config.ltx_auto_split_percent is not None,
-        secondary_restoration=config.secondary_restoration,
-        denoise_strength=config.denoise_strength,
-    ):
-        raise ValueError(
-            "LTX restoration supports only RTX Super Res as secondary restoration, "
-            "and denoise only with LTX only for big mosaics, where it applies to the small ones"
-        )
     session = RestorationSession(device=device, restoration_pipeline=None, log_callback=log_callback)
     provide_restoration_models(
         config, session, frozenset({config.restoration_model_name}), log_callback=log_callback
@@ -577,12 +604,6 @@ def splice_source(config: SessionConfig, source: Path, output: Path) -> SpliceSo
         validate_smart_render,
     )
 
-    if config.frame_generation != "none":
-        # Copied parts keep the source frame rate, so they cannot sit next to doubled ones.
-        raise SmartRenderCompatibilityError("Smart rendering cannot be combined with frame generation")
-    if config.upscale_model != "none":
-        # Copied parts keep the source size, so they cannot sit next to upscaled ones.
-        raise SmartRenderCompatibilityError("Smart rendering cannot be combined with upscaling")
     metadata = restoration_metadata(str(source), config.deinterlace)
     if metadata.field_rate:
         # Copied parts keep the source frame rate, so they cannot sit next to doubled ones.
@@ -757,10 +778,15 @@ def build_job_pipeline(
     *,
     progress_callback: Callable | None,
     keeps_ltx_worker: Callable[[], bool],
+    streaming: bool,
 ) -> "Pipeline":
     """The pipeline of a job: ``segment_job`` when it restores ranges, else the whole video.
     ``keeps_ltx_worker`` is asked once the job finished: whether the session's next job restores
-    with LTX too, so this job's LTX worker stays running for it instead of starting again."""
+    with LTX too, so this job's LTX worker stays running for it instead of starting again.
+    ``streaming``: the job plays as an HLS stream instead of writing ``output_video``."""
+    require_runnable(
+        config if segment_job is None else segment_job.config, has_ranges=segment_job is not None, streaming=streaming
+    )
     if segment_job is None:
         return build_pipeline(
             config, session, input_video, output_video,

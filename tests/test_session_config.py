@@ -114,21 +114,36 @@ def test_gui_image_session_requires_installed_sd15_bundle(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("routing", "secondary", "denoise", "expected"),
+    ("overrides", "has_ranges", "streaming", "expected"),
     [
-        (False, "rtx-super-res", "none", ()),
-        (False, "tvai", "low", ("secondary_restoration", "denoise_strength")),
-        (False, "none", "high", ("denoise_strength",)),
-        (True, "unet-4x", "high", ("secondary_restoration",)),
-        (True, "rtx-super-res", "high", ()),
+        ({}, True, False, []),
+        ({"restoration_model_name": "ltx", "secondary_restoration": "rtx-super-res"}, False, False, []),
+        ({"restoration_model_name": "ltx", "secondary_restoration": "tvai", "denoise_strength": "low"}, False, False,
+         ["ltx_secondary", "ltx_denoise"]),
+        ({"restoration_model_name": "ltx", "ltx_auto_split_percent": 10.0, "secondary_restoration": "unet-4x",
+          "denoise_strength": "high"}, False, False, ["ltx_secondary"]),
+        ({"restoration_model_name": "ltx", "secondary_restoration": "tvai", "tvai_denoise": True}, False, False,
+         ["ltx_secondary", "tvai_denoise_without_tvai"]),
+        ({"secondary_restoration": "tvai", "tvai_denoise": True}, False, False, []),
+        ({"tvai_denoise": True}, False, False, ["tvai_denoise_without_tvai"]),
+        ({"restoration_model_name": "none", "restoration_model_path": None, "secondary_restoration": "unet-4x",
+          "denoise_strength": "low"}, True, False,
+         ["ranges_need_restoration_model", "secondary_without_restoration_model", "denoise_without_restoration_model"]),
+        ({"upscale_model": "span", "frame_generation": "2x", "fmp4": True}, True, False,
+         ["ranges_with_upscale", "ranges_with_frame_generation", "ranges_with_fmp4"]),
+        ({"upscale_model": "span", "frame_generation": "2x", "fmp4": True, "retarget_high_fps": "on"}, False, True,
+         ["streaming_with_retarget", "streaming_with_fmp4", "streaming_with_frame_generation", "streaming_with_upscale"]),
+        ({"restoration_model_name": "ltx"}, True, True, ["ranges_with_streaming", "streaming_with_ltx"]),
+        ({"restoration_model_name": "none", "restoration_model_path": None}, False, True,
+         ["streaming_without_restoration_model"]),
     ],
 )
-def test_ltx_takes_denoise_only_for_routed_mosaics_and_no_basicvsrpp_secondary(routing, secondary, denoise, expected) -> None:
-    from jasna.session_config import ltx_unsupported_options
+def test_option_problems_name_each_option_a_job_cannot_use(overrides, has_ranges, streaming, expected) -> None:
+    from factories import session_config
 
-    assert ltx_unsupported_options(
-        routing=routing, secondary_restoration=secondary, denoise_strength=denoise
-    ) == expected
+    problems = session_config(**overrides).option_problems(has_ranges=has_ranges, streaming=streaming)
+
+    assert [problem.key for problem in problems] == expected
 
 
 @pytest.mark.parametrize(

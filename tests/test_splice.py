@@ -229,33 +229,6 @@ def test_smart_h264_amf_uses_amf_baseline_profile(source_profile: str) -> None:
     assert settings["profile"] == "constrained_baseline"
 
 
-@pytest.mark.parametrize(
-    ("vendor", "max_b_frames", "cap"),
-    [(AcceleratorVendor.AMD, 4, 3), (AcceleratorVendor.NVIDIA, 8, 4)],
-)
-def test_smart_h264_rejects_more_b_frames_than_the_encoder_accepts(vendor, max_b_frames, cap) -> None:
-    index = KeyframeIndex(
-        (0, 60, 120),
-        Fraction(1, 30),
-        0,
-        180,
-        max_b_frames=max_b_frames,
-        uses_b_references=True,
-    )
-
-    with pytest.raises(
-        SmartRenderCompatibilityError,
-        match=f"{vendor.value} H.264 smart rendering supports at most {cap} consecutive B-frames; source uses {max_b_frames}",
-    ):
-        resolve_smart_encoder_settings(
-            "h264",
-            _metadata("h264"),
-            index,
-            {},
-            vendor=vendor,
-        )
-
-
 @pytest.mark.parametrize("codec", ["hevc", "av1"])
 @pytest.mark.parametrize(
     "vendor",
@@ -274,17 +247,6 @@ def test_smart_settings_match_source_gop_for_other_codecs(
     )
 
     assert settings == {"cq": 22, "g": 60, "bf": 4}
-
-
-def test_smart_h264_settings_reject_unknown_source_profile() -> None:
-    with pytest.raises(SmartRenderCompatibilityError, match="H.264 profile"):
-        resolve_smart_encoder_settings(
-            "h264",
-            _metadata("h264", profile="Extended"),
-            _index(),
-            {},
-            vendor=AcceleratorVendor.NVIDIA,
-        )
 
 
 @pytest.mark.parametrize("codec", ["h264", "hevc", "av1"])

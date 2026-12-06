@@ -114,6 +114,21 @@ def test_validate_gui_start_needs_a_restoration_model_for_ranges() -> None:
     ]
 
 
+def test_validate_gui_start_names_the_videos_whose_ranges_cannot_use_a_setting() -> None:
+    from jasna.gui.models import JobItem
+    from jasna.segments import SegmentRange
+
+    whole = JobItem(path=Path("whole.mp4"))
+    ranged = JobItem(path=Path("cut.mp4"), segments=(SegmentRange(1.0, 2.0),))
+    settings = AppSettings(upscale_model="span", frame_generation="2x", fmp4=True)
+
+    assert validate_gui_start(settings, [whole], ltx_available=True) == []
+    assert validate_gui_start(settings, [whole, ranged], ltx_available=True) == [
+        t("error_ranges_with_upscale", files="cut.mp4"),
+        t("error_ranges_with_frame_generation", files="cut.mp4"),
+    ]
+
+
 @pytest.mark.parametrize("denoise_strength", ["none", "medium"])
 @pytest.mark.parametrize("secondary_restoration", ["none", "unet-4x", "tvai", "rtx-super-res"])
 @pytest.mark.parametrize(

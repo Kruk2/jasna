@@ -218,6 +218,21 @@ class SessionConfig:
         """The deinterlacing that runs on ``metadata``'s video: off for a progressive source."""
         return self.deinterlace if metadata.interlaced_field_order is not None else "off"
 
+    def option_problems(self, *, has_ranges: bool, streaming: bool) -> list["OptionProblem"]:
+        return option_problems(
+            restoration_model=self.restoration_model_name,
+            routing=self.ltx_auto_split_percent is not None,
+            secondary_restoration=self.secondary_restoration,
+            denoise_strength=self.denoise_strength,
+            tvai_denoise=self.tvai_denoise,
+            upscale_model=self.upscale_model,
+            frame_generation=self.frame_generation,
+            fmp4=self.fmp4,
+            retarget_high_fps=self.retarget_high_fps,
+            has_ranges=has_ranges,
+            streaming=streaming,
+        )
+
     def __post_init__(self) -> None:
         if (self.restoration_model_name == "none") != (self.restoration_model_path is None):
             raise ValueError("Only restoration model none has no restoration model path")
@@ -247,13 +262,68 @@ class SessionConfig:
             raise ValueError("DLSS 5 intensity must be in [0, 2]")
 
 
-def ltx_unsupported_options(*, routing: bool, secondary_restoration: str, denoise_strength: str) -> tuple[str, ...]:
-    """The chosen options, as ``SessionConfig`` field names, that an LTX job cannot use: a
-    secondary restoration other than ``LTX_SECONDARY_RESTORATIONS``, and denoise unless
-    ``routing`` sends small mosaics to BasicVSR++, which it applies to."""
-    return tuple(
-        name for name, unsupported in (
-            ("secondary_restoration", secondary_restoration not in LTX_SECONDARY_RESTORATIONS),
-            ("denoise_strength", denoise_strength != "none" and not routing),
-        ) if unsupported
+@dataclass(frozen=True)
+class OptionProblem:
+    """A chosen option its job cannot use. ``key`` names the rule: the CLI and the GUI say it in
+    their own words under that name. ``option`` is the ``SessionConfig`` field that has to change,
+    ``message`` the rule in the core's words."""
+
+    key: str
+    option: str
+    message: str
+
+
+def option_problems(
+    *,
+    restoration_model: RestorationModelName,
+    routing: bool,
+    secondary_restoration: SecondaryRestorationName,
+    denoise_strength: DenoiseStrengthName,
+    tvai_denoise: bool,
+    upscale_model: UpscaleModelName,
+    frame_generation: FrameGenerationName,
+    fmp4: bool,
+    retarget_high_fps: RetargetHighFpsName,
+    has_ranges: bool,
+    streaming: bool,
+) -> list[OptionProblem]:
+    """Every option of a job that cannot be combined with its restoration model, with selected
+    ranges (``has_ranges``) or with ``streaming``. ``routing``: LTX sends small mosaics to
+    BasicVSR++, which denoise applies to."""
+    ltx, no_model = restoration_model == "ltx", restoration_model == "none"
+    secondary_fits = not no_model and (not ltx or secondary_restoration in LTX_SECONDARY_RESTORATIONS)
+    upscales, generates_frames = upscale_model != "none", frame_generation != "none"
+    table = (
+        ("ranges_need_restoration_model", "restoration_model_name", has_ranges and no_model,
+         "Ranges need a restoration model"),
+        ("ranges_with_streaming", "streaming", has_ranges and streaming,
+         "Ranges cannot be combined with streaming"),
+        # Copied parts keep the source size and frame rate, so they cannot sit next to changed ones.
+        ("ranges_with_upscale", "upscale_model", has_ranges and upscales,
+         "Ranges cannot be combined with upscaling"),
+        ("ranges_with_frame_generation", "frame_generation", has_ranges and generates_frames,
+         "Ranges cannot be combined with frame generation"),
+        ("ranges_with_fmp4", "fmp4", has_ranges and fmp4,
+         "Ranges cannot be combined with fragmented MP4: the output is assembled after processing"),
+        ("streaming_without_restoration_model", "restoration_model_name", streaming and no_model,
+         "Streaming needs a restoration model"),
+        ("streaming_with_ltx", "restoration_model_name", streaming and ltx, "LTX does not support streaming"),
+        ("streaming_with_retarget", "retarget_high_fps", streaming and retarget_high_fps == "on",
+         "Streaming keeps the source frame rate"),
+        ("streaming_with_fmp4", "fmp4", streaming and fmp4, "Fragmented MP4 is only for exported files"),
+        ("streaming_with_frame_generation", "frame_generation", streaming and generates_frames,
+         "Frame generation is only for exported files"),
+        ("streaming_with_upscale", "upscale_model", streaming and upscales, "Upscaling is only for exported files"),
+        ("secondary_without_restoration_model", "secondary_restoration", no_model and secondary_restoration != "none",
+         "Secondary restoration needs a restoration model"),
+        ("ltx_secondary", "secondary_restoration", ltx and not secondary_fits,
+         "LTX supports only RTX Super Res as secondary restoration"),
+        ("denoise_without_restoration_model", "denoise_strength", no_model and denoise_strength != "none",
+         "Denoise needs a restoration model"),
+        ("ltx_denoise", "denoise_strength", ltx and denoise_strength != "none" and not routing,
+         "LTX applies denoise only with LTX only for big mosaics, to the small ones"),
+        ("tvai_denoise_without_tvai", "tvai_denoise",
+         tvai_denoise and not (secondary_restoration == "tvai" and secondary_fits),
+         "TVAI Denoise requires secondary restoration 'tvai'"),
     )
+    return [OptionProblem(key, option, message) for key, option, applies, message in table if applies]

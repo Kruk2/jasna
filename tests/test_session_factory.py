@@ -67,11 +67,6 @@ def test_session_selects_tvai_secondary() -> None:
     assert pipeline_cls.call_args.kwargs["secondary_restorer"] is tvai_cls.return_value
 
 
-def test_tvai_denoise_requires_tvai_secondary() -> None:
-    with pytest.raises(ValueError, match="requires secondary restoration 'tvai'"):
-        _build_session(session_config(tvai_denoise=True))
-
-
 @pytest.mark.parametrize("amd", [False, True])
 def test_session_selects_unet_secondary(amd) -> None:
     session, compiled, _, pipeline_cls, unet_cls = _build_session(
@@ -97,14 +92,6 @@ def test_session_selects_rtx_secondary_with_its_levels() -> None:
     assert kwargs["deblur"] == "low"
 
 
-def test_ltx_rejects_a_basicvsrpp_secondary_even_with_routing() -> None:
-    ltx = session_config(
-        restoration_model_name="ltx", ltx_trial=True, secondary_restoration="unet-4x", ltx_auto_split_percent=10.0
-    )
-    with pytest.raises(ValueError, match="only RTX Super Res"):
-        _build_session(ltx)
-
-
 def test_ltx_routing_loads_basicvsrpp_for_the_small_mosaics() -> None:
     session, *_ = _build_session(
         session_config(restoration_model_name="ltx", ltx_trial=True, ltx_auto_split_percent=10.0, denoise_strength="low")
@@ -123,15 +110,43 @@ def test_ltx_runs_rtx_super_res_without_auto_split() -> None:
     assert session.restoration_pipeline is None
 
 
-@pytest.mark.parametrize("secondary", ["tvai", "rtx-super-res"])
-def test_amd_rejects_secondary_restoration(secondary) -> None:
+@pytest.mark.parametrize(
+    ("vendor", "secondary", "reason"),
+    [
+        ("amd", "tvai", "Secondary restoration 'tvai' is not available in the AMD build yet"),
+        ("amd", "rtx-super-res", "Secondary restoration 'rtx-super-res' is not available in the AMD build yet"),
+        ("cpu", "unet-4x", "Secondary restoration 'unet-4x' needs a GPU"),
+        ("amd", "unet-4x", None),
+        ("nvidia", "tvai", None),
+    ],
+)
+def test_a_secondary_restorer_the_gpu_cannot_run_names_the_cause(vendor, secondary, reason) -> None:
     from jasna.accelerator import AcceleratorVendor
+    from jasna.session_factory import secondary_restoration_unavailable_reason
 
-    # Rejected before the restorer is built, so its NVIDIA-only module never needs to import.
-    with (patch("jasna.accelerator.vendor_for_device", return_value=AcceleratorVendor.AMD),
-          patch("jasna.accelerator.log_amd_backend"),
-          pytest.raises(ValueError, match="not available in the AMD build")):
-        build_restoration_session(session_config(secondary_restoration=secondary), log_callback=None)
+    assert secondary_restoration_unavailable_reason(AcceleratorVendor(vendor), secondary) == reason
+
+
+def test_every_job_is_checked_even_when_it_reuses_a_session() -> None:
+    from jasna.accelerator import AcceleratorVendor
+    from jasna.session_factory import build_job_pipeline
+
+    config = session_config(secondary_restoration="rtx-super-res")
+    with (
+        patch("jasna.accelerator.vendor_for_device", return_value=AcceleratorVendor.AMD),
+        pytest.raises(ValueError, match="not available in the AMD build"),
+    ):
+        build_job_pipeline(
+            config, _empty_session(), Path("in.mp4"), Path("out.mp4"), None,
+            progress_callback=None, keeps_ltx_worker=lambda: False, streaming=False,
+        )
+
+
+def test_a_job_whose_options_cannot_be_combined_does_not_start() -> None:
+    from jasna.session_factory import require_runnable
+
+    with pytest.raises(ValueError, match="Ranges cannot be combined with upscaling"):
+        require_runnable(session_config(upscale_model="span"), has_ranges=True, streaming=False)
 
 
 class _ClosingRestorer:
@@ -325,7 +340,8 @@ def test_ltx_ranges_past_the_encoder_b_frame_cap_fail_before_any_work(model) -> 
 
 
 @pytest.mark.parametrize(
-    ("encoder_vendor", "max_b_frames", "whole"), [("nvidia", 4, False), ("nvidia", 5, True), ("cpu", 0, True)]
+    ("encoder_vendor", "max_b_frames", "whole"),
+    [("nvidia", 4, False), ("nvidia", 5, True), ("amd", 3, False), ("amd", 4, True), ("cpu", 0, True)],
 )
 def test_basicvsrpp_ranges_reencode_the_whole_video_past_the_b_frame_cap_or_on_the_cpu(
     encoder_vendor, max_b_frames, whole

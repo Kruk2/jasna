@@ -742,6 +742,8 @@ ZH = {
         "error_start_title": "无法开始",
         "error_ltx_ranges_unavailable": "这台电脑无法运行 LTX。这些视频需要它：{files}",
         "error_ranges_need_restoration_model": "区间需要修复模型。请选择 BasicVSR++ 或 LTX，或清除这些视频的区间：{files}",
+        "error_ranges_with_upscale": "带区间的视频无法放大：区间以外的部分保持原始尺寸。请关闭“放大视频”，或清除这些视频的区间：{files}",
+        "error_ranges_with_frame_generation": "带区间的视频无法使用补帧：区间以外的部分保持原始帧率。请关闭“补帧”，或清除这些视频的区间：{files}",
         "error_post_export_command_required": "需要填写导出后的自定义命令",
         "error_upscale_height": "输出高度必须是 {min} 到 {max} 之间的偶数。",
 

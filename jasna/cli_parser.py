@@ -614,9 +614,9 @@ BASICVSRPP_ONLY_ARG_DESTS = ("compile_basicvsrpp",)
 
 # Options that only matter when a restoration model finds and restores mosaics.
 RESTORATION_ONLY_ARG_DESTS = (
-    "restoration_model_path", "max_clip_size", "temporal_overlap", "denoise", "secondary_restoration",
+    "restoration_model_path", "max_clip_size", "temporal_overlap",
     "rtx_scale", "rtx_quality", "rtx_denoise", "rtx_deblur",
-    "tvai_ffmpeg_path", "tvai_model", "tvai_scale", "tvai_args", "tvai_workers", "tvai_denoise",
+    "tvai_ffmpeg_path", "tvai_model", "tvai_scale", "tvai_args", "tvai_workers",
     "detection_model", "detection_model_path", "detection_score_threshold", "max_detection_gap",
     "min_detection_duration", "scene_detection", "vr_mode",
 )

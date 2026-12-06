@@ -1,9 +1,10 @@
 from jasna.gui.models import AppSettings, JobItem
 from jasna.gui.locales import t
+from jasna.gui.video_session import SETTINGS_LEFT_OUT, job_option_problems, settings_left_out
 from jasna.media.media_files import is_image
 from jasna.os_utils import tvai_setup_problems
 from jasna.segments import job_models
-from jasna.session_config import UPSCALE_MAX_HEIGHT, UPSCALE_MIN_HEIGHT, is_valid_upscale_height, ltx_unsupported_options
+from jasna.session_config import UPSCALE_MAX_HEIGHT, UPSCALE_MIN_HEIGHT, is_valid_upscale_height
 
 
 def _uses_ltx(job: JobItem, settings: AppSettings) -> bool:
@@ -18,6 +19,17 @@ def job_is_resumable(job: JobItem, settings: AppSettings) -> bool:
     """Whether a stopped run keeps the job's finished work: LTX and segment jobs save it,
     whole-video BasicVSR++ jobs and images do not."""
     return not is_image(job.path) and (bool(job.snapshot_segments()) or _uses_ltx(job, settings))
+
+
+def option_errors(settings: AppSettings, jobs: list[JobItem]) -> list[str]:
+    """The options of ``settings`` that ``jobs`` cannot be started with (``option_problems``);
+    one that only videos with ranges cannot use names those videos."""
+    with_ranges = [job.filename for job in jobs if job.snapshot_segments()]
+    return [
+        t(f"error_{problem.key}", files=", ".join(with_ranges))
+        for problem in job_option_problems(settings, has_ranges=bool(with_ranges))
+        if problem.option not in SETTINGS_LEFT_OUT
+    ]
 
 
 def validate_gui_start(settings: AppSettings, jobs: list[JobItem], *, ltx_available: bool) -> list[str]:
@@ -37,18 +49,9 @@ def validate_gui_start(settings: AppSettings, jobs: list[JobItem], *, ltx_availa
         if needs_ltx:
             errors.append(t("error_ltx_ranges_unavailable", files=", ".join(needs_ltx)))
 
-    if settings.restoration_model == "none":
-        with_ranges = [job.filename for job in jobs if job.snapshot_segments()]
-        if with_ranges:
-            errors.append(t("error_ranges_need_restoration_model", files=", ".join(with_ranges)))
-        return errors
+    errors += option_errors(settings, jobs)
 
-    ltx_drops_secondary = settings.restoration_model == "ltx" and "secondary_restoration" in ltx_unsupported_options(
-        routing=settings.ltx_auto_split,
-        secondary_restoration=settings.secondary_restoration,
-        denoise_strength=settings.denoise_strength,
-    )
-    if settings.secondary_restoration != "tvai" or ltx_drops_secondary:
+    if settings.secondary_restoration != "tvai" or "secondary_restoration" in settings_left_out(settings):
         return errors
 
     return errors + [

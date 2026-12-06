@@ -322,6 +322,9 @@ def resolve_smart_encoder_settings(
     *,
     vendor: AcceleratorVendor,
 ) -> dict[str, object]:
+    """The encoder settings that make cut-out parts match the source stream. For a source
+    ``validate_smart_render`` accepted and ``must_reencode_whole_video`` does not send to a
+    full re-encode."""
     resolved = dict(settings)
     source_gop_size = _source_gop_size(index, metadata.mean_fps)
     if source_gop_size is not None:
@@ -331,22 +334,7 @@ def resolve_smart_encoder_settings(
         return resolved
 
     profile = str(metadata.profile or "").strip().lower()
-    if profile not in H264_SMART_PROFILES:
-        raise SmartRenderCompatibilityError(
-            f"Smart rendering cannot match H.264 profile {metadata.profile!r}"
-        )
-    try:
-        h264_settings = _H264_SETTINGS_BY_VENDOR[vendor](profile, index)
-    except KeyError as exc:
-        raise SmartRenderCompatibilityError(
-            f"Smart rendering is not supported on {vendor.value} encoders"
-        ) from exc
-    if index.max_b_frames > H264_SMART_MAX_B_FRAMES[vendor]:
-        raise SmartRenderCompatibilityError(
-            f"{vendor.value} H.264 smart rendering supports at most {H264_SMART_MAX_B_FRAMES[vendor]} "
-            f"consecutive B-frames; source uses {index.max_b_frames}"
-        )
-    resolved.update(h264_settings)
+    resolved.update(_H264_SETTINGS_BY_VENDOR[vendor](profile, index))
     return resolved
 
 

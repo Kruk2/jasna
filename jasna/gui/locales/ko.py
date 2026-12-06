@@ -742,6 +742,8 @@ KO = {
         "error_start_title": "시작할 수 없음",
         "error_ltx_ranges_unavailable": "이 PC에서는 LTX를 실행할 수 없습니다. 다음 비디오에는 LTX가 필요합니다: {files}",
         "error_ranges_need_restoration_model": "구간에는 복원 모델이 필요합니다. BasicVSR++ 또는 LTX를 고르거나 다음 비디오의 구간을 지우세요: {files}",
+        "error_ranges_with_upscale": "구간이 있는 비디오는 업스케일할 수 없습니다. 구간 밖은 원본 크기 그대로이기 때문입니다. '영상 업스케일'을 끄거나 다음 비디오의 구간을 지우세요: {files}",
+        "error_ranges_with_frame_generation": "구간이 있는 비디오에는 프레임 생성을 쓸 수 없습니다. 구간 밖은 원본 프레임 속도 그대로이기 때문입니다. '프레임 생성'을 끄거나 다음 비디오의 구간을 지우세요: {files}",
         "error_post_export_command_required": "내보내기 후 사용자 정의 명령이 필요합니다",
         "error_upscale_height": "출력 높이는 {min}~{max} 사이의 짝수여야 합니다.",
 

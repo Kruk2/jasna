@@ -503,6 +503,7 @@ class Processor:
             pipeline = build_job_pipeline(
                 config, s, input_path, output_path, segment_job, progress_callback=progress_callback,
                 keeps_ltx_worker=lambda: self._next_job_keeps_ltx_worker(settings),
+                streaming=False,
             )
             self._current_pipeline = pipeline
             if self._stop_event.is_set():

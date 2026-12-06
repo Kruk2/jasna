@@ -742,6 +742,8 @@ EN = {
         "error_start_title": "Can't start",
         "error_ltx_ranges_unavailable": "LTX can't run on this PC. These videos need it: {files}",
         "error_ranges_need_restoration_model": "Ranges need a restoration model. Pick BasicVSR++ or LTX, or clear the ranges of: {files}",
+        "error_ranges_with_upscale": "Videos with ranges can't be upscaled: the parts outside the ranges keep the source size. Set Upscale Video to Off, or clear the ranges of: {files}",
+        "error_ranges_with_frame_generation": "Videos with ranges can't use Frame Generation: the parts outside the ranges keep the source frame rate. Turn Frame Generation off, or clear the ranges of: {files}",
         "error_post_export_command_required": "Custom post-export command is required",
         "error_upscale_height": "Upscale Output Height must be an even number from {min} to {max}.",
 
