@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from factories import cli_args, cli_environment, run_cli, video_metadata
+from factories import cli_args, cli_environment, cli_image_models, run_cli, video_metadata, write_test_image
 from jasna import main
 from jasna.segments import SegmentRange
 
@@ -486,3 +486,13 @@ def test_scan_output_needs_a_video_not_an_image(tmp_path, capsys):
         run_cli(["--input", str(image), "--scan-output", str(tmp_path / "scan.json")])
 
     assert "--input must be a video or a folder" in capsys.readouterr().err
+
+
+def test_an_image_refuses_a_detection_score_threshold_out_of_range(tmp_path, capsys):
+    image = write_test_image(tmp_path / "in.png")
+
+    with cli_image_models(), pytest.raises(SystemExit) as exit_info:
+        run_cli(["--input", str(image), "--output", str(tmp_path / "out.png"), "--detection-score-threshold", "5"])
+
+    assert exit_info.value.code == 2
+    assert "Detection score threshold must be in [0, 1]" in capsys.readouterr().err

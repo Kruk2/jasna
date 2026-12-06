@@ -42,6 +42,7 @@ from jasna.session_config import (
     DEFAULT_CODEC,
     DecodeBackendName,
     SessionConfig,
+    check_detection_score_threshold,
     option_problems,
 )
 
@@ -539,6 +540,9 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     lut_arg = str(args.lut).strip()
     if lut_arg and not Path(lut_arg).exists():
         parser.error(f"--lut file not found: {lut_arg}")
+    if args.detection_score_threshold is not None:
+        with _usage_errors(parser):
+            check_detection_score_threshold(args.detection_score_threshold)
 
     from jasna.media.media_files import is_image, path_collision_key
     input_is_image = input_video is not None and is_image(input_video)

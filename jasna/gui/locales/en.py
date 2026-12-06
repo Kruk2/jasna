@@ -746,6 +746,7 @@ EN = {
         "error_ranges_with_frame_generation": "Videos with ranges can't use Frame Generation: the parts outside the ranges keep the source frame rate. Turn Frame Generation off, or clear the ranges of: {files}",
         "error_post_export_command_required": "Custom post-export command is required",
         "error_upscale_height": "Upscale Output Height must be an even number from {min} to {max}.",
+        "error_lut_not_found": "Color LUT file not found: {path}. Pick the file again or clear Color LUT.",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "Select Topaz Video ffmpeg.exe",

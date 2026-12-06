@@ -746,6 +746,7 @@ KO = {
         "error_ranges_with_frame_generation": "구간이 있는 비디오에는 프레임 생성을 쓸 수 없습니다. 구간 밖은 원본 프레임 속도 그대로이기 때문입니다. '프레임 생성'을 끄거나 다음 비디오의 구간을 지우세요: {files}",
         "error_post_export_command_required": "내보내기 후 사용자 정의 명령이 필요합니다",
         "error_upscale_height": "출력 높이는 {min}~{max} 사이의 짝수여야 합니다.",
+        "error_lut_not_found": "컬러 LUT 파일을 찾을 수 없습니다: {path}. 파일을 다시 고르거나 컬러 LUT를 비우세요.",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "Topaz Video ffmpeg.exe 선택",

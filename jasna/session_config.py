@@ -248,8 +248,9 @@ class SessionConfig:
             raise ValueError("Max detection gap must be >= 0 and < max clip size")
         if not 0 <= self.min_detection_duration < self.max_clip_size:
             raise ValueError("Min detection duration must be >= 0 and < max clip size")
-        if not 0.0 <= self.detection_score_threshold <= 1.0:
-            raise ValueError("Detection score threshold must be in [0, 1]")
+        check_detection_score_threshold(self.detection_score_threshold)
+        if self.ltx_auto_split_percent is not None and not 0 < self.ltx_auto_split_percent <= 100:
+            raise ValueError("LTX auto split must be a percentage above 0, up to 100")
         if not 0.0 <= self.sharpen_strength <= 1.0:
             raise ValueError("Sharpening must be in [0, 1]")
         if not is_valid_upscale_height(self.upscale_height):
@@ -260,6 +261,11 @@ class SessionConfig:
             raise ValueError("Upscale strength must be in [0, 1]")
         if not 0.0 <= self.upscale_dlss5_intensity <= 2.0:
             raise ValueError("DLSS 5 intensity must be in [0, 2]")
+
+
+def check_detection_score_threshold(threshold: float) -> None:
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError("Detection score threshold must be in [0, 1]")
 
 
 @dataclass(frozen=True)

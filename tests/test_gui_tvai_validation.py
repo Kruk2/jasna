@@ -155,3 +155,12 @@ def test_validate_gui_start_checks_tvai_only_when_the_job_keeps_it(
     errors = validate_gui_start(settings, [], ltx_available=True)
 
     assert (t("error_tvai_data_dir_not_set") in errors) is (tvai_checked and secondary_restoration == "tvai")
+
+
+def test_validate_gui_start_needs_the_lut_file_to_exist(tmp_path: Path) -> None:
+    lut = tmp_path / "look.cube"
+    settings = AppSettings(lut_path=f" {lut} ")
+
+    assert validate_gui_start(settings, [], ltx_available=True) == [t("error_lut_not_found", path=str(lut))]
+    lut.touch()
+    assert validate_gui_start(settings, [], ltx_available=True) == []

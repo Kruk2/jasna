@@ -746,6 +746,7 @@ TH = {
         "error_ranges_with_frame_generation": "วิดีโอที่มีช่วงใช้การสร้างเฟรมเพิ่มไม่ได้ เพราะส่วนนอกช่วงยังคงอัตราเฟรมเดิม ปิด \"สร้างเฟรมเพิ่ม\" หรือล้างช่วงของ: {files}",
         "error_post_export_command_required": "ต้องระบุคำสั่งกำหนดเองหลังส่งออก",
         "error_upscale_height": "ความสูงของผลลัพธ์ต้องเป็นเลขคู่ตั้งแต่ {min} ถึง {max}",
+        "error_lut_not_found": "ไม่พบไฟล์ LUT สี: {path} เลือกไฟล์อีกครั้งหรือล้างช่อง LUT สี",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "เลือก Topaz Video ffmpeg.exe",

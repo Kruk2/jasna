@@ -746,6 +746,7 @@ ZH = {
         "error_ranges_with_frame_generation": "带区间的视频无法使用补帧：区间以外的部分保持原始帧率。请关闭“补帧”，或清除这些视频的区间：{files}",
         "error_post_export_command_required": "需要填写导出后的自定义命令",
         "error_upscale_height": "输出高度必须是 {min} 到 {max} 之间的偶数。",
+        "error_lut_not_found": "找不到色彩 LUT 文件：{path}。请重新选择文件，或清空色彩 LUT。",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "选择 Topaz Video ffmpeg.exe",

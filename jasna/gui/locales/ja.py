@@ -746,6 +746,7 @@ JA = {
         "error_ranges_with_frame_generation": "範囲のある動画ではフレーム生成を使えません。範囲の外は元のフレームレートのままだからです。「フレーム生成」をオフにするか、次の動画の範囲を消してください：{files}",
         "error_post_export_command_required": "エクスポート後のカスタムコマンドが必要です",
         "error_upscale_height": "出力の高さは {min}〜{max} の偶数にしてください。",
+        "error_lut_not_found": "カラー LUT ファイルが見つかりません：{path}。ファイルを選び直すか、カラー LUT を空にしてください。",
 
         # Settings panel
         "dialog_select_tvai_ffmpeg": "Topaz Video の ffmpeg.exe を選択",

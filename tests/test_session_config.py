@@ -172,3 +172,11 @@ def test_double_rate_deinterlacing_is_never_reduced_to_30_fps(mode) -> None:
     fields = field_rate_metadata(video_metadata(fps=30, interlaced_field_order="tff"))
 
     assert not config.frame_rate(fields, keeps_source_rate=False).active
+
+
+@pytest.mark.parametrize("percent", [0.0, -5.0, 101.0])
+def test_ltx_auto_split_is_a_percentage_above_zero(percent) -> None:
+    from factories import session_config
+
+    with pytest.raises(ValueError, match="LTX auto split"):
+        session_config(ltx_auto_split_percent=percent)

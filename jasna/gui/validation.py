@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from jasna.gui.models import AppSettings, JobItem
 from jasna.gui.locales import t
 from jasna.gui.video_session import SETTINGS_LEFT_OUT, job_option_problems, settings_left_out
@@ -50,6 +52,10 @@ def validate_gui_start(settings: AppSettings, jobs: list[JobItem], *, ltx_availa
             errors.append(t("error_ltx_ranges_unavailable", files=", ".join(needs_ltx)))
 
     errors += option_errors(settings, jobs)
+
+    lut_path = (settings.lut_path or "").strip()
+    if lut_path and not Path(lut_path).exists():
+        errors.append(t("error_lut_not_found", path=lut_path))
 
     if settings.secondary_restoration != "tvai" or "secondary_restoration" in settings_left_out(settings):
         return errors
