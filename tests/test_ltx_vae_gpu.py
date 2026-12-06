@@ -230,3 +230,14 @@ def test_compiled_encoder_with_a_kitchen_fp16_head_matches_float32(monkeypatch):
 
     assert compiled.dtype == torch.bfloat16
     torch.testing.assert_close(compiled.float(), reference.float(), atol=5e-2, rtol=5e-2)
+
+
+@pytest.mark.parametrize("dtype, atol", [(torch.float32, 1e-5), (torch.float16, 4e-3)])
+def test_the_cuda_eager_na3d_tiles_give_the_cpu_tiles_result(dtype, atol):
+    torch.manual_seed(0)
+    q, k, v = (torch.randn(1, 9, 10, 14, 2, 32) * 0.3 for _ in range(3))
+    expected = na3d(q, k, v, (3, 5, 5), 0)
+
+    result = na3d(*(x.cuda().to(dtype) for x in (q, k, v)), (3, 5, 5), 0)
+
+    torch.testing.assert_close(result.float().cpu(), expected, atol=atol, rtol=0)

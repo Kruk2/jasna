@@ -19,8 +19,10 @@ from torch.nn import functional
 # math-backend score materialization).
 NA_SCORE_BUDGET = 2**25
 # CUDA query tile (T, H, W): small tiles waste few masked scores and keep each tile's K/V window cheap
-# to gather (fastest of 24 shapes on an RTX 2080 Ti).
+# to gather (fastest of 24 shapes on an RTX 2080 Ti, where 4x4x4 is 4-7 % slower).
 NA_CUDA_QUERY_TILE = (8, 4, 4)
+# fp32 calls (GTX 16 decodes) take 4x4x4: 2.4-3.5 % faster than 8x4x4 on a GTX 1660 Super, smaller tiles slower.
+NA_CUDA_FP32_QUERY_TILE = (4, 4, 4)
 # Element budget for the stacked K/V copies of one batched SDPA call on CUDA. On an RTX 2080 Ti, 2**27
 # decodes 3 % faster for a 0.2 GiB higher peak and 2**28 5 % faster for 0.6 GiB, which small cards lack.
 NA_KV_STACK_BUDGET = 2**26
@@ -181,9 +183,10 @@ def na3d(
     kernels = tuple(min(k_, d) for k_, d in zip(kernel_size, dims, strict=True))
     device = q.device
     on_cuda = device.type == "cuda"
-    query_tile = (
-        NA_CUDA_QUERY_TILE if on_cuda else tuple(_pick_tiles((t, h, q.shape[3]), list(kernels), NA_SCORE_BUDGET))
-    )
+    if not on_cuda:
+        query_tile = tuple(_pick_tiles((t, h, q.shape[3]), list(kernels), NA_SCORE_BUDGET))
+    else:
+        query_tile = NA_CUDA_FP32_QUERY_TILE if q.dtype == torch.float32 else NA_CUDA_QUERY_TILE
     plan = (_cached_plan if on_cuda else _build_plan)(
         dims, kernels, query_w_start, q.shape[3], query_tile, NA_KV_STACK_BUDGET if on_cuda else 0,
         batch * nh * hd * 2, q.dtype, device,
