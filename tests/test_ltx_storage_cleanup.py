@@ -180,9 +180,24 @@ def test_blocks_the_gpu_refuses_never_stream_into_more_ram_than_is_left(tmp_path
     monkeypatch.setattr(sampler.T, "NUM_BLOCKS", 4)
     _without_compiling(monkeypatch)
     _native_store_refusing_more_resident_blocks_than(monkeypatch, 1, _native_resident_out_of_memory)
-    monkeypatch.setattr(sampler, "committable_bytes", lambda: sampler.HOST_RESERVE_BYTES)
+    monkeypatch.setattr(sampler, "committable_bytes", lambda: 0)
     with pytest.raises(sampler.NotEnoughRamError, match="more free RAM"):
         sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), _twenty_gib_free)
+
+
+def test_blocks_that_fit_in_the_ram_left_stream_without_spare_ram_on_top(tmp_path, monkeypatch):
+    """#938, #947: loads were refused when the RAM left held the streamed blocks but not 4 GB more."""
+    path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
+    monkeypatch.setattr(sampler, "is_frozen", lambda: True)
+    monkeypatch.setattr(sampler.T, "NUM_BLOCKS", 4)
+    _without_compiling(monkeypatch)
+    _native_store_refusing_more_resident_blocks_than(monkeypatch, 1, _native_resident_out_of_memory)
+    monkeypatch.setattr(sampler, "committable_bytes", lambda: 1 << 30)
+    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), _twenty_gib_free)
+    try:
+        assert (transformer.blocks.resident, transformer.blocks.count) == (1, 4)
+    finally:
+        transformer.close()
 
 
 @pytest.mark.parametrize(("sizes", "host_bytes", "fewest"), [

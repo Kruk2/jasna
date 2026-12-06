@@ -34,8 +34,6 @@ logger = logging.getLogger(__name__)
 STG_BLOCK = 28
 ACTIVATION_RESERVE_BYTES = 3 << 30
 PINNED_CHUNK_BYTES = 64 << 20
-HOST_RESERVE_BYTES = 4 << 30
-"""RAM the rest of the run needs besides the streamed blocks (window latents, decode, compose)."""
 _ADALN_PREFIXES = ("adaln_single.", "prompt_adaln_single.")
 
 
@@ -163,7 +161,7 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
     streamed from RAM; fewer on the GPU while it refuses them, but never more in RAM than the
     system can still commit."""
     store = OpaqueBlockStore if _opaque_blocks(reader) else BlockStore
-    fewest = fewest_resident_blocks(sizes, committable_bytes() - HOST_RESERVE_BYTES)
+    fewest = fewest_resident_blocks(sizes, committable_bytes())
     resident = resident_that_fits()
     while True:
         if resident < fewest:
