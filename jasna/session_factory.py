@@ -111,9 +111,7 @@ class RestorationSession:
             self.ltx_super_res.close()
             self.ltx_super_res = None
         if self.restoration_pipeline is not None:
-            self.restoration_pipeline.restorer.close()
-            if self.restoration_pipeline.secondary_restorer is not None:
-                self.restoration_pipeline.secondary_restorer.close()
+            self.restoration_pipeline.close()
 
 
 def _detection_engine_request(

@@ -35,6 +35,11 @@ class RestorationPipeline:
             denoise_strength.name,
         )
 
+    def close(self) -> None:
+        self.restorer.close()
+        if self.secondary_restorer is not None:
+            self.secondary_restorer.close()
+
     @property
     def basicvsrpp_tensorrt(self) -> bool:
         """Whether BasicVSR++ loaded its TensorRT engines; otherwise it runs on PyTorch."""
