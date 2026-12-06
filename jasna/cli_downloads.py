@@ -16,11 +16,10 @@ def ensure_ltx_model(config: SessionConfig, segments) -> None:
 
     if "ltx" not in job_models(config.restoration_model_name, segments):
         return
-    from jasna.accelerator import supports_nvfp4
-    from jasna.session_factory import LTX_FAST_NEEDS_BLACKWELL
+    from jasna.session_factory import ltx_unavailable_reason
 
-    if config.ltx_fast and not supports_nvfp4(config.device):
-        sys.exit(f"Error: {LTX_FAST_NEEDS_BLACKWELL}")
+    if (reason := ltx_unavailable_reason(config.device, fast=config.ltx_fast)) is not None:
+        sys.exit(f"Error: {reason}")
     if config.ltx_trial:
         print(LTX_TRIAL_NOTICE)
         return

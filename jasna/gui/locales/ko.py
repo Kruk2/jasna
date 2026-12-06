@@ -262,6 +262,7 @@ KO = {
         "model_none": "없음",
         "model_none_description": "비디오 전체만 개선",
         "model_ltx_needs_nvidia": "NVIDIA 또는 지원되는 AMD GPU 필요",
+        "model_ltx_needs_newer_amd": "Radeon RX 7000 또는 9000 시리즈 GPU 필요",
         "model_ltx_needs_newer_linux": "LTX에는 Linux 커널 5.8 이상이 필요합니다. 시스템을 업데이트한 뒤 사용하세요.",
         "model_ltx_not_installed": "이 PC에 LTX 모델이 없습니다.",
         "ltx_model": "모델",

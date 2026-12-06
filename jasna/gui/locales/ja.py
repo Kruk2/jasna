@@ -262,6 +262,7 @@ JA = {
         "model_none": "なし",
         "model_none_description": "動画全体の改善のみ",
         "model_ltx_needs_nvidia": "NVIDIA または対応する AMD GPU が必要",
+        "model_ltx_needs_newer_amd": "Radeon RX 7000 または 9000 シリーズの GPU が必要",
         "model_ltx_needs_newer_linux": "LTX には Linux カーネル 5.8 以降が必要です。システムを更新してからお使いください。",
         "model_ltx_not_installed": "この PC に LTX モデルがありません。",
         "ltx_model": "モデル",

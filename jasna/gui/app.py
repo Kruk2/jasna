@@ -311,13 +311,16 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _start_cuda_warmup(self):
         system_checks.start_cuda_warmup(
-            lambda vendor, blackwell, frame_generation: self._main_thread.post(
-                lambda: self._set_gpu_support(vendor, blackwell, frame_generation)
+            lambda vendor, blackwell, frame_generation, runs_ltx: self._main_thread.post(
+                lambda: self._set_gpu_support(vendor, blackwell, frame_generation, runs_ltx)
             )
         )
 
-    def _set_gpu_support(self, vendor: AcceleratorVendor, blackwell: bool, frame_generation: bool) -> None:
+    def _set_gpu_support(
+        self, vendor: AcceleratorVendor, blackwell: bool, frame_generation: bool, runs_ltx: bool
+    ) -> None:
         self._gpu_support = GpuSupport(vendor, blackwell, frame_generation)
+        self._ltx_models.gpu_runs_ltx = runs_ltx
         self._settings_panel.set_gpu_support(vendor=vendor, blackwell=blackwell, frame_generation=frame_generation)
 
     def _presets_for_this_gpu(self) -> dict[str, AppSettings]:

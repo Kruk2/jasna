@@ -408,6 +408,20 @@ def test_cli_fast_ltx_checks_hardware_before_models_or_downloads(tmp_path, monke
         cli_downloads.ensure_ltx_model(config, None)
 
 
+@pytest.mark.parametrize("trial", [False, True])
+def test_cli_refuses_an_amd_gpu_ltx_cannot_run_on_before_models_or_downloads(tmp_path, monkeypatch, trial):
+    from jasna import accelerator
+
+    monkeypatch.setattr(accelerator, "is_amd_device", lambda device=None: True)
+    monkeypatch.setattr(accelerator, "amd_gpu_architecture", lambda device: "gfx1030")
+    monkeypatch.setattr(model_files, "missing_downloads", lambda *args, **kwargs: pytest.fail("checked/downloaded incompatible files"))
+    monkeypatch.setattr("builtins.input", lambda prompt: pytest.fail("offered an incompatible download"))
+    config = session_config(restoration_model_name="ltx", restoration_model_path=tmp_path, ltx_trial=trial)
+
+    with pytest.raises(SystemExit, match=r"^Error: LTX can't run on this AMD GPU \(gfx1030\)"):
+        cli_downloads.ensure_ltx_model(config, None)
+
+
 def test_licensed_amd_reaches_the_normal_model_preflight(tmp_path, monkeypatch):
     from jasna import accelerator, session_factory
 

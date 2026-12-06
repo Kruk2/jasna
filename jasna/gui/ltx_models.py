@@ -57,11 +57,14 @@ def read_install_state(
     )
 
 
-def card_unavailable_reason(vendor: AcceleratorVendor | None) -> str | None:
+def card_unavailable_reason(vendor: AcceleratorVendor | None, *, gpu_runs_ltx: bool) -> str | None:
     """Locale key saying why the LTX card cannot be picked; ``vendor`` is None until the GPU is known.
+    ``gpu_runs_ltx``: what ``session_factory.ltx_unavailable_reason`` said of the GPU.
     Without model files LTX still runs as a trial."""
     if vendor is AcceleratorVendor.CPU:
         return "model_ltx_needs_nvidia"
+    if not gpu_runs_ltx:
+        return "model_ltx_needs_newer_amd" if vendor is AcceleratorVendor.AMD else "model_ltx_needs_nvidia"
     if system_requirements.old_linux_kernel_for_ltx() is not None:
         return "model_ltx_needs_newer_linux"
     return None
@@ -73,10 +76,16 @@ def trial_only(state: LtxInstallState) -> bool:
 
 
 def run_unavailable_reason(
-    state: LtxInstallState, model: LtxModelName, fast: bool, vendor: AcceleratorVendor | None, *, trial: bool
+    state: LtxInstallState,
+    model: LtxModelName,
+    fast: bool,
+    vendor: AcceleratorVendor | None,
+    *,
+    trial: bool,
+    gpu_runs_ltx: bool,
 ) -> str | None:
     """Locale key saying why LTX cannot restore right now with this variant."""
-    if (reason := card_unavailable_reason(vendor)) is not None:
+    if (reason := card_unavailable_reason(vendor, gpu_runs_ltx=gpu_runs_ltx)) is not None:
         return reason
     if trial:
         return None
@@ -129,6 +138,7 @@ class LtxModels:
         self._file_choice: tuple[LtxVaeName, LtxVaeName, bool] = ("auto", "auto", False)
         self.state = read_install_state(directory, *self._file_choice)
         self.percent: int | None = None
+        self.gpu_runs_ltx = True  # until the CUDA warm-up reports the GPU
 
     @property
     def downloading(self) -> bool:

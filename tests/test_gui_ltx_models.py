@@ -63,15 +63,15 @@ def test_availability_without_downloads(tmp_path) -> None:
 
     assert not state.downloadable
     assert state.installed("distilled", False) and not state.installed("distilled", True)
-    assert card_unavailable_reason(NVIDIA) is None
-    assert card_unavailable_reason(AMD) is None
-    assert card_unavailable_reason(CPU) == "model_ltx_needs_nvidia"
+    assert card_unavailable_reason(NVIDIA, gpu_runs_ltx=True) is None
+    assert card_unavailable_reason(AMD, gpu_runs_ltx=True) is None
+    assert card_unavailable_reason(CPU, gpu_runs_ltx=True) == "model_ltx_needs_nvidia"
     assert not trial_only(state) and trial_only(read_install_state(tmp_path / "empty", "auto", "auto", False))
-    assert run_unavailable_reason(state, "undistilled", False, NVIDIA, trial=False) == "model_ltx_not_installed"
-    assert run_unavailable_reason(state, "undistilled", False, NVIDIA, trial=True) is None
-    assert run_unavailable_reason(state, "distilled", False, None, trial=False) is None
-    assert run_unavailable_reason(state, "distilled", True, NVIDIA, trial=False) == "model_ltx_not_installed"
-    assert run_unavailable_reason(state, "distilled", True, CPU, trial=True) == "model_ltx_needs_nvidia"
+    assert run_unavailable_reason(state, "undistilled", False, NVIDIA, trial=False, gpu_runs_ltx=True) == "model_ltx_not_installed"
+    assert run_unavailable_reason(state, "undistilled", False, NVIDIA, trial=True, gpu_runs_ltx=True) is None
+    assert run_unavailable_reason(state, "distilled", False, None, trial=False, gpu_runs_ltx=True) is None
+    assert run_unavailable_reason(state, "distilled", True, NVIDIA, trial=False, gpu_runs_ltx=True) == "model_ltx_not_installed"
+    assert run_unavailable_reason(state, "distilled", True, CPU, trial=True, gpu_runs_ltx=True) == "model_ltx_needs_nvidia"
 
 
 def test_ltx_is_unavailable_on_an_old_linux_kernel(tmp_path, monkeypatch) -> None:
@@ -81,10 +81,20 @@ def test_ltx_is_unavailable_on_an_old_linux_kernel(tmp_path, monkeypatch) -> Non
     state = read_install_state(tmp_path, "auto", "auto", False)
     monkeypatch.setattr(system_requirements, "old_linux_kernel_for_ltx", lambda: "5.4.0-216-generic")
 
-    assert card_unavailable_reason(NVIDIA) == "model_ltx_needs_newer_linux"
-    assert run_unavailable_reason(state, "distilled", False, NVIDIA, trial=False) == "model_ltx_needs_newer_linux"
-    assert run_unavailable_reason(state, "distilled", False, AMD, trial=True) == "model_ltx_needs_newer_linux"
-    assert card_unavailable_reason(CPU) == "model_ltx_needs_nvidia"
+    assert card_unavailable_reason(NVIDIA, gpu_runs_ltx=True) == "model_ltx_needs_newer_linux"
+    assert run_unavailable_reason(state, "distilled", False, NVIDIA, trial=False, gpu_runs_ltx=True) == "model_ltx_needs_newer_linux"
+    assert run_unavailable_reason(state, "distilled", False, AMD, trial=True, gpu_runs_ltx=True) == "model_ltx_needs_newer_linux"
+    assert card_unavailable_reason(CPU, gpu_runs_ltx=True) == "model_ltx_needs_nvidia"
+
+
+def test_ltx_is_unavailable_on_an_amd_gpu_it_cannot_run_on_even_as_a_trial(tmp_path, downloadable) -> None:
+    state = read_install_state(tmp_path, "auto", "auto", False)
+
+    assert card_unavailable_reason(AMD, gpu_runs_ltx=False) == "model_ltx_needs_newer_amd"
+    for trial in (False, True):
+        assert run_unavailable_reason(
+            state, "distilled", False, AMD, trial=trial, gpu_runs_ltx=False
+        ) == "model_ltx_needs_newer_amd"
 
 
 def test_availability_with_downloads(tmp_path, downloadable) -> None:
@@ -92,14 +102,14 @@ def test_availability_with_downloads(tmp_path, downloadable) -> None:
 
     assert state.downloadable
     assert not trial_only(state)
-    assert run_unavailable_reason(state, "undistilled", False, NVIDIA, trial=False) == "model_ltx_not_downloaded"
+    assert run_unavailable_reason(state, "undistilled", False, NVIDIA, trial=False, gpu_runs_ltx=True) == "model_ltx_not_downloaded"
 
 
 def test_amd_uses_normal_licensed_model_downloads(tmp_path, downloadable) -> None:
     state = read_install_state(tmp_path, "auto", "auto", False)
     assert not trial_only(state)
     assert state.usable("distilled2", False)
-    assert run_unavailable_reason(state, "distilled2", False, AMD, trial=False) == "model_ltx_not_downloaded"
+    assert run_unavailable_reason(state, "distilled2", False, AMD, trial=False, gpu_runs_ltx=True) == "model_ltx_not_downloaded"
 
 
 def test_vae_choice_decides_which_files_a_model_needs(tmp_path) -> None:
@@ -255,6 +265,21 @@ def test_picking_a_missing_variant_never_asks_or_reverts(tk_root, tmp_path, monk
     assert (settings.restoration_model, settings.ltx_model, settings.ltx_fast) == ("ltx", "undistilled", True)
     assert section._notice.cget("text") == t("model_ltx_not_downloaded")
     assert section._notice.winfo_manager()
+
+
+def test_an_amd_gpu_that_cannot_run_ltx_gets_no_ltx_card(tk_root, tmp_path, downloadable) -> None:
+    models = ltx_models(tk_root, tmp_path / "ltx", installed=False)
+    panel = _panel(tk_root, models)
+    section = panel._model_section
+    section.apply(AppSettings(restoration_model="ltx"))
+
+    models.gpu_runs_ltx = False
+    section.set_gpu_support(vendor=AMD, blackwell=False)
+
+    assert panel.get_settings().restoration_model == "basicvsrpp"
+    assert section._cards["ltx"].radio.cget("state") == "disabled"
+    assert section._cards["ltx"].description.cget("text") == t("model_ltx_needs_newer_amd")
+    assert not panel.ltx_runs_on_this_pc()
 
 
 def _queue_job(app, settings: AppSettings, **job_options) -> None:

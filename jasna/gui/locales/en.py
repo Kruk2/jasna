@@ -262,6 +262,7 @@ EN = {
         "model_none": "None",
         "model_none_description": "Only improve the whole video",
         "model_ltx_needs_nvidia": "Needs an NVIDIA or supported AMD GPU",
+        "model_ltx_needs_newer_amd": "Needs a Radeon RX 7000 or 9000 series GPU",
         "model_ltx_needs_newer_linux": "LTX needs Linux kernel 5.8 or newer. Update your system to use it.",
         "model_ltx_not_installed": "The LTX model isn't on this PC.",
         "ltx_model": "Model",

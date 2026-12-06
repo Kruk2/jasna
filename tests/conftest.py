@@ -185,7 +185,7 @@ def make_jasna_app(monkeypatch, tmp_path, user_config_dir):
     from jasna.accelerator import AcceleratorVendor
     from jasna.gui import app as app_module, system_checks, system_stats
 
-    monkeypatch.setattr(system_checks, "warm_up_cuda", lambda: (AcceleratorVendor.NVIDIA, True, True))
+    monkeypatch.setattr(system_checks, "warm_up_cuda", lambda: (AcceleratorVendor.NVIDIA, True, True, True))
     # The real reading runs nvidia-smi: its thread would outlive the window, and a garbage
     # collection on it then waits forever for the closed window to free a Tk image.
     idle = system_stats.SystemStats(gpu_util=0, vram_util=0, ram_util=0, cpu_util=0, nvidia_gpus=())

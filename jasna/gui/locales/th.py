@@ -262,6 +262,7 @@ TH = {
         "model_none": "ไม่มี",
         "model_none_description": "ปรับปรุงทั้งวิดีโอเท่านั้น",
         "model_ltx_needs_nvidia": "ต้องใช้ GPU NVIDIA หรือ AMD ที่รองรับ",
+        "model_ltx_needs_newer_amd": "ต้องใช้ GPU Radeon RX 7000 หรือ 9000 series",
         "model_ltx_needs_newer_linux": "LTX ต้องใช้ Linux kernel 5.8 ขึ้นไป โปรดอัปเดตระบบก่อนใช้งาน",
         "model_ltx_not_installed": "ไม่มีโมเดล LTX ในพีซีเครื่องนี้",
         "ltx_model": "โมเดล",

@@ -262,6 +262,7 @@ ZH = {
         "model_none": "无",
         "model_none_description": "只改善整个视频",
         "model_ltx_needs_nvidia": "需要 NVIDIA 或兼容的 AMD 显卡",
+        "model_ltx_needs_newer_amd": "需要 Radeon RX 7000 或 9000 系列显卡",
         "model_ltx_needs_newer_linux": "LTX 需要 Linux 内核 5.8 或更新版本。请更新系统后再使用。",
         "model_ltx_not_installed": "此电脑上没有 LTX 模型。",
         "ltx_model": "模型",

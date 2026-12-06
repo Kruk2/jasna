@@ -71,36 +71,42 @@ def start_system_checks(results: dict[str, tuple[bool | None, str]]) -> threadin
     return thread
 
 
-def warm_up_cuda() -> tuple[AcceleratorVendor, bool, bool]:
+NO_GPU = AcceleratorVendor.CPU, False, False, False
+
+
+def warm_up_cuda() -> tuple[AcceleratorVendor, bool, bool, bool]:
     """Import torch and create the CUDA context. Run off the UI thread after the window
     paints, so the window shows first and the first job skips cold torch/CUDA init.
     An unsupported GPU gets no kernel launch; the system check reports it instead.
-    Returns (GPU vendor, Blackwell GPU, frame generation support) for the GPU-specific options;
-    CPU without a supported GPU."""
+    Returns (GPU vendor, Blackwell GPU, frame generation support, runs LTX) for the GPU-specific
+    options; ``NO_GPU`` without a supported GPU."""
     from jasna.accelerator import supports_frame_generation, supports_nvfp4, vendor_for_device
+    from jasna.session_factory import ltx_unavailable_reason
 
     if vendor_for_device() is AcceleratorVendor.AMD:
         driver_ok, _ = system_requirements.check_gpu_driver_version()
         if driver_ok is False:
-            return AcceleratorVendor.CPU, False, False
+            return NO_GPU
     gpu_ok, _ = system_requirements.check_supported_gpu()
     if not gpu_ok:
-        return AcceleratorVendor.CPU, False, False
+        return NO_GPU
     import torch
 
     torch.zeros(1, device="cuda")
     vendor = vendor_for_device()
-    return vendor, supports_nvfp4("cuda:0"), supports_frame_generation("cuda:0")
+    runs_ltx = ltx_unavailable_reason("cuda:0", fast=False) is None
+    return vendor, supports_nvfp4("cuda:0"), supports_frame_generation("cuda:0"), runs_ltx
 
 
-def start_cuda_warmup(on_support: Callable[[AcceleratorVendor, bool, bool], None]) -> threading.Thread:
-    """Run ``warm_up_cuda`` on the "cuda-warmup" thread, then ``on_support(vendor, blackwell, frame_generation)``
-    on that thread; a failed warm-up reports CPU."""
+def start_cuda_warmup(on_support: Callable[[AcceleratorVendor, bool, bool, bool], None]) -> threading.Thread:
+    """Run ``warm_up_cuda`` on the "cuda-warmup" thread, then
+    ``on_support(vendor, blackwell, frame_generation, runs_ltx)`` on that thread; a failed
+    warm-up reports ``NO_GPU``."""
 
     def warmed_up(support, error):
         if error is not None:
             logger.warning("CUDA warm-up failed", exc_info=error)
-            support = AcceleratorVendor.CPU, False, False
+            support = NO_GPU
         on_support(*support)
 
     return run_in_background(warm_up_cuda, warmed_up, name="cuda-warmup")

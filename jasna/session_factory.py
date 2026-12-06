@@ -449,24 +449,28 @@ def _build_basicvsrpp_pipeline(
     )
 
 
-LTX_FAST_NEEDS_BLACKWELL = "The fast LTX model needs an RTX 50-series (Blackwell) GPU"
+def ltx_unavailable_reason(device: "torch.device | str", *, fast: bool) -> str | None:
+    """Why the GPU ``device`` cannot run LTX (its ``fast`` model when asked), or None when it can."""
+    from jasna.accelerator import TRITON_HIP_ARCHITECTURES, amd_gpu_architecture, is_amd_device, supports_nvfp4
+
+    if fast and not supports_nvfp4(device):
+        return "The fast LTX model needs an RTX 50-series (Blackwell) GPU"
+    if is_amd_device(device) and (architecture := amd_gpu_architecture(device)) not in TRITON_HIP_ARCHITECTURES:
+        return (
+            f"LTX can't run on this AMD GPU ({architecture}): it needs a Radeon RX 7000 or 9000 series GPU. "
+            "Use BasicVSR++ instead."
+        )
+    return None
 FRAME_GENERATION_NEEDS_RTX_40 = "Frame generation needs an NVIDIA RTX 40-series or newer GPU"
 UPSCALE_RTX_NEEDS_NVIDIA = "RTX Super Res upscaling needs an NVIDIA GPU"
 
 
 def _ltx_model_files(config: SessionConfig, device: "torch.device") -> "LtxModelFiles":
     from jasna.ltx.model_files import LtxModelFiles
-
-    from jasna.accelerator import TRITON_HIP_ARCHITECTURES, amd_gpu_architecture, is_amd_device, supports_nvfp4
     from jasna.ltx.transformer import require_kernels
 
-    if config.ltx_fast and not supports_nvfp4(device):
-        raise ValueError(LTX_FAST_NEEDS_BLACKWELL)
-    if is_amd_device(device) and (architecture := amd_gpu_architecture(device)) not in TRITON_HIP_ARCHITECTURES:
-        raise ValueError(
-            f"LTX can't run on this AMD GPU ({architecture}): it needs a Radeon RX 7000 or 9000 series GPU. "
-            "Use BasicVSR++ instead."
-        )
+    if (reason := ltx_unavailable_reason(device, fast=config.ltx_fast)) is not None:
+        raise ValueError(reason)
     require_kernels(device)
     if config.ltx_trial:
         from jasna.ltx.model_files import LTX_TRIAL_NOTICE

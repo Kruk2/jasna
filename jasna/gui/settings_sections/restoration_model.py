@@ -340,25 +340,27 @@ class RestorationModelSection:
 
     def ltx_runs_on_this_pc(self) -> bool:
         """Whether this PC can run LTX at all (a trial at least), whatever is installed."""
-        return card_unavailable_reason(self._vendor) is None
+        return card_unavailable_reason(self._vendor, gpu_runs_ltx=self._ltx_models.gpu_runs_ltx) is None
 
     def unavailable_reason(self) -> str | None:
         """Why the chosen LTX model cannot restore right now (None when it can)."""
         return run_unavailable_reason(
-            self._ltx_models.state, self._ltx_model.get_value(), self._fast(), self._vendor, trial=self._trial()
+            self._ltx_models.state, self._ltx_model.get_value(), self._fast(), self._vendor,
+            trial=self._trial(), gpu_runs_ltx=self._ltx_models.gpu_runs_ltx,
         )
 
     def unavailable_reason_for(self, settings) -> str | None:
         """Why the LTX model of ``settings`` cannot restore right now (None when it can)."""
         # The install state is for the VAE and model release shown; a preset's other files are checked when its job runs.
         return run_unavailable_reason(
-            self._ltx_models.state, settings.ltx_model, settings.ltx_fast, self._vendor, trial=settings.ltx_trial
+            self._ltx_models.state, settings.ltx_model, settings.ltx_fast, self._vendor,
+            trial=settings.ltx_trial, gpu_runs_ltx=self._ltx_models.gpu_runs_ltx,
         )
 
     def _refresh_widgets(self) -> None:
         state = self._ltx_models.state
         editable = self._enabled and not self._ltx_models.downloading
-        reason = card_unavailable_reason(self._vendor)
+        reason = card_unavailable_reason(self._vendor, gpu_runs_ltx=self._ltx_models.gpu_runs_ltx)
         self._cards["basicvsrpp"].set_enabled(editable)
         self._cards["none"].set_enabled(editable)
         ltx_card = self._cards["ltx"]

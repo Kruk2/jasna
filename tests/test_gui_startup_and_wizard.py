@@ -36,20 +36,21 @@ NVIDIA, AMD, CPU = AcceleratorVendor.NVIDIA, AcceleratorVendor.AMD, AcceleratorV
 
 
 @pytest.mark.parametrize(
-    ("vendor", "major", "gpu_check", "driver_ok", "support", "launched"),
+    ("amd_architecture", "major", "gpu_check", "driver_ok", "support", "launched"),
     [
-        (NVIDIA, 8, (True, "RTX 3090"), True, (NVIDIA, False, False), ["cuda"]),
-        (NVIDIA, 9, (True, "GPU"), True, (NVIDIA, False, True), ["cuda"]),
-        (NVIDIA, 12, (True, "GPU"), True, (NVIDIA, True, True), ["cuda"]),
-        (AMD, 12, (True, "GPU"), True, (AMD, False, False), ["cuda"]),
-        (NVIDIA, 12, (False, "no_cuda"), True, (CPU, False, False), []),
-        (NVIDIA, 12, (False, ("arch_unsupported", "gfx1103")), True, (CPU, False, False), []),
-        (AMD, 12, (True, "AMD GPU"), False, (CPU, False, False), []),
+        (None, 8, (True, "RTX 3090"), True, (NVIDIA, False, False, True), ["cuda"]),
+        (None, 9, (True, "GPU"), True, (NVIDIA, False, True, True), ["cuda"]),
+        (None, 12, (True, "GPU"), True, (NVIDIA, True, True, True), ["cuda"]),
+        ("gfx1201", 12, (True, "GPU"), True, (AMD, False, False, True), ["cuda"]),
+        ("gfx1030", 12, (True, "GPU"), True, (AMD, False, False, False), ["cuda"]),
+        (None, 12, (False, "no_cuda"), True, (CPU, False, False, False), []),
+        (None, 12, (False, ("arch_unsupported", "gfx1103")), True, (CPU, False, False, False), []),
+        ("gfx1201", 12, (True, "AMD GPU"), False, (CPU, False, False, False), []),
     ],
-    ids=["ampere", "hopper", "blackwell", "amd", "no-cuda", "unsupported-arch", "amd-old-driver"],
+    ids=["ampere", "hopper", "blackwell", "amd", "amd-without-ltx", "no-cuda", "unsupported-arch", "amd-old-driver"],
 )
 def test_warm_up_reports_gpu_support_and_launches_a_kernel_only_on_a_usable_gpu(
-    request, monkeypatch, cuda_capability, vendor, major, gpu_check, driver_ok, support, launched
+    request, monkeypatch, cuda_capability, amd_architecture, major, gpu_check, driver_ok, support, launched
 ):
     import torch
 
@@ -57,8 +58,8 @@ def test_warm_up_reports_gpu_support_and_launches_a_kernel_only_on_a_usable_gpu(
     from jasna.gui.system_checks import warm_up_cuda
 
     cuda_capability((major, 0))
-    if vendor is AMD:
-        request.getfixturevalue("amd_gpu")()
+    if amd_architecture is not None:
+        request.getfixturevalue("amd_gpu")(amd_architecture)
     devices: list[str] = []
     monkeypatch.setattr(torch, "zeros", lambda *_a, device=None, **_k: devices.append(device))
     monkeypatch.setattr(system_requirements, "check_supported_gpu", lambda: gpu_check)
