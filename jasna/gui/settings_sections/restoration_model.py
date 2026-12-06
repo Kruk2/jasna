@@ -12,6 +12,7 @@ from jasna.gui.locales import t
 from jasna.gui.ltx_models import (
     LtxModels,
     card_unavailable_reason,
+    reason_text,
     run_unavailable_reason,
     settings_install_state,
     trial_only,
@@ -367,7 +368,7 @@ class RestorationModelSection:
         ltx_card = self._cards["ltx"]
         ltx_card.set_enabled(editable and reason is None)
         ltx_card.description.configure(
-            text=t(reason) if reason else t("model_ltx_description"),
+            text=reason_text(reason) if reason else t("model_ltx_description"),
             text_color=Colors.STATUS_WARNING if reason else Colors.STATUS_PENDING,
         )
         for key in ("ltx_model", "ltx_previous_models", "ltx_vae_encoder", "ltx_vae_decoder"):
@@ -390,7 +391,7 @@ class RestorationModelSection:
             hidden.append(self._trial_status)
         reason = self.unavailable_reason()
         if reason:
-            self._notice.configure(text=t(reason))
+            self._notice.configure(text=reason_text(reason))
         else:
             hidden.append(self._notice)
         layout_rows(self._option_rows, self._level, standard=True, ltx=True, hidden=tuple(hidden))

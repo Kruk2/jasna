@@ -59,7 +59,6 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_WINDOW_SIZE = (1320, 960)
 _MIN_WINDOW_SIZE = (900, 580)
-_SHUTDOWN_COUNTDOWN_SECONDS = 60
 _WINDHAWK_MODULE = "windhawk.dll"
 
 
@@ -883,6 +882,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         from jasna.post_export_action import (
             POST_EXPORT_ACTION_NONE,
             POST_EXPORT_ACTION_SHUTDOWN,
+            SHUTDOWN_COUNTDOWN_SECONDS,
             run_post_export_action_safely,
         )
 
@@ -891,11 +891,11 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         if action == POST_EXPORT_ACTION_NONE:
             return
         if action == POST_EXPORT_ACTION_SHUTDOWN:
-            self._log_panel.info(f"Shutting down in {_SHUTDOWN_COUNTDOWN_SECONDS} seconds")
+            self._log_panel.info(f"Shutting down in {SHUTDOWN_COUNTDOWN_SECONDS} seconds")
             self._show_from_tray()
             ShutdownCountdownDialog(
                 self,
-                _SHUTDOWN_COUNTDOWN_SECONDS,
+                SHUTDOWN_COUNTDOWN_SECONDS,
                 on_expired=lambda: run_post_export_action_safely(action, "", self._log_panel.error),
                 on_cancelled=lambda: self._log_panel.info("Shutdown cancelled by user"),
             )

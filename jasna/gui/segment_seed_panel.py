@@ -12,6 +12,7 @@ from PIL import Image
 
 from jasna.gui.components import Tooltip, format_duration
 from jasna.gui.locales import t
+from jasna.gui.ltx_models import reason_text
 from jasna.gui.ltx_seed_preview import LtxSeedPreviewWorker, SeedFailed, SeedFrame, SeedProgress, SeedReady
 from jasna.gui.models import AppSettings
 from jasna.gui.queues import queued_now
@@ -284,7 +285,7 @@ class SeedPanel(ctk.CTkFrame):
             ),
             state="disabled" if reason is not None or self._scanning() else "normal",
         )
-        self._render_tooltip.set_text(t(reason) if reason else t("tip_segments_ltx_render"))
+        self._render_tooltip.set_text(reason_text(reason) if reason else t("tip_segments_ltx_render"))
         if not self._render_btn.winfo_manager():
             self._render_btn.pack(side="left")
 

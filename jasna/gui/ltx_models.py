@@ -79,6 +79,11 @@ def card_unavailable_reason(vendor: AcceleratorVendor | None, *, gpu_runs_ltx: b
     return None
 
 
+def reason_text(reason: str) -> str:
+    """The text of a locale key saying why LTX cannot run; the kernel note quotes ``LTX_MIN_LINUX_KERNEL``."""
+    return t(reason, kernel=".".join(map(str, system_requirements.LTX_MIN_LINUX_KERNEL)))
+
+
 def trial_only(state: LtxInstallState) -> bool:
     """No LTX model can run here, so only a trial run is possible."""
     return not any(state.usable(model, fast) for model in LTX_MODELS for fast in (False, True))

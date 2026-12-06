@@ -11,9 +11,54 @@ from jasna.gui.components import Tooltip
 from jasna.gui.icons import create_icon
 from jasna.gui.locales import t
 from jasna.gui.theme import Colors, Fonts
-from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
+from jasna.image_restore import SD15_MAX_STRENGTH
+from jasna.ltx.super_res import SUPER_RES_SCALE
+from jasna.ltx.tracks import MAX_GAP as LTX_MAX_GAP
+from jasna.post_export_action import SHUTDOWN_COUNTDOWN_SECONDS
+from jasna.session_config import (
+    DEFAULT_DETECTION_MODEL_NAME,
+    DEFAULT_MAX_CLIP_SIZE,
+    DEFAULT_MAX_DETECTION_GAP,
+    DEFAULT_MIN_DETECTION_DURATION,
+    DEFAULT_TEMPORAL_OVERLAP,
+    DEFAULT_UPSCALE_HEIGHT,
+    DEFAULT_UPSCALE_STRENGTH,
+    LTX_DEFAULT_OVERLAP,
+    LTX_LARGE_CANVAS_MIN_FREE_BYTES,
+    RTX_DEFAULT_SCALE,
+    SD15_DEFAULT_STEPS,
+    SD15_DEFAULT_STRENGTH,
+    TVAI_DEFAULT_MODEL,
+    TVAI_DEFAULT_SCALE,
+    TVAI_DEFAULT_WORKERS,
+    UPSCALE_DLSS5_DEFAULT_INTENSITY,
+    UPSCALE_DLSS5_DEFAULT_PRESET,
+    UPSCALE_MAX_HEIGHT,
+    UPSCALE_MIN_HEIGHT,
+)
+from jasna.upscale.dlss5 import DLSS5_RELEASE_SIZE
 
-TOOLTIP_VALUES = {"ltx_large_canvas": {"gb": LTX_LARGE_CANVAS_MIN_FREE_BYTES >> 30}}
+TOOLTIP_VALUES = {
+    "ltx_large_canvas": {"gb": LTX_LARGE_CANVAS_MIN_FREE_BYTES >> 30},
+    "image_restore_steps": {"default": SD15_DEFAULT_STEPS},
+    "image_restore_strength": {"default": f"{SD15_DEFAULT_STRENGTH:.2f}", "max": f"{SD15_MAX_STRENGTH:.2f}"},
+    "max_clip_size": {"default": DEFAULT_MAX_CLIP_SIZE},
+    "temporal_overlap": {"default": DEFAULT_TEMPORAL_OVERLAP},
+    "max_detection_gap": {"default": DEFAULT_MAX_DETECTION_GAP, "ltx_gap": LTX_MAX_GAP},
+    "min_detection_duration": {"default": DEFAULT_MIN_DETECTION_DURATION},
+    "ltx_overlap": {"default": LTX_DEFAULT_OVERLAP},
+    "tvai_model": {"default": TVAI_DEFAULT_MODEL},
+    "tvai_scale": {"default": TVAI_DEFAULT_SCALE},
+    "tvai_workers": {"default": TVAI_DEFAULT_WORKERS},
+    "rtx_scale": {"default": RTX_DEFAULT_SCALE, "ltx_scale": SUPER_RES_SCALE},
+    "upscale_model": {"dlss5_size": f"{DLSS5_RELEASE_SIZE / 1e6:.0f} MB"},
+    "upscale_height": {"min": UPSCALE_MIN_HEIGHT, "max": UPSCALE_MAX_HEIGHT, "default": f"{DEFAULT_UPSCALE_HEIGHT}p"},
+    "upscale_strength": {"default": f"{DEFAULT_UPSCALE_STRENGTH:.2f}"},
+    "upscale_dlss5_preset": {"default": UPSCALE_DLSS5_DEFAULT_PRESET.upper()},
+    "upscale_dlss5_intensity": {"default": f"{UPSCALE_DLSS5_DEFAULT_INTENSITY:.2f}"},
+    "detection_model": {"default": DEFAULT_DETECTION_MODEL_NAME},
+    "post_export_action": {"seconds": SHUTDOWN_COUNTDOWN_SECONDS},
+}
 """The limits a setting's tooltip quotes from the code, by setting key."""
 
 

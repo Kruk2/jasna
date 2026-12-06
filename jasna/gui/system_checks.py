@@ -129,7 +129,7 @@ def check_ffprobe() -> tuple[bool, str]:
     if status.major is None:
         return False, t("wizard_found_no_major", path=status.path)
     if not status.ok:
-        return False, t("wizard_found_bad_major", path=status.path, major=status.major)
+        return False, t("wizard_found_bad_major", path=status.path, major=status.major, required=system_requirements.FFPROBE_MAJOR_VERSION)
     return True, t("wizard_found_major", path=status.path, major=status.major)
 
 
@@ -145,7 +145,12 @@ def check_gpu() -> tuple[bool, str]:
         if result[0] == "datacenter_unsupported":
             return False, t("wizard_gpu_datacenter_unsupported", gpu=result[1])
         _, major, minor = result
-        return False, t("wizard_gpu_compute_too_low", major=major, minor=minor)
+        return False, t(
+            "wizard_gpu_compute_too_low",
+            major=major,
+            minor=minor,
+            required=".".join(map(str, system_requirements.MIN_GPU_COMPUTE)),
+        )
     except Exception as e:
         logger.warning("GPU check failed", exc_info=True)
         return False, str(e)
