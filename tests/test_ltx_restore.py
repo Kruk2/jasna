@@ -602,6 +602,21 @@ def test_a_window_decode_returns_cached_memory_only_where_it_could_change_the_de
     assert memory["cached"] == cached_after
 
 
+def test_a_segment_window_decode_keeps_cached_memory_as_its_fixed_budget_cannot_grow(monkeypatch):
+    memory = {"cached": 1 << 30}
+    budget = vram_budget.segment_decode_budget(8 << 30, encoder_bytes=0)
+    budgets = []
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: memory.update(cached=0))
+    monkeypatch.setattr(
+        inference,
+        "decode_latent",
+        lambda decoder, latent, free_bytes, generator: budgets.append(free_bytes) or torch.zeros(1, 3, 2, 4, 4),
+    )
+    compose_pass._decode_window(object(), torch.zeros(1), 7, 512, budget, torch.device("cpu"))
+    assert budgets == [budget(512)] and budget(512) < inference.GPU_WINDOWS_MIN_FREE_BYTES
+    assert memory["cached"] == 1 << 30
+
+
 class _Clock:
     """``time.monotonic`` and CUDA events on one settable clock."""
 

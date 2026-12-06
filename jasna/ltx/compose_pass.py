@@ -25,7 +25,7 @@ from jasna.ltx.progress import StageBar
 from jasna.ltx.resume_files import LatentStore
 from jasna.ltx.spans import LtxSpan, check_cancel, segment_batches
 from jasna.ltx.super_res import LtxSuperRes, enlarged_windows, upscaled_crop
-from jasna.ltx.vram_budget import DecodeBudget
+from jasna.ltx.vram_budget import DecodeBudget, FixedDecodeBudget
 from jasna.vr_projection import RegionProjector
 
 DECODE_AHEAD = 2
@@ -41,11 +41,11 @@ with few windows, where the frames run at video decode and encode speed, instead
 
 def _decode_free_bytes(budget: DecodeBudget, canvas: int, empty_caches: Callable[[], None]) -> int:
     """The budget a window decodes with. Under ``GPU_WINDOWS_MIN_FREE_BYTES`` the allocators' cached
-    blocks go back to the driver first, so they count as free; from it on, freeing them (which
-    waits for the whole GPU) would change neither the tile layout nor where the window waits, so
-    they stay cached."""
+    blocks go back to the driver first, so they count as free; from it on, and for a budget that
+    never reads the free VRAM (segments), freeing them (which waits for the whole GPU) would
+    change neither the tile layout nor where the window waits, so they stay cached."""
     free = budget(canvas)
-    if free < GPU_WINDOWS_MIN_FREE_BYTES:
+    if free < GPU_WINDOWS_MIN_FREE_BYTES and not isinstance(budget, FixedDecodeBudget):
         empty_caches()
         free = budget(canvas)
     return free

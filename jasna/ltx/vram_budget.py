@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 import torch
@@ -18,6 +19,17 @@ from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
 logger = logging.getLogger(__name__)
 
 DecodeBudget = Callable[[int], int]
+
+
+@dataclass(frozen=True)
+class FixedDecodeBudget:
+    """A decode budget per canvas that is the same whatever VRAM is free, so handing cached
+    memory back to the driver before a decode cannot raise it."""
+
+    bytes_per_canvas: Mapping[int, int]
+
+    def __call__(self, canvas: int) -> int:
+        return self.bytes_per_canvas[canvas]
 
 
 SEGMENT_DESKTOP_ALLOWANCE_BYTES = 5 << 29
@@ -58,12 +70,12 @@ def free_vram_budget(device: torch.device) -> DecodeBudget:
     return budget
 
 
-def segment_decode_budget(total_bytes: int, *, encoder_bytes: int) -> DecodeBudget:
+def segment_decode_budget(total_bytes: int, *, encoder_bytes: int) -> FixedDecodeBudget:
     """A decode budget fixed by the GPU's size, so a segment's tile layout (and pixels) never
     depend on the VRAM free at that moment, less the ``encoder_bytes`` the fragment encoder
     holds beside the decode: the budgets were set with an encode of 4K or less on the card (#923)."""
     budgets = next(budgets for least, budgets in SEGMENT_DECODE_BUDGETS if total_bytes >= least)
-    return lambda canvas: budgets[canvas] - encoder_bytes
+    return FixedDecodeBudget({canvas: size - encoder_bytes for canvas, size in budgets.items()})
 
 
 def large_canvas_fits(requested: bool, available_bytes: int) -> bool:
