@@ -1,9 +1,9 @@
-"""Conformance oracle: validate scripts/vr_projection against FFmpeg v360.
+"""Conformance oracle: validate scripts/vr_projection_oracle.py against FFmpeg v360.
 
 Encodes a linear coordinate ramp into a 16-bit half-equirect input, runs real
 `v360` (input=hequirect, output=flat/fisheye) with explicit params, decodes the
 output->input sampling positions FFmpeg actually used, and compares them to
-vr_projection's map using FFmpeg's ``uv * (size - 1)`` source-pixel convention.
+vr_projection_oracle's map using FFmpeg's ``uv * (size - 1)`` source-pixel convention.
 Reports mean/max pixel error over the valid interior.
 
 CPU only. Requires ffmpeg 8.x with v360. Run:
@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from vr_projection import v360_map
+from vr_projection_oracle import v360_map
 
 IN = 1600            # square hequirect input side
 OUT = 512            # output side

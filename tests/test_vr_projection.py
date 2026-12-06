@@ -1,6 +1,6 @@
 """Production VR180 region projectors (jasna/vr_projection.py).
 
-Parity is pinned against scripts/vr_projection.py — the numpy reference the
+Parity is pinned against scripts/vr_projection_oracle.py — the numpy reference the
 FFmpeg v360 oracle (scripts/vrproj_ffmpeg_oracle.py) validated — so the torch
 port cannot silently drift from the geometry the Phase-4 blind review rated.
 """
@@ -18,7 +18,7 @@ from jasna.vr_projection import (
     GnomonicProjector,
     build_vr_projector,
 )
-import vr_projection as vpref
+import vr_projection_oracle as vpref
 
 CPU = torch.device("cpu")
 

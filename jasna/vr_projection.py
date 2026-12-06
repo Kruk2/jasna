@@ -1,6 +1,6 @@
 """VR180 region projection for restoration conditioning (raw / fisheye / gnomonic).
 
-Torch port of ``scripts/vr_projection.py``, matched to FFmpeg 8.1 ``v360``
+Torch port of ``scripts/vr_projection_oracle.py``, matched to FFmpeg 8.1 ``v360``
 (``hequirect`` input; ``flat`` / ``fisheye`` output) and validated against real
 ``v360`` runs by ``scripts/vrproj_ffmpeg_oracle.py``. ``tests/test_vr_projection.py``
 pins this torch port to that numpy reference.

@@ -9,8 +9,8 @@ All maps are OUTPUT->INPUT: for each output pixel we compute the normalized
 FFmpeg converts that coordinate to an absolute source position with
 ``uv * (size - 1)``; Torch consumers must therefore use
 ``grid_sample(..., align_corners=True)``.
-Everything here is numpy/float64 for the CPU oracle; the GPU/product port comes
-later (Phase 5) once routing is decided.
+Everything here is numpy/float64: the CPU reference that ``tests/test_vr_projection.py``
+holds the Torch port (``jasna/vr_projection.py``) to.
 
 Conventions (v360, verified by the oracle):
 - pixel centers: p = (2*idx + 1)/N - 1  in (-1, 1)
