@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 
 import jasna.restorer.sd15_download as dl
+from jasna.downloads import HF_MIRROR_ENDPOINT
 from jasna.engine_paths import SD15_CKPT_ENC_PATH, SD15_CKPT_PATH
 
 
@@ -84,6 +85,17 @@ def test_skips_retired_checkpoint_but_not_the_current_one(tmp_path: Path):
     ignored = mock_snapshot.call_args.kwargs["ignore_patterns"]
     assert any(fnmatch("sd15-200000.v2.ckpt.enc", pattern) for pattern in ignored)
     assert not any(fnmatch(SD15_CKPT_ENC_PATH.name, pattern) for pattern in ignored)
+
+
+@pytest.mark.parametrize(("language", "endpoint"), [("zh", HF_MIRROR_ENDPOINT), ("en", None)])
+def test_only_the_chinese_ui_downloads_from_the_mirror(tmp_path: Path, user_config_dir, language, endpoint):
+    from jasna.user_settings import update_settings
+
+    update_settings(language=language)
+    with patch("huggingface_hub.snapshot_download") as mock_snapshot:
+        dl.download_sd15_bundle(tmp_path)
+
+    assert mock_snapshot.call_args.kwargs.get("endpoint") == endpoint
 
 
 def test_download_progress_reports_bytes_silently():

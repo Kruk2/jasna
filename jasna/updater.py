@@ -149,7 +149,7 @@ def update_applies(payload: dict, platform: str, version: str, current: str) -> 
 def fetch_manifest(version: str, platform: str, sources: tuple[str, ...]) -> dict | None:
     """The verified payload of ``platform``'s update to ``version`` from the first source with a valid one; None when
     no source publishes it. Raises ``UpdateError`` when a source fails or serves a bad manifest and none works."""
-    from jasna.ltx.downloads import NETWORK_ERRORS
+    from jasna.downloads import NETWORK_ERRORS
 
     name = update_asset_names(platform, version)[0]
     context = ssl.create_default_context(cafile=certifi.where())
@@ -177,7 +177,7 @@ def fetch_manifest(version: str, platform: str, sources: tuple[str, ...]) -> dic
 def find_update(version: str) -> dict | None:
     """The verified update from this install to release ``version``; None when there is none for it (source run,
     another platform or version, nothing published): then the user downloads the full release."""
-    from jasna.ltx.downloads import mirror_preferred
+    from jasna.downloads import mirror_preferred
 
     platform = install_platform()
     if platform is None:
@@ -236,8 +236,7 @@ def stage_update(payload: dict, progress_callback: Callable[[int, int], None] | 
     """Download and verify ``payload``'s files into a staging folder, which it returns for ``start_update_helper``.
     Raises ``UpdateError`` (or the downloader's ``RuntimeError``) with a message for the user. A bad archive is
     deleted with what it unpacked; the folder stays for the backup an interrupted install may have left in it."""
-    from jasna.ltx.downloads import download_files, mirror_preferred
-    from jasna.ltx.model_files import DownloadableFile
+    from jasna.downloads import DownloadableFile, download_files, mirror_preferred
 
     check_writable(install_dir(), [*payload["files"], *payload["delete"]])
     folder = updates_dir() / payload["to"]

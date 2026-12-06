@@ -11,8 +11,11 @@ from jasna.license_status import read_license_info
 from jasna.gui.locales import t
 from jasna.gui.models import AppSettings
 from jasna.gui.queues import MainThreadCalls
-from jasna.ltx import downloads, model_files
-from jasna.ltx.model_files import LTX_MODELS, DownloadableFile
+from jasna import downloads
+from jasna.downloads import DownloadableFile
+from jasna.ltx import model_files
+from jasna.ltx.downloads import ltx_sources
+from jasna.ltx.model_files import LTX_MODELS
 from jasna.license_api import ltx_driver_mismatch, protection_available
 from jasna.session_config import LTX_DEFAULT_MODEL, LTX_TIME_VS_DEFAULT, LtxModelName, LtxVaeName, ltx_speed_ratio
 
@@ -211,7 +214,7 @@ class LtxModels:
             return False
         self.percent = 0
         self._on_change()
-        sources = downloads.ltx_sources(downloads.mirror_preferred())
+        sources = ltx_sources(downloads.mirror_preferred())
         start_download(
             lambda progress: downloads.download_files(self.directory, list(files), progress, sources=sources),
             lambda percent: self._main_thread.post(lambda: self._set_percent(percent)),

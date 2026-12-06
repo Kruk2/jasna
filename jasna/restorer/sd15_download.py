@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
+from jasna.downloads import HF_MIRROR_ENDPOINT, mirror_preferred
 from jasna.engine_paths import SD15_CKPT_ENC_PATH, SD15_CKPT_PATH, SD15_HF_REPO
 from jasna.os_utils import confirm_in_terminal
 
@@ -119,6 +120,8 @@ def download_sd15_bundle(
     }
     if progress_callback is not None:
         kwargs["tqdm_class"] = _progress_tqdm_class(progress_callback)
+    if mirror_preferred():
+        kwargs["endpoint"] = HF_MIRROR_ENDPOINT
     snapshot_download(**kwargs)
 
 

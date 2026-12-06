@@ -21,7 +21,8 @@ from jasna.gui.ltx_models import (
 )
 from jasna.gui.models import AppSettings, JobItem, PresetManager
 from jasna.license_api import DriverLibraryMismatch
-from jasna.ltx import downloads, model_files
+from jasna import downloads
+from jasna.ltx import model_files
 from jasna.ltx.model_files import bundle_names
 from jasna.segments import SegmentRange, SegmentRestoration
 from jasna.session_config import LTX_DEFAULT_MODEL

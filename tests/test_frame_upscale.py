@@ -553,20 +553,24 @@ def test_a_runtime_file_that_fails_to_extract_is_not_left_as_installed(tmp_path)
 def test_the_dlss5_download_installs_only_the_runtime_of_the_expected_release(monkeypatch, tmp_path, matches):
     import hashlib
     import io
+    import urllib.request
+    import urllib.response
 
     from jasna.upscale import dlss5
 
     release = _release_zip(tmp_path / "release.zip")
     expected = hashlib.sha256(release if matches else b"another release").hexdigest()
     monkeypatch.setattr(dlss5, "DLSS5_RELEASE_SHA256", expected)
-    monkeypatch.setattr(dlss5.urllib.request, "urlopen", lambda url, **kwargs: io.BytesIO(release))
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda request, **kwargs: urllib.response.addinfourl(io.BytesIO(release), {}, request.full_url, 200)
+    )
     runtime = tmp_path / "dlss5"
     progress = []
 
     if matches:
         dlss5.download_dlss5_runtime(runtime, lambda done, total: progress.append(done))
     else:
-        with pytest.raises(RuntimeError, match="does not match"):
+        with pytest.raises(RuntimeError, match="checksum mismatch"):
             dlss5.download_dlss5_runtime(runtime, lambda done, total: progress.append(done))
 
     installed = sorted(path.name for path in runtime.iterdir())

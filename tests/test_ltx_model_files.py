@@ -14,8 +14,9 @@ import torch
 from safetensors.torch import save_file
 
 from factories import session_config, write_sparse_file
-from jasna import cli_downloads
-from jasna.ltx import downloads, model_files
+from jasna import cli_downloads, downloads
+from jasna.ltx import downloads as ltx_downloads
+from jasna.ltx import model_files
 from jasna.ltx.model_files import LtxModelFiles, bundle_names, open_tensors
 
 
@@ -112,7 +113,7 @@ def test_outdated_encrypted_model_is_missing_until_verified_download_replaces_it
         LtxModelFiles.from_dir(tmp_path, "distilled2", fast=False)
     assert checked.call_count == 1
     monkeypatch.setattr(downloads.urllib.request, "urlopen", lambda request, **k: _response(request, current))
-    downloads.download_files(tmp_path, needed, None, sources=downloads.ltx_sources(False))
+    downloads.download_files(tmp_path, needed, None, sources=ltx_downloads.ltx_sources(False))
     assert transformer.read_bytes() == current
     assert model_files.missing_downloads(tmp_path, "distilled2", fast=False) == []
     assert LtxModelFiles.from_dir(tmp_path, "distilled2", fast=False).transformer == transformer
@@ -138,15 +139,15 @@ def test_download_verifies_and_replaces_atomically(tmp_path, monkeypatch):
     good, bad = b"model bytes", b"tampered"
     (source / "a.safetensors.enc").write_bytes(good)
     (source / "b.safetensors.enc").write_bytes(bad)
-    monkeypatch.setattr(downloads, "LTX_DOWNLOAD_URL", source.as_uri())
+    monkeypatch.setattr(ltx_downloads, "LTX_DOWNLOAD_URL", source.as_uri())
     target = tmp_path / "models"
     progress = []
-    ok = model_files.DownloadableFile("a.safetensors.enc", len(good), hashlib.sha256(good).hexdigest())
-    downloads.download_files(target, [ok], lambda done, total: progress.append((done, total)), sources=downloads.ltx_sources(False))
+    ok = downloads.DownloadableFile("a.safetensors.enc", len(good), hashlib.sha256(good).hexdigest())
+    downloads.download_files(target, [ok], lambda done, total: progress.append((done, total)), sources=ltx_downloads.ltx_sources(False))
     assert (target / "a.safetensors.enc").read_bytes() == good and progress[-1] == (len(good), len(good))
-    wrong = model_files.DownloadableFile("b.safetensors.enc", len(bad), hashlib.sha256(good).hexdigest())
+    wrong = downloads.DownloadableFile("b.safetensors.enc", len(bad), hashlib.sha256(good).hexdigest())
     with pytest.raises(RuntimeError, match="checksum") as failure:
-        downloads.download_files(target, [wrong], None, sources=downloads.ltx_sources(False))
+        downloads.download_files(target, [wrong], None, sources=ltx_downloads.ltx_sources(False))
     assert f"{source.as_uri()}/b.safetensors.enc" in str(failure.value)
     assert sorted(p.name for p in target.iterdir()) == ["a.safetensors.enc"]
 
@@ -159,7 +160,7 @@ def _response(request, content: bytes, status: int = 200, start: int | None = No
 @pytest.mark.parametrize(("status", "served"), [(206, b"tail"), (200, b"head+tail")])
 def test_download_resumes_its_partial_file(tmp_path, monkeypatch, status, served):
     content = b"head+tail"
-    file = model_files.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
+    file = downloads.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
     (tmp_path / "model.enc.part").write_bytes(b"head+" if status == 206 else b"junk!")
     ranges = []
 
@@ -169,7 +170,7 @@ def test_download_resumes_its_partial_file(tmp_path, monkeypatch, status, served
 
     monkeypatch.setattr(downloads.urllib.request, "urlopen", open_url)
     progress = []
-    downloads.download_files(tmp_path, [file], lambda done, total: progress.append(done), sources=downloads.ltx_sources(False))
+    downloads.download_files(tmp_path, [file], lambda done, total: progress.append(done), sources=ltx_downloads.ltx_sources(False))
     assert ranges == ["bytes=5-"]
     assert (tmp_path / "model.enc").read_bytes() == content and progress[-1] == len(content)
     assert not (tmp_path / "model.enc.part").exists()
@@ -178,7 +179,7 @@ def test_download_resumes_its_partial_file(tmp_path, monkeypatch, status, served
 @pytest.mark.parametrize(("partial", "range_start"), [(b"HEAD+", 5), (b"head+", 3)])
 def test_bad_resume_restarts_from_the_first_byte(tmp_path, monkeypatch, partial, range_start):
     content = b"head+tail"
-    file = model_files.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
+    file = downloads.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
     (tmp_path / "model.enc.part").write_bytes(partial)
     ranges = []
 
@@ -189,14 +190,14 @@ def test_bad_resume_restarts_from_the_first_byte(tmp_path, monkeypatch, partial,
         return _response(request, content)
 
     monkeypatch.setattr(downloads.urllib.request, "urlopen", open_url)
-    downloads.download_files(tmp_path, [file], None, sources=downloads.ltx_sources(False))
+    downloads.download_files(tmp_path, [file], None, sources=ltx_downloads.ltx_sources(False))
     assert ranges == ["bytes=5-", None]
     assert (tmp_path / "model.enc").read_bytes() == content and not (tmp_path / "model.enc.part").exists()
 
 
 def test_failed_download_keeps_its_partial_file_and_names_the_direct_link(tmp_path, monkeypatch):
     content = b"model bytes"
-    file = model_files.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
+    file = downloads.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
     (tmp_path / "model.enc.part").write_bytes(b"model")
 
     def unreachable(request, **kwargs):
@@ -204,21 +205,21 @@ def test_failed_download_keeps_its_partial_file_and_names_the_direct_link(tmp_pa
 
     monkeypatch.setattr(downloads.urllib.request, "urlopen", unreachable)
     with pytest.raises(RuntimeError) as failure:
-        downloads.download_files(tmp_path, [file], None, sources=downloads.ltx_sources(False))
-    assert f"{downloads.LTX_DOWNLOAD_URL}/model.enc" in str(failure.value) and str(tmp_path) in str(failure.value)
+        downloads.download_files(tmp_path, [file], None, sources=ltx_downloads.ltx_sources(False))
+    assert f"{ltx_downloads.LTX_DOWNLOAD_URL}/model.enc" in str(failure.value) and str(tmp_path) in str(failure.value)
     assert (tmp_path / "model.enc.part").read_bytes() == b"model"
 
 
 def test_download_stops_once_it_gets_more_than_the_file_holds(tmp_path, monkeypatch):
     content = b"model"
-    file = model_files.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
+    file = downloads.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
     monkeypatch.setattr(
         downloads.urllib.request, "urlopen", lambda request, **kwargs: _response(request, bytes(12 << 20))
     )
     progress = []
     with pytest.raises(RuntimeError, match="corrupted"):
         downloads.download_files(
-            tmp_path, [file], lambda done, total: progress.append(done), sources=downloads.ltx_sources(False)
+            tmp_path, [file], lambda done, total: progress.append(done), sources=ltx_downloads.ltx_sources(False)
         )
     assert max(progress, default=0) <= len(content)
     assert not list(tmp_path.iterdir())
@@ -232,15 +233,15 @@ def _published(directory, content: bytes) -> str:
 
 def test_download_falls_back_to_the_other_source(tmp_path, monkeypatch):
     content = b"model bytes"
-    file = model_files.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
-    monkeypatch.setattr(downloads, "LTX_DOWNLOAD_URL", (tmp_path / "unreachable").as_uri())
-    monkeypatch.setattr(downloads, "LTX_MIRROR_URL", _published(tmp_path / "mirror", content))
-    downloads.download_files(tmp_path / "a", [file], None, sources=downloads.ltx_sources(False))
+    file = downloads.DownloadableFile("model.enc", len(content), hashlib.sha256(content).hexdigest())
+    monkeypatch.setattr(ltx_downloads, "LTX_DOWNLOAD_URL", (tmp_path / "unreachable").as_uri())
+    monkeypatch.setattr(ltx_downloads, "LTX_MIRROR_URL", _published(tmp_path / "mirror", content))
+    downloads.download_files(tmp_path / "a", [file], None, sources=ltx_downloads.ltx_sources(False))
     assert (tmp_path / "a" / "model.enc").read_bytes() == content
 
-    monkeypatch.setattr(downloads, "LTX_DOWNLOAD_URL", _published(tmp_path / "main", content))
-    monkeypatch.setattr(downloads, "LTX_MIRROR_URL", (tmp_path / "unreachable").as_uri())
-    downloads.download_files(tmp_path / "b", [file], None, sources=downloads.ltx_sources(True))
+    monkeypatch.setattr(ltx_downloads, "LTX_DOWNLOAD_URL", _published(tmp_path / "main", content))
+    monkeypatch.setattr(ltx_downloads, "LTX_MIRROR_URL", (tmp_path / "unreachable").as_uri())
+    downloads.download_files(tmp_path / "b", [file], None, sources=ltx_downloads.ltx_sources(True))
     assert (tmp_path / "b" / "model.enc").read_bytes() == content
 
 
@@ -252,7 +253,7 @@ def test_download_uses_bundled_ca_for_primary_and_fallback_with_empty_system_tru
     assert empty_default_context.cert_store_stats()["x509_ca"] == 0
     requests = []
     content = b"model bytes"
-    files = [model_files.DownloadableFile(name, len(content), hashlib.sha256(content).hexdigest())
+    files = [downloads.DownloadableFile(name, len(content), hashlib.sha256(content).hexdigest())
              for name in ("first.enc", "second.enc")]
 
     def open_url(request, *, timeout, context=None):
@@ -263,9 +264,9 @@ def test_download_uses_bundled_ca_for_primary_and_fallback_with_empty_system_tru
 
     monkeypatch.setattr(downloads.urllib.request, "urlopen", open_url)
     target = tmp_path / "models"
-    downloads.download_files(target, files, None, sources=downloads.ltx_sources(mirror_first))
-    primary, fallback = ((downloads.LTX_MIRROR_URL, downloads.LTX_DOWNLOAD_URL) if mirror_first
-                         else (downloads.LTX_DOWNLOAD_URL, downloads.LTX_MIRROR_URL))
+    downloads.download_files(target, files, None, sources=ltx_downloads.ltx_sources(mirror_first))
+    primary, fallback = ((ltx_downloads.LTX_MIRROR_URL, ltx_downloads.LTX_DOWNLOAD_URL) if mirror_first
+                         else (ltx_downloads.LTX_DOWNLOAD_URL, ltx_downloads.LTX_MIRROR_URL))
     assert [url for url, _, _ in requests] == [f"{primary}/first.enc", f"{fallback}/first.enc", f"{primary}/second.enc"]
     for _, _, context in requests:
         assert context.verify_mode == ssl.CERT_REQUIRED
@@ -286,13 +287,13 @@ def test_only_the_chinese_ui_prefers_the_mirror(user_config_dir, language, mirro
 
 def test_mirror_first_tries_the_mirror_before_the_main_source(tmp_path, monkeypatch):
     mirrored = b"mirror bytes"
-    monkeypatch.setattr(downloads, "LTX_DOWNLOAD_URL", _published(tmp_path / "main", b"main bytes"))
-    monkeypatch.setattr(downloads, "LTX_MIRROR_URL", _published(tmp_path / "mirror", mirrored))
-    file = model_files.DownloadableFile("model.enc", len(mirrored), hashlib.sha256(mirrored).hexdigest())
-    downloads.download_files(tmp_path / "models", [file], None, sources=downloads.ltx_sources(True))
+    monkeypatch.setattr(ltx_downloads, "LTX_DOWNLOAD_URL", _published(tmp_path / "main", b"main bytes"))
+    monkeypatch.setattr(ltx_downloads, "LTX_MIRROR_URL", _published(tmp_path / "mirror", mirrored))
+    file = downloads.DownloadableFile("model.enc", len(mirrored), hashlib.sha256(mirrored).hexdigest())
+    downloads.download_files(tmp_path / "models", [file], None, sources=ltx_downloads.ltx_sources(True))
     assert (tmp_path / "models" / "model.enc").read_bytes() == mirrored
     with pytest.raises(RuntimeError, match="checksum"):
-        downloads.download_files(tmp_path / "models", [file], None, sources=downloads.ltx_sources(False))
+        downloads.download_files(tmp_path / "models", [file], None, sources=ltx_downloads.ltx_sources(False))
 
 
 @pytest.fixture
