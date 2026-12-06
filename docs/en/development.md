@@ -328,7 +328,8 @@ kernel timing and the measured commit.
 - `JASNA_LTX_NATIVE=0` forces `torch.compile`, for an A/B in one tree.
 - On SM 8.0, and on SM 8.6 / 8.9 with Triton 3.9 or newer, the INT8 GEMM runs
   on cuBLAS with the Triton epilogue (the Triton GEMM tiles of SM 8.6 / 8.9 are
-  2-7x slower on Triton 3.9.0 than the cuBLAS chain, and the native block takes the same GEMM
+  2.2-7.1x slower than the cuBLAS chain on Triton 3.9.0, measured on an 8192-row block, one GPU per architecture,
+  and the native block takes the same GEMM
   when it builds its kernels; a shipped kernel set decides for itself),
   and the `torch.compile` path runs the feed-forward on comfy-kitchen's ConvRot
   int8 linear (`JASNA_LTX_KITCHEN_FF=0` opts out). `JASNA_LTX_INT4=1` opts in
