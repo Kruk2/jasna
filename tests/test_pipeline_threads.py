@@ -163,8 +163,10 @@ def test_secondary_loop_exits_on_cancel_and_releases_the_encode_thread():
     assert encode_queue.get() is SENTINEL
 
 
-def _blend_encode(*, pending_tracks=None, encode_items=(), error_holder=None, cancel_event=None):
-    """Run ``blend_encode_loop`` over one frame that waits on ``pending_tracks``; returns what it wrote."""
+def _blend_encode(*, pending_tracks=None, encode_items=(), error_holder=None, cancel_event=None, on_decode=None):
+    """Run ``blend_encode_loop`` over one frame that waits on ``pending_tracks``; returns what it wrote.
+
+    ``on_decode`` runs when the loop reads the source frame."""
     blend_buffer = BlendBuffer(vr_projector=None)
     if pending_tracks is not None:
         blend_buffer.register_frame(0, pending_tracks)
@@ -177,8 +179,13 @@ def _blend_encode(*, pending_tracks=None, encode_items=(), error_holder=None, ca
     writer = RecordingWriter()
     error_holder = [] if error_holder is None else error_holder
 
+    def batches(seek_ts=None):
+        if on_decode is not None:
+            on_decode()
+        yield torch.zeros((1, 3, 8, 8), dtype=torch.uint8), [0]
+
     with (
-        patch("jasna.pipeline_threads.VideoReader", return_value=_reader([(torch.zeros((1, 3, 8, 8), dtype=torch.uint8), [0])])),
+        patch("jasna.pipeline_threads.VideoReader", return_value=_reader(batches)),
         patch("jasna.pipeline_threads.torch.cuda.set_device"),
     ):
         blend_encode_loop(
@@ -214,11 +221,19 @@ def test_blend_encode_stops_waiting_for_a_restored_frame_when_another_thread_fai
     assert errors == [failure]
 
 
-def test_blend_encode_writes_the_source_frame_when_secondary_ends_without_its_restoration():
+def test_blend_encode_fails_the_pass_when_secondary_ends_without_a_frames_restoration():
     written, errors = _blend_encode(pending_tracks={99}, encode_items=[SENTINEL])
 
-    assert [pts for _, pts in written] == [0]
-    assert errors == []
+    assert written == []
+    assert [str(error) for error in errors] == ["frame 0 was never restored"]
+
+
+def test_blend_encode_does_not_write_a_frame_whose_restoration_a_cancel_interrupted():
+    cancel = threading.Event()
+
+    written, errors = _blend_encode(pending_tracks={99}, cancel_event=cancel, on_decode=cancel.set)
+
+    assert written == [] and errors == []
 
 
 @pytest.mark.parametrize(("finished", "completes", "aborts"), [(True, 1, 0), (False, 0, 1)])

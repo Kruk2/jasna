@@ -362,13 +362,10 @@ def blend_encode_loop(ctx: PassContext, frame_writer: PassFrameWriter, vram_offl
 
                 with timer.measure("result-wait"):
                     while meta.apply_effect and not blend_buffer.is_frame_ready(meta.frame_idx):
-                        if ctx.stop_event.is_set():
-                            break
-                        if ctx.error_holder:
+                        if ctx.stop_event.is_set() or ctx.error_holder:
                             return
                         if secondary_done:
-                            log.error("[blend-encode] frame %d not ready but secondary is done", meta.frame_idx)
-                            break
+                            raise RuntimeError(f"frame {meta.frame_idx} was never restored")
                         try:
                             sr_item = encode_queue.get(timeout=0.1)
                             if sr_item is SENTINEL:
@@ -550,12 +547,9 @@ def run_async_secondary(ctx: PassContext) -> SecondaryLoopStats:
         raise pusher_error[0]
     if not ctx.stop_event.is_set():
         restorer.flush_all()
-        for _ in range(100):
-            if not pending_prs:
-                break
-            _forward_completed()
-            if pending_prs:
-                time.sleep(_ASYNC_POLL_TIMEOUT)
+        _forward_completed()
+        if pending_prs:
+            raise RuntimeError(f"secondary restorer returned no result for {len(pending_prs)} clip(s)")
     return SecondaryLoopStats(
         starvation_flushes=starvation_count,
         starvation_seconds=starvation_seconds,

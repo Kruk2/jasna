@@ -19,7 +19,6 @@ from factories import (
 )
 from jasna import pipeline as pipeline_module
 from jasna import pipeline_threads
-from jasna.accelerator import AcceleratorVendor
 from jasna.crop_buffer import RawCrop
 from jasna.media.encoder_settings import AMF_MIN_SIZE
 from jasna.media.probe import UnsupportedVideoError
@@ -123,6 +122,13 @@ class _BufferingAsyncRestorer:
         self.ready += [seq for seq in self.frames if seq not in self.returned and seq not in self.ready]
 
     def close(self) -> None:
+        pass
+
+
+class _ClipDroppingAsyncRestorer(_BufferingAsyncRestorer):
+    """Async secondary restorer that never returns the clips it was given."""
+
+    def flush_all(self) -> None:
         pass
 
 
@@ -283,8 +289,9 @@ def test_windows_adds_the_commit_left_and_leaves_out_an_unreadable_figure(
         ({"secondary": _FailingSecondary()}, None, "secondary boom"),
         ({"secondary": _BufferingAsyncRestorer(push_error=RuntimeError("push boom"))}, None, "push boom"),
         ({"secondary": _BufferingAsyncRestorer(pop_error=RuntimeError("pop boom"))}, None, "pop boom"),
+        ({"secondary": _ClipDroppingAsyncRestorer()}, None, "returned no result for 1 clip"),
     ],
-    ids=["decode", "primary", "secondary", "async-secondary-push", "async-secondary-pop"],
+    ids=["decode", "primary", "secondary", "async-secondary-push", "async-secondary-pop", "async-secondary-lost-clip"],
 )
 def test_run_raises_a_worker_thread_error(pipeline_kwargs, decode_error, message):
     with pytest.raises(RuntimeError, match=message):
