@@ -54,7 +54,7 @@ $env:TEMP = 'Z:\Temp'
 | `--restoration-model-path` | `model_weights/lada_mosaic_restoration_model_generic_v1.2.pth`，LTX 为 `model_weights/ltx-restore` | 修复模型权重（LTX 为文件夹）。 |
 | `--ltx-fast` / `--no-ltx-fast` | 关闭 | LTX：快约 1.4 倍，细节略少。仅限 RTX 50 系列；其他 GPU 会报错停止。 |
 | `--ltx-previous-models` / `--no-ltx-previous-models` | 关闭 | LTX：`ltx` 和 `ltx-4step` 改用 Jasna 0.12 的模型，适合更喜欢以前效果的人。其他模型不变。 |
-| `--ltx-large-canvas` / `--no-ltx-large-canvas` | 关闭 | LTX：大马赛克细节更多。大多数视频都有大马赛克，整个视频可能慢到约 3 倍。需要约 9 GB 空闲显存，12 GB 显卡也能用；不够时，这些马赛克按普通方式修复。 |
+| `--ltx-large-canvas` / `--no-ltx-large-canvas` | 关闭 | LTX：大马赛克细节更多。大多数视频都有大马赛克，整个视频可能慢到约 3 倍。所需显存见 [LTX 选项](models.md#ltx-选项)。 |
 | `--ltx-overlap` | `17` | LTX：LTX 修复的各段之间共享的帧数（`17`、`25`、`33`、`41` 或 `49`）。马赛克持续超过 4 秒时，越少越快；`33` 是重叠更多的旧模式。 |
 | `--ltx-vae-encoder` | `auto` | LTX：LTX 读取视频的方式：`full`（最清晰、最慢）、`half`（更快）或 `max`（最快，画面稍柔和）。`auto`：`ltx-basic` 用 `half`，其他用 `full`。与应用里的 **LTX 编码器**相同。 |
 | `--ltx-vae-decoder` | `auto` | LTX：LTX 把结果转回视频的方式：`full`、`half` 或 `max`，同上。`auto`：`ltx-basic` 用 `max`，其他用 `full`。与应用里的 **LTX 解码器**相同。 |

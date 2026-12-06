@@ -27,6 +27,11 @@ LTX_AUTO_DEFAULT_PERCENT = 10
 # the crossfade after a window's unfused lead frames.
 LTX_OVERLAP_CHOICES = (17, 25, 33, 41, 49)
 LTX_DEFAULT_OVERLAP = 17
+LTX_LARGE_CANVAS_MIN_FREE_BYTES = 9 << 30
+"""VRAM a run needs free for LTX to use 768 px windows (``vram_budget.large_canvas_fits``); a
+12 GB card with a desktop on it has ~9.7 GiB. With less, more transformer blocks stream from RAM
+and decode tiles shrink; from ~7.5 GiB the small tiles slow decoding sharply, and a protected
+run's LTX worker takes ~0.5 GiB beyond the figure read before it starts."""
 SecondaryRestorationName = Literal["none", "unet-4x", "tvai", "rtx-super-res"]
 LTX_SECONDARY_RESTORATIONS: tuple[SecondaryRestorationName, ...] = ("none", "rtx-super-res")
 """What LTX restoration supports; the small mosaics it routes to BasicVSR++ get none."""

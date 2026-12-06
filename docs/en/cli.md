@@ -58,7 +58,7 @@ $env:TEMP = 'Z:\Temp'
 | `--restoration-model-path` | `model_weights/lada_mosaic_restoration_model_generic_v1.2.pth`, or `model_weights/ltx-restore` for LTX | Restoration weights (a folder for LTX). |
 | `--ltx-fast` / `--no-ltx-fast` | off | LTX: about 1.4x faster, slightly less detail. RTX 50-series only; other GPUs stop with an error. |
 | `--ltx-previous-models` / `--no-ltx-previous-models` | off | LTX: `ltx` and `ltx-4step` use their models from Jasna 0.12, if you prefer the old look. Other models do not change. |
-| `--ltx-large-canvas` / `--no-ltx-large-canvas` | off | LTX: more detail on large mosaics. Most videos have some, so a whole video can take up to about 3x longer. Needs about 9 GB of free VRAM, so 12 GB cards can use it; with less, those mosaics are restored normally. |
+| `--ltx-large-canvas` / `--no-ltx-large-canvas` | off | LTX: more detail on large mosaics. Most videos have some, so a whole video can take up to about 3x longer. For the VRAM it needs, see [LTX options](models.md#ltx-options). |
 | `--ltx-overlap` | `17` | LTX: frames shared between the chunks LTX restores: `17`, `25`, `33`, `41` or `49`. Fewer is faster when a mosaic stays on screen for more than 4 seconds; `33` is the older mode with more overlap. |
 | `--ltx-vae-encoder` | `auto` | LTX: how LTX reads the video: `full` (sharpest, slowest), `half` (faster) or `max` (fastest, a little softer). `auto`: `half` for `ltx-basic`, `full` for the others. Same as **LTX Encoder** in the app. |
 | `--ltx-vae-decoder` | `auto` | LTX: how LTX turns its result back into video: `full`, `half` or `max`, as above. `auto`: `max` for `ltx-basic`, `full` for the others. Same as **LTX Decoder** in the app. |

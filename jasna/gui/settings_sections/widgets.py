@@ -11,11 +11,15 @@ from jasna.gui.components import Tooltip
 from jasna.gui.icons import create_icon
 from jasna.gui.locales import t
 from jasna.gui.theme import Colors, Fonts
+from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
+
+TOOLTIP_VALUES = {"ltx_large_canvas": {"gb": LTX_LARGE_CANVAS_MIN_FREE_BYTES >> 30}}
+"""The limits a setting's tooltip quotes from the code, by setting key."""
 
 
 def get_tooltip(key: str) -> str:
     """Get localized tooltip for a setting key."""
-    return t(f"tip_{key}")
+    return t(f"tip_{key}", **TOOLTIP_VALUES.get(key, {}))
 
 
 def add_info_icon(master, tooltip: str) -> ctk.CTkLabel:

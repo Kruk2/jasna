@@ -392,7 +392,7 @@ def test_every_model_option_has_a_tooltip(tk_root, tmp_path, monkeypatch) -> Non
     assert section._ltx_model in tips[t("tip_ltx_model")]
     assert section._new_seed_btn in tips[t("tip_ltx_new_seed")]
     for key in ("ltx_seed", "ltx_fast", "ltx_large_canvas", "ltx_overlap", "ltx_trial"):
-        assert section._widgets[key] in tips[t(f"tip_{key}")]
+        assert section._widgets[key] in tips[widgets.get_tooltip(key)]
 
 
 def test_the_trial_switch_round_trips_and_skips_the_download(tk_root, tmp_path, monkeypatch, downloadable) -> None:

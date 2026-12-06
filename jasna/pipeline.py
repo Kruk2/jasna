@@ -619,8 +619,8 @@ class Pipeline:
 
     def ltx_segment_render(self, metadata) -> "LtxRender":
         """How LTX restores segments: the 768 px decision and the decode tiles follow the
-        GPU's size (the tiles also the fragment encoder's share above DCI 4K), never the VRAM
-        free at that moment, so a segment renders the same in a job and in a seed preview."""
+        GPU's size and the fragment encoder's share above DCI 4K, never the VRAM free at
+        that moment, so a segment renders the same in a job and in a seed preview."""
         from jasna.ltx.tracks import track_max_gap
         from jasna.ltx.restore import LtxRender
         from jasna.ltx.spans import FrameNumbers
@@ -628,6 +628,7 @@ class Pipeline:
         from jasna.ltx.speed import profile_path
 
         total_bytes = torch.cuda.get_device_properties(self.device).total_memory
+        encoder_bytes = self._encoder_vram_bytes(metadata, smart_fragment=True)
         return LtxRender(
             detector=self.job_detection_model,
             files=self.ltx_files,
@@ -635,11 +636,11 @@ class Pipeline:
             frame_w=int(metadata.video_width),
             stereo=self.stereo,
             batch_size=self.config.batch_size,
-            large_canvas=segment_large_canvas(self.config.ltx_large_canvas, total_bytes),
-            window_hop=self.config.ltx_window_hop,
-            budget=segment_decode_budget(
-                total_bytes, encoder_bytes=self._encoder_vram_bytes(metadata, smart_fragment=True)
+            large_canvas=segment_large_canvas(
+                self.config.ltx_large_canvas, total_bytes, encoder_bytes=encoder_bytes
             ),
+            window_hop=self.config.ltx_window_hop,
+            budget=segment_decode_budget(total_bytes, encoder_bytes=encoder_bytes),
             budget_name="segment",
             device=self.device,
             speed_profile=profile_path(),
@@ -932,11 +933,11 @@ class Pipeline:
     def _open_ltx_runtime(self) -> None:
         """The LTX models of a job with LTX work. Their worker starts now, beside the job's setup
         and scan, when ``worker_starts_with_job`` says so; the VRAM free before that start
-        decides the 768 px canvas. The idle worker the session's previous job left stands in
-        for that start; a job that would not start its worker now, or whose reading the idle
-        worker could change (``idle_worker_may_stay``), stops it first and runs as without one."""
+        decides a whole video's 768 px canvas. The idle worker the session's previous job left
+        stands in for that start; a job that would not start its worker now, or whose reading the
+        idle worker could change (``_idle_ltx_worker_may_stay``), stops it first and runs as
+        without one."""
         from jasna.ltx.inference import ModelRuntime, worker_starts_with_job
-        from jasna.ltx.vram_budget import idle_worker_may_stay
 
         models = job_models(self.config.restoration_model_name, self.segments)
         if "ltx" not in models:
@@ -948,7 +949,7 @@ class Pipeline:
         )
         free_bytes = device_free_bytes(self.device)
         if self._session.ltx_worker is not None and not (
-            starts_with_job and idle_worker_may_stay(self.config.ltx_large_canvas, free_bytes)
+            starts_with_job and self._idle_ltx_worker_may_stay(free_bytes)
         ):
             self._session.stop_ltx_worker()
             free_bytes = device_free_bytes(self.device)
@@ -959,8 +960,23 @@ class Pipeline:
         if starts_with_job:
             self._ltx_runtime.start_ahead()
 
+    def _idle_ltx_worker_may_stay(self, free_beside_it: int) -> bool:
+        """``idle_worker_may_stay`` for this job: only a whole video's 768 px decision reads
+        the free VRAM, less the video encoder's share as ``_run_ltx`` takes it off."""
+        from jasna.ltx.vram_budget import idle_worker_may_stay
+
+        if self.segments or not self.config.ltx_large_canvas:
+            return True
+        encoder_bytes = self._encoder_vram_bytes(self._restoration_metadata(), smart_fragment=False)
+        return idle_worker_may_stay(True, free_beside_it - encoder_bytes)
+
+    def _restoration_metadata(self) -> VideoMetadata:
+        if self._source_metadata is None:
+            self._source_metadata = restoration_metadata(str(self.input_video), self.config.deinterlace)
+        return self._source_metadata
+
     def _run_restorations(self) -> None:
-        metadata = self._source_metadata or restoration_metadata(str(self.input_video), self.config.deinterlace)
+        metadata = self._restoration_metadata()
         if self.config.restoration_model_name == "none" and not changes_whole_video(self.config, metadata):
             raise UnsupportedVideoError(nothing_to_do(self.config, metadata))
         self.prepare(metadata)

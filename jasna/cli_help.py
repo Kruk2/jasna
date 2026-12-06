@@ -1,6 +1,8 @@
 """CLI argument help strings for jasna.cli_parser.build_parser, keyed by argparse dest."""
 
-from jasna.session_config import DEFAULT_CODEC, UPSCALE_MAX_HEIGHT, UPSCALE_MIN_HEIGHT
+from jasna.session_config import (
+    DEFAULT_CODEC, LTX_LARGE_CANVAS_MIN_FREE_BYTES, UPSCALE_MAX_HEIGHT, UPSCALE_MIN_HEIGHT,
+)
 
 CLI_HELP: dict[str, str] = {
     "license_code": (
@@ -88,7 +90,8 @@ CLI_HELP: dict[str, str] = {
     ),
     "ltx_large_canvas": (
         "ltx: restore large mosaics at 768 px instead of 512 px. More detail; most videos have some, "
-        "so a whole run can take up to about 3x longer; needs 9 GB of free VRAM, so 12 GB cards can use it (ignored otherwise). "
+        f"so a whole run can take up to about 3x longer; needs {LTX_LARGE_CANVAS_MIN_FREE_BYTES >> 30} GB of free VRAM, "
+        "so 12 GB cards can use it (ignored otherwise). "
         "(default: %(default)s)"
     ),
     "ltx_overlap": (

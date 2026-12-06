@@ -147,9 +147,8 @@ including `.enc`. Start the LTX job again; Jasna will not ask to download.
   Jasna 0.12. Turn it on if you prefer the old look; Jasna downloads them when you start. CLI:
   `--ltx-previous-models`.
 - **Sharper large mosaics**: more detail on big mosaics (close-ups, 4K).
-  Most videos have some, so a whole video can take up to about 3x longer. Needs about 9 GB of free VRAM, so 12 GB cards can use it (16 GB cards for
-  Segment Editor ranges); otherwise Jasna restores them normally. CLI:
-  `--ltx-large-canvas`.
+  Most videos have some, so a whole video can take up to about 3x longer. Needs about 9 GB of free VRAM, so 12 GB cards can use it;
+  otherwise Jasna restores them normally. CLI: `--ltx-large-canvas`.
 - **LTX Overlap** (**Expert** view): frames shared between the chunks LTX
   restores, `17` by default. Fewer is faster when a mosaic stays on screen for
   more than 4 seconds; `33` is the older mode with more overlap. CLI:

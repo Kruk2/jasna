@@ -499,7 +499,9 @@ class _LtxQueue:
         install_ltx_worker(monkeypatch, start_worker)
         monkeypatch.setattr("jasna.pipeline.device_free_bytes", lambda _device: free_bytes)
 
-    def run(self, name: str, *, keeps_ltx_worker: bool, restore=lambda: None, **config) -> Pipeline:
+    def run(
+        self, name: str, *, keeps_ltx_worker: bool, restore=lambda: None, segments=None, metadata=None, **config
+    ) -> Pipeline:
         source = self._tmp_path / f"{name}.mp4"
         source.write_bytes(b"video")
         pipeline = Pipeline(
@@ -508,15 +510,16 @@ class _LtxQueue:
             input_video=source,
             output_video=self._tmp_path / f"{name}_out.mkv",
             progress_callback=None,
-            segments=None,
+            segments=segments,
             splice_plan=None,
             keeps_ltx_worker=lambda: keeps_ltx_worker,
         )
         encoder = MagicMock(frames_encoded=24, output_fps=Fraction(24))
         with (
-            patch("jasna.pipeline.restoration_metadata", return_value=_fake_metadata()),
+            patch("jasna.pipeline.restoration_metadata", return_value=metadata or _fake_metadata()),
             patch("jasna.pipeline.VideoEncoder", return_value=encoder),
             patch("jasna.ltx.restore.restore_video", side_effect=lambda *_args, **_kwargs: restore()),
+            patch.object(Pipeline, "_run_smart"),
         ):
             pipeline.run()
         return pipeline
@@ -548,15 +551,46 @@ def test_an_ltx_job_that_fails_stops_its_worker_even_when_another_job_follows(mo
 
 
 def test_the_idle_worker_stops_before_a_free_vram_reading_that_could_cost_the_768_px_canvas(monkeypatch, tmp_path):
-    from jasna.ltx.vram_budget import LARGE_CANVAS_MIN_FREE_BYTES
+    from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
 
-    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LARGE_CANVAS_MIN_FREE_BYTES - 1)
+    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE_BYTES - 1)
     queue.run("a", keeps_ltx_worker=True)
     (kept,) = queue.workers
 
     queue.run("b", keeps_ltx_worker=False, ltx_large_canvas=True)
 
     assert kept.stopped and len(queue.workers) == 2, "the job read its free VRAM beside the idle worker"
+
+
+def test_the_idle_worker_stops_when_the_video_encoder_s_share_could_cost_the_768_px_canvas(monkeypatch, tmp_path):
+    from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
+
+    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE_BYTES)
+    queue.run("a", keeps_ltx_worker=True, ltx_large_canvas=True)
+    (kept,) = queue.workers
+
+    queue.run(
+        "b", keeps_ltx_worker=False, ltx_large_canvas=True,
+        metadata=video_metadata(video_width=8192, video_height=4096),
+    )
+
+    assert kept.stopped and len(queue.workers) == 2, "the job read its free VRAM beside the idle worker"
+
+
+def test_a_segment_job_keeps_the_idle_worker_as_its_768_px_canvas_reads_no_free_vram(monkeypatch, tmp_path):
+    from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
+    from jasna.segments import SegmentRange, SegmentRestoration
+
+    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE_BYTES - 1)
+    queue.run("a", keeps_ltx_worker=True, ltx_large_canvas=False)
+    (kept,) = queue.workers
+
+    queue.run(
+        "b", keeps_ltx_worker=False, ltx_large_canvas=True,
+        segments=(SegmentRange(0.0, 0.5, SegmentRestoration("ltx", 7)),),
+    )
+
+    assert queue.workers == [kept], "the segment job restarted the worker"
 
 
 def test_a_job_that_resumes_saved_ltx_work_stops_the_idle_worker_as_it_starts_none_with_the_job(monkeypatch, tmp_path):
