@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -42,7 +43,7 @@ from jasna.media.splice import (
     require_one_model,
     resolve_smart_encoder_settings,
 )
-from jasna.os_utils import commit_file
+from jasna.os_utils import commit_file, committable_bytes
 from jasna.peak_sampler import PeakSampler
 from jasna.pipeline_threads import run_restoration_pass
 from jasna.progressbar import JobProgress, ProgressCallback, Progressbar
@@ -136,6 +137,24 @@ def _log_peak_gpu_memory(sampler: PeakSampler) -> None:
         log.warning("Could not read the GPU memory in use", exc_info=True)
         return
     log.info("Peak GPU memory (whole card, incl. other apps) — %.1f MiB", peak / (1024 ** 2))
+
+
+def _log_memory_at_job_start(device: torch.device) -> None:
+    """Diagnostics only: a figure that cannot be read is left out of the line."""
+    readings = [
+        ("VRAM free (whole card)", lambda: device_free_bytes(device)),
+        ("RAM available", lambda: psutil.virtual_memory().available),
+    ]
+    if sys.platform == "win32":
+        readings.append(("commit left", committable_bytes))
+    figures = []
+    for name, read in readings:
+        try:
+            figures.append(f"{read() / 2**30:.1f} GB {name}")
+        except Exception:
+            log.debug("Could not read the %s", name, exc_info=True)
+    if figures:
+        log.info("Memory at job start: %s", ", ".join(figures))
 
 
 def _even_frame_ticks(metadata, frame_rate: FrameRateRetarget) -> int | None:
@@ -887,6 +906,7 @@ class Pipeline:
         own peaks it counts CUDA/HIP contexts, allocator caches, native allocations and other
         programs on that GPU, so it tells whether the settings fit on a card."""
         startup_timing.log_first_job()
+        _log_memory_at_job_start(self.device)
         gpu_memory = PeakSampler(lambda: device_used_bytes(self.device), GPU_MEMORY_SAMPLE_SECONDS)
         gpu_memory.start()
         try:

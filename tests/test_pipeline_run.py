@@ -1,4 +1,6 @@
+import logging
 import re
+import sys
 import threading
 from contextlib import ExitStack
 from fractions import Fraction
@@ -6,6 +8,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+import psutil
 import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace
@@ -14,6 +17,7 @@ from factories import (
     FakeFrameGeneration, FakeLtxWorker, FixedDetectorSession, install_ltx_worker, make_pipeline, pass_context,
     primary_result, session_config, video_metadata,
 )
+from jasna import pipeline as pipeline_module
 from jasna import pipeline_threads
 from jasna.accelerator import AcceleratorVendor
 from jasna.crop_buffer import RawCrop
@@ -221,6 +225,54 @@ def test_a_run_warns_when_it_wrote_over_a_second_less_than_the_container_states(
 
     assert pipeline.completed
     assert (f"Wrote 2 of {stated_frames} frames" in caplog.text) is warned
+
+
+GiB = 2**30
+
+
+@pytest.fixture
+def memory_readings(monkeypatch):
+    """10.2 GB VRAM free, 21.3 GB RAM available and 40.1 GB commit left."""
+    monkeypatch.setattr("jasna.pipeline.device_free_bytes", lambda _device: int(10.2 * GiB))
+    available_ram = psutil.virtual_memory()._replace(available=int(21.3 * GiB))
+    monkeypatch.setattr("jasna.pipeline.psutil.virtual_memory", lambda: available_ram)
+    monkeypatch.setattr("jasna.pipeline.committable_bytes", lambda: int(40.1 * GiB))
+
+
+def test_a_job_logs_the_memory_free_at_its_start_once(memory_readings, monkeypatch, caplog):
+    monkeypatch.setattr(sys, "platform", "linux")
+
+    with caplog.at_level(logging.INFO, logger="jasna.pipeline"):
+        _run(_pipeline(), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("Memory at job start")] == [
+        "Memory at job start: 10.2 GB VRAM free (whole card), 21.3 GB RAM available"
+    ]
+
+
+def _unreadable() -> int:
+    raise OSError("unreadable")
+
+
+@pytest.mark.parametrize(
+    ("unreadable", "line"),
+    [
+        (None, "Memory at job start: 10.2 GB VRAM free (whole card), 21.3 GB RAM available, 40.1 GB commit left"),
+        ("jasna.pipeline.committable_bytes", "Memory at job start: 10.2 GB VRAM free (whole card), 21.3 GB RAM available"),
+    ],
+    ids=["all-figures", "commit-unreadable"],
+)
+def test_windows_adds_the_commit_left_and_leaves_out_an_unreadable_figure(
+    memory_readings, monkeypatch, caplog, unreadable, line
+):
+    monkeypatch.setattr(sys, "platform", "win32")
+    if unreadable:
+        monkeypatch.setattr(unreadable, _unreadable)
+
+    with caplog.at_level(logging.INFO, logger="jasna.pipeline"):
+        pipeline_module._log_memory_at_job_start(torch.device("cpu"))
+
+    assert [r.getMessage() for r in caplog.records if r.levelno == logging.INFO] == [line]
 
 
 @pytest.mark.parametrize(
