@@ -15,12 +15,15 @@ import pytest
 import torch
 
 from jasna.engine_paths import default_restoration_model_path
-from jasna.ltx.model_files import bundle_present
+from jasna.ltx.model_files import missing_downloads
+from jasna.session_config import LTX_DEFAULT_MODEL
 
 VIDEO = os.environ.get("JASNA_LTX_TEST_VIDEO", "")
 
 pytestmark = pytest.mark.skipif(
-    not VIDEO or not torch.cuda.is_available() or not bundle_present(default_restoration_model_path("ltx")),
+    not VIDEO
+    or not torch.cuda.is_available()
+    or bool(missing_downloads(default_restoration_model_path("ltx"), LTX_DEFAULT_MODEL, fast=False)),
     reason="needs JASNA_LTX_TEST_VIDEO, an NVIDIA GPU and the LTX model",
 )
 

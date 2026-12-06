@@ -434,19 +434,6 @@ class LtxModelFiles:
         return cls(*paths)
 
 
-def model_installed(directory: Path, model: LtxModelName, *, fast: bool, previous: bool = False) -> bool:
-    """Whether this model's files are present, with current encrypted sizes; checks no license."""
-    return all(_current_model_file(path) for path in bundle_paths(directory, model, fast=fast, previous=previous))
-
-
-def bundle_present(directory: Path) -> bool:
-    """Whether any LTX model can run from ``directory``; checks no license."""
-    return any(
-        model_installed(directory, model, fast=fast, previous=previous)
-        for model in LTX_MODELS for fast in (False, True) for previous in (False, True)
-    )
-
-
 def missing_downloads(
     directory: Path,
     model: LtxModelName,

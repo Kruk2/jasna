@@ -81,9 +81,7 @@ def test_every_vae_choice_is_a_published_download():
 def test_installed_checks_the_chosen_model_only(tmp_path):
     for name in bundle_names("undistilled", fast=True):
         (tmp_path / name).touch()
-    assert model_files.model_installed(tmp_path, "undistilled", fast=True)
-    assert not model_files.model_installed(tmp_path, "distilled", fast=True)
-    assert model_files.bundle_present(tmp_path)
+    assert model_files.missing_downloads(tmp_path, "undistilled", fast=True) == []
     assert [f.name for f in model_files.missing_downloads(tmp_path, "distilled", fast=True)] == [
         "ltx-restore-alpha1-distill8-nvfp4.safetensors.enc"
     ]
@@ -108,7 +106,6 @@ def test_outdated_encrypted_model_is_missing_until_verified_download_replaces_it
         (tmp_path / (name + ".enc")).write_bytes(current)
     transformer = tmp_path / (names[0] + ".enc")
     transformer.write_bytes(b"o" * old_size)
-    assert not model_files.model_installed(tmp_path, "distilled2", fast=False)
     needed = model_files.missing_downloads(tmp_path, "distilled2", fast=False)
     assert needed == [replace(entries[names[0]], name=transformer.name)]
     with pytest.raises(FileNotFoundError, match="missing or outdated"):
@@ -117,7 +114,6 @@ def test_outdated_encrypted_model_is_missing_until_verified_download_replaces_it
     monkeypatch.setattr(downloads.urllib.request, "urlopen", lambda request, **k: _response(request, current))
     downloads.download_files(tmp_path, needed, None, sources=downloads.ltx_sources(False))
     assert transformer.read_bytes() == current
-    assert model_files.model_installed(tmp_path, "distilled2", fast=False)
     assert model_files.missing_downloads(tmp_path, "distilled2", fast=False) == []
     assert LtxModelFiles.from_dir(tmp_path, "distilled2", fast=False).transformer == transformer
 
