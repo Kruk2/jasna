@@ -79,7 +79,7 @@ def test_amd_restores_through_the_eager_split_forward_when_graphs_are_off(monkey
 @requires_gpu
 def test_amd_graph_replay_matches_the_eager_forward(monkeypatch) -> None:
     torch.manual_seed(0)
-    generator = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=1, spynet_pretrained=None).cuda().eval()
+    generator = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=1).cuda().eval()
     monkeypatch.setattr(br, "is_amd_device", lambda device: True)
     monkeypatch.setattr(br, "load_model", lambda checkpoint_path, device, fp16: generator)
 

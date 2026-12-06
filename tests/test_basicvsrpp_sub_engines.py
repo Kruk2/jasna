@@ -70,7 +70,7 @@ def test_loop_body_cuda_graphs_are_on_unless_the_env_turns_them_off(monkeypatch,
 def test_spynet_wrapper_matches_original() -> None:
 
     torch.manual_seed(42)
-    net = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=2, spynet_pretrained=None)
+    net = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=2)
     net.eval()
 
     wrapper = _SPyNetWrapper(net.spynet)
@@ -93,7 +93,7 @@ def _build_split_from_net(net):
 
 
 def _split(*, preprocess: nn.Module | None = None, upsample: nn.Module | None = None) -> BasicVSRPlusPlusNetSplit:
-    generator = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=1, spynet_pretrained=None)
+    generator = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=1)
     return BasicVSRPlusPlusNetSplit(generator, {}, preprocess, upsample, UPSAMPLE_BATCH, False)
 
 
@@ -104,7 +104,7 @@ def test_split_forward_matches_pytorch_forward(T: int) -> None:
     padding path (preprocess engine min batch = 3)."""
 
     torch.manual_seed(42)
-    net = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=2, spynet_pretrained=None)
+    net = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=2)
     net.eval()
 
     split = _build_split_from_net(net)
@@ -189,7 +189,7 @@ def test_eager_split_forward_never_touches_torch_tensorrt(monkeypatch: pytest.Mo
 
     monkeypatch.setitem(sys.modules, "torch_tensorrt", None)
     monkeypatch.delenv("JASNA_TRT_CUDAGRAPHS", raising=False)
-    net = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=2, spynet_pretrained=None).eval()
+    net = BasicVSRPlusPlusNet(mid_channels=16, num_blocks=2).eval()
     split = create_eager_split_forward(net)
 
     with torch.inference_mode():

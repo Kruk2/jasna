@@ -6,21 +6,14 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torchvision
-from mmengine import MMLogger
-from mmengine.model import BaseModule
-from mmengine.model.weight_init import constant_init, kaiming_init
-from mmengine.runner import load_checkpoint
 from torch import Tensor
 
 from jasna.models.basicvsrpp.deformconv import ModulatedDeformConv2d
 from .flow_warp import flow_warp
-from .model_utils import default_init_weights
 from .model_utils import make_layer
-from .registry import MODELS
 
 
-@MODELS.register_module()
-class BasicVSRPlusPlusNet(BaseModule):
+class BasicVSRPlusPlusNet(nn.Module):
     """BasicVSR++ network structure.
 
     Support either x4 upsampling or same size output.
@@ -36,21 +29,18 @@ class BasicVSRPlusPlusNet(BaseModule):
             propagation branch. Default: 7.
         max_residue_magnitude (int): The maximum magnitude of the offset
             residue (Eq. 6 in paper). Default: 10.
-        spynet_pretrained (str, optional): Pre-trained model path of SPyNet.
-            Default: None.
     """
 
     def __init__(self,
                  mid_channels=64,
                  num_blocks=7,
-                 max_residue_magnitude=10,
-                 spynet_pretrained=None):
+                 max_residue_magnitude=10):
 
         super().__init__()
         self.mid_channels = mid_channels
 
         # optical flow
-        self.spynet = SPyNet(pretrained=spynet_pretrained)
+        self.spynet = SPyNet()
 
 
         self.feat_extract = nn.Sequential(
@@ -300,12 +290,6 @@ class SecondOrderDeformableAlignment(ModulatedDeformConv2d):
             nn.Conv2d(self.out_channels, 27 * self.deform_groups, 3, 1, 1),
         )
 
-        self.init_offset()
-
-    def init_offset(self):
-        """Init constant offset."""
-        constant_init(self.conv_offset[-1], val=0, bias=0)
-
     def forward(self, x, extra_feat, flow_1, flow_2):
         """Forward function."""
         extra_feat = torch.cat([extra_feat, flow_1, flow_2], dim=1)
@@ -331,7 +315,7 @@ class SecondOrderDeformableAlignment(ModulatedDeformConv2d):
                                              self.stride, self.padding,
                                              self.dilation, mask)
 
-class ResidualBlocksWithInputConv(BaseModule):
+class ResidualBlocksWithInputConv(nn.Module):
     """Residual blocks with a convolution in front.
 
     Args:
@@ -369,7 +353,7 @@ class ResidualBlocksWithInputConv(BaseModule):
         return self.main(feat)
 
 
-class SPyNet(BaseModule):
+class SPyNet(nn.Module):
     """SPyNet network structure.
 
     The difference to the SPyNet in [tof.py] is that
@@ -378,23 +362,13 @@ class SPyNet(BaseModule):
 
     Paper:
         Optical Flow Estimation using a Spatial Pyramid Network, CVPR, 2017
-
-    Args:
-        pretrained (str): path for pre-trained SPyNet. Default: None.
     """
 
-    def __init__(self, pretrained):
+    def __init__(self):
         super().__init__()
 
         self.basic_module = nn.ModuleList(
             [SPyNetBasicModule() for _ in range(6)])
-
-        if isinstance(pretrained, str):
-            logger = MMLogger.get_current_instance()
-            load_checkpoint(self, pretrained, strict=True, logger=logger)
-        elif pretrained is not None:
-            raise TypeError('[pretrained] should be str or None, '
-                            f'but got {type(pretrained)}.')
 
         self.register_buffer(
             'mean',
@@ -507,7 +481,6 @@ class SPyNetConvModule(nn.Module):
     def __init__(self, in_channels, out_channels, kernel_size, stride, padding, activation):
         super().__init__()
         self.conv = nn.Conv2d(in_channels=in_channels, out_channels=out_channels, kernel_size=kernel_size, stride=stride, padding=padding)
-        kaiming_init(self.conv, a=0, nonlinearity='relu')
         self.activate = nn.ReLU(inplace=True) if activation else None
 
     def forward(self,
@@ -518,7 +491,7 @@ class SPyNetConvModule(nn.Module):
             x = self.activate(x)
         return x
 
-class SPyNetBasicModule(BaseModule):
+class SPyNetBasicModule(nn.Module):
     """Basic Module for SPyNet.
 
     Paper:
@@ -602,23 +575,6 @@ class ResidualBlockNoBN(nn.Module):
 
         self.relu = nn.ReLU(inplace=True)
 
-        # if res_scale < 1.0, use the default initialization, as in EDSR.
-        # if res_scale = 1.0, use scaled kaiming_init, as in MSRResNet.
-        if res_scale == 1.0:
-            self.init_weights()
-
-    def init_weights(self) -> None:
-        """Initialize weights for ResidualBlockNoBN.
-
-        Initialization methods like `kaiming_init` are for VGG-style modules.
-        For modules with residual paths, using smaller std is better for
-        stability and performance. We empirically use 0.1. See more details in
-        "ESRGAN: Enhanced Super-Resolution Generative Adversarial Networks"
-        """
-
-        for m in [self.conv1, self.conv2]:
-            default_init_weights(m, 0.1)
-
     def forward(self, x: Tensor) -> Tensor:
         """Forward function.
 
@@ -658,11 +614,6 @@ class PixelShufflePack(nn.Module):
             self.out_channels * scale_factor * scale_factor,
             self.upsample_kernel,
             padding=(self.upsample_kernel - 1) // 2)
-        self.init_weights()
-
-    def init_weights(self) -> None:
-        """Initialize weights for PixelShufflePack."""
-        default_init_weights(self, 1)
 
     def forward(self, x: Tensor) -> Tensor:
         """Forward function for PixelShufflePack.

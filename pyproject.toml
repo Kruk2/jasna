@@ -17,7 +17,6 @@ dependencies = [
   "huggingface-hub",
   "safetensors>=0.6",
   "requests",
-  "mmengine==0.10.7",
   # 5.1.0.95 is the first release with win_arm64 wheels.
   "opencv-python>=5.1.0.95,<5.2",
   "Pillow",
@@ -116,6 +115,5 @@ markers = [
   "slow: takes over ten seconds; deselect with -m 'not slow'",
 ]
 filterwarnings = [
-  "ignore:'maxsplit' is passed as positional argument:DeprecationWarning:mmengine\\.utils\\.misc",
   "ignore:`torch\\.jit\\.script` is deprecated:DeprecationWarning",
 ]

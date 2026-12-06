@@ -131,7 +131,7 @@ def test_basicvsrpp_benchmark_times_the_restorer_without_engines(monkeypatch, tm
     import jasna.restorer.basicvsrpp_mosaic_restorer as restorer_module
     from jasna.models.basicvsrpp.mmagic.basicvsr_plusplus_net import BasicVSRPlusPlusNet
 
-    generator = BasicVSRPlusPlusNet(mid_channels=8, num_blocks=1, spynet_pretrained=None).eval()
+    generator = BasicVSRPlusPlusNet(mid_channels=8, num_blocks=1).eval()
     monkeypatch.setattr(restorer_module, "load_model", lambda *_args: generator)
     monkeypatch.setattr(bench, "CLIP_LENGTH", 3)
     monkeypatch.setattr(bench, "RUNS", 1)

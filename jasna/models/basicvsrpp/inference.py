@@ -32,7 +32,7 @@ def inference_generator_state(checkpoint: dict) -> dict[str, torch.Tensor]:
 
 def load_model(checkpoint_path: str, device: torch.device, fp16: bool) -> BasicVSRPlusPlusGanNet:
     """The BasicVSR++ restoration network of a Lada GAN checkpoint, in eval mode on ``device``."""
-    generator = BasicVSRPlusPlusGanNet(mid_channels=64, num_blocks=15, spynet_pretrained=None)
+    generator = BasicVSRPlusPlusGanNet(mid_channels=64, num_blocks=15)
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
     generator.load_state_dict(inference_generator_state(checkpoint))
     generator = generator.to(device).eval()

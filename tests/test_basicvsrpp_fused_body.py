@@ -19,7 +19,7 @@ FS = 64
 
 def _net(mid_channels: int = 64) -> BasicVSRPlusPlusNet:
     torch.manual_seed(0)
-    return BasicVSRPlusPlusNet(mid_channels=mid_channels, num_blocks=2, spynet_pretrained=None).eval()
+    return BasicVSRPlusPlusNet(mid_channels=mid_channels, num_blocks=2).eval()
 
 
 def _body_inputs(device: str, dtype: torch.dtype, seed: int = 1) -> list[torch.Tensor]:

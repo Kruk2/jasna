@@ -3,27 +3,6 @@
 # Code vendored from: https://github.com/open-mmlab/mmagic
 
 import torch.nn as nn
-from mmengine.model.weight_init import constant_init, kaiming_init
-from mmengine.utils.dl_utils.parrots_wrapper import _BatchNorm
-
-
-def default_init_weights(module, scale=1):
-    """Initialize network weights.
-
-    Args:
-        modules (nn.Module): Modules to be initialized.
-        scale (float): Scale initialized weights, especially for residual
-            blocks. Default: 1.
-    """
-    for m in module.modules():
-        if isinstance(m, nn.Conv2d):
-            kaiming_init(m, a=0, mode='fan_in', bias=0)
-            m.weight.data *= scale
-        elif isinstance(m, nn.Linear):
-            kaiming_init(m, a=0, mode='fan_in', bias=0)
-            m.weight.data *= scale
-        elif isinstance(m, _BatchNorm):
-            constant_init(m.weight, val=1, bias=0)
 
 
 def make_layer(block, num_blocks, **kwarg):

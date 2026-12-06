@@ -36,7 +36,7 @@ def test_a_checkpoint_without_generator_weights_is_refused() -> None:
 
 def test_load_model_returns_the_checkpoints_ema_generator(tmp_path) -> None:
     torch.manual_seed(0)
-    trained = BasicVSRPlusPlusGanNet(mid_channels=64, num_blocks=15, spynet_pretrained=None).state_dict()
+    trained = BasicVSRPlusPlusGanNet(mid_channels=64, num_blocks=15).state_dict()
     path = tmp_path / "model.pth"
     torch.save(_prefixed("generator_ema.", trained), path)
 
