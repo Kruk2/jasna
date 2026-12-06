@@ -293,6 +293,19 @@ def run_cli(argv: list[str], *, pipeline=None) -> MagicMock:
     return pipeline_cls
 
 
+def cli_video_job(argv: list[str]):
+    """The ``SessionConfig`` and the segment job (None without ``--segments``) the CLI plans for the
+    video job of ``argv`` after its usage checks, on a PC whose GPU encoder works; nothing is loaded
+    or run."""
+    from jasna import main
+    from jasna.cli_parser import build_parser
+
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    with patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=None):
+        return main._plan_video_job(parser, args, main._validate_args(parser, args))
+
+
 @contextmanager
 def cli_image_models():
     """The CLI's still-image models without weights: the restorer hands each image back unchanged."""

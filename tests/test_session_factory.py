@@ -58,6 +58,24 @@ def test_session_without_secondary() -> None:
     assert pipeline_cls.call_args.kwargs["secondary_restorer"] is None
 
 
+@pytest.mark.parametrize("compile_basicvsrpp", [True, False])
+def test_the_basicvsrpp_engine_is_requested_unless_its_compile_is_turned_off(compile_basicvsrpp) -> None:
+    from jasna.session_factory import engine_requests
+
+    requests = engine_requests(session_config(compile_basicvsrpp=compile_basicvsrpp), frozenset({"basicvsrpp"}), None)
+
+    assert any(request.basicvsrpp for request in requests) is compile_basicvsrpp
+
+
+def test_every_denoise_option_is_a_strength_the_restorer_has() -> None:
+    from typing import get_args
+
+    from jasna.restorer.denoise import DenoiseStrength
+    from jasna.session_config import DenoiseStrengthName
+
+    assert {strength.value for strength in DenoiseStrength} == set(get_args(DenoiseStrengthName))
+
+
 def test_session_selects_tvai_secondary() -> None:
     session, _, _, pipeline_cls, tvai_cls = _build_session(
         session_config(secondary_restoration="tvai", tvai_scale=2, tvai_workers=1, tvai_denoise=True)

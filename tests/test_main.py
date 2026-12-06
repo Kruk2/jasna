@@ -5,24 +5,24 @@ import signal
 import subprocess
 import sys
 from contextlib import contextmanager, nullcontext
+from dataclasses import fields
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from factories import cli_args, cli_environment, cli_image_models, run_cli, write_test_image
+from factories import cli_args, cli_environment, cli_image_models, cli_video_job, run_cli, write_test_image
 from jasna.cli_parser import build_parser
 from jasna.main import _limit_cuda_to_device, batch_size_from_args, stop_on_termination_signals
 from jasna.media.probe import UnsupportedVideoError
 from jasna.pipeline import NoFramesWrittenError
 from jasna.post_export_action import PostExportVideoCommandError
-from jasna.restorer.denoise import DenoiseStrength
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
 
 def _config(tmp_path, *extra):
-    return run_cli(cli_args(tmp_path, *extra)).call_args.kwargs["config"]
+    return cli_video_job(cli_args(tmp_path, *extra))[0]
 
 
 def _model_args(tmp_path) -> list[str]:
@@ -149,11 +149,33 @@ def test_cli_warns_only_when_the_chosen_detection_model_is_missing(tmp_path, cap
     assert ("not found in model_weights" in capsys.readouterr().out) is warns
 
 
-def test_denoise_option_reaches_the_restoration_pipeline(tmp_path):
-    with patch("jasna.restorer.restoration_pipeline.RestorationPipeline") as restoration_pipeline:
-        run_cli(cli_args(tmp_path, "--denoise", "high"))
+@pytest.mark.parametrize(
+    ("args", "changed"),
+    [
+        (["--denoise", "high"], {"denoise_strength": "high"}),
+        (["--no-compile-basicvsrpp"], {"compile_basicvsrpp": False}),
+        (["--codec", "AV1"], {"codec": "av1", "encoder_settings": {"cq": 35}}),
+        (["--upscale", "span", "--upscale-height", "1200"], {"upscale_model": "span", "upscale_height": 1200}),
+        (["--output", "-"], {"encoder_vendor": "cpu", "encoder_settings": {}}),
+        (["--restoration-model-name", "ltx"], {"restoration_model_name": "ltx"}),
+        (["--restoration-model-name", "ltx", "--ltx-auto-split", "0"], {"restoration_model_name": "ltx"}),
+        (["--restoration-model-name", "ltx", "--secondary-restoration", "rtx-super-res"],
+         {"restoration_model_name": "ltx", "secondary_restoration": "rtx-super-res"}),
+        (["--restoration-model-name", "ltx", "--ltx-auto-split", "10", "--fmp4", "--secondary-restoration",
+          "rtx-super-res", "--denoise", "low", "--no-compile-basicvsrpp"],
+         {"restoration_model_name": "ltx", "ltx_auto_split_percent": 10.0, "fmp4": True,
+          "secondary_restoration": "rtx-super-res", "denoise_strength": "low", "compile_basicvsrpp": False}),
+    ],
+    ids=["denoise", "no-compile", "codec-any-case", "upscale-height", "stdout", "ltx", "ltx-auto-split-off",
+         "ltx-secondary", "ltx-auto-split"],
+)
+def test_options_change_only_their_own_settings_of_the_job(tmp_path, args, changed):
+    default, job = _config(tmp_path), _config(tmp_path, *args)
 
-    assert restoration_pipeline.call_args.kwargs["denoise_strength"] is DenoiseStrength.HIGH
+    assert {
+        field.name: getattr(job, field.name) for field in fields(job)
+        if getattr(job, field.name) != getattr(default, field.name)
+    } == changed
 
 
 @pytest.mark.parametrize(
@@ -220,14 +242,6 @@ def test_log_level_sets_the_logging_level(tmp_path):
     with cli_environment(), patch("sys.argv", ["jasna", *cli_args(tmp_path, "--log-level", "debug")]):
         main()
         assert logging.getLogger().level == logging.DEBUG
-
-
-def test_disabling_basicvsrpp_compile_skips_its_engine(tmp_path):
-    with cli_environment(), patch("jasna.engine_compiler.ensure_engines_compiled") as compiled, \
-            patch("sys.argv", ["jasna", *cli_args(tmp_path, "--no-compile-basicvsrpp")]):
-        from jasna.main import main
-        main()
-    assert compiled.call_args.args[0].basicvsrpp is False
 
 
 @pytest.mark.parametrize("failure", [None, RuntimeError("boom")])
