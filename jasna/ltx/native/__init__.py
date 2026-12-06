@@ -383,7 +383,8 @@ class NativeBlockForward:
             return self.block.forward(
                 linears, w["attn1.q_norm.weight"], w["attn1.k_norm.weight"], w["attn2.q_norm.weight"],
                 w["scale_shift_table"], x, cond.block_rows, *prompt, rope.cos, rope.sin,
-                policy.attention_key_tile(self._architecture, self.head_dim, x.shape[1]), skip_self_attention,
+                policy.attention_key_tile(self._architecture, self.head_dim, x.shape[1]),
+                policy.attention_key_tile(self._architecture, self.head_dim, prompt[0].shape[2]), skip_self_attention,
             )
 
 
@@ -395,6 +396,7 @@ def block_parameters(architecture: tuple[int, int] | str, heads: int) -> dict[st
     return {
         "heads": heads, "eps": T.EPS, "chunk_rows": T.CHUNK_ROWS,
         "cublas_int8": architecture in policy.CUBLAS_INT8_MM,
+        "int8_prompt_attention": policy.int8_cross_attention(architecture),
         "narrow_tile": list(tiles[0]), "wide_tile": list(tiles[1]), "small_tile": list(policy.SMALL_MM_TILE),
         "small_max_n": policy.SMALL_MM_MAX_N, "wide_k": policy.WIDE_K, "group_m": policy.GROUP_M,
         "stream_k_max_waves": policy.STREAM_K_MAX_WAVES,

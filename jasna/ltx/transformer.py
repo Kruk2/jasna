@@ -655,22 +655,29 @@ def _self_attention(
     return _gated_heads(w, "attn1", x, out, heads)
 
 
+def prompt_attention_dtype(device: torch.device) -> torch.dtype:
+    """The dtype of the prompt keys and values: fp32 on GPUs without fast fp16 (``block_forward`` then runs
+    both attentions in fp32), else ``half_dtype``."""
+    dtype = half_dtype(device)
+    # has_fast_fp16 only for fp16 GPUs (below SM 8.0), which never compile this: dynamo cannot trace it
+    if dtype == torch.float16 and not has_fast_fp16(device):
+        return torch.float32
+    return dtype
+
+
 def prompt_key_value(
     w: Weights, cond: StepConditioning, context: torch.Tensor, *, heads: int = HEADS
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """One block's cross-attention key and value heads ``[1, heads, prompt, d]`` at one step, in fp32 on
-    GPUs without fast fp16 (``block_forward`` then runs both attentions in fp32), else ``half_dtype``.
-    They depend on neither the video tokens nor STG, so every window of a step shares them."""
+    """One block's cross-attention key and value heads ``[1, heads, prompt, d]`` at one step, in
+    ``prompt_attention_dtype``. They depend on neither the video tokens nor STG, so every window of a step
+    shares them."""
     kv = w["prompt_scale_shift_table"][None, None] + cond.prompt_rows
     prompt = context * (1 + kv[:, :, 1]) + kv[:, :, 0]
     if _quant_kernels is not None and context.is_cuda and "ff.net.2.qdata" in w:
         prompt = QuantizedRows(*_quant_kernels.int8_rotate_quantize(prompt[0]))
     prompt = _shared_fp4_input(w, "attn2.to_v", prompt)
     key = rms_norm(linear(w, "attn2.to_k", prompt), w["attn2.k_norm.weight"])
-    dtype = half_dtype(context.device)
-    # has_fast_fp16 only for fp16 GPUs (below SM 8.0), which never compile this: dynamo cannot trace it
-    if dtype == torch.float16 and not has_fast_fp16(context.device):
-        dtype = torch.float32
+    dtype = prompt_attention_dtype(context.device)
     return _heads(key, heads).to(dtype), _heads(linear(w, "attn2.to_v", prompt), heads).to(dtype)
 
 

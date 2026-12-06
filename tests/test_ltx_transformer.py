@@ -316,6 +316,17 @@ def test_int8_cross_attention_runs_on_amd_and_blackwell(architecture, expected):
     assert kernel_policy.int8_cross_attention(architecture) is expected
 
 
+@pytest.mark.parametrize("half, fast_fp16, expected", [
+    (torch.bfloat16, True, torch.bfloat16),
+    (torch.float16, True, torch.float16),
+    (torch.float16, False, torch.float32),
+])
+def test_prompt_attention_runs_in_fp32_only_where_fp16_is_slow(monkeypatch, half, fast_fp16, expected):
+    monkeypatch.setattr(T, "half_dtype", lambda device: half)
+    monkeypatch.setattr(T, "has_fast_fp16", lambda device: fast_fp16)
+    assert T.prompt_attention_dtype(torch.device("cuda")) == expected
+
+
 @pytest.mark.parametrize("attention, int8_cross, dtype, expected", [
     (T.cross_attention, True, torch.bfloat16, "int8"),
     (T.cross_attention, False, torch.bfloat16, "sdpa"),

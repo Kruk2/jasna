@@ -77,7 +77,8 @@ def test_native_prompt_key_value_matches_the_python_heads_and_dtype(block):
     expected = T.prompt_key_value(weights, cond, context)
     linears = [tensor for name in T.LINEAR_NAMES for tensor in native._linear_tensors(weights, name)]
     actual = forward.block.prompt_key_value(
-        linears, weights["attn2.k_norm.weight"], weights["prompt_scale_shift_table"], cond.prompt_rows, context
+        linears, weights["attn2.k_norm.weight"], weights["prompt_scale_shift_table"], cond.prompt_rows, context,
+        T.prompt_attention_dtype(context.device),
     )
     for got, want in zip(actual, expected):
         assert got.dtype == want.dtype

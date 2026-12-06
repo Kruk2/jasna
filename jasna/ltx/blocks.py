@@ -327,7 +327,7 @@ class OpaqueBlockStore:
         if device.type != "cuda":
             raise ValueError("native opaque blocks require a CUDA device")
         index = device.index if device.index is not None else torch.cuda.current_device()
-        owner = reader.private_load(index, resident)
+        owner = reader.private_load(index, resident, _page_lock_budget())
         native = OpaqueInferenceStore(owner, head_dim=dims.dim // dims.heads,
                                       count=len(names), resident=resident)
         return cls(native, device, len(names), resident)

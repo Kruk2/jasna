@@ -386,7 +386,7 @@ def test_rtx_3090_native_block_launches_plain_triton_gemms(monkeypatch, cuda_cap
     module = SimpleNamespace(Config=SimpleNamespace, Block=lambda config: built.append(config) or config)
     native.NativeBlockForward(module, torch.device("cuda", 0), aot.BlockDims(4096, 16384, 32), manifest)
     config = built[0]
-    assert not config.has_tma and not config.cublas_int8
+    assert not config.has_tma and not config.cublas_int8 and not config.int8_prompt_attention
     assert (tuple(config.narrow_tile), tuple(config.wide_tile)) == kernel_policy.INT8_MM_TILES[(8, 6)]
     assert {v.family for v in aot.variants((8, 6), aot.BlockDims(4096, 16384, 32), fp4=False)} == {
         "rotate_quantize", "gated_rotate_quantize", "mm"}
@@ -584,8 +584,27 @@ def test_amd_native_block_launches_comfy_kitchens_hip_attention_tile(monkeypatch
     weights |= {f"{name}.qdata": None for name in T.LINEAR_NAMES} | {f"{name}.scales": None for name in T.LINEAR_NAMES}
     cond = T.StepConditioning(block_rows=None, output_rows=None, prompt_rows=None)
     rope = T.Rope(cos=None, sin=None)
-    forward(weights, torch.zeros(1, 8192, 1), cond, (None, None), rope)
-    assert calls[0][-2:] == (kernel_policy.AMD_ATTENTION_KEY_TILE, False)
+    forward(weights, torch.zeros(1, 8192, 1), cond, (torch.zeros(1, 32, 2048, 1), None), rope)
+    assert forward.block.config.int8_prompt_attention
+    assert calls[0][-3:] == (kernel_policy.AMD_ATTENTION_KEY_TILE, kernel_policy.AMD_ATTENTION_KEY_TILE, False)
+
+
+def test_nvidia_native_block_takes_each_attention_key_tile_from_its_own_rows(monkeypatch, cuda_capability, tmp_path):
+    cuda_capability((12, 0))
+    monkeypatch.setattr(kernel_policy, "programs", lambda device: 84)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("[]")
+    calls = []
+    module = SimpleNamespace(Config=SimpleNamespace,
+                             Block=lambda config: SimpleNamespace(config=config, forward=lambda *args: calls.append(args)))
+    forward = native.NativeBlockForward(module, torch.device("cuda", 0), aot.BlockDims(4096, 16384, 32), manifest)
+    weights = {"attn1.q_norm.weight": None, "attn1.k_norm.weight": None, "attn2.q_norm.weight": None,
+               "scale_shift_table": None}
+    weights |= {f"{name}.qdata": None for name in T.LINEAR_NAMES} | {f"{name}.scales": None for name in T.LINEAR_NAMES}
+    cond = T.StepConditioning(block_rows=None, output_rows=None, prompt_rows=None)
+    forward(weights, torch.zeros(1, 8192, 1), cond, (torch.zeros(1, 32, 1024, 1), None), T.Rope(cos=None, sin=None))
+    assert forward.block.config.int8_prompt_attention
+    assert calls[0][-3:] == (128, 64, False)
 
 
 @pytest.mark.parametrize("quantization, architecture, reason", [
