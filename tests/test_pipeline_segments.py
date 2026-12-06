@@ -300,7 +300,7 @@ def test_reencoded_span_writes_every_decoded_frame_and_closes_its_writer(tmp_pat
     batches = [(torch.zeros(2, 3, 4, 4), [60, 61]), (torch.zeros(1, 3, 4, 4), [62])]
     writer, progress = MagicMock(), MagicMock()
 
-    with patch("jasna.ltx.spans.video_frames", return_value=lambda: iter(batches)) as frames:
+    with patch("jasna.media.frames.video_frames", return_value=lambda: iter(batches)) as frames:
         pipeline._reencode_span(METADATA, pipeline.splice_plan.index, SpliceSpan("copy", 60, 120), writer, progress)
 
     assert (frames.call_args.kwargs["seek_ts"], frames.call_args.kwargs["end_pts"]) == (2.0, 120)

@@ -673,7 +673,7 @@ class Pipeline:
         )
 
     def _decoded_frames(self, metadata, *, frame_stride: int, seek_ts: float | None, end_pts: int | None):
-        from jasna.ltx.spans import video_frames
+        from jasna.media.frames import video_frames
 
         return video_frames(
             self.input_video,

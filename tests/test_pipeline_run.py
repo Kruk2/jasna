@@ -634,7 +634,7 @@ def test_ltx_loads_frame_generation_only_when_compose_opens_the_writer(tmp_path)
     pipeline.configure_vr(_fake_metadata())
     with (
         patch("jasna.ltx.vram_budget.whole_video_large_canvas", return_value=False),
-        patch("jasna.ltx.spans.video_frames"),
+        patch("jasna.media.frames.video_frames"),
         patch("jasna.ltx.restore.restore_video") as restore_video,
         patch("jasna.pipeline.VideoEncoder"),
         patch("jasna.frame_generation.RtxFrameGeneration") as generation_cls,

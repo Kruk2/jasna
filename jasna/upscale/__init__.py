@@ -13,7 +13,7 @@ from torch.nn import functional as F
 from jasna.pixels import to_uint8
 
 if TYPE_CHECKING:
-    from jasna.ltx.spans import FrameWriter
+    from jasna.media.frames import FrameWriter
     from jasna.media.probe import VideoMetadata
 
 Size = tuple[int, int]

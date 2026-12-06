@@ -11,7 +11,7 @@ from jasna.media.video_encoder import ENCODE_BUFFER_SIZE, EncodeOrder
 from jasna.pixels import to_uint8
 
 if TYPE_CHECKING:
-    from jasna.ltx.spans import FrameWriter
+    from jasna.media.frames import FrameWriter
 
 
 class FrameGenerationWriter:
