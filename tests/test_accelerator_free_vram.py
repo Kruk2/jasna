@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from conftest import requires_gpu
-from jasna import accelerator
+from jasna import accelerator, windows_gpu_memory
 
 GIB = 1 << 30
 
@@ -16,14 +16,14 @@ GIB = 1 << 30
 def test_windows_caps_the_process_view_with_the_device_wide_free_vram(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (30 * GIB, 32 * GIB))
-    monkeypatch.setattr(accelerator, "_nvml_free_bytes", lambda device: 12 * GIB)
+    monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: 12 * GIB)
     assert accelerator.device_free_bytes(torch.device("cuda:0")) == 12 * GIB
 
 
 def test_linux_reads_cuda_alone(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (11 * GIB, 32 * GIB))
-    monkeypatch.setattr(accelerator, "_nvml_free_bytes", lambda device: pytest.fail("NVML read on Linux"))
+    monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: pytest.fail("NVML read on Linux"))
     assert accelerator.device_free_bytes(torch.device("cuda:0")) == 11 * GIB
 
 
@@ -33,19 +33,20 @@ _IGPU_LUID = bytes.fromhex("1c7b010000000000")
 
 @pytest.fixture
 def amd_windows(monkeypatch):
-    """Windows AMD with an RX 9070 XT and an iGPU; ``set_adapters`` sets what DXGI lists, or the error it raises."""
+    """Windows AMD with an RX 9070 XT; ``set_adapters`` sets this process's budget and use of each
+    display adapter Windows lists, or the error DXGI raises."""
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(torch.version, "hip", "7.16.26385")
-    monkeypatch.setattr(accelerator, "_nvml_free_bytes", lambda device: pytest.fail("NVML read on AMD"))
-    monkeypatch.setattr(accelerator, "_hip_device_luid", lambda index: _DGPU_LUID)
+    monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: pytest.fail("NVML read on AMD"))
+    monkeypatch.setattr(windows_gpu_memory, "hip_device_luid", lambda index: _DGPU_LUID)
 
     def set_adapters(adapters):
-        def listed():
+        def video_memory(luid):
             if isinstance(adapters, OSError):
                 raise adapters
-            return adapters
+            return adapters.get(luid)
 
-        monkeypatch.setattr(accelerator, "windows_video_memory", listed)
+        monkeypatch.setattr(windows_gpu_memory, "process_video_memory", video_memory)
 
     return set_adapters
 
@@ -61,10 +62,9 @@ def test_free_vram_is_capped_at_what_the_windows_budget_has_left(free, budget, u
 @pytest.mark.parametrize(
     ("adapters", "expected"),
     [
-        ({_IGPU_LUID: ("AMD Radeon(TM) Graphics", 30 * GIB, 0), _DGPU_LUID: ("AMD Radeon RX 9070 XT", 15 * GIB, 3 * GIB)},
-         12 * GIB),
+        ({_IGPU_LUID: (30 * GIB, 0), _DGPU_LUID: (15 * GIB, 3 * GIB)}, 12 * GIB),
         # no adapter with the GPU's LUID: HIP's figure, as before
-        ({_IGPU_LUID: ("AMD Radeon(TM) Graphics", 30 * GIB, 0)}, 20 * GIB),
+        ({_IGPU_LUID: (30 * GIB, 0)}, 20 * GIB),
         # DXGI refused (as it might inside the restricted LTX worker): HIP's figure, the job goes on
         (OSError("DXGI CreateDXGIFactory1 failed (HRESULT 0x80070005)"), 20 * GIB),
     ],
@@ -78,7 +78,7 @@ def test_amd_windows_caps_hip_with_the_gpus_windows_budget(monkeypatch, amd_wind
 def test_worker_free_vram_on_amd_windows_is_capped_by_its_own_budget(monkeypatch, amd_windows):
     from jasna.ltx import inference
 
-    amd_windows({_DGPU_LUID: ("AMD Radeon RX 9070 XT", 13 * GIB, 3 * GIB)})
+    amd_windows({_DGPU_LUID: (13 * GIB, 3 * GIB)})
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (15 * GIB, 16 * GIB))
     free_vram = inference.free_vram_beside_parent(torch.device("cuda:0"), 12 * GIB)
     assert free_vram(torch.device("cuda:0")) == 10 * GIB
@@ -86,13 +86,13 @@ def test_worker_free_vram_on_amd_windows_is_capped_by_its_own_budget(monkeypatch
 
 @pytest.mark.parametrize(("usage", "over"), [(16 * GIB, True), (14 * GIB, False)])
 def test_amd_windows_warns_when_windows_moved_vram_to_system_ram(caplog, amd_windows, usage, over):
-    amd_windows({_DGPU_LUID: ("AMD Radeon RX 9070 XT", 15 * GIB, usage)})
+    amd_windows({_DGPU_LUID: (15 * GIB, usage)})
     with caplog.at_level("WARNING", logger=accelerator.log.name):
         assert accelerator.warn_over_windows_budget(torch.device("cuda:0")) is over
     assert bool(caplog.records) is over
 
 
-_NvmlQuery = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(accelerator._NvmlMemory))
+_NvmlQuery = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(windows_gpu_memory._NvmlMemory))
 
 
 def _fake_nvml(total: int, free: int):
@@ -115,7 +115,7 @@ def _fake_nvml(total: int, free: int):
     ],
 )
 def test_nvml_total_disagrees_with_cuda(nvml_total, cuda_total, disagrees):
-    assert accelerator._nvml_total_disagrees_with_cuda(nvml_total, cuda_total) is disagrees
+    assert windows_gpu_memory._nvml_total_disagrees_with_cuda(nvml_total, cuda_total) is disagrees
 
 
 @pytest.mark.usefixtures("nvidia_vendor")
@@ -125,8 +125,8 @@ def test_windows_soc_gpu_caps_the_process_view_at_the_host_available_ram(monkeyp
     props = SimpleNamespace(uuid="abc", total_memory=93_066_629_120)
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: props)
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (92_648_583_168, 93_066_629_120))
-    monkeypatch.setattr(accelerator, "_nvml_device", lambda uuid: (_fake_nvml(67_108_864_000, 475_320_320), None))
-    monkeypatch.setattr(accelerator.psutil, "virtual_memory", lambda: SimpleNamespace(available=14_832_648_192))
+    monkeypatch.setattr(windows_gpu_memory, "_nvml_device", lambda uuid: (_fake_nvml(67_108_864_000, 475_320_320), None))
+    monkeypatch.setattr(windows_gpu_memory.psutil, "virtual_memory", lambda: SimpleNamespace(available=14_832_648_192))
     assert accelerator.device_free_bytes(torch.device("cuda:0")) == 14_832_648_192
 
 
@@ -135,8 +135,8 @@ def test_nvml_total_within_wddm_reserve_keeps_nvml_figure(monkeypatch):
     props = SimpleNamespace(uuid="abc", total_memory=110 * GIB)
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: props)
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (109 * GIB, 110 * GIB))
-    monkeypatch.setattr(accelerator, "_nvml_device", lambda uuid: (_fake_nvml(105 * GIB, 40 * GIB), None))
-    assert accelerator._nvml_free_bytes(torch.device("cuda:0")) == 40 * GIB
+    monkeypatch.setattr(windows_gpu_memory, "_nvml_device", lambda uuid: (_fake_nvml(105 * GIB, 40 * GIB), None))
+    assert windows_gpu_memory.nvml_free_bytes(torch.device("cuda:0")) == 40 * GIB
 
 
 _HOLD_VRAM = """
@@ -155,8 +155,8 @@ def test_vram_held_by_another_process_is_not_free():
     # On a SoC GPU the NVML clamp is replaced by the host's available-RAM bound, which
     # a commit-backed unified pool does not track, so the device-wide check cannot apply.
     if sys.platform == "win32" and not torch.version.hip:
-        props, memory = accelerator._nvml_memory(device)
-        if accelerator._nvml_total_disagrees_with_cuda(memory.total, props.total_memory):
+        props, memory = windows_gpu_memory._nvml_memory(device)
+        if windows_gpu_memory._nvml_total_disagrees_with_cuda(memory.total, props.total_memory):
             pytest.skip("SoC GPU (NVML/CUDA total mismatch): the NVML clamp is replaced by the host available bound")
     before = accelerator.device_free_bytes(device)
     holder = subprocess.Popen(
@@ -197,5 +197,5 @@ def test_resident_blocks_probe_only_what_all_resident_needs(free, resident):
 def test_used_vram_is_what_the_whole_gpu_does_not_have_free(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (30 * GIB, 32 * GIB))
-    monkeypatch.setattr(accelerator, "_nvml_free_bytes", lambda device: 12 * GIB)
+    monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: 12 * GIB)
     assert accelerator.device_used_bytes(torch.device("cuda:0")) == 20 * GIB

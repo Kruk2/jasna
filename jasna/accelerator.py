@@ -2,12 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
 from contextlib import nullcontext
-import ctypes
 from enum import StrEnum
 import functools
 import hashlib
 import importlib.util
-import itertools
 import logging
 import ntpath
 import os
@@ -15,12 +13,11 @@ import re
 from pathlib import Path
 import sys
 from typing import Any
-import uuid
 
-import psutil
 import torch
 import torch.nn.functional as F
 
+from jasna import windows_gpu_memory
 from jasna._frozen import is_frozen
 from jasna.rocm_bootstrap import TRITON_HIP_ARCHITECTURES
 
@@ -343,159 +340,6 @@ def ipc_collect(device: torch.device | str) -> None:
         module.ipc_collect()
 
 
-class _NvmlMemory(ctypes.Structure):
-    _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong), ("used", ctypes.c_ulonglong)]
-
-
-@functools.cache
-def _nvml_device(uuid: str):
-    nvml = ctypes.WinDLL("nvml.dll")
-    _nvml_check(nvml, nvml.nvmlInit_v2())
-    handle = ctypes.c_void_p()
-    _nvml_check(nvml, nvml.nvmlDeviceGetHandleByUUID(f"GPU-{uuid}".encode(), ctypes.byref(handle)))
-    return nvml, handle
-
-
-def _nvml_check(nvml, status: int) -> None:
-    if status:
-        nvml.nvmlErrorString.restype = ctypes.c_char_p
-        raise RuntimeError(f"NVML: {nvml.nvmlErrorString(status).decode()}")
-
-
-def _nvml_total_disagrees_with_cuda(nvml_total: int, cuda_total: int) -> bool:
-    # A real dGPU's NVML total stays within the WDDM reservation, well under 5% of
-    # CUDA's; SoC GPUs (NVIDIA GB10 and friends) answer the v1 query with a bogus
-    # small pool, so their totals disagree outright.
-    return nvml_total * 20 < cuda_total * 19
-
-
-def _nvml_memory(device: torch.device):
-    """NVML's device-wide memory info for ``device``, with the CUDA properties a caller needs
-    to compare NVML's total against CUDA's (``_nvml_total_disagrees_with_cuda``), so the query
-    is not repeated at each call site."""
-    props = torch.cuda.get_device_properties(device)
-    nvml, handle = _nvml_device(str(props.uuid))
-    memory = _NvmlMemory()
-    _nvml_check(nvml, nvml.nvmlDeviceGetMemoryInfo(handle, ctypes.byref(memory)))
-    return props, memory
-
-
-def _nvml_free_bytes(device: torch.device) -> int:
-    props, memory = _nvml_memory(device)
-    if _nvml_total_disagrees_with_cuda(memory.total, props.total_memory):
-        # CUDA's own free figure is pinned at ~99.5% of its total on these boxes, so
-        # it cannot cap the budget either; the host's available RAM is the honest
-        # bound on a unified-memory box, and the caller's min() caps the process
-        # view at it.
-        return psutil.virtual_memory().available
-    return memory.free
-
-
-class _Guid(ctypes.Structure):
-    _fields_ = [("data1", ctypes.c_uint32), ("data2", ctypes.c_uint16), ("data3", ctypes.c_uint16),
-                ("data4", ctypes.c_ubyte * 8)]
-
-
-def _guid(text: str) -> _Guid:
-    return _Guid.from_buffer_copy(uuid.UUID(text).bytes_le)
-
-
-class _DxgiAdapterDesc1(ctypes.Structure):
-    _fields_ = [("description", ctypes.c_wchar * 128), ("vendor_id", ctypes.c_uint32), ("device_id", ctypes.c_uint32),
-                ("sub_sys_id", ctypes.c_uint32), ("revision", ctypes.c_uint32),
-                ("dedicated_video_memory", ctypes.c_size_t), ("dedicated_system_memory", ctypes.c_size_t),
-                ("shared_system_memory", ctypes.c_size_t), ("luid", ctypes.c_ubyte * 8), ("flags", ctypes.c_uint32)]
-
-
-class _DxgiVideoMemoryInfo(ctypes.Structure):
-    _fields_ = [("budget", ctypes.c_uint64), ("current_usage", ctypes.c_uint64),
-                ("available_for_reservation", ctypes.c_uint64), ("current_reservation", ctypes.c_uint64)]
-
-
-_IID_IDXGI_FACTORY1 = "770aae78-f26f-4dba-a829-253c83d1b387"
-_IID_IDXGI_ADAPTER3 = "645967a4-1392-4310-a798-8053ce3e93fd"
-_DXGI_ERROR_NOT_FOUND = 0x887A0002 - (1 << 32)
-_DXGI_MEMORY_SEGMENT_GROUP_LOCAL = 0
-_LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800
-# vtable slots: IUnknown 0-2, IDXGIObject 3-6, IDXGIFactory 7-11, IDXGIFactory1 12-13;
-# IDXGIAdapter 7-9, IDXGIAdapter1 10, IDXGIAdapter2 11, IDXGIAdapter3 12-17
-_QUERY_INTERFACE, _RELEASE = 0, 2
-_FACTORY_ENUM_ADAPTERS1 = 12
-_ADAPTER_GET_DESC1 = 10
-_ADAPTER_QUERY_VIDEO_MEMORY_INFO = 14
-
-
-def _com_method(interface: ctypes.c_void_p, slot: int, *argtypes):
-    function = ctypes.cast(interface, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0][slot]
-    method = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *argtypes)(function)
-    return lambda *args: method(interface, *args)
-
-
-def _check_hresult(result: int, call: str) -> None:
-    if result < 0:
-        raise OSError(f"DXGI {call} failed (HRESULT 0x{result & 0xFFFFFFFF:08X})")
-
-
-def _adapter_video_memory(adapter: ctypes.c_void_p) -> tuple[bytes, str, int, int]:
-    desc = _DxgiAdapterDesc1()
-    _check_hresult(_com_method(adapter, _ADAPTER_GET_DESC1, ctypes.POINTER(_DxgiAdapterDesc1))(ctypes.byref(desc)),
-                   "GetDesc1")
-    adapter3 = ctypes.c_void_p()
-    _check_hresult(_com_method(adapter, _QUERY_INTERFACE, ctypes.POINTER(_Guid), ctypes.POINTER(ctypes.c_void_p))(
-        ctypes.byref(_guid(_IID_IDXGI_ADAPTER3)), ctypes.byref(adapter3)), "QueryInterface(IDXGIAdapter3)")
-    info = _DxgiVideoMemoryInfo()
-    try:
-        _check_hresult(_com_method(adapter3, _ADAPTER_QUERY_VIDEO_MEMORY_INFO, ctypes.c_uint, ctypes.c_int,
-                                   ctypes.POINTER(_DxgiVideoMemoryInfo))(
-            0, _DXGI_MEMORY_SEGMENT_GROUP_LOCAL, ctypes.byref(info)), "QueryVideoMemoryInfo")
-    finally:
-        _com_method(adapter3, _RELEASE)()
-    return bytes(desc.luid), desc.description, info.budget, info.current_usage
-
-
-def windows_video_memory() -> dict[bytes, tuple[str, int, int]]:
-    """Every display adapter's LUID with its name and this process's budget and use of its dedicated VRAM, as
-    Windows (DXGI) reports them. The budget is what Windows lets this process keep in VRAM; past it Windows
-    moves the process's allocations to system RAM instead of failing them."""
-    factory = ctypes.c_void_p()
-    dxgi = ctypes.WinDLL("dxgi.dll", winmode=_LOAD_LIBRARY_SEARCH_SYSTEM32)
-    _check_hresult(dxgi.CreateDXGIFactory1(ctypes.byref(_guid(_IID_IDXGI_FACTORY1)),
-                                                            ctypes.byref(factory)), "CreateDXGIFactory1")
-    adapters = {}
-    try:
-        enum_adapters = _com_method(factory, _FACTORY_ENUM_ADAPTERS1, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p))
-        for index in itertools.count():
-            adapter = ctypes.c_void_p()
-            result = enum_adapters(index, ctypes.byref(adapter))
-            if result == _DXGI_ERROR_NOT_FOUND:
-                return adapters
-            _check_hresult(result, "EnumAdapters1")
-            try:
-                luid, name, budget, usage = _adapter_video_memory(adapter)
-            finally:
-                _com_method(adapter, _RELEASE)()
-            adapters[luid] = (name, budget, usage)
-    finally:
-        _com_method(factory, _RELEASE)()
-
-
-# hipDeviceProp_t (R0600) starts with char name[256] and a 16-byte hipUUID, then char luid[8] (filled on Windows).
-_HIP_PROPERTIES_LUID_OFFSET = 272
-_HIP_PROPERTIES_BYTES = 4096
-
-
-@functools.cache
-def _hip_device_luid(index: int) -> bytes:
-    from jasna.media.cuda_kernel import check_hip, hip_runtime
-
-    hip = hip_runtime()
-    hip.hipGetDevicePropertiesR0600.argtypes = [ctypes.c_void_p, ctypes.c_int]
-    hip.hipGetDevicePropertiesR0600.restype = ctypes.c_int
-    properties = ctypes.create_string_buffer(_HIP_PROPERTIES_BYTES)
-    check_hip(hip.hipGetDevicePropertiesR0600(properties, index), "hipGetDevicePropertiesR0600")
-    return properties.raw[_HIP_PROPERTIES_LUID_OFFSET:_HIP_PROPERTIES_LUID_OFFSET + 8]
-
-
 @functools.cache
 def _warn_without_windows_budget(reason: str) -> None:
     log.warning("VRAM: no Windows budget for this GPU (%s); sizing from the GPU's own free figure, which misses "
@@ -504,7 +348,7 @@ def _warn_without_windows_budget(reason: str) -> None:
 
 def reads_windows_budget(device: torch.device) -> bool:
     """Whether the free and used figures of ``device`` ask Windows for this process's VRAM budget (Windows
-    AMD). That lists every display adapter, so a caller that polls reads it about once a second."""
+    AMD). A caller that polls reads it about once a second."""
     return sys.platform == "win32" and is_amd_device(device)
 
 
@@ -516,17 +360,15 @@ def _amd_windows_video_memory(device: torch.device) -> tuple[int, int] | None:
     if not reads_windows_budget(device):
         return None
     index = torch.device(device).index
-    luid = _hip_device_luid(index if index is not None else torch.cuda.current_device())
+    luid = windows_gpu_memory.hip_device_luid(index if index is not None else torch.cuda.current_device())
     try:
-        adapters = windows_video_memory()
+        memory = windows_gpu_memory.process_video_memory(luid)
     except OSError as error:
         _warn_without_windows_budget(str(error))
         return None
-    found = adapters.get(luid)
-    if found is None:
+    if memory is None:
         _warn_without_windows_budget(f"Windows lists no display adapter with LUID {luid.hex()}")
-        return None
-    return found[1], found[2]
+    return memory
 
 
 def budget_capped_free_bytes(free: int, budget: int, usage: int) -> int:
@@ -559,7 +401,7 @@ def device_free_bytes(device: torch.device) -> int:
     process's Windows budget on AMD."""
     free = torch.cuda.mem_get_info(device)[0]
     if sys.platform == "win32" and is_nvidia_device(device):
-        return min(free, _nvml_free_bytes(device))
+        return min(free, windows_gpu_memory.nvml_free_bytes(device))
     return amd_windows_budget_cap(device, free)
 
 
