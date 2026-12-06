@@ -135,6 +135,10 @@ def test_previous_models_choice_decides_which_transformer_is_needed(tmp_path) ->
     ]
 
 
+def _ltx(model: str, fast: bool = False, **choices) -> AppSettings:
+    return replace(AppSettings(), restoration_model="ltx", ltx_model=model, ltx_fast=fast, **choices)
+
+
 def _answer(monkeypatch, yes: bool) -> list[str]:
     asked: list[str] = []
     monkeypatch.setattr(messagebox, "askyesno", lambda _title, message: asked.append(message) or yes)
@@ -160,7 +164,7 @@ def test_ensure_asks_and_downloads_the_missing_files(tmp_path, monkeypatch, down
     models = LtxModels(tmp_path, CallsAtOnce(), lambda: changes.append(models.percent))
     ready: list[bool] = []
 
-    assert models.ensure("undistilled", False, on_ready=lambda: ready.append(True))
+    assert models.ensure(_ltx("undistilled", False), on_ready=lambda: ready.append(True))
 
     assert asked == [t("ltx_download_confirm", model=t("model_ltx_undistilled"), size="14.9 GB")]
     assert len(downloads) == 1
@@ -168,12 +172,27 @@ def test_ensure_asks_and_downloads_the_missing_files(tmp_path, monkeypatch, down
     assert ready == [True]
 
 
+def test_ensure_downloads_the_files_of_the_vae_choice_it_is_asked_for(tmp_path, monkeypatch, downloadable) -> None:
+    _answer(monkeypatch, yes=True)
+    downloaded: list[str] = []
+    monkeypatch.setattr(
+        downloads, "download_files", lambda _directory, files, _progress, **_kwargs: downloaded.extend(f.name for f in files)
+    )
+    monkeypatch.setattr(ltx_models_module, "start_download", lambda download, _on_percent, on_done: (download(None), on_done(None)))
+    _install(tmp_path, "distilled1", fast=False)
+    models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
+
+    assert models.ensure(_ltx("distilled1", ltx_vae_decoder="full"), on_ready=lambda: None)
+
+    assert downloaded == ["vae-decoder-full.safetensors.enc"]
+
+
 def test_ensure_does_nothing_when_the_user_declines(tmp_path, monkeypatch, downloadable) -> None:
     _answer(monkeypatch, yes=False)
     downloads = _fake_download(monkeypatch, error=None)
     models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
 
-    assert not models.ensure("distilled", False, on_ready=lambda: pytest.fail("not downloaded"))
+    assert not models.ensure(_ltx("distilled", False), on_ready=lambda: pytest.fail("not downloaded"))
     assert downloads == [] and not models.downloading
 
 
@@ -190,7 +209,7 @@ def test_ensure_warns_before_replacing_models_from_older_release(
     downloads = _fake_download(monkeypatch, error=None)
     models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
 
-    assert not models.ensure("distilled2", fast, on_ready=lambda: pytest.fail("download declined"))
+    assert not models.ensure(_ltx("distilled2", fast), on_ready=lambda: pytest.fail("download declined"))
     assert len(asked) == 1 and "needs updating" in asked[0]
     assert "older Jasna" in asked[0] and "License code still works" in asked[0]
     assert len(models.state.missing[("distilled2", fast)]) == 1
@@ -204,7 +223,7 @@ def test_ensure_shows_the_download_error(tmp_path, monkeypatch, downloadable) ->
     monkeypatch.setattr(messagebox, "showerror", lambda _title, message: errors.append(message))
     models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
 
-    assert models.ensure("distilled", False, on_ready=lambda: pytest.fail("download failed"))
+    assert models.ensure(_ltx("distilled", False), on_ready=lambda: pytest.fail("download failed"))
     assert errors == [t("ltx_download_failed", message="checksum failed")]
     assert not models.downloading
 
@@ -214,8 +233,8 @@ def test_ensure_skips_installed_models_and_unavailable_downloads(tmp_path, monke
     _install(tmp_path, "distilled", fast=False)
     models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
 
-    assert models.ensure("distilled", False, on_ready=lambda: None)
-    assert not models.ensure("undistilled", False, on_ready=lambda: None)
+    assert models.ensure(_ltx("distilled", False), on_ready=lambda: None)
+    assert not models.ensure(_ltx("undistilled", False), on_ready=lambda: None)
 
 
 @pytest.fixture
@@ -280,6 +299,17 @@ def test_an_amd_gpu_that_cannot_run_ltx_gets_no_ltx_card(tk_root, tmp_path, down
     assert section._cards["ltx"].radio.cget("state") == "disabled"
     assert section._cards["ltx"].description.cget("text") == t("model_ltx_needs_newer_amd")
     assert not panel.ltx_runs_on_this_pc()
+
+
+def test_a_presets_ltx_files_are_checked_with_its_own_vae_choice(tk_root, tmp_path, downloadable) -> None:
+    _install(tmp_path / "ltx", "distilled1", fast=False)
+    panel = _panel(tk_root, ltx_models(tk_root, tmp_path / "ltx", installed=False))
+    panel._model_section.set_gpu_support(vendor=NVIDIA, blackwell=True)
+
+    assert panel.ltx_unavailable_reason_for(_ltx("distilled1")) is None
+    assert panel.ltx_unavailable_reason_for(_ltx("distilled1", ltx_vae_decoder="full")) == "model_ltx_not_downloaded"
+    assert panel.ltx_unavailable_reason_for(_ltx("distilled1", ltx_previous_models=True)) is None
+    assert panel.ltx_unavailable_reason_for(_ltx("distilled2", ltx_previous_models=True)) == "model_ltx_not_downloaded"
 
 
 def _queue_job(app, settings: AppSettings, **job_options) -> None:
@@ -352,6 +382,22 @@ def test_declining_the_download_a_job_needs_does_not_start(downloadable, jasna_a
     assert not [entry for entry in jasna_app._log_panel._entries if entry[1] == "ERROR"]
 
 
+def test_start_offers_the_download_a_pinned_preset_needs_with_its_own_vae_choice(
+    ltx_installed, downloadable, jasna_app, monkeypatch, validated
+) -> None:
+    asked = _answer(monkeypatch, yes=False)
+    monkeypatch.setattr(ltx_models_module, "license_blocked", lambda: False)
+    monkeypatch.setattr(ltx_models_module, "license_missing", lambda *_args: False)
+    panel_settings = _ltx(LTX_DEFAULT_MODEL)
+    jasna_app._preset_manager.create_preset("Max encoder", replace(panel_settings, ltx_vae_encoder="max"))
+    _queue_job(jasna_app, panel_settings, preset="Max encoder")
+
+    jasna_app._on_start()
+
+    assert len(asked) == 1 and t(f"model_ltx_{LTX_DEFAULT_MODEL}") in asked[0]
+    assert validated == []
+
+
 def test_a_missing_downloadable_model_stays_selectable(tk_root, tmp_path, downloadable) -> None:
     panel = _panel(tk_root, ltx_models(tk_root, tmp_path / "ltx", installed=False))
     section = panel._model_section
@@ -370,7 +416,7 @@ def test_a_running_download_locks_the_choice(tk_root, tmp_path, monkeypatch, dow
     panel = _panel(tk_root, models)
     panel._model_section._cards["ltx"].radio.invoke()
 
-    models.ensure("distilled", False, on_ready=lambda: None)
+    models.ensure(_ltx("distilled", False), on_ready=lambda: None)
 
     assert len(started) == 1
     assert panel.get_settings().restoration_model == "ltx"
@@ -549,7 +595,7 @@ def test_ensure_explains_a_driver_mismatch_instead_of_downloading(tmp_path, monk
     monkeypatch.setattr(ltx_models_module, "ltx_driver_mismatch", lambda: mismatch)
     models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
 
-    assert not models.ensure("distilled", False, on_ready=lambda: pytest.fail("not downloaded"))
+    assert not models.ensure(_ltx("distilled", False), on_ready=lambda: pytest.fail("not downloaded"))
 
     assert errors == [t("ltx_driver_mismatch", path=mismatch.path, library="615.65.02", driver="610.57.04")]
     assert asked == [] and downloads == [] and not models.downloading

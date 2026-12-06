@@ -13,6 +13,7 @@ from jasna.gui.ltx_models import (
     LtxModels,
     card_unavailable_reason,
     run_unavailable_reason,
+    settings_install_state,
     trial_only,
 )
 from jasna.gui.settings_sections.widgets import (
@@ -351,9 +352,9 @@ class RestorationModelSection:
 
     def unavailable_reason_for(self, settings) -> str | None:
         """Why the LTX model of ``settings`` cannot restore right now (None when it can)."""
-        # The install state is for the VAE and model release shown; a preset's other files are checked when its job runs.
         return run_unavailable_reason(
-            self._ltx_models.state, settings.ltx_model, settings.ltx_fast, self._vendor,
+            settings_install_state(self._ltx_models.directory, settings), settings.ltx_model, settings.ltx_fast,
+            self._vendor,
             trial=settings.ltx_trial, gpu_runs_ltx=self._ltx_models.gpu_runs_ltx,
         )
 

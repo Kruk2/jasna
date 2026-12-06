@@ -770,7 +770,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
 
         match blocked.block:
             case StartBlock.DOWNLOAD_LTX:
-                self._ltx_models.ensure(settings.ltx_model, settings.ltx_fast, on_ready=self._on_start)
+                self._ltx_models.ensure(settings, on_ready=self._on_start)
             case StartBlock.DOWNLOAD_DLSS5:
                 self._dlss5_runtime.ensure(on_ready=self._on_start)
             case StartBlock.LTX_LOCKED:

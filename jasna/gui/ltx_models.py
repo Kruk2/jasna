@@ -9,6 +9,7 @@ from jasna.accelerator import AcceleratorVendor
 from jasna.gui.download_worker import start_download
 from jasna.license_status import read_license_info
 from jasna.gui.locales import t
+from jasna.gui.models import AppSettings
 from jasna.gui.queues import MainThreadCalls
 from jasna.ltx import downloads, model_files
 from jasna.ltx.model_files import LTX_MODELS, DownloadableFile
@@ -54,6 +55,14 @@ def read_install_state(
             for model, fast in variants
         },
         protection_available(),
+    )
+
+
+def settings_install_state(directory: Path, settings: AppSettings) -> LtxInstallState:
+    """The install state with the VAE choice and model release of ``settings``: a queued video's
+    preset may choose other files than the settings panel shows."""
+    return read_install_state(
+        directory, settings.ltx_vae_encoder, settings.ltx_vae_decoder, settings.ltx_previous_models
     )
 
 
@@ -150,15 +159,17 @@ class LtxModels:
             self._file_choice = (encoder, decoder, previous)
             self.state = read_install_state(self.directory, encoder, decoder, previous)
 
-    def ensure(self, model: LtxModelName, fast: bool, *, on_ready: Callable[[], None]) -> bool:
-        """True when the variant is installed, or the user agreed to download it and the
-        download started (``on_ready`` runs after it succeeds); False otherwise."""
+    def ensure(self, settings: AppSettings, *, on_ready: Callable[[], None]) -> bool:
+        """True when the LTX files ``settings`` choose are installed, or the user agreed to
+        download them and the download started (``on_ready`` runs after it succeeds); False otherwise."""
         from tkinter import messagebox
 
-        files = self.state.missing[(model, fast)]
+        state = settings_install_state(self.directory, settings)
+        model = settings.ltx_model
+        files = state.missing[(model, settings.ltx_fast)]
         if not files:
             return True
-        if self.downloading or not self.state.downloadable:
+        if self.downloading or not state.downloadable:
             return False
         mismatch = ltx_driver_mismatch()
         if mismatch is not None:
