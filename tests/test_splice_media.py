@@ -176,8 +176,8 @@ def test_copy_span_that_cannot_start_on_its_keyframe_fails(tmp_path: Path) -> No
         create_copy_fragment(source, SpliceSpan("copy", b_frame, index.end_pts), index, tmp_path / "copy.nut", codec="h264")
 
 
-def test_copy_spans_keep_every_frame_when_a_keyframe_shows_before_an_earlier_decoded_frame(tmp_path: Path) -> None:
-    # #922: no copy can start exactly at such a keyframe; the cuts must use the others.
+def _one_second_gop_source(tmp_path: Path) -> Path:
+    """4 s at 12 fps with a keyframe every 12 frames, 100 ticks per frame."""
     plain = tmp_path / "plain.mp4"
     _ffmpeg(
         "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=12:duration=4",
@@ -187,6 +187,12 @@ def test_copy_spans_keep_every_frame_when_a_keyframe_shows_before_an_earlier_dec
         "-video_track_timescale", "1200",
         str(plain),
     )
+    return plain
+
+
+def test_copy_spans_keep_every_frame_when_a_keyframe_shows_before_an_earlier_decoded_frame(tmp_path: Path) -> None:
+    # #922: no copy can start exactly at such a keyframe; the cuts must use the others.
+    plain = _one_second_gop_source(tmp_path)
     source = tmp_path / "early-keyframe.mp4"
     # The second keyframe is packet 12; 1.5 frames earlier it shows before the P-frame decoded ahead of it.
     _ffmpeg("-i", str(plain), "-c", "copy", "-bsf:v", "setts=pts=if(eq(N\\,12)\\,PTS-150\\,PTS)", str(source))
@@ -204,6 +210,24 @@ def test_copy_spans_keep_every_frame_when_a_keyframe_shows_before_an_earlier_dec
         copied_times += [float(start * index.time_base + time - min(times)) for time in times]
 
     assert sorted(copied_times) == pytest.approx(source_times)
+
+
+def test_smart_settings_keep_the_source_keyframe_interval_past_keyframes_left_out_as_cuts(tmp_path: Path) -> None:
+    # #951: re-encoded parts keep the source's keyframe interval even where a keyframe is no cut point.
+    source = tmp_path / "late-frame.mp4"
+    # Packet 11 is decoded just before the second keyframe; moved, it shows after it.
+    _ffmpeg(
+        "-i", str(_one_second_gop_source(tmp_path)),
+        "-c", "copy", "-bsf:v", "setts=pts=if(eq(N\\,11)\\,PTS+250\\,PTS)",
+        str(source),
+    )
+    metadata = get_video_meta_data(str(source))
+
+    index = probe_keyframes(source, metadata)
+    settings = resolve_smart_encoder_settings("h264", metadata, index, {}, vendor=AcceleratorVendor.NVIDIA)
+
+    assert [index.seconds_for_pts(pts) for pts in index.pts] == [0, 2, 3]
+    assert settings["g"] == 12
 
 
 def _decoded_frames(path: Path) -> list[tuple[float, np.ndarray]]:

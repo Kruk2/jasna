@@ -46,7 +46,10 @@ def _segment_pipeline(tmp_path, segments, spans, *, max_b_frames=0, **overrides)
     pipeline = make_pipeline(
         segments=segments,
         splice_plan=SplicePlan(
-            index=KeyframeIndex((0, 60, 120, 180), Fraction(1, 30), 0, 240, max_b_frames=max_b_frames),
+            index=KeyframeIndex(
+                (0, 60, 120, 180), Fraction(1, 30), 0, 240,
+                max_b_frames=max_b_frames, random_access_pts=(0, 60, 120, 180),
+            ),
             spans=spans,
             segments=segments,
         ),

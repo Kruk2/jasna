@@ -66,6 +66,9 @@ class KeyframeIndex:
     monotonic_dts: bool = False
     """Every video packet has a dts no later than its pts and no earlier than the packet
     before it, so once a packet's dts reaches a time no later packet shows anything earlier."""
+    random_access_pts: tuple[int, ...] = ()
+    """Every random-access keyframe, also those ``pts`` leaves out as cut points; they set
+    how often re-encoded parts get a keyframe."""
 
     def seconds_for_pts(self, pts: int) -> float:
         return float((int(pts) - self.start_pts) * self.time_base)
@@ -247,7 +250,7 @@ def _analyze_packet_reordering(packet_pts: tuple[int, ...] | list[int]) -> tuple
 def _source_gop_size(index: KeyframeIndex, mean_fps: float) -> int | None:
     intervals = tuple(
         current - previous
-        for previous, current in zip(index.pts, index.pts[1:])
+        for previous, current in zip(index.random_access_pts, index.random_access_pts[1:])
         if current > previous
     )
     if not intervals:
@@ -381,6 +384,7 @@ def probe_keyframes(path: str | Path, metadata: VideoMetadata) -> KeyframeIndex:
         stream_duration = stream.duration
 
     keyframes = sorted(set(_clean_cut_keyframes(packet_pts, keyframe_positions)))
+    random_access_pts = sorted({packet_pts[position] for position in keyframe_positions})
     if not keyframes:
         raise SmartRenderCompatibilityError("No random-access video keyframes were found")
     if stream_duration is not None:
@@ -402,6 +406,7 @@ def probe_keyframes(path: str | Path, metadata: VideoMetadata) -> KeyframeIndex:
         max_b_frames=max_b_frames,
         uses_b_references=uses_b_references,
         monotonic_dts=monotonic_dts,
+        random_access_pts=tuple(random_access_pts),
     )
 
 

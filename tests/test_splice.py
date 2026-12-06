@@ -34,7 +34,7 @@ def _metadata(codec: str = "h264", **overrides) -> VideoMetadata:
 
 
 def _index(points=(0, 60, 120), end=180) -> KeyframeIndex:
-    return KeyframeIndex(tuple(points), Fraction(1, 30), 0, end)
+    return KeyframeIndex(tuple(points), Fraction(1, 30), 0, end, random_access_pts=tuple(points))
 
 
 def test_plan_expands_to_keyframes_but_keeps_exact_effect_range() -> None:
@@ -164,6 +164,7 @@ def test_smart_h264_settings_match_source_structure() -> None:
         180,
         max_b_frames=3,
         uses_b_references=False,
+        random_access_pts=(0, 60, 120),
     )
 
     settings = resolve_smart_encoder_settings(
@@ -194,6 +195,7 @@ def test_smart_h264_amf_settings_match_source_structure(
         180,
         max_b_frames=3,
         uses_b_references=uses_b_references,
+        random_access_pts=(0, 60, 120),
     )
 
     settings = resolve_smart_encoder_settings(
@@ -337,7 +339,7 @@ def test_validation_accepts_variable_frame_rate() -> None:
 
 def test_variable_frame_rate_gop_size_counts_frames_at_the_mean_rate() -> None:
     metadata = _metadata("hevc", video_fps=90.0, average_fps=24.0, video_fps_exact=Fraction(90))
-    index = KeyframeIndex((0, 2000, 4000), Fraction(1, 1000), 0, 6000)
+    index = KeyframeIndex((0, 2000, 4000), Fraction(1, 1000), 0, 6000, random_access_pts=(0, 2000, 4000))
 
     settings = resolve_smart_encoder_settings("hevc", metadata, index, {}, vendor=AcceleratorVendor.NVIDIA)
 
