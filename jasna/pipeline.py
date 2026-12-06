@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -30,26 +30,14 @@ from jasna.media.y4m import (
 )
 from jasna.media.frame_rate import FrameRateRetarget
 from jasna.media.lut import CubeLut, parse_cube_file
-from jasna.media.splice import (
-    H264_SMART_MAX_B_FRAMES,
-    KeyframeIndex,
-    SplicePlan,
-    SpliceSpan,
-    concatenate_fragments,
-    create_copy_fragment,
-    fragment_format,
-    must_reencode_whole_video,
-    mux_final_output,
-    normalize_fragment,
-    require_one_model,
-    resolve_smart_encoder_settings,
-)
-from jasna.os_utils import commit_file, committable_bytes
+from jasna.media.splice import H264_SMART_MAX_B_FRAMES, KeyframeIndex, SplicePlan, SpliceSpan
+from jasna.offline_writer import OfflineFrameWriter
+from jasna.os_utils import committable_bytes
 from jasna.peak_sampler import PeakSampler
 from jasna.pipeline_threads import run_restoration_pass
-from jasna.progressbar import JobProgress, ProgressCallback, Progressbar
+from jasna.progressbar import ProgressCallback, Progressbar
 from jasna.restorer.secondary_restorer import AsyncSecondaryRestorer
-from jasna.segments import SegmentRange, SegmentRestoration, job_models, job_restoration, resolve_restorations
+from jasna.segments import SegmentRange, job_models, job_restoration, resolve_restorations
 from jasna.session_config import RestorationModelName, SessionConfig
 from jasna.session_factory import (
     build_frame_upscaler,
@@ -58,7 +46,8 @@ from jasna.session_factory import (
     frame_upscale_size,
     nothing_to_do,
 )
-from jasna.settings_tag import job_settings, settings_comment
+from jasna.settings_tag import job_settings
+from jasna.smart_render import run_smart_render, smart_render_steps, span_frames
 from jasna.upscale import FrameUpscaleWriter, upscaled_metadata
 from jasna.vr180 import resolve_vr_mode, stereo_detector
 from jasna.vr_projection import build_vr_projector
@@ -79,55 +68,6 @@ class NoFramesWrittenError(RuntimeError):
 
     def __init__(self) -> None:
         super().__init__("No video frames could be read from the input; it may be damaged or cut short")
-
-
-def _span_seconds(span: SpliceSpan, index: KeyframeIndex) -> float:
-    return float((span.end_pts - span.start_pts) * index.time_base)
-
-
-def _span_frames(span: SpliceSpan, index: KeyframeIndex, metadata) -> int:
-    return round((span.end_pts - span.start_pts) * index.time_base * metadata.mean_fps)
-
-
-@dataclass(frozen=True)
-class SmartRenderSteps:
-    """What a segment job renders: each render span's resolved ranges, which spans LTX and which
-    the standard pass restores (re-encoded spans count as standard), and their frame counts.
-    ``full_reencode_ranges`` is set when the H.264 source uses more B-frames than the encoder
-    can match: then the whole video is encoded again, restoring only those effect ranges."""
-
-    segments_of: dict[SpliceSpan, tuple[SegmentRange, ...]]
-    ltx_spans: frozenset[SpliceSpan]
-    standard_spans: frozenset[SpliceSpan]
-    standard_frames: int
-    ltx_frames: int
-    full_reencode_ranges: tuple[tuple[int, int], ...] | None
-
-
-def smart_render_steps(
-    plan: SplicePlan, metadata, default: SegmentRestoration, codec: str, encoder_vendor: AcceleratorVendor
-) -> SmartRenderSteps:
-    segments_of = {
-        span: resolve_restorations(segments, default)
-        for span, segments in zip(plan.render_spans, plan.render_span_segments())
-    }
-    for segments in segments_of.values():
-        require_one_model(segments)
-    ltx_spans = frozenset(span for span, segments in segments_of.items() if segments[0].restoration.model == "ltx")
-    standard_spans = frozenset(span for span in plan.spans if span.kind != "copy" and span not in ltx_spans)
-    full_reencode_ranges = (
-        tuple(effect_range for span in plan.render_spans for effect_range in span.effect_ranges)
-        if must_reencode_whole_video(codec, plan.index, encoder_vendor)
-        else None
-    )
-    return SmartRenderSteps(
-        segments_of=segments_of,
-        ltx_spans=ltx_spans,
-        standard_spans=standard_spans,
-        standard_frames=sum(_span_frames(span, plan.index, metadata) for span in standard_spans),
-        ltx_frames=sum(_span_frames(span, plan.index, metadata) for span in ltx_spans),
-        full_reencode_ranges=full_reencode_ranges,
-    )
 
 
 def _log_peak_gpu_memory(sampler: PeakSampler) -> None:
@@ -163,73 +103,6 @@ def _even_frame_ticks(metadata, frame_rate: FrameRateRetarget) -> int | None:
     time; None when the frames keep their own timestamps."""
     ticks = metadata.constant_frame_ticks
     return None if ticks is None else ticks * frame_rate.frame_stride
-
-
-class _OfflineFrameWriter:
-    def __init__(self, encoder_ctx: VideoEncoder, encode_heartbeat: list[float]):
-        self._encoder_ctx = encoder_ctx
-        self._encode_heartbeat = encode_heartbeat
-        self._entered = False
-
-    def write(self, frame: torch.Tensor, pts: int) -> None:
-        if not self._entered:
-            self._encoder_ctx.__enter__()
-            self._entered = True
-        self._encoder_ctx.encode(frame, pts)
-        self._encode_heartbeat[0] = time.monotonic()
-
-    def after_write(self, frames_written: int, stop_event: threading.Event) -> None:
-        pass
-
-    def finish(self) -> None:
-        if self._entered:
-            self._entered = False
-            self._encoder_ctx.__exit__(None, None, None)
-
-    def close(self) -> None:
-        """After ``finish`` a no-op; otherwise the job stopped or failed, and the output ends
-        where it got to instead of looking complete."""
-        if self._entered:
-            self._entered = False
-            self._encoder_ctx.abort()
-
-
-class _FragmentFrameWriter(_OfflineFrameWriter):
-    """Writes a smart-render fragment; ``finish`` publishes it once every frame is written."""
-
-    def __init__(self, encoder: VideoEncoder, commit: Callable[[], None]) -> None:
-        super().__init__(encoder, [time.monotonic()])
-        self._commit = commit
-
-    def finish(self) -> None:
-        super().finish()
-        self._commit()
-
-
-class _FragmentDir:
-    """The raw fragment of each splice span, kept in the job's checkpoint: a fragment is
-    written as ``partial(i)`` and becomes ``final(i)`` only once complete and on disk, so a
-    restart skips exactly the finished ones."""
-
-    def __init__(self, directory: Path) -> None:
-        self.directory = directory
-
-    def final(self, span_index: int) -> Path:
-        return self.directory / f"{span_index:04d}-raw.nut"
-
-    def partial(self, span_index: int) -> Path:
-        return self.directory / f"{span_index:04d}-partial.nut"
-
-    def done(self, span_index: int) -> bool:
-        return self.final(span_index).is_file()
-
-    def commit(self, span_index: int) -> None:
-        # An encoder opens its file on the first frame, so a span that decoded nothing has none.
-        if not self.partial(span_index).is_file():
-            raise RuntimeError(f"Smart-render span {span_index} wrote no video frames")
-        with self.partial(span_index).open("r+b") as stream:
-            os.fsync(stream.fileno())
-        commit_file(self.partial(span_index), self.final(span_index))
 
 
 class Pipeline:
@@ -320,7 +193,7 @@ class Pipeline:
     ) -> None:
         encode_heartbeat: list[float] = [time.monotonic()]
         frame_writer = self._frame_writer(
-            _OfflineFrameWriter(encoder_ctx, encode_heartbeat), metadata, frame_ticks
+            OfflineFrameWriter(encoder_ctx, encode_heartbeat), metadata, frame_ticks
         )
         try:
             error = run_restoration_pass(
@@ -350,7 +223,7 @@ class Pipeline:
             error.__traceback__ = None
             raise error
 
-    def _frame_writer(self, writer: _OfflineFrameWriter, metadata, frame_ticks: int | None):
+    def _frame_writer(self, writer: OfflineFrameWriter, metadata, frame_ticks: int | None):
         """``writer``, behind 2x frame generation and then upscaling when the job asks for
         them; their models take GPU memory from here until the writer closes. Frame generation
         paces the source frames by ``frame_ticks`` (``_even_frame_ticks``)."""
@@ -571,7 +444,7 @@ class Pipeline:
                 # Opened when compose starts, so frame generation loads after the denoiser is
                 # gone and before the free VRAM sets the first decode's budget.
                 lambda: self._frame_writer(
-                    _OfflineFrameWriter(encoder, [time.monotonic()]), metadata, _even_frame_ticks(metadata, frame_rate)
+                    OfflineFrameWriter(encoder, [time.monotonic()]), metadata, _even_frame_ticks(metadata, frame_rate)
                 ),
                 detector=self.job_detection_model,
                 files=self.ltx_files,
@@ -706,7 +579,7 @@ class Pipeline:
         render: "LtxRender",
         metadata,
         index: KeyframeIndex,
-        spans: list[tuple[SpliceSpan, tuple[SegmentRange, ...], Callable[[], _OfflineFrameWriter]]],
+        spans: list[tuple[SpliceSpan, tuple[SegmentRange, ...], Callable[[], OfflineFrameWriter]]],
         work_dir: Path,
         progress_callback: ProgressCallback | None,
     ) -> None:
@@ -714,7 +587,7 @@ class Pipeline:
         from jasna.ltx.inference import Cancelled
         from jasna.ltx.restore import restore_spans
 
-        frames = sum(_span_frames(span, index, metadata) for span, _, _ in spans)
+        frames = sum(span_frames(span, index, metadata) for span, _, _ in spans)
         try:
             restore_spans(
                 [self.ltx_span(metadata, index, span, segments, open_writer) for span, segments, open_writer in spans],
@@ -729,27 +602,8 @@ class Pipeline:
             log.info("LTX restoration cancelled")
         self._log_memory_at_end()
 
-    def _reencode_span(
-        self, metadata, index: KeyframeIndex, span: SpliceSpan, writer: _OfflineFrameWriter, progress: Progressbar
-    ) -> None:
-        """A span with nothing to restore, encoded again so the LUT and sharpening cover it as well."""
-        frames = self._decoded_frames(
-            metadata, frame_stride=1, seek_ts=index.seconds_for_pts(span.start_pts), end_pts=span.end_pts
-        )
-        try:
-            for batch, pts in frames():
-                if self._cancel_event.is_set():
-                    return
-                for frame, frame_pts in zip(batch, pts):
-                    writer.write(frame, frame_pts)
-                progress.update(len(pts))
-            writer.finish()
-        finally:
-            writer.close()
-
     def _run_smart(self, metadata) -> None:
         plan = self.splice_plan
-        index = plan.index
         vendor = self._encoder_vendor
         steps = smart_render_steps(
             plan, metadata, job_restoration(self.config.restoration_model_name, self.config.ltx_seed),
@@ -766,133 +620,35 @@ class Pipeline:
                     "%s uses %d consecutive B-frames; %s H.264 smart rendering supports "
                     "at most %d, falling back to a full re-encode",
                     self.input_video,
-                    index.max_b_frames,
+                    plan.index.max_b_frames,
                     vendor.value,
                     H264_SMART_MAX_B_FRAMES[vendor],
                 )
             self._run_full(metadata, effect_ranges=steps.full_reencode_ranges)
             return
-        segments_of, ltx_spans, standard_spans = steps.segments_of, steps.ltx_spans, steps.standard_spans
         frame_rate = self._resolve_frame_rate(metadata)
-        smart_encoder_settings = resolve_smart_encoder_settings(
-            self.config.codec,
+        run_smart_render(
+            plan,
+            steps,
             metadata,
-            index,
-            self.config.encoder_settings,
-            vendor=vendor,
-        )
-        smart_spec, smart_encoder_options = resolve_encoder_options(
-            vendor, self.config.codec, metadata, smart_encoder_settings, smart_fragment=True
-        )
-        ltx_render = self.ltx_segment_render(metadata) if ltx_spans else None
-        comment = settings_comment(
-            self._job_settings(
-                frozenset(segments[0].restoration.model for segments in segments_of.values()),
-                metadata,
-                ltx_large_canvas=None if ltx_render is None else ltx_render.large_canvas,
-                frame_rate=frame_rate,
+            config=self.config,
+            device=self.device,
+            input_video=self.input_video,
+            output_video=self.output_video,
+            lut=self._lut(),
+            checkpoint=self.resume.directory,
+            cancel=self._cancel_event,
+            progress_callback=self.progress_callback,
+            job_settings=lambda models, ltx_large_canvas: self._job_settings(
+                models, metadata, ltx_large_canvas=ltx_large_canvas, frame_rate=frame_rate
             ),
-            encoder=smart_spec.encoder_name,
-            options=smart_encoder_options,
+            decoded_frames=self._decoded_frames,
+            # A span sits between copied ones, which keep the source's timestamps.
+            restore_span=partial(self._run_pass, metadata=metadata, frame_rate=frame_rate, frame_ticks=None),
+            ltx_segment_render=self.ltx_segment_render,
+            ltx_estimate_seconds=self._ltx_estimate_seconds,
+            restore_ltx_spans=self._run_ltx_spans,
         )
-        ltx_callback = standard_callback = self.progress_callback
-        if self.progress_callback is not None and ltx_spans and steps.standard_frames:
-            job_progress = JobProgress(
-                self.progress_callback,
-                {"standard": 0.0, "ltx": self._ltx_estimate_seconds(metadata, steps.ltx_frames)},
-            )
-            standard_callback, ltx_callback = job_progress.part("standard"), job_progress.part("ltx")
-        progress = Progressbar(
-            total_frames=max(1, steps.standard_frames),
-            video_fps=metadata.mean_fps,
-            disable=self.config.disable_progress,
-            callback=standard_callback,
-        )
-        self.output_video.parent.mkdir(parents=True, exist_ok=True)
-        work_root = self.config.working_dir or self.output_video.parent
-        work_root.mkdir(parents=True, exist_ok=True)
-        lut = self._lut()
-
-        def fragment_encoder(fragments: _FragmentDir, span_index: int, span: SpliceSpan) -> VideoEncoder:
-            return VideoEncoder(
-                str(fragments.partial(span_index)),
-                device=self.device,
-                metadata=metadata,
-                encoder_vendor=vendor,
-                codec=self.config.codec,
-                encoder_settings=smart_encoder_settings,
-                lut=lut,
-                sharpen_strength=self.config.sharpen_strength,
-                output_fps=metadata.video_fps_exact,
-                pts_origin=span.start_pts,
-                smart_fragment=True,
-            )
-
-        def fragment_writer(fragments: _FragmentDir, span_index: int, span: SpliceSpan):
-            return lambda: _FragmentFrameWriter(
-                fragment_encoder(fragments, span_index, span), lambda: fragments.commit(span_index)
-            )
-
-        fragments = _FragmentDir(self.resume.directory / "segments")
-        finished = False
-        try:
-            fragments.directory.mkdir(parents=True, exist_ok=True)
-            for span_index, span in enumerate(plan.spans):
-                if self._cancel_event.is_set():
-                    return
-                if fragments.done(span_index):
-                    if span in standard_spans:
-                        progress.update(_span_frames(span, index, metadata))
-                elif span.kind == "copy":
-                    create_copy_fragment(
-                        self.input_video, span, index, fragments.partial(span_index), codec=self.config.codec
-                    )
-                    fragments.commit(span_index)
-                elif span.kind == "reencode":
-                    self._reencode_span(
-                        metadata, index, span, fragment_writer(fragments, span_index, span)(), progress
-                    )
-                elif span not in ltx_spans:
-                    self._run_pass(
-                        metadata=metadata,
-                        encoder_ctx=fragment_encoder(fragments, span_index, span),
-                        progress=progress,
-                        frame_rate=frame_rate,
-                        seek_ts=index.seconds_for_pts(span.start_pts),
-                        end_pts=span.end_pts,
-                        # A span sits between copied ones, which keep the source's timestamps.
-                        frame_ticks=None,
-                        effect_ranges=span.effect_ranges,
-                        output_frame_count=max(1, _span_frames(span, index, metadata)),
-                    )
-                    if not self._cancel_event.is_set():
-                        fragments.commit(span_index)
-            pending_ltx = [
-                (span, segments_of[span], fragment_writer(fragments, span_index, span))
-                for span_index, span in enumerate(plan.spans)
-                if span in ltx_spans and not fragments.done(span_index)
-            ]
-            if pending_ltx:
-                self._run_ltx_spans(ltx_render, metadata, index, pending_ltx, work_root, ltx_callback)
-            if self._cancel_event.is_set():
-                return
-            self._assemble(fragments, plan, comment)
-            finished = True
-        finally:
-            progress.close(ensure_completed_bar=finished)
-
-    def _assemble(self, fragments: _FragmentDir, plan: SplicePlan, comment: str) -> None:
-        _, suffix = fragment_format(self.config.codec)
-        normalized = []
-        for span_index, span in enumerate(plan.spans):
-            path = fragments.directory / f"{span_index:04d}{suffix}"
-            normalize_fragment(fragments.final(span_index), path, codec=self.config.codec)
-            normalized.append((path, _span_seconds(span, plan.index)))
-        assembled = fragments.directory / f"assembled{suffix}"
-        concatenate_fragments(
-            normalized, manifest=fragments.directory / "fragments.ffconcat", destination=assembled, codec=self.config.codec
-        )
-        mux_final_output(assembled, self.input_video, self.output_video, codec=self.config.codec, comment=comment)
 
     def run(self) -> None:
         """Run the job and log the whole GPU's peak used memory while it ran: unlike the models'

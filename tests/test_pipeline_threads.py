@@ -11,7 +11,7 @@ import torch
 from factories import RecordingWriter, make_pipeline, pass_context, video_metadata
 from jasna.blend_buffer import BlendBuffer
 from jasna.frame_queue import FrameQueue
-from jasna.pipeline import _OfflineFrameWriter
+from jasna.offline_writer import OfflineFrameWriter
 from jasna.pipeline_items import FrameMeta, SENTINEL
 from jasna.pipeline_threads import (
     blend_encode_loop,
@@ -240,7 +240,7 @@ def test_blend_encode_does_not_write_a_frame_whose_restoration_a_cancel_interrup
 def test_offline_frame_writer_completes_the_output_only_when_finished(finished, completes, aborts):
     encoder = MagicMock()
     heartbeat = [0.0]
-    writer = _OfflineFrameWriter(encoder, heartbeat)
+    writer = OfflineFrameWriter(encoder, heartbeat)
     writer.close()
     assert encoder.__enter__.call_count == 0 and encoder.abort.call_count == 0
 
