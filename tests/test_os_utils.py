@@ -182,7 +182,7 @@ def test_library_path_keeps_only_folders_outside_the_app(library_path, expected)
 def test_frozen_linux_host_programs_lose_the_bundle_library_folders(monkeypatch) -> None:
     monkeypatch.setattr(os_utils, "is_frozen", lambda: True)
     monkeypatch.setattr(os_utils.sys, "platform", "linux")
-    monkeypatch.setattr(os_utils.sys, "executable", "/opt/jasna/jasna")
+    monkeypatch.setattr(os_utils, "get_application_executable", lambda: "/opt/jasna/jasna")
     monkeypatch.setenv("LD_LIBRARY_PATH", "/opt/jasna/nvvfx/libs:/usr/local/cuda/lib64")
 
     assert os_utils.host_program_environment()["LD_LIBRARY_PATH"] == "/usr/local/cuda/lib64"
@@ -228,7 +228,7 @@ def test_subprocess_window_options_hide_the_window_on_windows(monkeypatch) -> No
 def test_frozen_app_uses_its_bundled_executable_even_with_one_on_path(monkeypatch, tmp_path, system_ffmpeg) -> None:
     # A frozen release ships its own ffmpeg; a wrong-version system copy must not win.
     monkeypatch.setattr(os_utils.sys, "frozen", True, raising=False)
-    monkeypatch.setattr(os_utils.sys, "executable", str(tmp_path / "jasna"), raising=False)
+    monkeypatch.setattr(os_utils, "get_application_executable", lambda: str(tmp_path / "jasna"))
     monkeypatch.setattr(os_utils.shutil, "which", lambda exe: system_ffmpeg)
     monkeypatch.setattr(os_utils, "_bundled_exe_filename", lambda name: name)
     ffmpeg = tmp_path / "tools" / "ffmpeg"

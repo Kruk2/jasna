@@ -14,7 +14,7 @@ from jasna._frozen import is_frozen
 from jasna.os_utils import (
     DATACENTER_NVIDIA_COMPUTE,
     find_executable,
-    get_application_executable,
+    install_dir,
     subprocess_no_window_kwargs,
     windows_powershell,
 )
@@ -60,7 +60,7 @@ def check_supported_gpu(
 
 
 def _ships_tensorrt_builder(capability: tuple[int, int]) -> bool:
-    root = Path(get_application_executable()).parent
+    root = install_dir()
     pattern = f"*builder_resource_sm{capability[0]}{capability[1]}[._]*"
     return any(any(directory.glob(pattern)) for directory in (root, root / "tensorrt_libs"))
 
@@ -314,7 +314,7 @@ AMD_DRIVER_URL = "https://www.amd.com/en/support/download/drivers.html"
 
 
 def _install_dir() -> Path:
-    return Path(sys.executable).parent if is_frozen() else Path(__file__).resolve().parent
+    return install_dir() if is_frozen() else Path(__file__).resolve().parent
 
 
 def check_ascii_install_path() -> tuple[bool, str]:

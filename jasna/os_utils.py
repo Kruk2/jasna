@@ -45,6 +45,11 @@ def get_application_executable() -> str:
     return sys.executable
 
 
+def install_dir() -> Path:
+    """The folder of the running application: in a release, its install folder."""
+    return Path(get_application_executable()).parent
+
+
 def _bundled_exe_filename(name: str) -> str:
     if os.name == "nt" and not name.lower().endswith(".exe"):
         return f"{name}.exe"
@@ -58,7 +63,7 @@ def _find_bundled_executable(name: str) -> Path | None:
     exe = _bundled_exe_filename(name)
     # Nuitka standalone has no _internal/ (a PyInstaller-ism); bundled tools sit at the
     # dist root next to the binary, alongside model_weights/ and assets/.
-    base = Path(sys.executable).parent
+    base = install_dir()
 
     if name in {"ffmpeg", "ffprobe"}:
         p = base / "tools" / exe
@@ -233,7 +238,7 @@ def host_program_environment() -> dict[str, str]:
     environment = {name: value for name, value in os.environ.items() if name != "JASNA_MAIN_PID"}
     if sys.platform != "linux":
         return environment
-    app_dir = PurePosixPath(sys.executable).parent if is_frozen() else PurePosixPath(sys.prefix)
+    app_dir = PurePosixPath(install_dir()) if is_frozen() else PurePosixPath(sys.prefix)
     return without_app_library_path(environment, app_dir)
 
 

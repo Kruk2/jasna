@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from jasna import os_utils
 from jasna.engine_paths import model_weights_dir
 from jasna.mosaic import detection_registry
 
@@ -17,7 +18,7 @@ def frozen_executable(monkeypatch, tmp_path: Path) -> Path:
     executable = tmp_path / "jasna-cli.exe"
     executable.touch()
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", str(executable))
+    monkeypatch.setattr(os_utils, "get_application_executable", lambda: str(executable))
     return executable
 
 

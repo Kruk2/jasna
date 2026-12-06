@@ -186,7 +186,7 @@ def _disk_full(*args, **kwargs):
 def test_staging_turns_a_broken_archive_or_a_full_disk_into_an_update_error(
     tmp_path, user_config_dir, monkeypatch, payload, archive_bytes, download, message
 ):
-    monkeypatch.setattr(updater, "install_root", lambda: tmp_path / "install")
+    monkeypatch.setattr(updater, "install_dir", lambda: tmp_path / "install")
     monkeypatch.setattr("jasna.ltx.downloads.download_files", download)
     archive = updater.updates_dir() / payload["to"] / payload["zip"]["name"]
     if archive_bytes is not None:

@@ -43,9 +43,9 @@ def configure_rocm_devices() -> None:
     if sys.argv[1:2] == ["--ltx-worker"]:
         return
 
-    from jasna.os_utils import get_application_executable
+    from jasna.os_utils import install_dir
 
-    root = Path(get_application_executable()).resolve().parent
+    root = install_dir()
     windows = sys.platform == "win32"
     relative = "lib/llvm/bin/offload-arch.exe" if windows else "bin/rocminfo"
     tool = root / "_rocm_sdk_core" / relative

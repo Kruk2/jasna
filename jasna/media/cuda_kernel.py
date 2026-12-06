@@ -7,7 +7,6 @@ module API on AMD. Neither needs a compiler at run time.
 """
 import ctypes
 import os
-import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import NamedTuple
 import torch
 
 from jasna._frozen import is_frozen
+from jasna.os_utils import install_dir
 from jasna.accelerator import HIP_KERNEL_ARCHITECTURES, amd_gpu_architecture, is_amd_device, is_nvidia_device
 
 _driver: ctypes.CDLL | None = None
@@ -49,7 +49,7 @@ def has_precompiled_kernels(device: torch.device | str) -> bool:
 
 def kernel_image_path(name: str) -> Path:
     if is_frozen():
-        return Path(sys.executable).resolve().parent / name
+        return install_dir() / name
     return Path(__file__).resolve().with_name(name)
 
 

@@ -200,7 +200,7 @@ def test_release_refuses_datacenter_gpus_it_cannot_build_engines_for(
     )
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setattr(system_requirements, "is_frozen", lambda: frozen)
-    monkeypatch.setattr(system_requirements, "get_application_executable", lambda: str(tmp_path / "jasna"))
+    monkeypatch.setattr(os_utils, "get_application_executable", lambda: str(tmp_path / "jasna"))
 
     assert system_requirements.check_supported_gpu() == expected
 
@@ -257,7 +257,7 @@ def test_check_ascii_install_path_fails_for_non_ascii(monkeypatch, tmp_path) -> 
 def test_check_ascii_install_path_uses_executable_when_frozen(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(system_requirements, "is_frozen", lambda: True)
     monkeypatch.setattr(system_requirements, "__file__", str(tmp_path / "プロジェクト" / "system_requirements.py"))
-    monkeypatch.setattr(system_requirements.sys, "executable", str(tmp_path / "jasna.exe"))
+    monkeypatch.setattr(os_utils, "get_application_executable", lambda: str(tmp_path / "jasna.exe"))
     assert system_requirements.check_ascii_install_path() == (True, str(tmp_path))
 
 

@@ -63,9 +63,9 @@ def has_aotriton_flash_images(torch_lib: Path) -> bool:
 def rocm_libraries_dir() -> Path | None:
     """The ROCm wheels' ``_rocm_sdk_libraries`` folder: beside a frozen app's executable, else the installed package."""
     if is_frozen():
-        from jasna.os_utils import get_application_executable
+        from jasna.os_utils import install_dir
 
-        return Path(get_application_executable()).resolve().parent / "_rocm_sdk_libraries"
+        return install_dir() / "_rocm_sdk_libraries"
     spec = importlib.util.find_spec("_rocm_sdk_libraries")
     return Path(next(iter(spec.submodule_search_locations))) if spec and spec.submodule_search_locations else None
 

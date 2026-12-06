@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from jasna._frozen import is_frozen
+from jasna.os_utils import install_dir
 
 
 _WINDOWS_PATHSEP = ";"
@@ -106,7 +107,7 @@ def configure_windows_dll_search_paths() -> None:
 
     # Nuitka standalone keeps every lib at the dist root next to the binary — no
     # PyInstaller _internal/ subdir and no _MEIPASS.
-    app_dir = Path(sys.executable).resolve().parent
+    app_dir = install_dir()
 
     preferred_dirs: list[str] = [str(p) for p in frozen_dll_directories(app_dir)]
 

@@ -8,6 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from jasna._frozen import is_frozen
+from jasna.os_utils import install_dir
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ def model_weights_dir() -> Path:
     workflows keep working.
     """
     if is_frozen():
-        return Path(sys.executable).parent / "model_weights"
+        return install_dir() / "model_weights"
     return Path("model_weights")
 
 

@@ -67,7 +67,6 @@ def patch_frozen_torch() -> None:
             return
 
         import hashlib
-        from pathlib import Path
 
         from jasna.accelerator import has_triton
 
@@ -78,24 +77,25 @@ def patch_frozen_torch() -> None:
         inductor_config.compile_threads = 1
         codecache.torch_key.set(hashlib.sha256(f"frozen torch {torch.__version__}".encode()).digest())
         if has_triton():
-            from jasna.os_utils import get_application_executable
-            root = Path(get_application_executable()).parent
+            from jasna.os_utils import install_dir
+            root = install_dir()
             register_ltx_sources(root)
             use_prebuilt_triton_modules(root / "triton_prebuilt")
 
 
 def _import_bundled_triton() -> None:
     from importlib.util import find_spec
-    from pathlib import Path
     import subprocess
 
     if find_spec("triton") is None:
         return
     check_output = subprocess.check_output
 
+    from jasna.os_utils import install_dir
+
     def bundled_sdk(command, *args, **kwargs):
         if command == ["rocm-sdk", "path", "--root"]:
-            return str(Path(sys.executable).parent / "_rocm_sdk_core").encode()
+            return str(install_dir() / "_rocm_sdk_core").encode()
         return check_output(command, *args, **kwargs)
 
     # Triton's Windows HIP import probes a CLI; packaged apps already know their SDK.

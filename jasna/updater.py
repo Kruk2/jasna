@@ -33,6 +33,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from jasna import __version__
 from jasna._frozen import is_frozen
+from jasna.os_utils import install_dir
 from jasna.update_check import RELEASE_VERSION, is_newer
 
 logger = logging.getLogger(__name__)
@@ -123,12 +124,6 @@ def install_platform() -> str | None:
     import torch
 
     return f"{'windows' if sys.platform == 'win32' else 'linux'}-{'amd' if torch.version.hip else 'nvidia'}"
-
-
-def install_root() -> Path:
-    from jasna.os_utils import get_application_executable
-
-    return Path(get_application_executable()).parent
 
 
 def updates_dir() -> Path:
@@ -243,7 +238,7 @@ def stage_update(payload: dict, progress_callback: Callable[[int, int], None] | 
     from jasna.ltx.downloads import download_files, mirror_preferred
     from jasna.ltx.model_files import DownloadableFile
 
-    check_writable(install_root(), [*payload["files"], *payload["delete"]])
+    check_writable(install_dir(), [*payload["files"], *payload["delete"]])
     folder = updates_dir() / payload["to"]
     entry = payload["zip"]
     archive = folder / entry["name"]
@@ -414,7 +409,7 @@ def start_update_helper(folder: Path, relaunch: bool) -> None:
     from jasna.os_utils import get_application_executable, host_program_environment, subprocess_no_window_kwargs
 
     executable = get_application_executable()
-    command = helper_command(folder, install_root(), os.getpid(), executable if relaunch else None)
+    command = helper_command(folder, install_dir(), os.getpid(), executable if relaunch else None)
     kwargs = subprocess_no_window_kwargs()
 
     def start(**creation) -> None:
