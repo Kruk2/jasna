@@ -1,7 +1,7 @@
 """CLI argument help strings for jasna.cli_parser.build_parser, keyed by argparse dest."""
 
 from jasna.session_config import (
-    DEFAULT_CODEC, LTX_LARGE_CANVAS_MIN_FREE_BYTES, UPSCALE_MAX_HEIGHT, UPSCALE_MIN_HEIGHT,
+    DEFAULT_CODEC, LTX_LARGE_CANVAS_MIN_FREE_BYTES, UPSCALE_MAX_HEIGHT, UPSCALE_MIN_HEIGHT, ltx_speed_ratio,
 )
 
 CLI_HELP: dict[str, str] = {
@@ -20,11 +20,14 @@ CLI_HELP: dict[str, str] = {
     ),
     "activation_status": "Show whether Jasna is activated and how many of your devices are in use, then exit.",
     "restoration_model_name": (
-        "Restoration model for video: basicvsrpp (fast), ltx-basic (Basic Quality LTX: about 1.7x faster than ltx, "
+        "Restoration model for video: basicvsrpp (fast), ltx-basic (Basic Quality LTX: about "
+        f"{ltx_speed_ratio('distilled1')}x faster than ltx, "
         "slightly softer), ltx (Standard Quality LTX: more detail, much slower; "
-        "NVIDIA RTX or AMD Radeon RX 7000/9000; recommended), ltx-4step (Good Quality: a bit more detail, about 1.5x slower than ltx), "
-        "ltx-8step (High Quality: more detail, about 2.5x slower than ltx), ltx-undistilled (Top Quality: "
-        "slightly better, about 5x slower than ltx) or none (restores no mosaics, only improves the whole video: "
+        "NVIDIA RTX or AMD Radeon RX 7000/9000; recommended), ltx-4step (Good Quality: a bit more detail, about "
+        f"{ltx_speed_ratio('distilled4')}x slower than ltx), "
+        f"ltx-8step (High Quality: more detail, about {ltx_speed_ratio('distilled')}x slower than ltx), "
+        "ltx-undistilled (Top Quality: "
+        f"slightly better, about {ltx_speed_ratio('undistilled')}x slower than ltx) or none (restores no mosaics, only improves the whole video: "
         "use it with --frame-generation, --upscale, --lut or --sharpen). LTX doesn't "
         "support streaming; of the secondary restorations it supports only rtx-super-res, and denoise works only "
         "on the small mosaics of --ltx-auto-split. A missing "

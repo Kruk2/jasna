@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from typing import get_args
 
 import pytest
 
@@ -16,6 +17,8 @@ from jasna.media.encoder_settings import encoder_cq_spec
 from jasna.post_export_action import SHUTDOWN_COUNTDOWN_SECONDS
 from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
 from jasna.upscale.dlss5 import DLSS5_RELEASE_SIZE
+
+_LTX_MODELS = get_args(sc.LtxModelName)
 
 _TRANSLATED = sorted(set(TRANSLATIONS) - {"en"})
 _PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
@@ -134,6 +137,25 @@ def test_wrong_ffprobe_message_names_the_required_version(monkeypatch) -> None:
 
     assert not passed
     assert f"version {required}." in message
+
+
+@pytest.mark.parametrize("lang", sorted(TRANSLATIONS))
+@pytest.mark.parametrize("model", _LTX_MODELS)
+def test_ltx_model_texts_quote_the_speed_table(lang: str, model: str, gui_language) -> None:
+    from jasna.gui.ltx_models import ltx_model_option, ltx_model_tooltip
+
+    gui_language(lang)
+    option, tooltip = ltx_model_option(model), ltx_model_tooltip(model)
+
+    assert not _PLACEHOLDER_RE.search(option + tooltip)
+    if model != sc.LTX_DEFAULT_MODEL:
+        assert sc.ltx_speed_ratio(model) in option
+        assert sc.ltx_speed_ratio(model) in tooltip
+
+
+@pytest.mark.parametrize("model", [model for model in _LTX_MODELS if model != sc.LTX_DEFAULT_MODEL])
+def test_ltx_cli_help_quotes_the_speed_table(model: str) -> None:
+    assert f"about {sc.ltx_speed_ratio(model)}x" in CLI_HELP["restoration_model_name"]
 
 
 def test_large_canvas_cli_help_quotes_the_vram_limit_of_the_768_px_canvas() -> None:

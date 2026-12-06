@@ -12,6 +12,8 @@ from jasna.gui.locales import t
 from jasna.gui.ltx_models import (
     LtxModels,
     card_unavailable_reason,
+    ltx_model_option,
+    ltx_model_tooltip,
     reason_text,
     run_unavailable_reason,
     settings_install_state,
@@ -130,13 +132,13 @@ class RestorationModelSection:
         add_setting_label(model_row, "ltx_model", in_card=True)
         self._ltx_model = self._widgets["ltx_model"] = option_menu(
             model_row,
-            {model: t(f"ltx_model_{model}") for model in LTX_MODELS},
+            {model: ltx_model_option(model) for model in LTX_MODELS},
             lambda _model: self._on_ltx_choice_changed(),
             width=260,
             background=Colors.BG_PANEL,
         )
         self._ltx_model.pack(side="right", padx=12, pady=8)
-        Tooltip(self._ltx_model, get_tooltip("ltx_model"))
+        Tooltip(self._ltx_model, "\n".join(ltx_model_tooltip(model) for model in LTX_MODELS))
         self._ltx_model.set_value(LTX_DEFAULT_MODEL)
 
         seed_row = ctk.CTkFrame(self._ltx_options, fg_color="transparent")

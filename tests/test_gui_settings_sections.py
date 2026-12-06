@@ -19,6 +19,7 @@ from jasna.gui.settings_sections.restoration_model import RestorationModelSectio
 from jasna.gui.settings_sections.secondary import SecondarySection
 from jasna.gui.settings_sections.widgets import ValueOptionMenu
 from jasna.gui import ltx_models as ltx_models_module
+from jasna.gui.ltx_models import ltx_model_option
 from factories import gui_session_config, ltx_models, pick
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
@@ -785,14 +786,12 @@ def test_the_settings_view_is_remembered(panel_factory) -> None:
     ],
 )
 def test_simple_view_offers_three_ltx_models_and_keeps_another_chosen_one(panel_factory, view, chosen, offered) -> None:
-    from jasna.gui.locales import t
-
     panel = panel_factory(True)
     panel.set_view(view)
 
     _apply(panel, AppSettings(restoration_model="ltx", ltx_model=chosen))
 
-    assert _widget(panel, "ltx_model").cget("values") == [t(f"ltx_model_{model}") for model in offered]
+    assert _widget(panel, "ltx_model").cget("values") == [ltx_model_option(model) for model in offered]
     assert panel.get_settings().ltx_model == chosen
 
 

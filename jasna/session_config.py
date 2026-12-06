@@ -20,6 +20,16 @@ RestorationModelName = Literal["basicvsrpp", "ltx", "none"]
 """"none" restores no mosaics: the job only changes the whole video (frame generation, upscale, LUT...)."""
 LtxModelName = Literal["distilled1", "distilled2", "distilled4", "distilled", "undistilled"]
 LTX_DEFAULT_MODEL: LtxModelName = "distilled2"
+LTX_TIME_VS_DEFAULT: dict[LtxModelName, float] = {
+    "distilled1": 1 / 1.7, "distilled2": 1.0, "distilled4": 1.5, "distilled": 2.5, "undistilled": 5.0,
+}
+"""Restore time of each LTX model relative to ``LTX_DEFAULT_MODEL``."""
+
+
+def ltx_speed_ratio(model: LtxModelName) -> str:
+    """How many times faster or slower than ``LTX_DEFAULT_MODEL`` ``model`` restores, e.g. ``"1.7"``."""
+    time = LTX_TIME_VS_DEFAULT[model]
+    return f"{round(max(time, 1 / time), 1):g}"
 
 LTX_DEFAULT_SEED = 20260923
 LTX_AUTO_DEFAULT_PERCENT = 10

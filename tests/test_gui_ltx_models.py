@@ -12,8 +12,9 @@ from jasna.gui import ltx_models as ltx_models_module
 from jasna.gui.locales import t
 from jasna.gui.ltx_models import (
     LtxModels,
-    model_key,
     card_unavailable_reason,
+    ltx_model_name,
+    ltx_model_tooltip,
     read_install_state,
     run_unavailable_reason,
     trial_only,
@@ -44,17 +45,6 @@ def public_source(monkeypatch):
 @pytest.fixture
 def downloadable(monkeypatch):
     monkeypatch.setattr(ltx_models_module, "protection_available", lambda: True)
-
-
-@pytest.mark.parametrize(
-    ("restoration_model", "ltx_model"), [("basicvsrpp", "undistilled"), *(("ltx", model) for model in model_files.LTX_MODELS)]
-)
-def test_every_model_choice_has_a_name_and_a_tooltip(restoration_model, ltx_model) -> None:
-    from jasna.gui.locales import EN
-
-    key = model_key(restoration_model, ltx_model)
-
-    assert f"model_{key}" in EN and f"tip_model_{key}" in EN
 
 
 def test_availability_without_downloads(tmp_path) -> None:
@@ -166,7 +156,7 @@ def test_ensure_asks_and_downloads_the_missing_files(tmp_path, monkeypatch, down
 
     assert models.ensure(_ltx("undistilled", False), on_ready=lambda: ready.append(True))
 
-    assert asked == [t("ltx_download_confirm", model=t("model_ltx_undistilled"), size="14.9 GB")]
+    assert asked == [t("ltx_download_confirm", model=ltx_model_name("undistilled"), size="14.9 GB")]
     assert len(downloads) == 1
     assert changes == [0, 40, None]
     assert ready == [True]
@@ -377,7 +367,7 @@ def test_declining_the_download_a_job_needs_does_not_start(downloadable, jasna_a
 
     jasna_app._on_start()
 
-    assert len(asked) == 1 and t("model_ltx_undistilled") in asked[0]
+    assert len(asked) == 1 and ltx_model_name("undistilled") in asked[0]
     assert validated == []
     assert not [entry for entry in jasna_app._log_panel._entries if entry[1] == "ERROR"]
 
@@ -394,7 +384,7 @@ def test_start_offers_the_download_a_pinned_preset_needs_with_its_own_vae_choice
 
     jasna_app._on_start()
 
-    assert len(asked) == 1 and t(f"model_ltx_{LTX_DEFAULT_MODEL}") in asked[0]
+    assert len(asked) == 1 and ltx_model_name(LTX_DEFAULT_MODEL) in asked[0]
     assert validated == []
 
 
@@ -460,7 +450,7 @@ def test_every_model_option_has_a_tooltip(tk_root, tmp_path, monkeypatch) -> Non
 
     for key, card in section._cards.items():
         assert card.radio in tips[t(f"tip_model_{key}")]
-    assert section._ltx_model in tips[t("tip_ltx_model")]
+    assert section._ltx_model in tips["\n".join(ltx_model_tooltip(model) for model in model_files.LTX_MODELS)]
     assert section._new_seed_btn in tips[t("tip_ltx_new_seed")]
     for key in ("ltx_seed", "ltx_fast", "ltx_large_canvas", "ltx_overlap", "ltx_trial"):
         assert section._widgets[key] in tips[widgets.get_tooltip(key)]

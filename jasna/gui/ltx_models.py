@@ -14,16 +14,34 @@ from jasna.gui.queues import MainThreadCalls
 from jasna.ltx import downloads, model_files
 from jasna.ltx.model_files import LTX_MODELS, DownloadableFile
 from jasna.license_api import ltx_driver_mismatch, protection_available
-from jasna.session_config import LtxModelName, LtxVaeName
+from jasna.session_config import LTX_DEFAULT_MODEL, LTX_TIME_VS_DEFAULT, LtxModelName, LtxVaeName, ltx_speed_ratio
 
 Variant = tuple[LtxModelName, bool]
 
 
-def model_key(restoration_model: str, ltx_model: str) -> str:
-    """Locale stem naming a restoration choice: ``model_<key>`` and ``tip_model_<key>``."""
-    if restoration_model != "ltx":
-        return "basicvsrpp"
-    return f"ltx_{ltx_model}"
+def ltx_model_name(model: LtxModelName) -> str:
+    """The model as the segment editor and download prompts name it, e.g. "LTX (Basic Quality)"."""
+    return t("model_ltx_variant", name=t(f"ltx_model_{model}"))
+
+
+def ltx_model_option(model: LtxModelName) -> str:
+    """The model's menu entry: its name and how fast it is next to the recommended model."""
+    if model == LTX_DEFAULT_MODEL:
+        speed = t("ltx_model_recommended")
+    else:
+        direction = "faster" if LTX_TIME_VS_DEFAULT[model] < 1 else "slower"
+        speed = t(f"ltx_speed_{direction}", ratio=ltx_speed_ratio(model))
+    return t("ltx_model_option", name=t(f"ltx_model_{model}"), speed=speed)
+
+
+def ltx_model_tooltip(model: LtxModelName) -> str:
+    return t(
+        f"tip_model_ltx_{model}",
+        name=t(f"ltx_model_{model}"),
+        standard=t(f"ltx_model_{LTX_DEFAULT_MODEL}"),
+        high=t("ltx_model_distilled"),
+        ratio=ltx_speed_ratio(model),
+    )
 
 
 @dataclass(frozen=True)
@@ -182,7 +200,7 @@ class LtxModels:
                 "ltx_driver_mismatch", path=mismatch.path, library=mismatch.library_version,
                 driver=mismatch.driver_version))
             return False
-        name = t(f"model_{model_key('ltx', model)}")
+        name = ltx_model_name(model)
         confirm_key = (
             "ltx_update_confirm" if any((self.directory / file.name).is_file() for file in files)
             else "ltx_download_confirm"

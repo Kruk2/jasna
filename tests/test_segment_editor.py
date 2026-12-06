@@ -21,7 +21,7 @@ from jasna.gui import (
     segment_seed_panel,
 )
 from jasna.gui.locales import t
-from jasna.gui.ltx_models import model_key
+from jasna.gui.ltx_models import ltx_model_name, ltx_model_tooltip
 from jasna.gui.ltx_seed_preview import LtxSeedPreviewWorker, SeedFrame, SeedProgress, SeedReady
 from jasna.gui.models import AppSettings, JobItem
 from jasna.gui.mosaic_scan import MosaicScanResult, MosaicScanWorker, ScanCompleted
@@ -653,7 +653,7 @@ def test_new_ranges_follow_the_job_model_and_rows_name_it(build_editor, tk_root)
     tk_root.update()
     assert editor._state.segments[0].restoration == SegmentRestoration("ltx", 9)
     texts = [w.cget("text") for w in editor._ranges._segment_action_widgets if isinstance(w, ctk.CTkButton)]
-    assert any(f"{t('model_' + model_key('ltx', LTX_DEFAULT_MODEL))} 9" in text for text in texts)
+    assert any(f"{ltx_model_name(LTX_DEFAULT_MODEL)} 9" in text for text in texts)
 
 
 def test_ltx_is_blocked_with_a_reason_when_it_cannot_run(build_editor, tk_root) -> None:
@@ -891,7 +891,7 @@ def test_seed_controls_have_tooltips_and_name_the_job_ltx_model(build_editor, tk
     _seed_chip(editor, "5").invoke()
     tk_root.update()
 
-    assert editor._inspector._model_radios["ltx"].cget("text") == t("model_ltx_undistilled")
+    assert editor._inspector._model_radios["ltx"].cget("text") == ltx_model_name("undistilled")
     expected = {
         "tip_segments_restore_with": editor._inspector._restore_with_label,
         "tip_model_basicvsrpp": editor._inspector._model_radios["basicvsrpp"],
@@ -907,7 +907,7 @@ def test_seed_controls_have_tooltips_and_name_the_job_ltx_model(build_editor, tk
     use = [w for w in editor._seeds._chip_widgets if w.cget("text") == t("segments_seed_use")]
     assert chips and chips[0] in tips[t("tip_segments_seed_chip")]
     assert use and use[0] in tips[t("tip_segments_seed_use")]
-    assert editor._inspector._ltx_radio_tooltip._text == t("tip_model_ltx_undistilled")
+    assert editor._inspector._ltx_radio_tooltip._text == ltx_model_tooltip("undistilled")
 
 
 def test_range_controls_fit_their_content_while_the_list_keeps_its_rows() -> None:
