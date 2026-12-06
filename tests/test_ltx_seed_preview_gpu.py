@@ -54,10 +54,12 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
     from jasna.gui.models import AppSettings
     from jasna.gui.video_session import build_video_session, video_session_config
     from jasna.job_resume import ResumeJob
+    from jasna.ltx_job import LtxJob, ltx_segment_render
     from jasna.media.probe import get_video_meta_data
     from jasna.media.splice import build_splice_plan, probe_keyframes
     from jasna.segments import SegmentRange, SegmentRestoration
     from jasna.session_factory import build_pipeline
+    from jasna.smart_render import span_frames
 
     video = Path(VIDEO)
     (first_start, first_end), (second_start, second_end) = _ranges()
@@ -88,7 +90,8 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
         plan = build_splice_plan((previewed, other), index, duration=metadata.duration)
         pipeline.resume = ResumeJob(config, video, tmp_path / "out.mkv", metadata, plan)
         pipeline.resume.prepare()
-        pipeline._open_ltx_runtime()
+        ltx = LtxJob(pipeline, session, threading.Event())
+        ltx.open(resuming=lambda: False, encoder_bytes=lambda: 0)
         captures = []
 
         def opener(span):
@@ -96,17 +99,18 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
             captures.append(capture)
             return lambda: capture
 
-        pipeline._run_ltx_spans(
-            pipeline.ltx_segment_render(metadata),
+        ltx.restore_spans(
+            ltx_segment_render(pipeline, metadata),
             metadata,
             index,
             [(span, segments, opener(span)) for span, segments in zip(plan.render_spans, plan.render_span_segments())],
             tmp_path,
             None,
+            frames=sum(span_frames(span, index, metadata) for span in plan.render_spans),
+            resume_dir=pipeline.resume.directory / "ltx",
         )
     finally:
-        if pipeline._ltx_runtime is not None:
-            pipeline._ltx_runtime.close()
+        ltx.close(keeps_worker=lambda: False)
         session.close()
 
     job = captures[0]

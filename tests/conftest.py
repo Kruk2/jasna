@@ -450,3 +450,4 @@ def cpu_gpu_memory(monkeypatch):
     """A pipeline on the CPU, which has no GPU memory for the job to sample."""
     monkeypatch.setattr("jasna.pipeline.device_used_bytes", lambda _device: 0)
     monkeypatch.setattr("jasna.pipeline.device_free_bytes", lambda _device: 0)
+    monkeypatch.setattr("jasna.ltx_job.device_free_bytes", lambda _device: 0)

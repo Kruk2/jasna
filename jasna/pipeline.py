@@ -16,8 +16,8 @@ import torch
 from jasna import startup_timing
 from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
+from jasna.ltx_job import LtxJob, encoder_vram_bytes, ltx_estimate_seconds, ltx_segment_render
 from jasna.media.container_utils import MOV_SUFFIXES
-from jasna.media.encoder_options import nvenc_vram_beside_ltx, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
 from jasna.media.probe import UnsupportedVideoError, VideoMetadata, restoration_metadata
 from jasna.media.video_encoder import VideoEncoder, require_output_file_type
@@ -53,9 +53,8 @@ from jasna.vr180 import resolve_vr_mode, stereo_detector
 from jasna.vr_projection import build_vr_projector
 
 if TYPE_CHECKING:
-    from jasna.ltx.inference import ModelRuntime
-    from jasna.ltx.restore import BasicvsrppRouting, LtxRender
-    from jasna.ltx.spans import FrameWriter, LtxSpan
+    from jasna.ltx.restore import LtxRender
+    from jasna.media.frames import FrameWriter
     from jasna.session_factory import RestorationSession
 
 log = logging.getLogger(__name__)
@@ -123,7 +122,6 @@ class Pipeline:
         probed it (interlace detection is slow); otherwise the run probes it. ``keeps_ltx_worker``:
         see ``session_factory.build_job_pipeline``."""
         self.config = config
-        self._session = session
         self._keeps_ltx_worker = keeps_ltx_worker
         self._source_metadata = source_metadata
         self.resume: ResumeJob | None = None
@@ -145,8 +143,7 @@ class Pipeline:
         self.job_detection_model = self.detection_model
         self._cancel_event = threading.Event()
         self._video_pipe = Y4mOutput(video_stdout(), self._cancel_event) if output_video == STDOUT_OUTPUT else None
-        self._ltx_runtime: ModelRuntime | None = None
-        self._free_bytes_before_ltx = 0
+        self._ltx = LtxJob(self, session, self._cancel_event)
         self._output_encoder: VideoEncoder | None = None
         self._expected_output_frames = 0
         self.completed = False
@@ -352,20 +349,9 @@ class Pipeline:
         upscale_size = frame_upscale_size(self.config, int(metadata.video_width), int(metadata.video_height))
         return metadata if upscale_size is None else upscaled_metadata(metadata, upscale_size)
 
-    def _encoder_vram_bytes(self, metadata, *, smart_fragment: bool) -> int:
-        """VRAM LTX keeps for the output's NVENC encode (smart-render fragments encode the source
-        frames as they are); AMF's is not measured."""
-        if self._encoder_vendor is not AcceleratorVendor.NVIDIA:
-            return 0
-        encoder_metadata = metadata if smart_fragment else self._encoder_metadata(metadata)
-        spec, options = resolve_encoder_options(
-            self._encoder_vendor, self.config.codec, encoder_metadata, self.config.encoder_settings,
-            smart_fragment=smart_fragment,
-            frame_generation=not smart_fragment and self.config.frame_generation != "none",
-        )
-        return nvenc_vram_beside_ltx(
-            spec, options, width=encoder_metadata.video_width, height=encoder_metadata.video_height
-        )
+    def _encoder_vram_bytes(self, metadata) -> int:
+        """VRAM LTX keeps for the whole video's encode."""
+        return encoder_vram_bytes(self.config, self._encoder_metadata(metadata), smart_fragment=False)
 
     def _run_full(
         self, metadata, *, effect_ranges: tuple[tuple[int, int], ...] | None = None
@@ -403,16 +389,6 @@ class Pipeline:
         finally:
             progress.close(ensure_completed_bar=finished)
 
-    def _ltx_progress(self, frames: int, callback: ProgressCallback | None, *, writer_adds_frame_work: bool):
-        from jasna.ltx.progress import Progress
-
-        report = None
-        if callback is not None:
-            report = lambda fraction, eta, stage: callback(fraction * 100.0, 0.0, eta, 0, 0, stage)
-        return Progress(
-            frames, disable=self.config.disable_progress, writer_adds_frame_work=writer_adds_frame_work, report=report
-        )
-
     def _frame_writer_adds_work(self, metadata) -> bool:
         """Whether ``_frame_writer`` generates or upscales frames."""
         return (
@@ -421,131 +397,31 @@ class Pipeline:
         )
 
     def _run_ltx(self, metadata) -> None:
-        from jasna.ltx.tracks import track_max_gap
-        from jasna.ltx.inference import Cancelled
-        from jasna.ltx.restore import restore_video
-        from jasna.ltx.spans import FrameNumbers
-        from jasna.ltx.vram_budget import whole_video_large_canvas
-        from jasna.ltx.speed import profile_path
-
         frame_rate = self._resolve_frame_rate(metadata)
         resume_dir = self.resume.directory / "ltx"
-        large_canvas = whole_video_large_canvas(
-            self.config.ltx_large_canvas, self._free_bytes_before_ltx, resume_dir,
-            encoder_bytes=self._encoder_vram_bytes(metadata, smart_fragment=False),
+        large_canvas = self._ltx.whole_video_large_canvas(
+            resume_dir, encoder_bytes=self._encoder_vram_bytes(metadata)
         )
         settings = self._job_settings(
             frozenset({"ltx"}), metadata, ltx_large_canvas=large_canvas, frame_rate=frame_rate
         )
         encoder = self._video_encoder(metadata, frame_rate, settings)
-        try:
-            restore_video(
-                self._decoded_frames(metadata, frame_stride=frame_rate.frame_stride, seek_ts=None, end_pts=None),
-                # Opened when compose starts, so frame generation loads after the denoiser is
-                # gone and before the free VRAM sets the first decode's budget.
-                lambda: self._frame_writer(
-                    OfflineFrameWriter(encoder, [time.monotonic()]), metadata, _even_frame_ticks(metadata, frame_rate)
-                ),
-                detector=self.job_detection_model,
-                files=self.ltx_files,
-                frame_h=int(metadata.video_height),
-                frame_w=int(metadata.video_width),
-                stereo=self.stereo,
-                batch_size=self.config.batch_size,
-                large_canvas=large_canvas,
-                window_hop=self.config.ltx_window_hop,
-                seed=self.config.ltx_seed,
-                device=self.device,
-                work_dir=self.config.working_dir or self.output_video.parent,
-                speed_profile=profile_path(),
-                resume_dir=resume_dir,
-                progress=self._ltx_progress(
-                    frame_rate.output_frame_count(metadata.num_frames),
-                    self.progress_callback,
-                    writer_adds_frame_work=self._frame_writer_adds_work(metadata),
-                ),
-                cancel=self._cancel_event,
-                max_gap=track_max_gap(self.config.max_detection_gap),
-                min_duration=self.config.min_detection_duration,
-                super_res=self.ltx_super_res,
-                vr_projector=self.vr_projector,
-                frame_numbers=FrameNumbers.of_video(metadata),
-                routing=self._ltx_routing(),
-                scene_detection=self.config.scene_detection,
-                runtime=self._ltx_runtime,
-            )
-        except Cancelled:
-            log.info("LTX restoration cancelled")
+        self._ltx.restore_video(
+            metadata,
+            self.decoded_frames(metadata, frame_stride=frame_rate.frame_stride, seek_ts=None, end_pts=None),
+            # Opened when compose starts, so frame generation loads after the denoiser is
+            # gone and before the free VRAM sets the first decode's budget.
+            lambda: self._frame_writer(
+                OfflineFrameWriter(encoder, [time.monotonic()]), metadata, _even_frame_ticks(metadata, frame_rate)
+            ),
+            large_canvas=large_canvas,
+            output_frames=frame_rate.output_frame_count(metadata.num_frames),
+            writer_adds_frame_work=self._frame_writer_adds_work(metadata),
+            resume_dir=resume_dir,
+        )
         self._log_memory_at_end()
 
-    def ltx_segment_render(self, metadata) -> "LtxRender":
-        """How LTX restores segments: the 768 px decision and the decode tiles follow the
-        GPU's size and the fragment encoder's share above DCI 4K, never the VRAM free at
-        that moment, so a segment renders the same in a job and in a seed preview."""
-        from jasna.ltx.tracks import track_max_gap
-        from jasna.ltx.restore import LtxRender
-        from jasna.ltx.spans import FrameNumbers
-        from jasna.ltx.vram_budget import segment_decode_budget, segment_large_canvas
-        from jasna.ltx.speed import profile_path
-
-        total_bytes = torch.cuda.get_device_properties(self.device).total_memory
-        encoder_bytes = self._encoder_vram_bytes(metadata, smart_fragment=True)
-        return LtxRender(
-            detector=self.job_detection_model,
-            files=self.ltx_files,
-            frame_h=int(metadata.video_height),
-            frame_w=int(metadata.video_width),
-            stereo=self.stereo,
-            batch_size=self.config.batch_size,
-            large_canvas=segment_large_canvas(
-                self.config.ltx_large_canvas, total_bytes, encoder_bytes=encoder_bytes
-            ),
-            window_hop=self.config.ltx_window_hop,
-            budget=segment_decode_budget(total_bytes, encoder_bytes=encoder_bytes),
-            budget_name="segment",
-            device=self.device,
-            speed_profile=profile_path(),
-            max_gap=track_max_gap(self.config.max_detection_gap),
-            min_duration=self.config.min_detection_duration,
-            super_res=self.ltx_super_res,
-            vr_projector=self.vr_projector,
-            frame_numbers=FrameNumbers.of_video(metadata),
-            routing=self._ltx_routing(),
-            scene_detection=self.config.scene_detection,
-        )
-
-    def _ltx_routing(self) -> "BasicvsrppRouting | None":
-        """Small mosaics to BasicVSR++ (``--ltx-auto-split``); the session loaded it for that."""
-        from jasna.ltx.restore import BasicvsrppRouting
-
-        if self.config.ltx_auto_split_percent is None:
-            return None
-        return BasicvsrppRouting(self.config.ltx_auto_split_percent / 100, self.restoration_pipeline.restore_crops)
-
-    def ltx_span(
-        self,
-        metadata,
-        index: KeyframeIndex,
-        span: SpliceSpan,
-        segments: tuple[SegmentRange, ...],
-        open_writer: Callable[[], "FrameWriter"],
-    ) -> "LtxSpan":
-        """The LTX work of one render span: decoded from its keyframe, one LTX segment per
-        effect range with that range's seed."""
-        from jasna.ltx.spans import LtxSegment, LtxSpan
-
-        return LtxSpan(
-            self._decoded_frames(
-                metadata, frame_stride=1, seek_ts=index.seconds_for_pts(span.start_pts), end_pts=span.end_pts
-            ),
-            tuple(
-                LtxSegment(start, end, segment.restoration.ltx_seed)
-                for (start, end), segment in zip(span.effect_ranges, segments)
-            ),
-            open_writer,
-        )
-
-    def _decoded_frames(self, metadata, *, frame_stride: int, seek_ts: float | None, end_pts: int | None):
+    def decoded_frames(self, metadata, *, frame_stride: int, seek_ts: float | None, end_pts: int | None):
         from jasna.media.frames import video_frames
 
         return video_frames(
@@ -560,46 +436,25 @@ class Pipeline:
             end_pts=end_pts,
         )
 
-    def _ltx_estimate_seconds(self, metadata, frames: int) -> float:
-        """About how long LTX takes on ``frames``, before its scan has planned them."""
-        from jasna.ltx.speed import profile_path, segment_estimate_seconds
-
-        return segment_estimate_seconds(
-            profile_path(),
-            torch.cuda.get_device_name(self.device),
-            self.ltx_files.transformer_name,
-            frames=frames,
-            fps=metadata.mean_fps,
-            megapixels=metadata.video_height * metadata.video_width / 1e6,
-            window_hop=self.config.ltx_window_hop,
-        )
-
-    def _run_ltx_spans(
+    def _restore_ltx_spans(
         self,
         render: "LtxRender",
         metadata,
         index: KeyframeIndex,
-        spans: list[tuple[SpliceSpan, tuple[SegmentRange, ...], Callable[[], OfflineFrameWriter]]],
+        spans: list[tuple[SpliceSpan, tuple[SegmentRange, ...], Callable[[], "FrameWriter"]]],
         work_dir: Path,
         progress_callback: ProgressCallback | None,
     ) -> None:
-        """Restore the LTX render spans in one batched run, so every model loads once."""
-        from jasna.ltx.inference import Cancelled
-        from jasna.ltx.restore import restore_spans
-
-        frames = sum(span_frames(span, index, metadata) for span, _, _ in spans)
-        try:
-            restore_spans(
-                [self.ltx_span(metadata, index, span, segments, open_writer) for span, segments, open_writer in spans],
-                render,
-                work_dir=work_dir,
-                resume_dir=self.resume.directory / "ltx",
-                progress=self._ltx_progress(frames, progress_callback, writer_adds_frame_work=False),
-                cancel=self._cancel_event,
-                runtime=self._ltx_runtime,
-            )
-        except Cancelled:
-            log.info("LTX restoration cancelled")
+        self._ltx.restore_spans(
+            render,
+            metadata,
+            index,
+            spans,
+            work_dir,
+            progress_callback,
+            frames=sum(span_frames(span, index, metadata) for span, _, _ in spans),
+            resume_dir=self.resume.directory / "ltx",
+        )
         self._log_memory_at_end()
 
     def _run_smart(self, metadata) -> None:
@@ -642,12 +497,12 @@ class Pipeline:
             job_settings=lambda models, ltx_large_canvas: self._job_settings(
                 models, metadata, ltx_large_canvas=ltx_large_canvas, frame_rate=frame_rate
             ),
-            decoded_frames=self._decoded_frames,
+            decoded_frames=self.decoded_frames,
             # A span sits between copied ones, which keep the source's timestamps.
             restore_span=partial(self._run_pass, metadata=metadata, frame_rate=frame_rate, frame_ticks=None),
-            ltx_segment_render=self.ltx_segment_render,
-            ltx_estimate_seconds=self._ltx_estimate_seconds,
-            restore_ltx_spans=self._run_ltx_spans,
+            ltx_segment_render=partial(ltx_segment_render, self),
+            ltx_estimate_seconds=partial(ltx_estimate_seconds, self),
+            restore_ltx_spans=self._restore_ltx_spans,
         )
 
     def run(self) -> None:
@@ -665,55 +520,15 @@ class Pipeline:
 
     def _run_job(self) -> None:
         try:
-            self._open_ltx_runtime()
+            self._ltx.open(
+                resuming=lambda: saved_ltx_work(self.config, self._checkpoint_output),
+                encoder_bytes=lambda: self._encoder_vram_bytes(self._restoration_metadata()),
+            )
             self._run_restorations()
         finally:
-            runtime, self._ltx_runtime = self._ltx_runtime, None
-            if runtime is not None:
-                if self.completed and self._keeps_ltx_worker is not None and self._keeps_ltx_worker():
-                    self._session.ltx_worker = runtime.leave_worker()
-                else:
-                    runtime.close()
-
-    def _open_ltx_runtime(self) -> None:
-        """The LTX models of a job with LTX work. Their worker starts now, beside the job's setup
-        and scan, when ``worker_starts_with_job`` says so; the VRAM free before that start
-        decides a whole video's 768 px canvas. The idle worker the session's previous job left
-        stands in for that start; a job that would not start its worker now, or whose reading the
-        idle worker could change (``_idle_ltx_worker_may_stay``), stops it first and runs as
-        without one."""
-        from jasna.ltx.inference import ModelRuntime, worker_starts_with_job
-
-        models = job_models(self.config.restoration_model_name, self.segments)
-        if "ltx" not in models:
-            self._session.stop_ltx_worker()
-            return
-        self._ltx_runtime = ModelRuntime(self.ltx_files, self.device, self._cancel_event)
-        starts_with_job = worker_starts_with_job(
-            models, protected=self._ltx_runtime.protected, resuming=saved_ltx_work(self.config, self._checkpoint_output)
-        )
-        free_bytes = device_free_bytes(self.device)
-        if self._session.ltx_worker is not None and not (
-            starts_with_job and self._idle_ltx_worker_may_stay(free_bytes)
-        ):
-            self._session.stop_ltx_worker()
-            free_bytes = device_free_bytes(self.device)
-        self._free_bytes_before_ltx = free_bytes
-        worker = self._session.take_ltx_worker()
-        if worker is not None:
-            self._ltx_runtime.adopt_worker(worker)
-        if starts_with_job:
-            self._ltx_runtime.start_ahead()
-
-    def _idle_ltx_worker_may_stay(self, free_beside_it: int) -> bool:
-        """``idle_worker_may_stay`` for this job: only a whole video's 768 px decision reads
-        the free VRAM, less the video encoder's share as ``_run_ltx`` takes it off."""
-        from jasna.ltx.vram_budget import idle_worker_may_stay
-
-        if self.segments or not self.config.ltx_large_canvas:
-            return True
-        encoder_bytes = self._encoder_vram_bytes(self._restoration_metadata(), smart_fragment=False)
-        return idle_worker_may_stay(True, free_beside_it - encoder_bytes)
+            self._ltx.close(
+                keeps_worker=lambda: self.completed and self._keeps_ltx_worker is not None and self._keeps_ltx_worker()
+            )
 
     def _restoration_metadata(self) -> VideoMetadata:
         if self._source_metadata is None:

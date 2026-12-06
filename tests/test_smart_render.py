@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 from contextlib import contextmanager
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -12,6 +13,7 @@ import torch
 from factories import make_pipeline, video_metadata
 from jasna.accelerator import AcceleratorVendor
 from jasna.job_resume import ResumeJob
+from jasna.ltx_job import ltx_estimate_seconds
 from jasna.media.splice import KeyframeIndex, SmartRenderCompatibilityError, SplicePlan, SpliceSpan
 from jasna.pipeline import Pipeline
 from jasna.segments import SegmentRange, SegmentRestoration, job_restoration
@@ -114,7 +116,7 @@ def _render(pipeline: Pipeline, mocks, metadata=METADATA) -> None:
         decoded_frames=MagicMock(),
         restore_span=mocks["run_pass"],
         ltx_segment_render=mocks["ltx_segment_render"],
-        ltx_estimate_seconds=pipeline._ltx_estimate_seconds,
+        ltx_estimate_seconds=partial(ltx_estimate_seconds, pipeline),
         restore_ltx_spans=mocks["run_ltx_spans"],
     )
 

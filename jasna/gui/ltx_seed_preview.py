@@ -31,6 +31,7 @@ from jasna.gui.video_session import (
     video_session_key,
 )
 from jasna.job_resume import plan_settings
+from jasna.ltx_job import ltx_segment_render, ltx_span
 from jasna.media.probe import VideoMetadata
 from jasna.media.splice import KeyframeIndex, segment_render_span
 from jasna.os_utils import make_scratch_folder
@@ -147,7 +148,7 @@ class SeedRenderer:
         seeded = replace(segment, restoration=SegmentRestoration("ltx", int(seed)))
         session = self._sessions.get(settings, lambda: build_video_session(settings, log=lambda _msg: None))
         pipeline = build_preview_pipeline(settings, session, self.path, self.metadata, segments=(seeded,))
-        render = pipeline.ltx_segment_render(self.metadata)
+        render = ltx_segment_render(pipeline, self.metadata)
         if self._runtime is None or self._runtime.files != render.files:
             self._drop_runtime()
             self._runtime = ModelRuntime(render.files, render.device, cancel)
@@ -157,7 +158,7 @@ class SeedRenderer:
         run_dir = self._temp / f"run-{self._runs}"
         run_dir.mkdir()
         writer = writer_for(run_dir, span.effect_ranges[0], pipeline.vr_resolution.resolved)
-        ltx_span = pipeline.ltx_span(self.metadata, self.index, span, (seeded,), lambda: writer)
+        preview_span = ltx_span(pipeline, self.metadata, self.index, span, (seeded,), lambda: writer)
         frames = round((span.end_pts - span.start_pts) * self.index.time_base * self.metadata.video_fps)
         progress = Progress(frames, disable=True, writer_adds_frame_work=False, report=report)
 
@@ -167,12 +168,12 @@ class SeedRenderer:
             directory = self._temp / f"prepared-{self._runs}"
             directory.mkdir()
             (prepared,) = prepare_spans(
-                [ltx_span], render, directory, progress=progress, cancel=cancel, runtime=self._runtime
+                [preview_span], render, directory, progress=progress, cancel=cancel, runtime=self._runtime
             )
             self._prepared[key] = prepared
         else:
             progress.skip("scan", "encode")
-        prepared = PreparedSpan(ltx_span, prepared.plans, prepared.references)
+        prepared = PreparedSpan(preview_span, prepared.plans, prepared.references)
         finals = final_stores([prepared], run_dir)
         decoder = None
         if prepared.windows:
