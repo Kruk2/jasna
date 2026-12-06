@@ -37,6 +37,7 @@ from jasna.media.splice import (
     SpliceSpan,
     concatenate_fragments,
     create_copy_fragment,
+    fragment_format,
     must_reencode_whole_video,
     mux_final_output,
     normalize_fragment,
@@ -879,7 +880,7 @@ class Pipeline:
             progress.close(ensure_completed_bar=finished)
 
     def _assemble(self, fragments: _FragmentDir, plan: SplicePlan, comment: str) -> None:
-        suffix = ".ts" if self.config.codec in {"h264", "hevc"} else ".mkv"
+        _, suffix = fragment_format(self.config.codec)
         normalized = []
         for span_index, span in enumerate(plan.spans):
             path = fragments.directory / f"{span_index:04d}{suffix}"

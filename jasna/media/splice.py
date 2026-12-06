@@ -698,13 +698,18 @@ def _repacked(packet: av.Packet, payload: bytes) -> av.Packet:
 _MPEGTS_NULL_PACKET = b"\x47\x1f\xff\x10" + b"\xff" * 184
 
 
+def fragment_format(codec: str) -> tuple[str, str]:
+    """The muxer and file suffix normalized smart-render fragments of ``codec`` are written in."""
+    return ("mpegts", ".ts") if codec in {"h264", "hevc"} else ("matroska", ".mkv")
+
+
 def normalize_fragment(source: Path, destination: Path, *, codec: str) -> None:
     bitstream_filter = {
         "h264": "h264_mp4toannexb,dump_extra=freq=keyframe",
         "hevc": "hevc_mp4toannexb,dump_extra=freq=keyframe",
         "av1": "av1_metadata=td=insert,dump_extra=freq=keyframe",
     }[codec]
-    muxer = "mpegts" if codec in {"h264", "hevc"} else "matroska"
+    muxer, _ = fragment_format(codec)
     container_args = ["-muxdelay", "0"] if muxer == "mpegts" else ["-avoid_negative_ts", "make_zero"]
     _run_ffmpeg(
         [
@@ -743,7 +748,7 @@ def concatenate_fragments(
         lines.append(f"file '{_quote_concat_path(path)}'")
         lines.append(f"duration {_seconds(duration)}")
     manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    muxer = "mpegts" if codec in {"h264", "hevc"} else "matroska"
+    muxer, _ = fragment_format(codec)
     muxer_args = ["-muxdelay", "0"] if muxer == "mpegts" else []
     errors = _run_ffmpeg(
         [

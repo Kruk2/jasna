@@ -21,6 +21,7 @@ from jasna.media.splice import (
     build_splice_plan,
     concatenate_fragments,
     create_copy_fragment,
+    fragment_format,
     mux_final_output,
     normalize_fragment,
     probe_keyframes,
@@ -333,15 +334,16 @@ def test_final_mux_keeps_the_video_start_after_the_audio(
     assert source_delay > 0.2
     index = probe_keyframes(source, get_video_meta_data(str(source)))
     bounds = (*index.pts[1:], index.end_pts)
+    _, fragment_suffix = fragment_format(codec)
     fragments = []
     for span_index, (start, end) in enumerate(zip((index.start_pts, *index.pts[1:]), bounds)):
         span = SpliceSpan("copy", start, end)
         raw = tmp_path / f"raw-{span_index}.nut"
         create_copy_fragment(source, span, index, raw, codec=codec)
-        normalized = tmp_path / f"part-{span_index}{'.ts' if codec == 'h264' else '.mkv'}"
+        normalized = tmp_path / f"part-{span_index}{fragment_suffix}"
         normalize_fragment(raw, normalized, codec=codec)
         fragments.append((normalized, float((end - start) * index.time_base)))
-    assembled = tmp_path / f"assembled{'.ts' if codec == 'h264' else '.mkv'}"
+    assembled = tmp_path / f"assembled{fragment_suffix}"
     concatenate_fragments(fragments, manifest=tmp_path / "parts.ffconcat", destination=assembled, codec=codec)
     output = tmp_path / f"output{suffix}"
 
@@ -436,7 +438,7 @@ def test_mixed_encoder_splice_decodes_with_exact_duration_and_audio(
         str(raw_parts[1]),
     )
 
-    suffix = ".ts" if codec in {"h264", "hevc"} else ".mkv"
+    _, suffix = fragment_format(codec)
     fragments = []
     for part_index, raw in enumerate(raw_parts):
         normalized = tmp_path / f"part-{part_index}{suffix}"
