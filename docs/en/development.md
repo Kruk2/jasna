@@ -168,8 +168,8 @@ uv pip install -e .[nvidia] --extra-index-url https://pypi.nvidia.com/nvtorch_oo
 The `nvidia` extra carries `win_arm64` markers: `torch`/`torchvision` resolve to
 the `+cu134` builds from NVIDIA's index above and `triton-windows` to
 3.8.0.post29; `tensorrt`, `torch-tensorrt`, `nvidia-vfx` and `python_vali` are
-excluded because they have no `win_arm64` wheels at all. OpenCV stays on 5.1
-everywhere; 5.1.0.95 is the first release with a `win_arm64` wheel. Check:
+excluded because they have no `win_arm64` wheels at all. OpenCV needs 5.1.0.95
+or later everywhere; that is the first release with a `win_arm64` wheel. Check:
 
 ```powershell
 python -c "import torch; print(torch.cuda.get_device_name(0), torch.cuda.get_device_capability(0))"
@@ -184,7 +184,7 @@ On GB10 this prints
 | Restoration inference (torch path, e.g. BasicVSR++ checkpoints) | works | model forward passes verified on GB10 hardware |
 | Mosaic detection (RF-DETR / YOLO) | does not work yet | the NVIDIA path builds TensorRT engines; `tensorrt==10.16.1.11` has no `win_arm64` wheel, and engine builds with the 11.x ARM64 wheels fail |
 | Output encoding | does not work yet | PyAV `win_arm64` wheels ship without NVENC (`hevc_nvenc` missing in `av==18.1.0`) and there is no CPU encoder fallback |
-| LTX | not verified | `comfy-kitchen==0.2.38` does ship a `win_arm64` wheel; the Triton kernels have not been exercised on `sm_121` |
+| LTX | not verified | `comfy-kitchen` ships a `win_arm64` wheel; the Triton kernels have not been exercised on `sm_121` |
 
 The detection and encoder gaps are being worked on as separate small PRs,
 tracked in [#641](https://github.com/Kruk2/jasna/issues/641).
@@ -336,8 +336,15 @@ kernel timing and the measured commit.
   `jasna/ltx/native/sage_attention/` (bf16, unmasked subset; provenance and
   edits in its `NOTICE`). It compiles with comfy-kitchen's nvcc flags
   (`--use_fast_math` must not reach `glue.cu`) and must stay bit-identical with
-  `comfy_kitchen.int8_attention` (`tests/test_ltx_native_gpu.py`). Re-vendor it
-  when the torch path's comfy-kitchen pin changes.
+  `comfy_kitchen.int8_attention` (`tests/test_ltx_native_gpu.py`). Installs take
+  the latest comfy-kitchen (`>=0.2.38`, no upper bound), so re-vendor it when that
+  test shows a newer release's INT8 attention differs. 0.2.38 and 0.2.42 were
+  compared by source, not by running them: the signatures of the calls LTX makes
+  (`int8_linear`, which 0.2.42 extends with a trailing `weight_tiled=False`,
+  `int8_attention`, `int8_attention_is_available`, `torch.ops.comfy_kitchen.fp16_conv3d`),
+  the Python wrapper and eager reference of `fp16_conv3d`, and the private names
+  read on the error path (`_EXT_ERROR`, `_visible_gfx_arches`). The compiled
+  kernels' numerics were not compared.
 - AMD (Linux ROCm with Triton) builds the same sources: `gpu_runtime.h` maps
   the CUDA spellings, hipcc compiles `glue.cu` and comfy-kitchen 0.2.38's HIP
   INT8 attention (`sage_attention_hip/`, bit-identical with

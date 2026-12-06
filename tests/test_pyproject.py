@@ -3,6 +3,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,12 +19,14 @@ def test_every_precompiled_kernel_ships_as_package_data(suffix) -> None:
         assert any(fnmatch(image.name, pattern) for pattern in package_data["jasna.media"])
 
 
-def test_both_vendors_install_the_same_comfy_kitchen_for_ltx() -> None:
+def test_every_install_gets_the_latest_comfy_kitchen_the_ltx_code_was_written_against() -> None:
     with (ROOT / "pyproject.toml").open("rb") as file:
-        extras = tomllib.load(file)["project"]["optional-dependencies"]
+        project = tomllib.load(file)["project"]
 
-    def kitchen(vendor):
-        return [pin for pin in extras[vendor] if pin.startswith("comfy-kitchen")]
+    def kitchen(requirements):
+        parsed = [Requirement(requirement) for requirement in requirements]
+        return [requirement for requirement in parsed if requirement.name == "comfy-kitchen"]
 
-    assert len(kitchen("nvidia")) == 1
-    assert kitchen("amd") == kitchen("nvidia")
+    (requirement,) = kitchen(project["dependencies"])
+    assert [(specifier.operator, specifier.version) for specifier in requirement.specifier] == [(">=", "0.2.38")]
+    assert not any(kitchen(requirements) for requirements in project["optional-dependencies"].values())

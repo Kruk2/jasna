@@ -556,6 +556,22 @@ def test_amd_kernels_build_only_under_a_rocm_triton(monkeypatch, tmp_path):
         aot._compile(variant, "gfx1201", tmp_path)
 
 
+@pytest.mark.parametrize("architecture, family, descriptors", [((8, 6), "rotate_quantize", 0), ((12, 0), "mm_stream_k", 2)])
+def test_nvidia_kernels_compile_into_the_arguments_the_native_launcher_expects(architecture, family, descriptors, tmp_path):
+    """Compiles with the installed Triton, no GPU needed: a tensor descriptor expands to ``nvTmaDesc``, its shape and
+    its strides, the token ``block.cpp`` checks, whichever way that Triton's ``expand_signature`` is called."""
+    variant = next(v for v in aot.variants(architecture, aot.BlockDims(4096, 16384, 32), fp4=False)
+                   if v.family == family and sum(kind.startswith("tensordesc") for kind in v.types) == descriptors)
+    entry = aot._compile(variant, architecture, tmp_path)
+    expanded = []
+    for kind in variant.types:
+        expanded += ["nvTmaDesc", "i32", "i32", "i64", "i64"] if kind.startswith("tensordesc") else [kind]
+    assert entry["args"] == expanded
+    assert len(entry["divisible"]) == len(entry["args"])
+    assert len(entry["tensordesc"]) == descriptors
+    assert (tmp_path / entry["cubin"]).is_file()
+
+
 def test_amd_kernel_profiles_are_named_by_gfx_architecture():
     assert kernel_policy.profile_name("gfx1201", fp4=False) == "gfx1201-int8"
     assert kernel_policy.profile_name((12, 0), fp4=True) == "sm120-nvfp4"

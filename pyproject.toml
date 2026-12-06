@@ -17,21 +17,25 @@ dependencies = [
   "huggingface-hub",
   "safetensors>=0.6",
   "requests",
-  "mmengine==0.10.7",
+  "mmengine",
   # 5.1.0.95 is the first release with win_arm64 wheels.
-  "opencv-python>=5.1.0.95,<5.2",
+  "opencv-python>=5.1.0.95",
   "Pillow",
   "tqdm",
-  "customtkinter==6.0.0",
+  "customtkinter",
   "tkinterdnd2",
   "pystray; sys_platform == 'win32'",
   "jeepney; sys_platform == 'linux'",
-  "python-vlc==3.0.21203",
+  "python-vlc",
   # Older versions cannot reconstruct YOLO checkpoints under the release's weights-only policy.
   "ultralytics>=8.4.96,<8.5",
   # Not imported directly; ultralytics needs it to export YOLO models for TensorRT.
   "onnx",
   "cryptography>=42",
+  # LTX kernels: INT8 attention and the ConvRot int8 / int4 linears. Prebuilt abi3 wheels for Linux and Windows; the same
+  # wheels carry the HIP backends. 0.2.38 is the release the LTX code was written against; there is no upper bound, so an
+  # install takes the latest release.
+  "comfy-kitchen>=0.2.38",
 ]
 
 [project.scripts]
@@ -48,8 +52,6 @@ nvidia = [
   "tensorrt==10.16.1.11; platform_machine != 'ARM64'",
   "torch-tensorrt==2.12.0; platform_machine != 'ARM64'",
   "nvidia-vfx==0.2.0.0; platform_machine != 'ARM64'",
-  # LTX self-attention kernel (INT8, prebuilt abi3 wheels for Linux and Windows).
-  "comfy-kitchen==0.2.38",
   "scipy",
   # torch.compile and the LTX Triton kernels; Linux torch wheels bring triton 3.7.1 themselves.
   "triton-windows==3.7.1.post27; sys_platform == 'win32' and platform_machine != 'ARM64'",
@@ -72,8 +74,6 @@ amd = [
   # Windows ROCm torch wheel intentionally has no distributed_c10d extension.
   "transformers==5.1.0",
   "numpy==2.4.4",
-  # LTX kernels: the same wheels carry prebuilt HIP backends (Linux and Windows).
-  "comfy-kitchen==0.2.38",
 ]
 dev = [
   "nuitka>=2.4",
