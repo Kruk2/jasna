@@ -501,7 +501,7 @@ def test_output_only_settings_keep_the_latent_fingerprint(job, tmp_path, change)
 @pytest.mark.parametrize("change", [
     {"ltx_seed": 1}, {"ltx_model": "distilled2"}, {"ltx_window_hop": 104}, {"ltx_large_canvas": False},
     {"detection_score_threshold": 0.5}, {"batch_size": 8}, {"fp16": False}, {"retarget_high_fps": "on"},
-    {"vr_mode": "off"},
+    {"vr_mode": "off"}, {"min_detection_duration": 9},
 ])
 def test_scan_encode_and_denoise_settings_change_the_latent_fingerprint(job, change):
     config, source, output, metadata = job

@@ -8,7 +8,7 @@ import pytest
 import torch
 from PIL import Image
 
-from factories import video_metadata
+from factories import gui_session_config, video_metadata
 
 from jasna.gui import ltx_seed_preview
 from jasna.gui.ltx_seed_preview import (
@@ -21,6 +21,7 @@ from jasna.gui.ltx_seed_preview import (
 )
 from jasna.gui.models import AppSettings
 from jasna.ltx.inference import Cancelled
+from jasna.ltx.tracks import MAX_GAP
 from jasna.media.splice import KeyframeIndex
 from jasna.progressbar import StageProgress
 from jasna.segments import SegmentRange
@@ -49,6 +50,10 @@ def test_seed_frame_writer_saves_the_left_eye_of_vr(tmp_path, stereo, size) -> N
         assert image.size == size
 
 
+def _prepared_key(segment: SegmentRange, settings: AppSettings) -> tuple:
+    return prepared_key(segment, settings, gui_session_config(settings))
+
+
 @pytest.mark.parametrize("segment, changes, changes_key", [
     (SegmentRange(1, 2), {"lut_path": "x.cube", "ltx_seed": 5}, False),
     (SegmentRange(1, 2), {"detection_score_threshold": 0.9}, True),
@@ -57,12 +62,26 @@ def test_seed_frame_writer_saves_the_left_eye_of_vr(tmp_path, stereo, size) -> N
     (SegmentRange(1, 2), {"vr_projection": "fisheye"}, True),
     (SegmentRange(1, 2), {"vr_mode": "off"}, True),
     (SegmentRange(1, 2), {"ltx_model": "undistilled"}, True),
+    (SegmentRange(1, 2), {"ltx_trial": True}, True),
+    (SegmentRange(1, 2), {"ltx_auto_split": True}, True),
+    (SegmentRange(1, 2), {"max_detection_gap": MAX_GAP}, False),
+    (SegmentRange(1, 2), {"max_detection_gap": MAX_GAP + 5}, True),
+    (SegmentRange(1, 2), {"min_detection_duration": 30}, True),
+    (SegmentRange(1, 2), {"deinterlace": "double"}, True),
     (SegmentRange(1, 3), {}, True),
 ])
 def test_prepared_key_follows_range_detection_canvas_vr_and_model_but_not_the_look(segment, changes, changes_key) -> None:
     settings = replace(AppSettings(), restoration_model="ltx")
 
-    assert (prepared_key(segment, replace(settings, **changes)) != prepared_key(SegmentRange(1, 2), settings)) == changes_key
+    assert (_prepared_key(segment, replace(settings, **changes)) != _prepared_key(SegmentRange(1, 2), settings)) == changes_key
+
+
+def test_prepared_key_follows_the_size_below_which_basicvsrpp_restores_a_mosaic() -> None:
+    settings = replace(AppSettings(), restoration_model="ltx", ltx_auto_split=True, ltx_auto_split_percent=10)
+
+    assert _prepared_key(SegmentRange(1, 2), replace(settings, ltx_auto_split_percent=20)) != _prepared_key(
+        SegmentRange(1, 2), settings
+    )
 
 
 class _Renderer:

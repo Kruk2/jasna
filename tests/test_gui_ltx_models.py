@@ -484,15 +484,6 @@ def test_a_trial_never_reuses_the_session_of_a_real_run() -> None:
     assert video_session_key(replace(real, ltx_trial=True)) != video_session_key(real)
 
 
-def test_a_trial_seed_preview_never_reuses_a_real_prepared_range() -> None:
-    from jasna.gui.ltx_seed_preview import prepared_key
-
-    segment = SegmentRange(1, 2, SegmentRestoration("ltx", 5))
-    real = replace(AppSettings(), restoration_model="ltx")
-
-    assert prepared_key(segment, real) != prepared_key(segment, replace(real, ltx_trial=True))
-
-
 def test_license_missing_only_for_encrypted_models(tmp_path, monkeypatch, downloadable) -> None:
     pytest.importorskip("jasna.protection.license_store")
     from jasna.protection import LicenseError

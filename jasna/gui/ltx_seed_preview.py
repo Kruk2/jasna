@@ -24,10 +24,12 @@ from jasna.gui.models import AppSettings
 from jasna.gui.preview_frames import preview_image
 from jasna.gui.queues import CommandWorker, drain
 from jasna.gui.video_session import SessionCache, build_preview_pipeline, build_video_session, video_session_key
+from jasna.job_resume import plan_settings
 from jasna.media.probe import VideoMetadata
 from jasna.media.splice import KeyframeIndex, segment_render_span
 from jasna.os_utils import make_scratch_folder
 from jasna.segments import SegmentRange, SegmentRestoration
+from jasna.session_config import SessionConfig
 
 DECODE_HEADROOM_BYTES = 2 << 30
 JPEG_QUALITY = 95
@@ -96,17 +98,10 @@ class SeedFrameWriter:
         pass
 
 
-def prepared_key(segment: SegmentRange, settings: AppSettings) -> tuple:
-    """What a range's plan and reference latents depend on (not the seed)."""
-    return (
-        segment.start,
-        segment.end,
-        video_session_key(settings),
-        settings.vr_mode,
-        settings.vr_projection,
-        settings.ltx_large_canvas,
-        settings.ltx_overlap,
-    )
+def prepared_key(segment: SegmentRange, settings: AppSettings, config: SessionConfig) -> tuple:
+    """What a range's plan and reference latents depend on (not the seed): the range, the
+    restoration session of ``settings`` and the plan settings of their ``config``."""
+    return (segment.start, segment.end, video_session_key(settings), *plan_settings(config).values())
 
 
 class SeedRenderer:
@@ -160,7 +155,7 @@ class SeedRenderer:
         frames = round((span.end_pts - span.start_pts) * self.index.time_base * self.metadata.video_fps)
         progress = Progress(frames, disable=True, writer_adds_frame_work=False, report=report)
 
-        key = prepared_key(segment, settings)
+        key = prepared_key(segment, settings, pipeline.config)
         prepared = self._prepared.get(key)
         if prepared is None:
             directory = self._temp / f"prepared-{self._runs}"

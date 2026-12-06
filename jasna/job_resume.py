@@ -91,11 +91,21 @@ def _model_identity(path: Path) -> list:
     return [resolved, stat.st_size, stat.st_mtime_ns]
 
 
-LATENT_SETTINGS = (
+PLAN_SETTINGS = (
     "device", "fp16", "batch_size", "detection_model_name", "detection_model_path", "detection_score_threshold",
-    "restoration_model_name", "ltx_large_canvas", "ltx_window_hop", "ltx_seed", "ltx_fast", "ltx_model",
+    "min_detection_duration", "restoration_model_name", "ltx_large_canvas", "ltx_window_hop", "ltx_fast", "ltx_model",
     "ltx_previous_models", "ltx_trial", "ltx_auto_split_percent", "vr_mode", "vr_projection", "retarget_high_fps", "deinterlace",
 )
+
+
+def plan_settings(config: SessionConfig) -> dict:
+    """The settings the track plans and reference latents of an LTX run depend on; the seed
+    changes only what is denoised from them. LTX plans only change when --max-detection-gap
+    exceeds MAX_GAP, so changes within 0..MAX_GAP keep them."""
+    from jasna.ltx.tracks import track_max_gap
+
+    plan = {key: getattr(config, key) for key in PLAN_SETTINGS}
+    return plan | {"ltx_max_gap": track_max_gap(config.max_detection_gap)}
 
 
 def _digest(identity: dict) -> str:
@@ -107,11 +117,10 @@ def job_inputs(config: SessionConfig, source: Path, output: Path, metadata, spli
     the saved track plans and latents (and the small mosaics LTX routes to BasicVSR++) depend on, so a change to the rest
     (codec, quality, LUT, sharpening, BasicVSR++ settings) keeps them."""
     from jasna.ltx.model_files import bundle_paths
-    from jasna.ltx.tracks import track_max_gap
 
     stat = source.stat()
     settings = asdict(config)
-    for key in ("disable_progress", "working_dir", "decode_backend"):
+    for key in ("disable_progress", "working_dir", "decode_backend", *PLAN_SETTINGS):
         del settings[key]
     ranges = resolve_restorations(
         splice_plan.segments if splice_plan is not None else (),
@@ -137,10 +146,9 @@ def job_inputs(config: SessionConfig, source: Path, output: Path, metadata, spli
         "input": [stat.st_size, stat.st_mtime_ns],
         # The file's own values, so the plain probe of the resume lookup matches a field-rate job.
         "video": [metadata.coded_num_frames, str(metadata.coded_time_base), metadata.duration],
-        "settings": {key: settings.pop(key) for key in LATENT_SETTINGS},
-        # LTX plans only change when --max-detection-gap exceeds MAX_GAP, so changes within
-        # 0..MAX_GAP reuse saved latents; BasicVSR++ gap fill is still tracked in ``job``.
-        "ltx_max_gap": track_max_gap(config.max_detection_gap),
+        # BasicVSR++ gap fill is still tracked in ``job``.
+        "settings": plan_settings(config),
+        "ltx_seed": settings.pop("ltx_seed"),
         "segments": [asdict(segment) for segment in ranges],
         "models": latent_models,
         "ltx_basicvsrpp": (
