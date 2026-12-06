@@ -709,82 +709,59 @@ def main() -> None:
         sys.exit(1)
 
 
-def _main() -> None:
-    escape_unencodable_output(sys.stdout, sys.stderr)
-    parser = build_parser()
-    args = parser.parse_args()
-    if args.output is not None and Path(args.output) == STDOUT_OUTPUT:
-        if sys.stdout.isatty():
-            parser.error("--output - writes video for another program; pipe it, e.g. | x265 --y4m - -o out.hevc")
-        video_stdout()
+def _send_video_to_stdout(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """With ``--output -`` stdout carries the video, so every later message goes to stderr."""
+    if args.output is None or Path(args.output) != STDOUT_OUTPUT:
+        return
+    if sys.stdout.isatty():
+        parser.error("--output - writes video for another program; pipe it, e.g. | x265 --y4m - -o out.hevc")
+    video_stdout()
+
+
+def _run_command_without_a_job(parser: argparse.ArgumentParser, args: argparse.Namespace) -> bool:
+    """Run --update, a license option or --benchmark; False when ``args`` ask for none of them."""
     if args.update:
         from jasna.cli_update import run_update
 
         run_update()
-        return
+        return True
     if run_activation_options(parser, args, _configure_logging):
-        return
-
-    if not args.benchmark:
-        from jasna.cli_update import show_update_notice
-        from jasna.license_status import start_pc_license_refresh
-
-        start_pc_license_refresh()
-        show_update_notice()
+        return True
     if args.benchmark:
         from jasna.benchmark import run_benchmark_cli
 
         _configure_runtime(args)
         run_benchmark_cli(args)
-        return
+        return True
+    return False
 
-    paths = _validate_args(parser, args)
-    restoration_backend = CLI_RESTORATION_MODELS[args.restoration_model_name][0]
 
-    from jasna.media.media_files import folder_output_path
+def _run_post_export_action(args: argparse.Namespace) -> None:
     from jasna.post_export_action import run_post_export_action_safely
 
-    def _run_post_export_action() -> None:
-        run_post_export_action_safely(
-            str(args.post_export_action),
-            str(args.post_export_command),
-            lambda message: print(f"Warning: {message}"),
-        )
+    run_post_export_action_safely(
+        str(args.post_export_action),
+        str(args.post_export_command),
+        lambda message: print(f"Warning: {message}"),
+    )
 
-    _configure_runtime(args)
-    _check_system(args)
-    if args.frame_generation != "none" and not paths.input_is_image:
-        from jasna.accelerator import supports_frame_generation
-        from jasna.session_factory import FRAME_GENERATION_NEEDS_RTX_40
 
-        if not supports_frame_generation(args.device):
-            parser.error(FRAME_GENERATION_NEEDS_RTX_40)
-
-    if args.scan_output is not None:
-        _scan_videos(parser, args, paths)
-        _run_post_export_action()
+def _require_frame_generation_gpu(parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths) -> None:
+    if args.frame_generation == "none" or paths.input_is_image:
         return
+    from jasna.accelerator import supports_frame_generation
+    from jasna.session_factory import FRAME_GENERATION_NEEDS_RTX_40
 
-    folder_images: list[Path] = []
-    folder_videos: list[Path] = []
-    folder_output_dir: Path | None = None
-    if paths.input_is_dir:
-        folder_images, folder_videos, folder_output_dir = _plan_folder(parser, args, paths.input, paths.output)
-        if folder_images:
-            _restore_images(
-                args,
-                [(image, folder_output_path(folder_output_dir, image, args.output_pattern)) for image in folder_images],
-                folder_total=len(folder_images) + len(folder_videos),
-            )
-        if not folder_videos:
-            _run_post_export_action()
-            return
+    if not supports_frame_generation(args.device):
+        parser.error(FRAME_GENERATION_NEEDS_RTX_40)
 
-    if paths.input_is_image:
-        _restore_images(args, [(paths.input, paths.output)], folder_total=None)
-        _run_post_export_action()
-        return
 
+def _video_job_config(parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths) -> SessionConfig:
+    """The config of a video job; a missing model or a wrong encoder option is a usage error."""
+    from jasna.accelerator import AcceleratorVendor
+    from jasna.media.video_encoder import resolve_job_encoder
+
+    restoration_backend = CLI_RESTORATION_MODELS[args.restoration_model_name][0]
     detection_model_name, detection_model_path, detection_score_threshold = _detection_model(parser, args)
     restoration_model_path = None if restoration_backend == "none" else Path(
         args.restoration_model_path or default_restoration_model_path(restoration_backend)
@@ -793,12 +770,7 @@ def _main() -> None:
         parser.error(f"restoration model not found: {restoration_model_path}")
 
     codec = DEFAULT_CODEC if args.codec is None else args.codec
-    from jasna.accelerator import device_context
-
     with _usage_errors(parser):
-        from jasna.accelerator import AcceleratorVendor
-        from jasna.media.video_encoder import resolve_job_encoder
-
         if paths.output == STDOUT_OUTPUT:
             encoder_vendor, encoder_settings = AcceleratorVendor.CPU, {}
         else:
@@ -809,7 +781,7 @@ def _main() -> None:
                 choice=args.video_encoder,
                 device=str(args.device),
             )
-        config = _session_config_from_args(
+        return _session_config_from_args(
             args,
             codec=codec,
             encoder_vendor=encoder_vendor,
@@ -821,15 +793,30 @@ def _main() -> None:
             lut_path=paths.lut,
         )
 
-    segment_job = (
-        _plan_segments(parser, args, config, paths.input, paths.output, codec_was_explicit=args.codec is not None)
-        if str(args.segments).strip() else None
-    )
-    ensure_ltx_model(config, segment_job.splice_plan.segments if segment_job is not None else None)
-    ensure_dlss5_runtime(config)
 
+def _plan_video_job(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths
+) -> tuple[SessionConfig, "SegmentJob | None"]:
+    """The config of the video job of ``args`` and, with --segments, the job of its ranges."""
+    config = _video_job_config(parser, args, paths)
+    if not str(args.segments).strip():
+        return config, None
+    return config, _plan_segments(
+        parser, args, config, paths.input, paths.output, codec_was_explicit=args.codec is not None
+    )
+
+
+@contextmanager
+def _video_pipelines(parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths):
+    """Plan the video job of ``args``, download what it needs and load its models once; yields
+    ``make_pipeline(input, output, another_follows)``. A video that cannot be opened ends the run
+    with exit code 1."""
+    from jasna.accelerator import device_context
     from jasna.session_factory import build_job_pipeline, build_restoration_session, capability_problems
 
+    config, segment_job = _plan_video_job(parser, args, paths)
+    ensure_ltx_model(config, segment_job.splice_plan.segments if segment_job is not None else None)
+    ensure_dlss5_runtime(config)
     for reason in capability_problems(config):
         parser.error(reason)
     with device_context(config.device):
@@ -841,32 +828,90 @@ def _main() -> None:
                 progress_callback=None, keeps_ltx_worker=lambda: another_follows, streaming=bool(args.stream),
             )
 
-        def output_path_for(vid: Path) -> Path:
-            if paths.input_is_dir:
-                return folder_output_path(folder_output_dir, vid, args.output_pattern)
-            return paths.output
-
         try:
-            if args.stream:
-                _run_streaming(args, make_pipeline, paths.input)
-                return
-            every_video_succeeded = _run_videos(
-                args,
-                make_pipeline,
-                folder_videos if paths.input_is_dir else [paths.input],
-                output_path_for,
-                in_folder=paths.input_is_dir,
-                first_index=len(folder_images) + 1,
-                total=len(folder_images) + len(folder_videos) if paths.input_is_dir else 1,
-            )
-            _run_post_export_action()
-            if not every_video_succeeded:
-                sys.exit(1)
+            yield make_pipeline
         except UnsupportedVideoError as e:
             print(f"Error: {e}")
             sys.exit(1)
         finally:
             session.close()
+
+
+def _restore_videos(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    paths: _CliPaths,
+    videos: list[Path],
+    output_path_for,
+    *,
+    in_folder: bool,
+    first_index: int,
+    total: int,
+) -> None:
+    """Restore ``videos`` with one model load, then run the post-export action; exits 1 when a video failed."""
+    with _video_pipelines(parser, args, paths) as make_pipeline:
+        every_video_succeeded = _run_videos(
+            args, make_pipeline, videos, output_path_for, in_folder=in_folder, first_index=first_index, total=total
+        )
+        _run_post_export_action(args)
+        if not every_video_succeeded:
+            sys.exit(1)
+
+
+def _restore_folder(parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths) -> None:
+    """Restore the images of the input folder, then its videos."""
+    from jasna.media.media_files import folder_output_path
+
+    images, videos, output_dir = _plan_folder(parser, args, paths.input, paths.output)
+
+    def output_path_for(path: Path) -> Path:
+        return folder_output_path(output_dir, path, args.output_pattern)
+
+    total = len(images) + len(videos)
+    if images:
+        _restore_images(args, [(image, output_path_for(image)) for image in images], folder_total=total)
+    if not videos:
+        _run_post_export_action(args)
+        return
+    _restore_videos(
+        parser, args, paths, videos, output_path_for, in_folder=True, first_index=len(images) + 1, total=total
+    )
+
+
+def _main() -> None:
+    escape_unencodable_output(sys.stdout, sys.stderr)
+    parser = build_parser()
+    args = parser.parse_args()
+    _send_video_to_stdout(parser, args)
+    if _run_command_without_a_job(parser, args):
+        return
+
+    from jasna.cli_update import show_update_notice
+    from jasna.license_status import start_pc_license_refresh
+
+    start_pc_license_refresh()
+    show_update_notice()
+
+    paths = _validate_args(parser, args)
+    _configure_runtime(args)
+    _check_system(args)
+    _require_frame_generation_gpu(parser, args, paths)
+
+    if args.scan_output is not None:
+        _scan_videos(parser, args, paths)
+        _run_post_export_action(args)
+    elif paths.input_is_dir:
+        _restore_folder(parser, args, paths)
+    elif paths.input_is_image:
+        _restore_images(args, [(paths.input, paths.output)], folder_total=None)
+        _run_post_export_action(args)
+    elif args.stream:
+        with _video_pipelines(parser, args, paths) as make_pipeline:
+            _run_streaming(args, make_pipeline, paths.input)
+    else:
+        _restore_videos(
+            parser, args, paths, [paths.input], lambda _video: paths.output, in_folder=False, first_index=1, total=1
+        )
 
 
 if __name__ == "__main__":
