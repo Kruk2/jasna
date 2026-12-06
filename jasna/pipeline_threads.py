@@ -478,12 +478,18 @@ def run_async_secondary(ctx: PassContext) -> SecondaryLoopStats:
             push_done.set()
 
     clips_popped = 0
+    completed: dict[int, torch.Tensor] = {}
 
     def _forward_completed() -> int:
         nonlocal clips_popped
         forwarded = 0
-        for seq, batch in restorer.pop_completed():
-            pr = pending_prs.pop(seq)
+        completed.update(restorer.pop_completed())
+        for seq in sorted(completed):
+            # A clip can complete before the pusher has recorded it: it stays here until then.
+            pr = pending_prs.pop(seq, None)
+            if pr is None:
+                continue
+            batch = completed.pop(seq)
             if batch.numel() > 0 and pr.frame_device.type != "cpu":
                 batch = batch.to(pr.frame_device, non_blocking=True)
             tensors = list(batch.unbind(0)) if batch.numel() > 0 else []

@@ -401,9 +401,10 @@ class TvaiSecondaryRestorer:
         ks = max(0, int(keep_start))
         ke = min(t, int(keep_end))
         if ks >= ke:
-            seq = self._next_seq
-            self._next_seq += 1
-            self._completed[seq] = []
+            with self._seq_lock:
+                seq = self._next_seq
+                self._next_seq += 1
+                self._completed[seq] = []
             return seq
 
         self._ensure_started()
@@ -429,8 +430,12 @@ class TvaiSecondaryRestorer:
             frames = worker.drain_available()
             if frames:
                 with self._worker_locks[wi]:
-                    self._completed.update(self._ledgers[wi].consume(frames))
-        return [(seq, frames_to_tensor(self._completed.pop(seq))) for seq in sorted(self._completed)]
+                    finished = self._ledgers[wi].consume(frames)
+                with self._seq_lock:
+                    self._completed.update(finished)
+        with self._seq_lock:
+            completed, self._completed = self._completed, {}
+        return [(seq, frames_to_tensor(completed[seq])) for seq in sorted(completed)]
 
     @property
     def has_pending(self) -> bool:
@@ -476,7 +481,9 @@ class TvaiSecondaryRestorer:
             with self._worker_locks[wi]:
                 self._pad_stream_too_short_for_tvai_to_emit(wi)
                 remaining = worker.close_stdin_and_drain()
-            self._completed.update(ledger.consume(remaining))
+            finished = ledger.consume(remaining)
+            with self._seq_lock:
+                self._completed.update(finished)
             unfinished = ledger.unfinished_clips()
             ledger.clear()
             worker.restart()

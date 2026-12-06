@@ -702,6 +702,28 @@ def test_async_secondary_flushes_the_earliest_blocking_clip_when_starved(monkeyp
     assert [sr.track_id for sr in forwarded] == [0, 1]
 
 
+def test_async_secondary_forwards_a_clip_that_completes_before_its_push_returns(monkeypatch):
+    monkeypatch.setattr(pipeline_threads, "_ASYNC_POLL_TIMEOUT", 0.001)
+    popped = threading.Event()
+    popped_before_push_returned = []
+
+    class _CompleteDuringPush(_BufferingAsyncRestorer):
+        """Like TVAI with an empty keep range: the clip is complete before ``push_clip`` returns."""
+
+        def push_clip(self, frames_256, *, keep_start, keep_end):
+            seq = super().push_clip(frames_256, keep_start=keep_start, keep_end=keep_end)
+            self.ready.append(seq)
+            popped_before_push_returned.append(popped.wait(timeout=5))
+            return seq
+
+    restorer = _CompleteDuringPush(on_pop=lambda _restorer: popped.set())
+
+    _, forwarded = _run_async_secondary(restorer, [primary_result(track_id=7, keep_end=0)], primary_idle=False)
+
+    assert popped_before_push_returned == [True]
+    assert [(sr.track_id, sr.restored_frames) for sr in forwarded] == [(7, [])]
+
+
 def test_async_secondary_stops_after_a_cancel_mid_pass_without_flushing(monkeypatch):
     monkeypatch.setattr(pipeline_threads, "_ASYNC_POLL_TIMEOUT", 0.001)
     stop = threading.Event()
