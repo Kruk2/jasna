@@ -269,6 +269,8 @@ def primary_restore_loop(ctx: PassContext) -> None:
                 "primary",
                 f"clip={clip_item.clip.track_id} frames={len(clip_item.raw_crops)}",
             )
+            # The crops are on the GPU: an idle thread must not keep the last clip's alive.
+            del item, clip_item, result
     except BaseException as e:
         if not ctx.stop_event.is_set():
             log.exception("[primary] thread crashed")

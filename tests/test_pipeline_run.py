@@ -2,6 +2,7 @@ import logging
 import re
 import sys
 import threading
+import weakref
 from contextlib import ExitStack
 from fractions import Fraction
 from pathlib import Path
@@ -679,6 +680,36 @@ def test_a_failing_gpu_memory_reading_at_the_end_does_not_fail_a_finished_job(mo
 
     assert pipeline.completed
     assert "NVML: Unknown Error" in caplog.text
+
+
+def test_the_idle_primary_thread_lets_go_of_the_last_clips_crops():
+    ctx = pass_context(restoration_pipeline=RestorationPipeline(_WhitePrimary(), secondary_restorer=None))
+    crop = torch.zeros((3, 4, 4), dtype=torch.uint8)
+    crop_alive = weakref.ref(crop)
+    clip = TrackedClip(
+        track_id=42,
+        start_frame=0,
+        mask_resolution=(8, 8),
+        bboxes=[np.array([1, 1, 5, 5], dtype=np.float32)],
+        masks=[torch.ones((8, 8), dtype=torch.bool)],
+    )
+    raw_crops = [RawCrop(crop=crop, enlarged_bbox=(1, 1, 5, 5), crop_shape=(4, 4))]
+    ctx.clip_queue.put(
+        ClipRestoreItem(clip=clip, raw_crops=raw_crops, frame_shape=(8, 8), keep_start=0, keep_end=1, crossfade_weights=None)
+    )
+    del crop, clip, raw_crops
+
+    with patch("jasna.pipeline_threads.torch.cuda.set_device"):
+        primary = threading.Thread(target=pipeline_threads.primary_restore_loop, args=(ctx,), daemon=True)
+        primary.start()
+        ctx.secondary_queue.get(timeout=5)
+        idle_again = ctx.primary_idle_event.wait(timeout=5)
+        crop_kept_while_idle = crop_alive() is not None
+        ctx.clip_queue.put(SENTINEL)
+        primary.join(timeout=5)
+
+    assert idle_again and ctx.error_holder == []
+    assert not crop_kept_while_idle
 
 
 def _run_async_secondary(restorer, results, *, primary_idle: bool):
