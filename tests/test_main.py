@@ -12,8 +12,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from factories import cli_args, cli_environment, cli_image_models, cli_video_job, run_cli, write_test_image
-from jasna.cli_parser import build_parser
-from jasna.main import _limit_cuda_to_device, batch_size_from_args, stop_on_termination_signals
+from jasna.cli_parser import batch_size_from_args, build_parser
+from jasna.main import _limit_cuda_to_device, stop_on_termination_signals
 from jasna.media.probe import UnsupportedVideoError
 from jasna.pipeline import NoFramesWrittenError
 from jasna.post_export_action import PostExportVideoCommandError

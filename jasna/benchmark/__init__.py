@@ -7,7 +7,7 @@ from argparse import Namespace
 import torch
 
 from jasna.engine_paths import default_restoration_model_path
-from jasna.main import batch_size_from_args, decode_backend_from_env
+from jasna.cli_parser import batch_size_from_args, decode_backend_from_env
 from jasna.benchmark.basicvsrpp_restoration import benchmark_basicvsrpp_restoration
 from jasna.benchmark.detection_speed import benchmark_lada_yolo_detection_speed, benchmark_rfdetr_detection_speed
 from jasna.system_requirements import check_required_executables, check_supported_gpu, gpu_check_error

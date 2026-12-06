@@ -1,12 +1,11 @@
 import argparse
 import logging
-import os
 import signal
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, get_args
+from typing import TYPE_CHECKING
 
 from jasna.cli_activation import run_activation_options
 from jasna.cli_downloads import ensure_dlss5_runtime, ensure_ltx_model
@@ -16,7 +15,9 @@ from jasna.cli_parser import (
     CLI_RESTORATION_MODELS,
     LTX_ONLY_ARG_DESTS,
     RESTORATION_ONLY_ARG_DESTS,
+    batch_size_from_args,
     build_parser,
+    decode_backend_from_env,
 )
 from jasna.engine_paths import default_restoration_model_path
 from jasna.license_api import LicenseCheckStopped
@@ -40,7 +41,6 @@ from jasna.system_requirements import (
 )
 from jasna.session_config import (
     DEFAULT_CODEC,
-    DecodeBackendName,
     SessionConfig,
     check_detection_score_threshold,
     option_problems,
@@ -48,23 +48,6 @@ from jasna.session_config import (
 
 if TYPE_CHECKING:
     from jasna.segment_job import SegmentJob
-
-
-def batch_size_from_args(args: argparse.Namespace) -> int:
-    from jasna.mosaic.detection_registry import default_detection_batch_size
-
-    return int(args.batch_size) if args.batch_size is not None else default_detection_batch_size(args.device)
-
-
-def _env_choice(name: str, choices: tuple[str, ...]) -> str:
-    value = os.environ.get(name, "auto")
-    if value not in choices:
-        raise ValueError(f"{name}={value!r} is not one of {', '.join(choices)}")
-    return value
-
-
-def decode_backend_from_env() -> DecodeBackendName:
-    return _env_choice("JASNA_DECODE_BACKEND", get_args(DecodeBackendName))
 
 
 def _session_config_from_args(

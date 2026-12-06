@@ -1,6 +1,7 @@
 """The ``jasna`` command line: options, their defaults and help (``jasna.cli_help``)."""
 
 import argparse
+import os
 from typing import get_args
 
 from jasna import __version__
@@ -42,6 +43,7 @@ from jasna.session_config import (
     UPSCALE_RTX_DEFAULT_DENOISE,
     UPSCALE_RTX_DEFAULT_QUALITY,
     CodecName,
+    DecodeBackendName,
     DenoiseStrengthName,
     Dlss5PresetName,
     Dlss5StyleName,
@@ -623,3 +625,20 @@ RESTORATION_ONLY_ARG_DESTS = (
     "detection_model", "detection_model_path", "detection_score_threshold", "max_detection_gap",
     "min_detection_duration", "scene_detection", "vr_mode",
 )
+
+
+def batch_size_from_args(args: argparse.Namespace) -> int:
+    from jasna.mosaic.detection_registry import default_detection_batch_size
+
+    return int(args.batch_size) if args.batch_size is not None else default_detection_batch_size(args.device)
+
+
+def _env_choice(name: str, choices: tuple[str, ...]) -> str:
+    value = os.environ.get(name, "auto")
+    if value not in choices:
+        raise ValueError(f"{name}={value!r} is not one of {', '.join(choices)}")
+    return value
+
+
+def decode_backend_from_env() -> DecodeBackendName:
+    return _env_choice("JASNA_DECODE_BACKEND", get_args(DecodeBackendName))
