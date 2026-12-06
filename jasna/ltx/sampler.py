@@ -256,8 +256,19 @@ class LtxTransformer:
         if not int4_linears.supports(self.device):
             logger.warning("%s=1 ignored: no ConvRot int4 path on this GPU", int4_linears.ENVIRONMENT_VARIABLE)
             return False
-        if not isinstance(self.blocks, BlockStore) or not self.blocks.convert_resident(int4_linears.convert_block):
+        converted_linears = 0
+
+        def convert(weights: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+            nonlocal converted_linears
+            converted = int4_linears.convert_block(weights)
+            converted_linears += sum(name.endswith(".qdata4") for name in converted)
+            return converted
+
+        if not isinstance(self.blocks, BlockStore) or not self.blocks.convert_resident(convert):
             logger.warning("LTX linears stay int8: int4 needs plain-tensor blocks that all fit on the GPU")
+            return False
+        if not converted_linears:
+            logger.warning("LTX linears stay as they are: the blocks hold no int8 linears to re-quantize")
             return False
         logger.info("LTX linears: ConvRot int4 (comfy-kitchen)")
         return True

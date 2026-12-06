@@ -722,6 +722,7 @@ def block_forward(
             w["ff.net.2.qdata"],
             w["ff.net.2.scales"],
             w.get("ff.net.2.bias"),
+            CHUNK_ROWS,
         )[None]
     ff_in = _modulated(x, ada[:, :, 3], ada[:, :, 4], fused)
     if fused:

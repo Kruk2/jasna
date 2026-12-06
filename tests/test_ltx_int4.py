@@ -119,3 +119,46 @@ def test_the_sampler_warns_and_keeps_int8_when_int4_is_requested_without_the_pat
         assert sampler.LtxTransformer._convert_to_int4(owner) is False
     assert blocks.converted == []
     assert "JASNA_LTX_INT4=1 ignored" in caplog.text
+
+
+class _Resident(_Blocks):
+    """Runs ``convert`` on each of its blocks' weights, as ``BlockStore.convert_resident`` does."""
+
+    def __init__(self, blocks):
+        super().__init__()
+        self.weights = blocks
+
+    def convert_resident(self, convert):
+        self.converted = [convert(weights) for weights in self.weights]
+        return True
+
+
+@pytest.mark.parametrize(
+    "weights, converts",
+    [
+        ({"attn1.to_q.qdata": torch.zeros(8, 256, dtype=torch.int8), "attn1.to_q.scales": torch.ones(8)}, True),
+        ({"attn1.to_q.weight": torch.zeros(8, 128, dtype=torch.uint8), "attn1.to_q.weight_scale": torch.ones(8)}, False),
+        ({"attn1.to_q.weight": torch.zeros(8, 256, dtype=torch.bfloat16)}, False),
+    ],
+    ids=["int8", "nvfp4", "bf16"],
+)
+def test_the_sampler_reports_int4_only_when_a_linear_was_requantized(monkeypatch, caplog, weights, converts):
+    from jasna.ltx import sampler
+
+    monkeypatch.setattr(kernel_policy, "gpu_architecture", lambda device: (8, 0))
+    monkeypatch.setenv(int4.ENVIRONMENT_VARIABLE, "1")
+    monkeypatch.setattr(sampler, "BlockStore", _Resident)
+    monkeypatch.setitem(
+        sys.modules,
+        "comfy_kitchen",
+        types.SimpleNamespace(
+            quantize_convrot_w4a4_weight=lambda weight, rot, group: (
+                torch.zeros(weight.shape[0], weight.shape[1] // 2, dtype=torch.uint8), torch.ones(weight.shape[0])
+            )
+        ),
+    )
+    owner = types.SimpleNamespace(device=torch.device("cuda"), blocks=_Resident([weights, dict(weights)]))
+    with caplog.at_level("INFO", logger=sampler.logger.name):
+        assert sampler.LtxTransformer._convert_to_int4(owner) is converts
+    assert ("LTX linears: ConvRot int4" in caplog.text) is converts
+    assert ("hold no int8 linears" in caplog.text) is not converts

@@ -5,7 +5,9 @@ projections run as ``comfy_kitchen.int8_linear(convrot=True)`` instead of jasna'
 ``_int_mm`` + epilogue chain: kitchen's CUTLASS int8 GEMM is faster on the FF's wide shapes. The model files'
 rotated int8 codes and per-row scales are kitchen's own ConvRot layout, so no weight is converted and the codes,
 hence the output quality, stay those of the int8 path. The AdaLN modulation is kitchen's one-pass ``rms_adaln``,
-the GELU rides in the down projection's activation quantizer and the gated residual in its epilogue.
+the GELU rides in the down projection's activation quantizer and the gated residual in its epilogue. Rows run in
+chunks of ``chunk_rows`` within each half, as the Triton chain does, so the wide hidden activation stays one chunk
+long.
 """
 
 from __future__ import annotations
@@ -36,6 +38,28 @@ def enabled(device: torch.device) -> bool:
     return supports(device) and not opted_out()
 
 
+def _feed_forward_chunks(
+    kitchen, x, shift, scale, gate, up_qdata, up_scales, up_bias, down_qdata, down_scales, down_bias, chunk_rows
+) -> torch.Tensor:
+    """The feed-forward on ``kitchen`` (comfy-kitchen), ``chunk_rows`` rows of a half at a time."""
+    rows, width = x.shape
+    half = rows // 2
+    out = torch.empty_like(x)
+    for index in range(2):
+        scale_row = scale[index : index + 1, None].to(x.dtype).contiguous()
+        shift_row = shift[index : index + 1, None].to(x.dtype).contiguous()
+        residual_scale = gate[index].to(x.dtype).contiguous()
+        for start in range(index * half, (index + 1) * half, chunk_rows):
+            part = slice(start, min(start + chunk_rows, (index + 1) * half))
+            normed = kitchen.rms_adaln(x[part].view(1, -1, width), scale_row, shift_row, EPS).view(-1, width)
+            hidden = kitchen.int8_linear(normed, up_qdata, up_scales, up_bias, convrot=True, convrot_groupsize=ROT_SIZE)
+            out[part] = kitchen.int8_linear(
+                hidden, down_qdata, down_scales, down_bias, convrot=True, convrot_groupsize=ROT_SIZE,
+                input_act="gelu_tanh", residual=x[part], residual_scale=residual_scale,
+            )
+    return out
+
+
 def _define_op():
     """``jasna::kitchen_int8_feed_forward`` as an opaque op, so ``torch.compile`` calls it instead of tracing
     comfy-kitchen's kernel selection."""
@@ -55,26 +79,15 @@ def _define_op():
             down_qdata: torch.Tensor,
             down_scales: torch.Tensor,
             down_bias: torch.Tensor | None,
+            chunk_rows: int,
         ) -> torch.Tensor:
-            rows, width = x.shape
-            half = rows // 2
-            normed = comfy_kitchen.rms_adaln(
-                x.view(2, half, width), scale[:, None].to(x.dtype).contiguous(), shift[:, None].to(x.dtype).contiguous(), EPS
-            ).view(rows, width)
-            hidden = comfy_kitchen.int8_linear(
-                normed, up_qdata, up_scales, up_bias, convrot=True, convrot_groupsize=ROT_SIZE
+            return _feed_forward_chunks(
+                comfy_kitchen, x, shift, scale, gate, up_qdata, up_scales, up_bias, down_qdata, down_scales, down_bias,
+                chunk_rows,
             )
-            out = torch.empty_like(x)
-            for index in range(2):
-                part = slice(index * half, (index + 1) * half)
-                out[part] = comfy_kitchen.int8_linear(
-                    hidden[part], down_qdata, down_scales, down_bias, convrot=True, convrot_groupsize=ROT_SIZE,
-                    input_act="gelu_tanh", residual=x[part], residual_scale=gate[index].to(x.dtype).contiguous(),
-                )
-            return out
 
         @kitchen_int8_feed_forward.register_fake
-        def _(x, shift, scale, gate, up_qdata, up_scales, up_bias, down_qdata, down_scales, down_bias):
+        def _(x, shift, scale, gate, up_qdata, up_scales, up_bias, down_qdata, down_scales, down_bias, chunk_rows):
             return torch.empty_like(x)
 
         _op = kitchen_int8_feed_forward
@@ -92,7 +105,10 @@ def feed_forward(
     down_qdata: torch.Tensor,
     down_scales: torch.Tensor,
     down_bias: torch.Tensor | None,
+    chunk_rows: int,
 ) -> torch.Tensor:
     """``x + gate[half] * down(gelu_tanh(up(modulate(rms_norm(x)))))`` for ``x`` ``[2n, D]`` (target half, then
-    reference half) and ``shift`` / ``scale`` / ``gate`` ``[2, D]``, one row per half."""
-    return _define_op()(x, shift, scale, gate, up_qdata, up_scales, up_bias, down_qdata, down_scales, down_bias)
+    reference half) and ``shift`` / ``scale`` / ``gate`` ``[2, D]``, one row per half, ``chunk_rows`` rows at a time."""
+    return _define_op()(
+        x, shift, scale, gate, up_qdata, up_scales, up_bias, down_qdata, down_scales, down_bias, chunk_rows
+    )
