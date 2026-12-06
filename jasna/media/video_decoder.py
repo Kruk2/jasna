@@ -295,6 +295,10 @@ def _rgb_batches(
         yield batch[: len(pts)], pts
 
 
+class _PrefetchThread(threading.Thread):
+    """Runs nothing but a ``BatchPrefetcher``'s batch generator."""
+
+
 class BatchPrefetcher:
     """Runs a batch generator on its own thread so decoding overlaps the consumer.
 
@@ -308,7 +312,7 @@ class BatchPrefetcher:
         self._device = device
         self._queue: Queue = Queue(maxsize=1)
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._produce, name="DecodePrefetch", daemon=True)
+        self._thread = _PrefetchThread(target=self._produce, name="DecodePrefetch", daemon=True)
         self._thread.start()
 
     def _produce(self) -> None:
@@ -976,11 +980,12 @@ class VideoReader:
         # With seek_ts, strided selection re-anchors at the first decoded frame
         # after the seek instead of the start of the file: sample phase is only
         # stable relative to the seek target.
-        if self.vendor is not AcceleratorVendor.AMD:
+        if self.vendor is not AcceleratorVendor.AMD or isinstance(threading.current_thread(), _PrefetchThread):
             yield from self._source.frames(seek_ts)
             return
         # AMD decodes on the CPU (AMF downloads every surface), so decode on a
-        # thread of its own instead of between the consumer's batches.
+        # thread of its own instead of between the consumer's batches. A caller
+        # that reads through its own BatchPrefetcher is on such a thread already.
         self._close_prefetcher()
         prefetcher = BatchPrefetcher(self._source.frames(seek_ts), self.device)
         self._prefetcher = prefetcher

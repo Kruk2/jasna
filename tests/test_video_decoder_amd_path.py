@@ -118,6 +118,34 @@ def test_amd_reader_exit_stops_the_prefetcher_before_closing_the_container(monke
     assert packets_readable_when_decoding_stopped == [1]
 
 
+def test_amd_reader_read_by_a_prefetcher_decodes_on_that_prefetchers_thread(monkeypatch, amd_gpu, tmp_path):
+    amd_gpu()
+    _prefetch_env(monkeypatch)
+    source = write_dated_source(tmp_path / "source.mp4")
+    device = torch.device("cuda:0")
+    reader_threads: list = []
+    decode_threads: list = []
+
+    def decoded_batches(_source, _seek_ts):
+        decode_threads.append(threading.current_thread())
+        yield _Batch(0), [0]
+
+    monkeypatch.setattr(module._PyAvFrameSource, "frames", decoded_batches)
+
+    def read():
+        reader_threads.append(threading.current_thread())
+        with module.VideoReader(str(source), 3, device, get_video_meta_data(str(source)), deinterlace="off") as reader:
+            yield from reader.frames()
+
+    prefetcher = module.BatchPrefetcher(read(), device)
+    received = list(prefetcher)
+    prefetcher.close()
+
+    assert [pts for _, pts in received] == [[0]]
+    assert reader_threads != [threading.current_thread()]
+    assert decode_threads == reader_threads
+
+
 @pytest.mark.usefixtures("nvidia_vendor")
 def test_nvidia_reader_decodes_on_the_calling_thread(monkeypatch, tmp_path):
     monkeypatch.setattr(module, "current_stream", lambda _device: None)
