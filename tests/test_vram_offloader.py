@@ -6,6 +6,7 @@ from queue import Queue
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer, RawCrop
 from jasna.pipeline_items import SecondaryRestoreResult
@@ -127,7 +128,7 @@ class TestOffloadPlan:
     def test_tensors_already_off_the_device_are_left_alone(self):
         assert plan_offload([_make_sr(track_id=1, start_frame=0, frame_count=2)], [_crop_buffer(1, 1)], 1, "cuda") == []
 
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+    @requires_gpu
     def test_planned_steps_move_the_tensors_to_the_cpu(self):
         result = _make_sr(track_id=1, start_frame=0, frame_count=1, device="cuda")
         crops = _crop_buffer(1, 1)

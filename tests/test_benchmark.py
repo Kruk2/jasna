@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 import torch
 
+from conftest import requires_gpu
+
 
 def test_benchmark_rfdetr_detection_speed_file_not_found() -> None:
     from jasna.benchmark.detection_speed import _run_single
@@ -123,7 +125,7 @@ def test_detection_benchmark_compiles_missing_engine_before_loading(tmp_path) ->
     assert request.detection_model_path == str(weights)
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="the benchmark synchronizes CUDA")
+@requires_gpu
 def test_basicvsrpp_benchmark_times_the_restorer_without_engines(monkeypatch, tmp_path, capsys) -> None:
     import jasna.benchmark.basicvsrpp_restoration as bench
     import jasna.restorer.basicvsrpp_mosaic_restorer as restorer_module

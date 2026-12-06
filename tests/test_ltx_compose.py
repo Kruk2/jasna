@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna.vr180 import StereoLayout
 from jasna.ltx.camera import letterbox
 from jasna.ltx.compose import (
@@ -52,7 +53,7 @@ _REGION_POLYGONS = [
 ]
 
 
-@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA"))])
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=requires_gpu)])
 @pytest.mark.parametrize("polygon", _REGION_POLYGONS)
 def test_feather_alpha_inside_the_polygon_box_matches_the_whole_region(device, polygon):
     shape, feather = (120, 200), 12
@@ -65,7 +66,7 @@ def test_feather_alpha_inside_the_polygon_box_matches_the_whole_region(device, p
     torch.testing.assert_close(in_box, whole, rtol=0.0, atol=1e-6)
 
 
-@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA"))])
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=requires_gpu)])
 @pytest.mark.parametrize("seed", range(4))
 def test_outside_the_union_feather_is_outside_every_track_feather(device, seed):
     rng = np.random.default_rng(seed)

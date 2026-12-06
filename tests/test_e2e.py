@@ -13,13 +13,13 @@ import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
 
+from conftest import requires_gpu
 from factories import session_config
 from jasna.accelerator import vendor_for_device
 from jasna.media.probe import get_video_meta_data
 
 TEST_CLIP = Path("assets/test_clip1_1080p.mp4")
 REQUIRES_TEST_CLIP = pytest.mark.skipif(not TEST_CLIP.exists(), reason="test clip not found")
-REQUIRES_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
 
 RESTORATION_MODEL_PTH = Path("model_weights/lada_mosaic_restoration_model_generic_v1.2.pth")
 RFDETR_ONNX = Path("model_weights/rfdetr-v5.onnx")
@@ -60,7 +60,7 @@ def test_metadata_of_the_test_clip():
 
 
 @REQUIRES_TEST_CLIP
-@REQUIRES_CUDA
+@requires_gpu
 class TestVideoDecoderE2E:
     @pytest.mark.parametrize("batch_size", [1, 4])
     def test_decode_first_batch(self, batch_size):
@@ -89,7 +89,7 @@ class TestVideoDecoderE2E:
 
 
 @REQUIRES_TEST_CLIP
-@REQUIRES_CUDA
+@requires_gpu
 class TestDetectionE2E:
     def test_rfdetr_detection_on_real_frames(self):
         from jasna.mosaic.detection_registry import (
@@ -129,7 +129,7 @@ class TestDetectionE2E:
 
 
 @REQUIRES_TEST_CLIP
-@REQUIRES_CUDA
+@requires_gpu
 class TestEncoderE2E:
     def test_encode_decoded_frames(self, tmp_path):
         meta = get_video_meta_data(str(TEST_CLIP))
@@ -175,7 +175,7 @@ def _changed_share_per_frame(source: Path, output: Path) -> np.ndarray:
 
 
 @REQUIRES_TEST_CLIP
-@REQUIRES_CUDA
+@requires_gpu
 @REQUIRES_RFDETR
 @REQUIRES_RESTORER_PTH
 class TestFullPipelineE2E:
@@ -262,7 +262,7 @@ class TestFullPipelineE2E:
 
 
 @REQUIRES_TEST_CLIP
-@REQUIRES_CUDA
+@requires_gpu
 @REQUIRES_NVVFX
 def test_frame_generation_without_a_restoration_model_doubles_the_clip_and_loads_no_model(tmp_path):
     from jasna.accelerator import supports_frame_generation

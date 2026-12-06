@@ -6,6 +6,7 @@ import torch
 
 rfdetr = pytest.importorskip("rfdetr")
 
+from conftest import requires_gpu
 from jasna.mosaic.rfdetr_sync_free import export_without_host_syncs
 
 RESOLUTION = 312
@@ -35,7 +36,7 @@ def test_matches_rfdetrs_export_forward():
         torch.testing.assert_close(got, want, rtol=0, atol=0)
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+@requires_gpu
 def test_forward_never_waits_for_the_gpu():
     core = _random_seg_core("cuda").half()
     export_without_host_syncs(core)

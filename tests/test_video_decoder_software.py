@@ -12,11 +12,12 @@ import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
 
+from conftest import requires_gpu
 from factories import video_metadata, yuv_to_rgb
 from jasna.media.video_decoder import VideoReader, _PyAvFrameSource
 from jasna.media.yuv_to_rgb import YuvToRgbConverter
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 nvdec_only = pytest.mark.skipif(torch.version.hip is not None, reason="NVDEC selection; AMD always decodes to CPU frames and uploads them")
 
 DEVICE = torch.device("cuda:0")

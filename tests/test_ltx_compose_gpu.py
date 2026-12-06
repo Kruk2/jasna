@@ -7,12 +7,13 @@ import numpy as np
 import pytest
 import torch
 
+from conftest import requires_gpu
 from factories import NullProgressBar, track_plan
 from jasna.ltx.compose import masked_median
 from jasna.ltx.resume_files import LatentStore
 from jasna.media.cuda_kernel import has_precompiled_kernels
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 
 
 def _latents(directory, count: int):

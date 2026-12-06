@@ -9,6 +9,7 @@ import torch
 import torch.nn.functional as F
 from safetensors.torch import save_file
 
+from conftest import requires_gpu
 from factories import ReadObserver
 from jasna.accelerator import KernelBackend
 from jasna.models.ltx_vae import diffusion_tiling, load_video_encoder, loader, video_encoder
@@ -291,7 +292,7 @@ def _reserved_peak_of_a_larger_window_after_a_smaller_one(encoder: VideoEncoder)
     return torch.cuda.max_memory_reserved()
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+@requires_gpu
 def test_releasing_the_cache_between_stages_lowers_the_reserved_peak():
     torch.manual_seed(0)
     encoder = VideoEncoder(**encoder_kwargs(_vae_config(TINY_ENCODER_CONFIG, LTX25_DECODER_CONFIG))).cuda().bfloat16()
@@ -369,7 +370,7 @@ def test_every_triton_conv_launch_tiles_its_channels_exactly():
 
 
 @pytest.mark.parametrize("device", (
-    "cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU"))))
+    "cpu", pytest.param("cuda", marks=requires_gpu)))
 def test_kitchen_conv3d_matches_the_causal_conv_and_fuses_the_residual(device):
     pytest.importorskip("comfy_kitchen")
     torch.manual_seed(0)

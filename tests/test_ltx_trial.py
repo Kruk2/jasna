@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 import torch
 
+from conftest import requires_gpu
 from factories import session_config
 from jasna.ltx import transformer as T
 from jasna.ltx.model_files import LTX_MODELS, LtxModelFiles, bundle_names, open_tensors
@@ -86,7 +87,7 @@ def test_trial_session_uses_placeholders_without_files_or_license():
     assert files == LtxModelFiles.placeholder("undistilled", fast=False)
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@requires_gpu
 @pytest.mark.parametrize("fast", [False, True])
 def test_placeholder_block_runs_on_the_gpu(fast):
     device = torch.device("cuda")

@@ -1,8 +1,9 @@
-import pytest
 import torch
 
+from conftest import requires_gpu
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+
+@requires_gpu
 def test_session_memory_release_frees_cached_memory():
     from jasna.gui.video_session import release_session_memory
 

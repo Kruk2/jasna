@@ -15,6 +15,8 @@ _HAS_TENSORRT = find_spec("tensorrt") is not None
 if _HAS_TENSORRT and find_spec("tensorrt_libs") is not None:
     import tensorrt_libs  # noqa: F401
 
+import torch
+
 collect_ignore = [] if _HAS_TENSORRT else [
     "test_rtx_superres_restorer.py",
     "test_trt_utils.py",
@@ -300,6 +302,13 @@ def hidpi(request):
     finally:
         ctk.set_widget_scaling(1.0)
         ctk.set_window_scaling(1.0)
+
+
+requires_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+requires_nvidia = pytest.mark.skipif(
+    not torch.cuda.is_available() or torch.version.hip is not None, reason="needs an NVIDIA GPU"
+)
+requires_amd = pytest.mark.skipif(not torch.cuda.is_available() or torch.version.hip is None, reason="needs an AMD GPU")
 
 
 @pytest.fixture

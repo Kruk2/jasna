@@ -8,6 +8,7 @@ import importlib.util
 import pytest
 import torch
 
+from conftest import requires_amd, requires_nvidia
 from jasna.accelerator import is_amd_device
 from jasna.models.ltx_vae import diffusion_hip
 from jasna.models.ltx_vae import transformer as T
@@ -20,17 +21,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-amd_only = pytest.mark.skipif(not torch.cuda.is_available() or not is_amd_device("cuda"), reason="needs an AMD GPU")
-nvidia_only = pytest.mark.skipif(not torch.cuda.is_available() or is_amd_device("cuda"), reason="needs an NVIDIA GPU")
-
-
 def _jit_slab_qkv(*args):
     from jasna.models.ltx_vae import diffusion_triton
 
     return diffusion_triton.slab_qkv(*args)
 
 
-SLAB_QKV_KERNELS = [pytest.param(_jit_slab_qkv, id="jit"), pytest.param(diffusion_hip.slab_qkv, id="aot", marks=amd_only)]
+SLAB_QKV_KERNELS = [pytest.param(_jit_slab_qkv, id="jit"), pytest.param(diffusion_hip.slab_qkv, id="aot", marks=requires_amd)]
 
 
 def _reference(x, norm, scale, shift, w_gate, w_up, w_down):
@@ -132,7 +129,7 @@ def test_the_wider_deterministic_stages_keep_the_torch_qkv():
         assert attn(x).shape == x.shape
 
 
-@amd_only
+@requires_amd
 @pytest.mark.parametrize("shape", [(1, 128, 121, 128, 128), (2, 70, 3, 5, 9)])
 def test_the_ahead_of_time_channels_first_copy_matches_torch(shape):
     from jasna.models.ltx_vae import layout_hip
@@ -207,7 +204,7 @@ def _mean_distance(actual: torch.Tensor, reference: torch.Tensor) -> float:
     return (actual.float() - reference.float()).abs().mean().item()
 
 
-@nvidia_only
+@requires_nvidia
 @pytest.mark.parametrize("launch", _nvidia_launches(False) + _nvidia_launches(True))
 @pytest.mark.parametrize("dim", T.FUSED_MLP_DIMS)
 def test_every_nvidia_launch_config_computes_the_torch_mlp(monkeypatch, launch, dim):
@@ -222,7 +219,7 @@ def test_every_nvidia_launch_config_computes_the_torch_mlp(monkeypatch, launch, 
     torch.testing.assert_close(x, expected, atol=6e-2, rtol=2e-2)
 
 
-@nvidia_only
+@requires_nvidia
 @pytest.mark.parametrize("launch", _nvidia_launches(True))
 @pytest.mark.parametrize("dim", T.FUSED_MLP_DIMS)
 def test_an_fp16_accumulating_mlp_is_as_close_to_an_fp32_mlp_as_the_bf16_torch_mlp(monkeypatch, launch, dim):
@@ -253,7 +250,7 @@ def _projected(x, out, weight, bias):
     return expected
 
 
-@nvidia_only
+@requires_nvidia
 @pytest.mark.parametrize("launch", _nvidia_launches(False) + _nvidia_launches(True))
 @pytest.mark.parametrize("out_dtype", (torch.bfloat16, torch.float16))
 def test_every_nvidia_launch_config_computes_the_torch_projection_of_the_rounded_attention_output(
@@ -292,7 +289,7 @@ def test_the_fused_context_inject_adds_what_the_torch_inject_adds(drop_leading_f
     torch.testing.assert_close(actual, expected, atol=0.04, rtol=0)
 
 
-@nvidia_only
+@requires_nvidia
 @pytest.mark.parametrize("launch", _nvidia_launches(False))
 def test_every_nvidia_launch_config_computes_the_torch_context_inject(monkeypatch, launch):
     from jasna.models.ltx_vae import diffusion_triton
@@ -307,7 +304,7 @@ def test_every_nvidia_launch_config_computes_the_torch_context_inject(monkeypatc
     torch.testing.assert_close(actual, expected, atol=0, rtol=0)
 
 
-@nvidia_only
+@requires_nvidia
 @pytest.mark.parametrize("launch", _nvidia_launches(True))
 def test_an_fp16_accumulating_context_inject_is_as_close_to_an_fp32_one_as_the_bf16_torch_inject(
     monkeypatch, launch
@@ -331,7 +328,7 @@ def _in_fp32(part):
         isinstance(part, torch.Tensor) and part.is_floating_point()) else part
 
 
-@nvidia_only
+@requires_nvidia
 @pytest.mark.parametrize("launch", _nvidia_launches(True))
 def test_an_fp16_accumulating_slab_qkv_is_as_close_to_an_fp32_slab_as_the_bf16_torch_slab(monkeypatch, launch):
     from jasna.models.ltx_vae import diffusion_triton

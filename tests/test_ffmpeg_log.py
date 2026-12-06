@@ -6,8 +6,8 @@ from pathlib import Path
 import av
 import av.logging
 import pytest
-import torch
 
+from conftest import requires_gpu
 from jasna.media.ffmpeg_log import log_ffmpeg_errors
 
 
@@ -73,7 +73,7 @@ for _ in range(3):
         pytest.param(
             _CLOSE_A_READER,
             id="video reader",
-            marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU"),
+            marks=requires_gpu,
         ),
         pytest.param(_CLOSE_A_PREVIEW, id="segment preview"),
     ],

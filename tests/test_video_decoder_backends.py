@@ -13,6 +13,7 @@ import torch
 from av.codec.context import ThreadType
 
 import jasna.media.video_decoder as module
+from conftest import requires_gpu
 from jasna.accelerator import AcceleratorVendor
 from factories import (
     video_metadata,
@@ -22,9 +23,6 @@ from factories import (
 )
 
 TEST_CLIP = Path("assets/test_clip1_1080p.mp4")
-
-needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
-
 
 def _metadata():
     return video_metadata(
@@ -40,7 +38,7 @@ def _reader(
     return module.VideoReader(file, 4, torch.device("cuda:0"), _metadata(), decode_backend=backend, deinterlace="off")
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+@requires_gpu
 def test_auto_backend_falls_back_to_pyav_hwaccel_when_vali_fails(monkeypatch, caplog, tmp_path) -> None:
     def broken_vali(*args, **kwargs):
         raise module.VideoDecodeError("vali is broken")
@@ -134,7 +132,7 @@ def test_frames_before_the_stream_start_are_dropped_before_the_stride() -> None:
         (Fraction(1, 1000), 0, 4067, 33),
     ],
 )
-@needs_gpu
+@requires_gpu
 def test_vali_seek_starts_decoding_at_or_before_the_span_first_frame(
     time_base, start_pts, keyframe_pts, frame_duration
 ) -> None:
@@ -219,7 +217,7 @@ def _vali_source(batch_size: int = 2, frame_stride: int = 1, file: str = "input.
     return module._ValiFrameSource(file, batch_size, torch.device("cuda:0"), _metadata(), frame_stride, None)
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_batches_and_final_partial_batch(monkeypatch) -> None:
     script = [_frame(pts) for pts in (0, 512, 1024, 2048, 4096)] + [_EOF]
     _install_fake_vali(monkeypatch, script)
@@ -233,7 +231,7 @@ def test_vali_source_batches_and_final_partial_batch(monkeypatch) -> None:
     ]
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_drops_the_lead_in_before_the_stream_start(monkeypatch) -> None:
     script = [_frame(pts) for pts in (-1024, -512, 0, 512, 1024)] + [_EOF]
     _calls, converter = _install_fake_vali(monkeypatch, script)
@@ -243,13 +241,13 @@ def test_vali_source_drops_the_lead_in_before_the_stream_start(monkeypatch) -> N
     assert converter.convert_into.call_count == 2
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_tolerates_sleeping_disk_on_open(monkeypatch) -> None:
     _install_fake_vali(monkeypatch, [_EOF])
     assert int(_vali_source().decoder.opts["timeout"]) >= 30_000
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_frame_stride_skips_conversion(monkeypatch) -> None:
     script = [_frame(pts) for pts in (0, 1, 2, 3, 4, 5)] + [_EOF]
     _calls, converter = _install_fake_vali(monkeypatch, script)
@@ -259,7 +257,7 @@ def test_vali_source_frame_stride_skips_conversion(monkeypatch) -> None:
     assert converter.convert_into.call_count == 3
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_logs_recovered_corruption(monkeypatch, caplog) -> None:
     script = [_frame(0), _frame(512, "recovered after 1 corrupt packet(s)"), _EOF]
     _install_fake_vali(monkeypatch, script)
@@ -270,7 +268,7 @@ def test_vali_source_logs_recovered_corruption(monkeypatch, caplog) -> None:
     assert "Recovered video corruption" in caplog.text
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_hard_decode_failure_names_where_it_happened(monkeypatch) -> None:
     script = [
         _frame(0),
@@ -283,7 +281,7 @@ def test_vali_source_hard_decode_failure_names_where_it_happened(monkeypatch) ->
         list(source.frames(None))
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_reads_a_seek_to_the_start_from_its_first_frame(monkeypatch) -> None:
     # VALI's own seek to 0 jumps to the next keyframe when the first one lies before
     # the stream start (an MP4 cut mid-GOP).
@@ -295,7 +293,7 @@ def test_vali_source_reads_a_seek_to_the_start_from_its_first_frame(monkeypatch)
     assert calls == [None, None, None]
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_seek_discards_smoke_frame(monkeypatch, tmp_path) -> None:
     script = [_frame(0), _frame(30720), _frame(31232), _EOF]
     calls, _converter = _install_fake_vali(monkeypatch, script)
@@ -307,7 +305,7 @@ def test_vali_source_seek_discards_smoke_frame(monkeypatch, tmp_path) -> None:
     assert calls[2] is None
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_rejects_unsupported_surface_format(monkeypatch) -> None:
     script = [_frame(0), _EOF]
     _install_fake_vali(monkeypatch, script, fmt=_FakeVali.PixelFormat.P12)
@@ -373,7 +371,7 @@ def test_vali_keeps_frame_order_of_reordered_h264(tmp_path, write_source) -> Non
     torch.testing.assert_close(vali_levels, software_levels, atol=2, rtol=0)
 
 
-@needs_gpu
+@requires_gpu
 def test_vali_source_seek_with_stride_reanchors_at_seek(monkeypatch, tmp_path) -> None:
     script = [_frame(0)] + [_frame(pts) for pts in (30720, 31232, 31744, 32256)] + [_EOF]
     _install_fake_vali(monkeypatch, script)

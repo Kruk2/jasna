@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 import torch
 
+from conftest import requires_gpu
 from factories import session_config, video_metadata
 from jasna.media.probe import UnsupportedVideoError
 from jasna.media.video_encoder import planar_frame
@@ -132,7 +133,6 @@ def test_claiming_stdout_sends_every_other_writer_to_stderr():
     assert result.stderr.split() == [b"printed", b"native", b"child", b"python", b"child"]
 
 
-needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
 FRAMES = 24
 
 
@@ -179,7 +179,7 @@ def _planes(path) -> tuple[list[np.ndarray], object]:
                         video.sample_aspect_ratio, video.codec_context.pix_fmt)
 
 
-@needs_gpu
+@requires_gpu
 @pytest.mark.parametrize("pix_fmt", ["yuv420p", "yuv420p10le"])
 def test_restored_y4m_pipes_into_ffmpeg_with_every_frame(tmp_path, pix_fmt):
     source = _ffv1_source(tmp_path / "source.mkv", pix_fmt)
@@ -196,7 +196,7 @@ def test_restored_y4m_pipes_into_ffmpeg_with_every_frame(tmp_path, pix_fmt):
     assert error.mean() < one_eight_bit_step
 
 
-@needs_gpu
+@requires_gpu
 def test_a_reader_that_exits_early_stops_the_job_with_a_clear_error(tmp_path):
     source = _ffv1_source(tmp_path / "source.mkv", "yuv420p")
 

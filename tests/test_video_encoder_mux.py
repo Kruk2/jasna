@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna.accelerator import AcceleratorVendor, is_nvidia_device, vendor_for_device
 from jasna.media.probe import get_video_meta_data
 from jasna.media.audio_utils import needs_audio_reencode
@@ -34,7 +35,7 @@ from factories import (
     write_unknown_codec_audio_source,
 )
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 
 DEVICE = torch.device("cuda:0")
 # AMF encodes HEVC only from 384 px wide and AV1 from 320 px (R9700); NVENC takes less.

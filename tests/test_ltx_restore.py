@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 import torch
 
+from conftest import requires_gpu
 from factories import AnsweredReply, NullProgressBar, answered_at_once, track_plan, video_metadata
 from jasna.ltx import compose_pass, encode_pass, inference, restore, resume_files, speed, vram_budget
 from jasna.ltx import progress as ltx_progress
@@ -1123,12 +1124,9 @@ def test_restore_spans_frees_the_decoder_and_its_cached_memory_after_compose(fak
     assert decoders and released[-1] is True
 
 
-_NEEDS_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
-
-
 @pytest.mark.parametrize(
     ("device", "gpu_bytes"),
-    [("cpu", 0), pytest.param("cuda", 0, marks=_NEEDS_CUDA), pytest.param("cuda", 1 << 30, marks=_NEEDS_CUDA)],
+    [("cpu", 0), pytest.param("cuda", 0, marks=requires_gpu), pytest.param("cuda", 1 << 30, marks=requires_gpu)],
 )
 def test_segment_encoder_feeds_each_window_its_crops_padded_with_the_last(tmp_path, device, gpu_bytes):
     crop = CropFrame(crop_box=(0, 0, 8, 8), resize_hw=(8, 8), pad=(0, 0, 0, 0))
@@ -1296,7 +1294,7 @@ def test_window_buffers_reuse_an_encoded_windows_buffer():
     assert buffers.take(WINDOW_FRAMES, 8) is not first
 
 
-@_NEEDS_CUDA
+@requires_gpu
 def test_window_buffers_stay_on_the_gpu_up_to_their_budget():
     window_bytes = 3 * WINDOW_FRAMES * 8 * 8
     buffers = encode_pass._WindowBuffers(torch.device("cuda"), 2 * window_bytes + window_bytes // 2)
@@ -1306,7 +1304,7 @@ def test_window_buffers_stay_on_the_gpu_up_to_their_budget():
     assert buffers.take(WINDOW_FRAMES, 8) is taken[0]
 
 
-@_NEEDS_CUDA
+@requires_gpu
 def test_consecutive_jobs_hold_no_more_gpu_memory_than_the_first(fakes, monkeypatch, tmp_path):
     """cuBLAS keeps a workspace (32 MiB on an RTX 50) for every thread and stream it ran on until
     the process ends: passes on fresh threads and streams left more VRAM taken after every job of
@@ -1343,7 +1341,7 @@ def test_encode_keeps_window_pixels_on_the_gpu_beyond_a_reserve(monkeypatch, dev
     assert encode_pass.encode_gpu_window_bytes(torch.device(device)) == expected_gib << 30
 
 
-@_NEEDS_CUDA
+@requires_gpu
 def test_worker_encoder_gets_host_pixels_of_a_gpu_window(tmp_path):
     sent = []
 

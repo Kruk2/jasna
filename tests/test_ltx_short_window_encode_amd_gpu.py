@@ -8,13 +8,13 @@ import subprocess
 import sys
 
 import pytest
-import torch
 
+from conftest import requires_amd
 from jasna.ltx.windows import LONE_WINDOW_LENGTHS, WINDOW_FRAMES, latent_frames
 
 pytestmark = [
     pytest.mark.slow,
-    pytest.mark.skipif(not (torch.version.hip and torch.cuda.is_available()), reason="needs an AMD GPU"),
+    requires_amd,
 ]
 
 PROGRAM = r'''

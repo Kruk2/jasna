@@ -1,6 +1,7 @@
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna.restorer.denoise import spatial_denoise
 
 
@@ -24,7 +25,7 @@ def test_spatial_denoise_reduces_noise() -> None:
 
 DEVICES = [
     "cpu",
-    pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")),
+    pytest.param("cuda", marks=requires_gpu),
 ]
 
 

@@ -8,10 +8,10 @@ from pathlib import Path
 
 import av
 import numpy as np
-import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace
 
+from conftest import requires_gpu
 from factories import video_metadata
 from jasna.media.container_utils import demux_video
 from jasna.media.video_decoder import VideoReader
@@ -76,7 +76,7 @@ def test_b_frame_asf_from_other_codecs_keeps_ffmpeg_timestamps(tmp_path):
     assert _decoded_pts(path, demux_video) == _decoded_pts(path, _plain_demux)
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@requires_gpu
 def test_video_reader_starts_vc1_asf_at_first_timestamp(tmp_path):
     path = tmp_path / "vc1.wmv"
     _write_vc1_asf(path)

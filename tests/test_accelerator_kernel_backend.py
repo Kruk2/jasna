@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna import accelerator
 from jasna.accelerator import KernelBackend, kernel_backend, load_gpu_libraries_ahead
 
@@ -46,7 +47,7 @@ def test_gpu_libraries_load_ahead_only_on_a_gpu(monkeypatch):
     load_gpu_libraries_ahead(torch.device("cpu"), torch.bfloat16)
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+@requires_gpu
 @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16, torch.float32])
 def test_gpu_libraries_load_ahead_on_another_thread(dtype):
     with ThreadPoolExecutor(1) as worker:

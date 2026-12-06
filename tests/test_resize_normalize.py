@@ -2,11 +2,12 @@ import pytest
 import torch
 import torch.nn.functional as F
 
+from conftest import requires_gpu
 from jasna.media.resize_normalize import ResizeNormalizer
 from jasna.mosaic.rfdetr import _IMAGENET_MEAN, _IMAGENET_STD
 from jasna.mosaic.yolo import _YOLO_LETTERBOX_PAD_VALUE, _letterbox_geometry
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 
 IDENTITY = (0.0, 0.0, 0.0)
 UNIT = (1.0, 1.0, 1.0)

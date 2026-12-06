@@ -1,13 +1,13 @@
 import logging
 
 import pytest
-import torch
 
+from conftest import requires_gpu
 from factories import run_sharpen_only_job, write_cut_short_source
 from jasna.media.probe import get_video_meta_data
 from jasna.pipeline import NoFramesWrittenError
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+pytestmark = requires_gpu
 
 
 def test_an_input_without_a_readable_frame_fails_the_job(tmp_path):

@@ -5,8 +5,6 @@ import torch
 
 from jasna.tensor_utils import pad_batch_with_last
 
-REQUIRES_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
-
 
 def test_pad_batch_with_last_no_padding() -> None:
     x = torch.randn(4, 3, 8, 8)

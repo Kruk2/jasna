@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from conftest import requires_gpu
 from factories import AnsweredReply, FakeLtxWorker, install_ltx_worker
 from jasna import accelerator
 from jasna.ltx import compose_pass, inference
@@ -686,7 +687,7 @@ def test_worker_decodes_pick_the_layouts_of_local_decodes_while_the_worker_keeps
     assert up_to_roomy(worker_gpu.decoded_with) == [18 * gib, 18 * gib, 10 * gib, 10 * gib, 18 * gib]
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@requires_gpu
 def test_worker_decode_returns_its_vram_before_the_parent_reads_the_next_budget(monkeypatch):
     """The parent sizes the next window's decode from device-wide free VRAM, which counts the
     worker's allocator cache."""
@@ -703,7 +704,7 @@ def test_worker_decode_returns_its_vram_before_the_parent_reads_the_next_budget(
     assert torch.cuda.memory_reserved(device) == reserved
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@requires_gpu
 def test_parent_returns_its_cached_vram_before_the_worker_sizes_the_resident_blocks(monkeypatch):
     """The worker cannot use the blocks this process's allocator keeps cached (an encode pass's
     window pixels), so they must not shrink the free VRAM the resident blocks are sized from."""

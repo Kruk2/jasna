@@ -1,8 +1,7 @@
 from fractions import Fraction
 
-import pytest
-import torch
 
+from conftest import requires_gpu
 from factories import (
     run_sharpen_only_job,
     video_frame_times,
@@ -10,7 +9,7 @@ from factories import (
     write_variable_frame_rate_source,
 )
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+pytestmark = requires_gpu
 
 
 def _frame_gaps(path) -> list[Fraction]:

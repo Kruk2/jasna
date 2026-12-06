@@ -1,9 +1,10 @@
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna.media.rgb_to_yuv import RgbToYuvConverter
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 
 VARIANTS = [
     f"{pixel_format}_{standard}_{value_range}"

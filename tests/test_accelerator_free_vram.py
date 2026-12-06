@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna import accelerator
 
 GIB = 1 << 30
@@ -148,7 +149,7 @@ sys.stdin.read()
 """
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@requires_gpu
 def test_vram_held_by_another_process_is_not_free():
     device = torch.device("cuda:0")
     # On a SoC GPU the NVML clamp is replaced by the host's available-RAM bound, which
@@ -168,7 +169,7 @@ def test_vram_held_by_another_process_is_not_free():
         holder.communicate("")
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@requires_gpu
 def test_allocatable_vram_stops_where_allocations_fail_and_frees_the_probe():
     device = torch.device("cuda:0")
     total = torch.cuda.get_device_properties(device).total_memory

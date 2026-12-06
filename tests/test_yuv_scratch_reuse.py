@@ -9,6 +9,7 @@ import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace
 
+from conftest import requires_gpu
 from jasna.media import rgb_to_yuv as rgb_to_yuv_module
 from jasna.media import yuv_to_rgb as yuv_to_rgb_module
 from jasna.media.rgb_to_yuv import RgbToYuvConverter
@@ -17,9 +18,6 @@ from factories import yuv_to_rgb
 
 CPU = torch.device("cpu")
 VARIANTS = ["nv12_bt709_limited", "nv12_bt601_full", "p010_bt709_limited", "p010_bt2020_full"]
-
-cuda_only = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
-
 
 def _frame(height: int, width: int, device: torch.device, seed: int) -> torch.Tensor:
     generator = torch.Generator().manual_seed(seed)
@@ -71,7 +69,7 @@ def eager_on_cuda(monkeypatch):
     return torch.device("cuda:0")
 
 
-@cuda_only
+@requires_gpu
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_rgb_to_yuv_allocates_nothing_per_frame(variant, eager_on_cuda):
     device = eager_on_cuda
@@ -91,7 +89,7 @@ def test_rgb_to_yuv_allocates_nothing_per_frame(variant, eager_on_cuda):
     assert torch.cuda.memory_allocated(device) == baseline
 
 
-@cuda_only
+@requires_gpu
 def test_yuv_to_rgb_allocates_nothing_per_frame(eager_on_cuda):
     device = eager_on_cuda
     converter = YuvToRgbConverter(64, 96, AvColorspace.ITU709, False, False, device)

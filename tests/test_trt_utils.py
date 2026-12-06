@@ -5,12 +5,10 @@ from pathlib import Path
 import pytest
 import torch
 
+from conftest import requires_gpu
 from factories import double_onnx
 from jasna.trt import compile_onnx_to_tensorrt_engine, engine_runs_here, get_onnx_tensorrt_engine_path, save_engine
 from jasna.trt.trt_runner import TrtRunner
-
-needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA GPU")
-
 
 def _compile(onnx_path: Path, **options) -> Path:
     return compile_onnx_to_tensorrt_engine(
@@ -62,7 +60,7 @@ def test_an_existing_engine_is_reused_without_its_onnx(tmp_path, cuda_capability
         compile_onnx_to_tensorrt_engine(tmp_path / "other.onnx", torch.device("cuda:0"), fp16=True, workspace_gb=1)
 
 
-@needs_gpu
+@requires_gpu
 @pytest.mark.parametrize("shape, options, error", [
     (["batch", 3, 8, 8], {}, "provide batch_size"),
     ([4, 3, 8, 8], {"batch_size": 8}, "has fixed batch 4, requested batch_size=8"),
@@ -75,7 +73,7 @@ def test_compile_refuses_shapes_it_cannot_build(tmp_path, shape, options, error)
         compile_onnx_to_tensorrt_engine(onnx_path, torch.device("cuda:0"), workspace_gb=1, **options)
 
 
-@needs_gpu
+@requires_gpu
 @pytest.mark.parametrize("fp16, dtype", [(True, torch.float16), (False, torch.float32)])
 def test_dynamic_batch_engine_runs_every_batch_up_to_its_maximum(tmp_path, fp16, dtype):
     engine = _compile(double_onnx(tmp_path / "model.onnx", ["batch", 3, 8, 8]),
@@ -88,7 +86,7 @@ def test_dynamic_batch_engine_runs_every_batch_up_to_its_maximum(tmp_path, fp16,
     torch.cuda.synchronize()
 
 
-@needs_gpu
+@requires_gpu
 @pytest.mark.parametrize("batch_axis", [4, "batch"])
 def test_fixed_batch_engine_pads_a_short_batch_and_refuses_a_longer_one(tmp_path, batch_axis):
     engine = _compile(double_onnx(tmp_path / "model.onnx", [batch_axis, 3, 8, 8]), batch_size=4, fp16=False)
@@ -100,7 +98,7 @@ def test_fixed_batch_engine_pads_a_short_batch_and_refuses_a_longer_one(tmp_path
         runner.infer({"x": torch.rand(5, 3, 8, 8, device="cuda:0")})
 
 
-@needs_gpu
+@requires_gpu
 def test_an_unreadable_engine_fails_to_load(tmp_path):
     engine = tmp_path / "broken.engine"
     engine.write_bytes(b"not an engine")
@@ -108,7 +106,7 @@ def test_an_unreadable_engine_fails_to_load(tmp_path):
         TrtRunner(engine, {"x": (1, 3, 8, 8)}, torch.device("cuda:0"))
 
 
-@needs_gpu
+@requires_gpu
 def test_only_a_real_engine_counts_as_running_here(tmp_path):
     engine = _compile(double_onnx(tmp_path / "model.onnx", [1, 3, 8, 8]), batch_size=1, fp16=False)
     assert engine_runs_here(engine.read_bytes(), torch.device("cuda:0"))

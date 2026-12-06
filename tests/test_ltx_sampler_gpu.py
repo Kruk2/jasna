@@ -5,10 +5,11 @@ from __future__ import annotations
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna.ltx.windows import LATENT_FRAMES, WINDOW_HOP, shared_latents, window_hop
 from jasna.ltx.sampler import _euler, denoise_windows, fuse_overlaps
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 
 SIGMAS = torch.tensor([1.0, 0.99375, 0.9875, 0.975, 0.909375, 0.725, 0.421875, 0.0], dtype=torch.float32)
 

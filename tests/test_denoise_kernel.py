@@ -2,9 +2,10 @@ import pytest
 import torch
 
 import jasna.restorer.denoise as denoise
+from conftest import requires_gpu
 from jasna.restorer.denoise import DenoiseStrength, apply_denoise, spatial_denoise
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 
 
 def _device() -> torch.device:

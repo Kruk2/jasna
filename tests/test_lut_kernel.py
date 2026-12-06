@@ -4,10 +4,11 @@ import numpy as np
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna.media.cuda_kernel import has_precompiled_kernels
 from jasna.media.lut import GpuLutApplier, parse_cube_text
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 
 
 def _cube_3d(size: int, transform, domain: tuple[float, float] | None = None) -> str:

@@ -2,6 +2,7 @@ import torch
 import pytest
 from safetensors.torch import save_file
 
+from conftest import requires_gpu
 from factories import ReadObserver, block_store
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
@@ -318,7 +319,7 @@ def test_vae_stream_failure_clears_the_entire_owned_state(tmp_path):
     assert len(reads.destinations) == 2
     assert all(torch.count_nonzero(tensor).item() == 0 for tensor in reads.destinations)
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+@requires_gpu
 @pytest.mark.parametrize("resident", (0, 1, 3))
 def test_cuda_block_loading_and_close_clear_retained_storage(tmp_path, resident):
     path = tmp_path / "blocks.safetensors"
@@ -345,7 +346,7 @@ def test_cuda_block_loading_and_close_clear_retained_storage(tmp_path, resident)
     store.close()
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+@requires_gpu
 def test_cuda_stream_final_failure_clears_gpu_pinned_and_staging_storage(tmp_path, monkeypatch):
     path = tmp_path / "blocks.safetensors"
     names = [f"blocks.{index}.weight" for index in range(3)]
@@ -368,7 +369,7 @@ def test_cuda_stream_final_failure_clears_gpu_pinned_and_staging_storage(tmp_pat
     assert all(torch.count_nonzero(tensor).item() == 0 for tensor in retained)
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+@requires_gpu
 def test_cuda_staging_failure_closes_the_store(tmp_path, monkeypatch):
     path = tmp_path / "blocks.safetensors"
     save_file({"blocks.0.weight": torch.ones(4)}, str(path))

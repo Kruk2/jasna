@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import torch
 
+from conftest import requires_gpu
 from jasna.media.cas import GpuCasSharpener, cas_weight_scale, sharpen_luma
 
 
@@ -155,12 +156,7 @@ def test_sharpener_sharpens_the_luma_plane() -> None:
     assert out[4, 3].item() < 100
 
 
-requires_cuda = pytest.mark.skipif(
-    not torch.cuda.is_available(), reason="requires a GPU"
-)
-
-
-@requires_cuda
+@requires_gpu
 @pytest.mark.parametrize("strength", [0.1, 0.5, 1.0])
 def test_cuda_kernel_matches_the_torch_implementation_for_nv12(strength: float) -> None:
     rng = np.random.default_rng(5)
@@ -172,7 +168,7 @@ def test_cuda_kernel_matches_the_torch_implementation_for_nv12(strength: float) 
     assert torch.equal(on_gpu.cpu(), on_cpu)
 
 
-@requires_cuda
+@requires_gpu
 @pytest.mark.parametrize("strength", [0.1, 0.5, 1.0])
 def test_cuda_kernel_matches_the_torch_implementation_for_p010(strength: float) -> None:
     rng = np.random.default_rng(6)

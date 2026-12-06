@@ -1,10 +1,11 @@
 """Test VideoReader seek behavior on sample videos."""
 import pytest
 import torch
+from conftest import requires_gpu
 from jasna.media.probe import get_video_meta_data
 from jasna.media.video_decoder import VideoReader
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+pytestmark = requires_gpu
 
 SAMPLE_VIDEOS = [
     "assets/test_clip1_1080p.mp4",
