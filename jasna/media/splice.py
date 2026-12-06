@@ -22,6 +22,7 @@ from jasna.media.audio_utils import aac_reencode_args
 from jasna.media.container_utils import (
     CREATION_TIME,
     MOV_SUFFIXES,
+    OUTPUT_MUXERS,
     keyframe_seek_pts,
     log_stream_plan,
     output_creation_time,
@@ -35,7 +36,6 @@ from jasna.settings_tag import with_source_comment
 log = logging.getLogger(__name__)
 
 SUPPORTED_SMART_CODECS = frozenset({"h264", "hevc", "av1"})
-SUPPORTED_SMART_OUTPUTS = frozenset({".mp4", ".mov", ".mkv"})
 _FIELD_ORDER_SAMPLE_FRAMES = 8
 H264_SMART_PROFILES = {
     "baseline": "baseline",
@@ -170,7 +170,7 @@ def validate_smart_render(
             f"({input_codec}); selected {output_codec}"
         )
     suffix = Path(output_path).suffix.lower()
-    if suffix not in SUPPORTED_SMART_OUTPUTS:
+    if suffix not in OUTPUT_MUXERS:
         raise SmartRenderCompatibilityError(
             f"Smart rendering supports MP4, MOV, and MKV output, not {suffix or 'an extensionless file'}"
         )
@@ -785,11 +785,7 @@ def mux_final_output(
     """Mux the assembled ``video`` with every stream, tag and chapter of ``source``; ``comment``
     replaces the source's comment tag, which it keeps inside (``settings_tag.with_source_comment``)."""
     temporary = destination.with_name(f".{destination.stem}.smart-render{destination.suffix}")
-    output_format = {
-        ".mkv": "matroska",
-        ".mov": "mov",
-        ".mp4": "mp4",
-    }[destination.suffix.lower()]
+    output_format = OUTPUT_MUXERS[destination.suffix.lower()]
     with av.open(str(source), metadata_errors="replace") as container:
         comment = with_source_comment(comment, container.metadata)
         log.info("%s settings: %s", destination.name, comment)

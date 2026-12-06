@@ -33,6 +33,7 @@ from jasna.accelerator import (
 from jasna.media.cas import GpuCasSharpener
 from jasna.media.container_utils import (
     MOV_SUFFIXES,
+    OUTPUT_MUXERS,
     output_creation_time,
     reencoded_stream_tags,
 )
@@ -252,9 +253,6 @@ def resolve_job_encoder(
     return encoder_vendor, resolve_custom_encoder_settings(custom_settings, cq=cq, codec=codec, vendor=encoder_vendor)
 
 
-_OUTPUT_SUFFIXES = (".mp4", ".mkv", ".mov")
-
-
 def _file_type_holds(encoder_name: str, suffix: str) -> bool:
     probe = io.BytesIO()
     probe.name = f"probe{suffix}"
@@ -272,7 +270,7 @@ def require_output_file_type(encoder_vendor: AcceleratorVendor, codec: str, outp
     encoder_name = SPECS_BY_ENCODER_VENDOR[encoder_vendor][codec].encoder_name
     if _file_type_holds(encoder_name, output.suffix):
         return
-    fitting = [suffix for suffix in _OUTPUT_SUFFIXES if _file_type_holds(encoder_name, suffix)]
+    fitting = [suffix for suffix in OUTPUT_MUXERS if _file_type_holds(encoder_name, suffix)]
     raise UnsupportedVideoError(
         f"A {output.suffix} file can't hold {CODEC_NAMES[codec]} video. Save it as {' or '.join(fitting)} instead."
     )

@@ -2,6 +2,8 @@ from collections.abc import Collection
 
 import av
 
+AAC_REENCODE_BIT_RATE = 256_000
+
 _INCOMPATIBLE_AUDIO: dict[str, frozenset[str]] = {
     '.mp4': frozenset({'vorbis'}),
     '.mov': frozenset({'opus'}),
@@ -21,7 +23,7 @@ def needs_audio_reencode(
 
 
 def aac_reencode_args(output_index: int) -> list[str]:
-    return [f"-c:a:{output_index}", "aac", f"-b:a:{output_index}", "256k"]
+    return [f"-c:a:{output_index}", "aac", f"-b:a:{output_index}", f"{AAC_REENCODE_BIT_RATE // 1000}k"]
 
 
 def source_audio_codec(path: str) -> str | None:

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import av
 
+from jasna.media.audio_utils import AAC_REENCODE_BIT_RATE
 from jasna.media.container_utils import (
     CREATION_TIME,
     log_stream_plan,
@@ -102,7 +103,7 @@ class SourceStreamCopier:
                     action.codec, rate=in_stream.codec_context.sample_rate
                 )
                 out_stream.codec_context.layout = audio_layout
-                out_stream.bit_rate = 256_000
+                out_stream.bit_rate = AAC_REENCODE_BIT_RATE
                 processor = av.AudioResampler(
                     format="fltp",
                     layout=audio_layout,

@@ -16,7 +16,9 @@ from jasna.media.audio_utils import needs_audio_reencode
 logger = logging.getLogger(__name__)
 
 _MOV_FORMATS = frozenset({"mov", "mp4", "m4a", "3gp", "3g2", "mj2"})
-MOV_SUFFIXES = frozenset({".mp4", ".mov"})
+OUTPUT_MUXERS = {".mp4": "mp4", ".mkv": "matroska", ".mov": "mov"}
+"""The video file types Jasna writes, by suffix, and the FFmpeg muxer of each."""
+MOV_SUFFIXES = frozenset(suffix for suffix, muxer in OUTPUT_MUXERS.items() if muxer in _MOV_FORMATS)
 CREATION_TIME = "creation_time"
 
 
