@@ -384,8 +384,11 @@ class Pipeline:
         ensure_frame_upscale_engines(self.config, source_size, upscale_size, log_callback=log.info)
 
     def _log_memory_at_end(self) -> None:
-        free, total = torch.cuda.mem_get_info(self.device)
-        log.info("VRAM usage at end — %.1f MiB", (total - free) / (1024 ** 2))
+        """Diagnostics only: a failed reading is logged and never decides the job's outcome."""
+        try:
+            log.info("VRAM usage at end — %.1f MiB", device_used_bytes(self.device) / (1024 ** 2))
+        except Exception:
+            log.warning("Could not read the GPU memory in use", exc_info=True)
         log.info("RAM usage at end — %.1f MiB", psutil.Process(os.getpid()).memory_info().rss / (1024 ** 2))
 
     def validate_metadata(self, metadata) -> None:

@@ -495,12 +495,18 @@ def _warn_without_windows_budget(reason: str) -> None:
                 "other programs' VRAM", reason)
 
 
+def reads_windows_budget(device: torch.device) -> bool:
+    """Whether the free and used figures of ``device`` ask Windows for this process's VRAM budget (Windows
+    AMD). That lists every display adapter, so a caller that polls reads it about once a second."""
+    return sys.platform == "win32" and is_amd_device(device)
+
+
 def _amd_windows_video_memory(device: torch.device) -> tuple[int, int] | None:
     """This process's Windows budget and use of ``device``'s VRAM, on Windows AMD only: HIP's free figure
     there counts only this process's VRAM and there is no NVML. ``None`` elsewhere or when DXGI lists no
     adapter with the device's LUID or DXGI fails (unverified inside the restricted LTX worker; the cap is then
     lost, never the job)."""
-    if sys.platform != "win32" or not is_amd_device(device):
+    if not reads_windows_budget(device):
         return None
     index = torch.device(device).index
     luid = _hip_device_luid(index if index is not None else torch.cuda.current_device())

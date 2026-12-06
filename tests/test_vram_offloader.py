@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import threading
 from queue import Queue
-from types import SimpleNamespace
 
 import pytest
 import torch
@@ -10,7 +9,15 @@ import torch
 from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer, RawCrop
 from jasna.pipeline_items import SecondaryRestoreResult
-from jasna.vram_offloader import STALL_WARN_SECONDS, VRAM_SAFETYNET, VramOffloader, VramStats, plan_offload, stall_warning_due
+from jasna.vram_offloader import (
+    STALL_WARN_SECONDS,
+    VRAM_SAFETYNET,
+    VramOffloader,
+    VramStats,
+    plan_offload,
+    stall_warning_due,
+    vram_poll_seconds,
+)
 
 
 def _make_sr(
@@ -132,30 +139,67 @@ class TestOffloadPlan:
         assert {result.restored_frames[0].device.type, result.masks[0].device.type, crops.crops[0].crop.device.type} == {"cpu"}
 
 
-class TestVramOffloaderLoop:
-    def test_running_over_the_threshold_offloads_and_empties_the_cache(self, monkeypatch):
-        monkeypatch.setattr(torch.cuda, "get_device_properties", lambda _device: SimpleNamespace(total_memory=VRAM_SAFETYNET + 1000))
-        monkeypatch.setattr(torch.cuda, "mem_get_info", lambda _device: (0, VRAM_SAFETYNET + 2000))
-        emptied = threading.Event()
-        monkeypatch.setattr(torch.cuda, "empty_cache", emptied.set)
-        blend_buffer = BlendBuffer(vr_projector=None)
-        blend_buffer.register_frame(0, {1})
-        blend_buffer.add_result(_make_sr(track_id=1, start_frame=0, frame_count=1))
+def _run_until_offloaded(monkeypatch, used_bytes) -> VramOffloader:
+    """Run an offloader holding one restored clip on a card whose own CUDA view shows nothing in use,
+    with ``used_bytes`` as the whole-card reading, until it has offloaded."""
+    total = VRAM_SAFETYNET + 4000
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda _device: (total, total))
+    monkeypatch.setattr("jasna.vram_offloader.device_used_bytes", used_bytes)
+    emptied = threading.Event()
+    monkeypatch.setattr(torch.cuda, "empty_cache", emptied.set)
+    blend_buffer = BlendBuffer(vr_projector=None)
+    blend_buffer.register_frame(0, {1})
+    blend_buffer.add_result(_make_sr(track_id=1, start_frame=0, frame_count=1))
 
-        offloader = VramOffloader(
-            device=torch.device("cpu"),
-            blend_buffer=blend_buffer,
-            crop_buffers={},
-            frame_queues={},
-            metadata_queue=Queue(),
-            encode_heartbeat=None,
-        )
-        offloader.start()
-        assert emptied.wait(timeout=30)
-        offloader.stop()
+    offloader = VramOffloader(
+        device=torch.device("cpu"),
+        blend_buffer=blend_buffer,
+        crop_buffers={},
+        frame_queues={},
+        metadata_queue=Queue(),
+        encode_heartbeat=None,
+    )
+    offloader.start()
+    offloaded = emptied.wait(timeout=30)
+    offloader.stop()
+    assert offloaded
+    return offloader
+
+
+class TestVramOffloaderLoop:
+    def test_other_programs_filling_the_card_offload_and_empty_the_cache(self, monkeypatch):
+        offloader = _run_until_offloaded(monkeypatch, lambda _device: VRAM_SAFETYNET + 5000)
 
         assert offloader.stats.offload_count >= 1
         assert offloader.stats.total_offloaded_bytes > 0
+        assert offloader.stats.max_bytes == VRAM_SAFETYNET + 5000
+
+    def test_a_failed_reading_is_logged_once_and_the_next_one_still_offloads(self, monkeypatch, caplog):
+        readings = iter([RuntimeError("NVML: Unknown Error"), RuntimeError("NVML: Unknown Error")])
+
+        def used_bytes(_device):
+            reading = next(readings, VRAM_SAFETYNET + 5000)
+            if isinstance(reading, Exception):
+                raise reading
+            return reading
+
+        offloader = _run_until_offloaded(monkeypatch, used_bytes)
+
+        assert offloader.stats.offload_count >= 1
+        assert caplog.text.count("NVML: Unknown Error") == 1
+
+
+@pytest.mark.parametrize(
+    ("platform", "hip", "seconds"),
+    [("win32", "7.16.26385", 1.0), ("win32", None, 0.1), ("linux", "7.16.26385", 0.1), ("linux", None, 0.1)],
+    ids=["windows-amd", "windows-nvidia", "linux-amd", "linux-nvidia"],
+)
+def test_vram_is_read_once_a_second_where_the_reading_lists_every_display_adapter(monkeypatch, platform, hip, seconds):
+    monkeypatch.setattr("sys.platform", platform)
+    monkeypatch.setattr(torch.version, "hip", hip)
+    monkeypatch.setattr(torch.version, "cuda", None if hip else "13.0")
+
+    assert vram_poll_seconds(torch.device("cuda:0")) == seconds
 
 
 @pytest.mark.parametrize(

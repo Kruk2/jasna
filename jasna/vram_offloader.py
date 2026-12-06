@@ -12,6 +12,7 @@ from queue import Queue
 
 import torch
 
+from jasna.accelerator import device_free_bytes, device_used_bytes, reads_windows_budget
 from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer, RawCrop
 from jasna.frame_queue import FrameQueue
@@ -22,6 +23,7 @@ _log = logging.getLogger(__name__)
 VRAM_SAFETYNET: int = 750 * 1024 * 1024
 
 _POLL_INTERVAL = 0.1
+_WINDOWS_BUDGET_POLL_INTERVAL = 1.0
 _MIB = 1024 * 1024
 STALL_WARN_SECONDS = 30.0
 
@@ -124,9 +126,16 @@ def stall_warning_due(now: float, last_encode: float, last_warning: float) -> tu
     return False, last_warning
 
 
+def vram_poll_seconds(device: torch.device) -> float:
+    """How often the offloader reads the VRAM in use on ``device``: ten times a second, or once a
+    second where each reading lists every display adapter."""
+    return _WINDOWS_BUDGET_POLL_INTERVAL if reads_windows_budget(device) else _POLL_INTERVAL
+
+
 class VramOffloader:
-    """Moves restored frames and crops to the CPU when the GPU runs low, and logs the queues
-    when encoding stalls; ``encode_heartbeat[0]`` is the last encode time (None: no stall check)."""
+    """Moves restored frames and crops to the CPU when the whole GPU runs low, other programs' VRAM
+    included, and logs the queues when encoding stalls; ``encode_heartbeat[0]`` is the last encode
+    time (None: no stall check)."""
 
     def __init__(
         self,
@@ -142,8 +151,10 @@ class VramOffloader:
         self._blend_buffer = blend_buffer
         self._crop_buffers = crop_buffers
 
-        gpu_total = torch.cuda.get_device_properties(device).total_memory
+        gpu_total = torch.cuda.mem_get_info(device)[1]
         self._threshold = max(0, gpu_total - VRAM_SAFETYNET)
+        self._poll_seconds = vram_poll_seconds(device)
+        self._reading_failed = False
 
         self.stats = VramStats()
         self._stop = threading.Event()
@@ -170,23 +181,32 @@ class VramOffloader:
         _log.info(self.stats.summary())
 
     def _run(self) -> None:
-        while not self._stop.wait(_POLL_INTERVAL):
-            free, total = torch.cuda.mem_get_info(self._device)
-            used = total - free
-            self.stats.update(used)
-            if used > self._threshold:
-                freed = self._offload(used - self._threshold)
-                if freed > 0:
-                    torch.cuda.empty_cache()
-                    self.stats.offload_count += 1
-                    self.stats.total_offloaded_bytes += freed
-                    _log.debug(
-                        "[vram-offloader] offloaded %.1f MiB (used=%.0f MiB, threshold=%.0f MiB)",
-                        freed / _MIB,
-                        used / _MIB,
-                        self._threshold / _MIB,
-                    )
+        while not self._stop.wait(self._poll_seconds):
+            self._offload_when_low()
             self._check_encode_stall()
+
+    def _offload_when_low(self) -> None:
+        try:
+            used = device_used_bytes(self._device)
+        except Exception:
+            # Warned once: a reading that fails tends to fail on every poll.
+            if not self._reading_failed:
+                self._reading_failed = True
+                _log.warning("[vram-offloader] could not read the GPU memory in use", exc_info=True)
+            return
+        self.stats.update(used)
+        if used > self._threshold:
+            freed = self._offload(used - self._threshold)
+            if freed > 0:
+                torch.cuda.empty_cache()
+                self.stats.offload_count += 1
+                self.stats.total_offloaded_bytes += freed
+                _log.debug(
+                    "[vram-offloader] offloaded %.1f MiB (used=%.0f MiB, threshold=%.0f MiB)",
+                    freed / _MIB,
+                    used / _MIB,
+                    self._threshold / _MIB,
+                )
 
     def pause_stall_check(self) -> None:
         self._stall_check_paused = True
@@ -212,12 +232,11 @@ class VramOffloader:
         crop_sizes = {k: v.frame_count for k, v in list(self._crop_buffers.items())}
         lines.append(f"  crop_buffers: track_ids={list(crop_sizes)} sizes={crop_sizes}")
 
-        free, total = torch.cuda.mem_get_info(self._device)
         lines.append(
-            f"  VRAM: used={((total - free) / _MIB):.0f} MiB"
+            f"  VRAM: used={device_used_bytes(self._device) / _MIB:.0f} MiB"
             f" allocated={torch.cuda.memory_allocated(self._device) / _MIB:.0f} MiB"
             f" reserved={torch.cuda.memory_reserved(self._device) / _MIB:.0f} MiB"
-            f" free={free / _MIB:.0f} MiB"
+            f" free={device_free_bytes(self._device) / _MIB:.0f} MiB"
         )
 
         lines.append("  --- Thread stacks ---")

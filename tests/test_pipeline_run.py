@@ -33,10 +33,7 @@ from jasna.tracking.clip_tracker import TrackedClip
 @pytest.fixture(autouse=True)
 def _mock_gpu_monitoring(cpu_gpu_memory):
     """Exercise the real thread flow on CPU without GPU memory monitoring."""
-    with (
-        patch("jasna.pipeline_threads.VramOffloader", autospec=True),
-        patch.object(Pipeline, "_log_memory_at_end"),
-    ):
+    with patch("jasna.pipeline_threads.VramOffloader", autospec=True):
         yield
 
 
@@ -659,6 +656,28 @@ def test_a_failing_gpu_memory_reading_neither_fails_the_job_nor_hides_its_error(
         pytest.raises(UnsupportedVideoError, match="AMD video encoder"),
     ):
         _pipeline(encoder_vendor="amd").run()
+    assert "NVML: Unknown Error" in caplog.text
+
+
+def test_a_job_logs_the_whole_cards_vram_in_use_at_its_end(monkeypatch, caplog):
+    monkeypatch.setattr("jasna.pipeline.device_used_bytes", lambda _device: 20 * GiB)
+
+    with caplog.at_level(logging.INFO, logger="jasna.pipeline"):
+        _run(_pipeline(), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert "VRAM usage at end — 20480.0 MiB" in caplog.messages
+
+
+def test_a_failing_gpu_memory_reading_at_the_end_does_not_fail_a_finished_job(monkeypatch, caplog):
+    def unreadable(_device):
+        raise RuntimeError("NVML: Unknown Error")
+
+    monkeypatch.setattr("jasna.pipeline.device_used_bytes", unreadable)
+    pipeline = _pipeline()
+
+    _run(pipeline, frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert pipeline.completed
     assert "NVML: Unknown Error" in caplog.text
 
 
