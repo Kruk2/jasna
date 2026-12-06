@@ -5,7 +5,7 @@ from typing import get_args
 import customtkinter as ctk
 
 from jasna.accelerator import AcceleratorVendor
-from jasna.media.video_decoder import decode_backends
+from jasna.gui.gpu_support import offered_decode_backends
 from jasna.gui.icons import CompactSwitch
 from jasna.gui.locales import t
 from jasna.gui.settings_sections.widgets import (
@@ -84,7 +84,7 @@ class ProcessingSection:
 
         decode_row = ctk.CTkFrame(inner, fg_color="transparent")
         add_setting_label(decode_row, "decode_backend")
-        self._decode_backends = decode_backends(None)
+        self._decode_backends = offered_decode_backends(None)
         self._widgets["decode_backend"] = option_menu(
             decode_row,
             {backend: t(f"decode_backend_{backend.replace('-', '_')}") for backend in self._decode_backends},
@@ -122,7 +122,7 @@ class ProcessingSection:
         self._widgets["decode_backend"].set_value(backend if backend in self._decode_backends else "auto")
 
     def set_gpu_support(self, vendor: AcceleratorVendor) -> None:
-        self._decode_backends = decode_backends(vendor)
+        self._decode_backends = offered_decode_backends(vendor)
         self._widgets["decode_backend"].offer(self._decode_backends)
         self._set_decode_backend(self._widgets["decode_backend"].get_value())
 

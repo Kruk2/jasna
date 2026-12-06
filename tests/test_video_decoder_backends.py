@@ -62,10 +62,9 @@ def test_forced_vali_backend_raises_on_failure(monkeypatch) -> None:
         reader.__enter__()
 
 
-@pytest.mark.parametrize("backend", ["vali", "pyav-hw"])
-def test_amd_rejects_a_decoder_it_does_not_offer(monkeypatch, backend) -> None:
-    reader = _reader(monkeypatch, AcceleratorVendor.AMD, backend)
-    with pytest.raises(module.VideoDecodeError, match="use one of: auto, pyav-sw"):
+def test_amd_rejects_vali(monkeypatch) -> None:
+    reader = _reader(monkeypatch, AcceleratorVendor.AMD, "vali")
+    with pytest.raises(module.VideoDecodeError, match="use one of: auto, pyav-hw, pyav-sw"):
         reader.__enter__()
 
 
@@ -95,6 +94,7 @@ def test_pyav_sw_backend_decodes_on_the_cpu_without_hardware_decoders(monkeypatc
         ("auto", "vc1", "yuv420p", AcceleratorVendor.AMD, "pyav-hw"),
         ("auto", "h264", "yuv420p", AcceleratorVendor.AMD, "pyav-hw"),
         ("pyav-hw", "vc1", "yuv420p", AcceleratorVendor.NVIDIA, "pyav-hw"),
+        ("pyav-hw", "h264", "yuv420p", AcceleratorVendor.AMD, "pyav-hw"),
         ("vali", "vc1", "yuv420p", AcceleratorVendor.NVIDIA, "vali"),
         # Hardware frames are read as NV12/P010, which these formats are not.
         ("auto", "h264", "yuv422p10le", AcceleratorVendor.NVIDIA, "pyav-sw"),

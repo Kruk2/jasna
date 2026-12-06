@@ -58,11 +58,10 @@ DecodePath = Literal["vali", "pyav-hw", "pyav-sw"]
 
 
 def decode_backends(vendor: AcceleratorVendor | None) -> tuple[DecodeBackendName, ...]:
-    """The decoders this GPU can use (all until it is known): VALI is NVIDIA only, and on AMD the
-    FFmpeg hardware decoder is what Auto uses anyway."""
+    """The decoders that work on this GPU (all until it is known): VALI is NVIDIA only."""
     if vendor in (None, AcceleratorVendor.NVIDIA):
         return get_args(DecodeBackendName)
-    return ("auto", "pyav-sw")
+    return ("auto", "pyav-hw", "pyav-sw")
 
 
 def _decode_path(

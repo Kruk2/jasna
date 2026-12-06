@@ -6,7 +6,16 @@ from dataclasses import dataclass, replace
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.models import AppSettings
 from jasna.media.video_decoder import decode_backends
+from jasna.session_config import DecodeBackendName
 from jasna.session_factory import secondary_restorations_for, upscale_models_for
+
+
+def offered_decode_backends(vendor: AcceleratorVendor | None) -> tuple[DecodeBackendName, ...]:
+    """The decoders the GUI offers: those that work, without "pyav-hw" off NVIDIA, where Auto
+    already uses the FFmpeg hardware decoder."""
+    if vendor in (None, AcceleratorVendor.NVIDIA):
+        return decode_backends(vendor)
+    return tuple(backend for backend in decode_backends(vendor) if backend != "pyav-hw")
 
 
 @dataclass(frozen=True)
@@ -23,7 +32,7 @@ def fit_to_gpu(settings: AppSettings, gpu: GpuSupport) -> AppSettings:
     return replace(
         settings,
         ltx_fast=settings.ltx_fast and gpu.blackwell,
-        decode_backend=settings.decode_backend if settings.decode_backend in decode_backends(gpu.vendor) else "auto",
+        decode_backend=settings.decode_backend if settings.decode_backend in offered_decode_backends(gpu.vendor) else "auto",
         upscale_model=(
             settings.upscale_model if settings.upscale_model in upscale_models_for(gpu.vendor, sys.platform) else "none"
         ),
