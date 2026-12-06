@@ -8,7 +8,6 @@ from jasna.ltx.model_files import PlaceholderTensors, open_tensors
 from jasna.ltx import sampler, trial_shapes, transformer as T
 from jasna.ltx import blocks as blocks_module
 from jasna.models.ltx_vae import loader as vae_loader
-from jasna.protection import ProtectionError
 
 
 def _small_transformer_specs(block_spec):
@@ -155,6 +154,9 @@ def _native_store_refusing_more_resident_blocks_than(monkeypatch, fits, refusal)
 
 
 def _native_resident_out_of_memory(resident):
+    pytest.importorskip("jasna.protection.protected_model")
+    from jasna.protection import ProtectionError
+
     return ProtectionError("LTX private load rejected: native block allocation "
                            f"(allocating {resident} resident blocks on the GPU: CUDA error: out of memory)")
 
@@ -216,6 +218,9 @@ def test_a_refused_load_retries_with_what_fits_now_and_at_least_a_quarter_fewer(
 
 
 def test_a_block_load_failure_other_than_gpu_memory_still_fails_the_load(tmp_path, monkeypatch):
+    pytest.importorskip("jasna.protection.protected_model")
+    from jasna.protection import ProtectionError
+
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     monkeypatch.setattr(sampler, "is_frozen", lambda: True)
     monkeypatch.setattr(sampler.T, "NUM_BLOCKS", 4)

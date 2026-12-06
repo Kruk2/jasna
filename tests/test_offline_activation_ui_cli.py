@@ -390,6 +390,7 @@ def test_lease_dialog_names_the_saved_activation_when_reopened(tk_root, saved_ac
 
 
 def test_device_list_marks_this_pc_and_says_where_to_report_an_activation_error():
+    pytest.importorskip("jasna.protection.license_store")
     from datetime import datetime
 
     from jasna import license_status

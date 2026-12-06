@@ -252,6 +252,7 @@ def test_a_video_that_cannot_be_restored_exits_1_with_its_reason(tmp_path, capsy
 
 
 def test_a_model_the_license_lacks_exits_1_with_its_message_and_no_traceback(tmp_path, capsys):
+    pytest.importorskip("jasna.protection.license_store")
     from jasna.protection import ModelNotLicensedError
 
     pipeline = MagicMock()

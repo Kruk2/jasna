@@ -292,6 +292,7 @@ def test_start_downloads_only_the_fast_model_then_starts(
 ) -> None:
     _answer(monkeypatch, yes=True)
     monkeypatch.setattr(ltx_models_module, "license_missing", lambda *_args: False)
+    monkeypatch.setattr(ltx_models_module, "license_blocked", lambda: False)
     downloaded: list[str] = []
 
     def download_files(directory, files, _progress, **_kwargs):

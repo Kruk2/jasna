@@ -131,7 +131,9 @@ _NON_DEFAULT_SETTINGS = AppSettings(
     ],
     ids=["standard", "ltx", "none"],
 )
-def test_settings_round_trip_through_panel(panel_factory, settings) -> None:
+def test_settings_round_trip_through_panel(panel_factory, monkeypatch, settings) -> None:
+    # The LTX VAE choices are not installed, so they must be downloadable to stay selectable.
+    monkeypatch.setattr(ltx_models_module, "protection_available", lambda: True)
     panel = panel_factory()
 
     _apply(panel, settings)
