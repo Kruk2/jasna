@@ -201,8 +201,13 @@ def all_basicvsrpp_sub_engines_exist(model_weights_path: str, fp16: bool, gpu: s
                for p in get_basicvsrpp_sub_engine_paths(model_weights_path, fp16, gpu).values())
 
 
+def engine_exports_verified() -> bool:
+    """Engine exports are verified before loading in Linux release builds."""
+    return sys.platform == "linux" and is_frozen()
+
+
 def basicvsrpp_sub_engine_exists(path: str) -> bool:
-    if sys.platform == "linux" and is_frozen():
+    if engine_exports_verified():
         from jasna.protection.export_cache import available
         return available(path)
     return os.path.isfile(path)

@@ -29,8 +29,7 @@ def test_frozen_engine_preflight_checks_each_cached_module(monkeypatch):
 
 
 def test_frozen_module_loading_uses_the_runtime_reader(monkeypatch):
-    monkeypatch.setattr(exports, "is_frozen", lambda: True)
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(exports, "engine_exports_verified", lambda: True)
     monkeypatch.setattr(exports, "_mute_torch_tensorrt", lambda: None)
     module = torch.nn.Identity()
     seen = []
@@ -51,8 +50,7 @@ def test_frozen_module_loading_uses_the_runtime_reader(monkeypatch):
 
 
 def test_frozen_compilation_uses_the_runtime_writer(monkeypatch):
-    monkeypatch.setattr(exports, "is_frozen", lambda: True)
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(exports, "engine_exports_verified", lambda: True)
     monkeypatch.setattr(exports, "_mute_torch_tensorrt", lambda: None)
     monkeypatch.setattr(torch.cuda, "device", lambda device: nullcontext())
     module = torch.nn.Identity()
@@ -70,7 +68,7 @@ def test_frozen_compilation_uses_the_runtime_writer(monkeypatch):
 
 @pytest.mark.parametrize("fails", [False, True])
 def test_a_source_engine_file_is_saved_whole_or_not_at_all(tmp_path, monkeypatch, fails):
-    monkeypatch.setattr(exports, "is_frozen", lambda: False)
+    monkeypatch.setattr(exports, "engine_exports_verified", lambda: False)
     monkeypatch.setattr(exports, "_mute_torch_tensorrt", lambda: None)
     monkeypatch.setattr(torch.cuda, "device", lambda device: nullcontext())
 
@@ -101,7 +99,7 @@ def test_a_source_engine_file_is_saved_whole_or_not_at_all(tmp_path, monkeypatch
 
 
 def test_source_export_remains_loadable_on_cpu(tmp_path, monkeypatch):
-    monkeypatch.setattr(exports, "is_frozen", lambda: False)
+    monkeypatch.setattr(exports, "engine_exports_verified", lambda: False)
     monkeypatch.setattr(exports, "_mute_torch_tensorrt", lambda: None)
     value = torch.ones(2)
     program = torch.export.export(torch.nn.Identity(), (value,))
