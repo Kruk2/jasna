@@ -140,7 +140,7 @@ class SettingsPanel(ctk.CTkFrame):
         )
         self._detection_section = DetectionSection(self._scroll, on_modified)
         self._processing_section = ProcessingSection(
-            self._scroll, on_modified, self._detection_section.limit_to_clip_size
+            self._scroll, on_modified, self._limit_to_clip_size
         )
         self._secondary_section = SecondarySection(self._scroll, on_modified)
         self._frame_upscale_section = FrameUpscaleSection(self._scroll, on_modified)
@@ -163,7 +163,11 @@ class SettingsPanel(ctk.CTkFrame):
             preset = fit_to_gpu(preset, self._gpu)
         for section in self._sections:
             section.apply(preset)
-        self._detection_section.limit_to_clip_size(self._processing_section.max_clip_size())
+        self._limit_to_clip_size(self._processing_section.max_clip_size())
+
+    def _limit_to_clip_size(self, max_clip_size: int) -> None:
+        self._detection_section.limit_to_clip_size(max_clip_size)
+        self._processing_section.limit_to_clip_size(max_clip_size)
 
     def _on_restoration_model_changed(self, model: str, routing: bool):
         self._uses_ltx = model == "ltx"

@@ -19,7 +19,7 @@ from jasna.gui.settings_sections.restoration_model import RestorationModelSectio
 from jasna.gui.settings_sections.secondary import SecondarySection
 from jasna.gui.settings_sections.widgets import ValueOptionMenu
 from jasna.gui import ltx_models as ltx_models_module
-from factories import ltx_models, pick
+from factories import gui_session_config, ltx_models, pick
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
@@ -380,6 +380,20 @@ def test_temporal_filter_sliders_stay_below_max_clip_size(_processing_section_pa
 
     processing._on_max_clip_size_slider(90)
     assert [(slider.cget("to"), slider.get()) for slider in sliders] == [(10, 9), (10, 9)]
+
+
+@pytest.mark.parametrize("set_clip_size", [
+    lambda panel, processing: (_widget(panel, "max_clip_size").set(10), processing._on_max_clip_size_slider(10)),
+    lambda panel, _processing: _apply(panel, replace(AppSettings(), max_clip_size=10)),
+])
+def test_a_clip_size_of_ten_shortens_the_overlap_so_jobs_still_run(_processing_section_panel, set_clip_size) -> None:
+    panel, processing = _processing_section_panel
+
+    set_clip_size(panel, processing)
+
+    config = gui_session_config(panel.get_settings())
+    assert (config.max_clip_size, config.temporal_overlap) == (10, 4)
+    assert _widget(panel, "temporal_overlap_val").cget("text") == "4"
 
 
 def test_only_queue_wide_post_export_action_stays_editable_while_processing(panel_factory) -> None:

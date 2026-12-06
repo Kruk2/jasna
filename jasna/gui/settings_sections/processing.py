@@ -25,6 +25,7 @@ from jasna.session_config import DeinterlaceName, DenoiseStrengthName
 MIN_CLIP_SIZE = 10
 MAX_CLIP_SIZE = 720
 CLIP_SIZE_STEP = 10
+TEMPORAL_OVERLAP_SLIDER_MAX = 30
 
 
 class ProcessingSection:
@@ -40,7 +41,7 @@ class ProcessingSection:
         self._widgets["temporal_overlap_val"] = create_slider_value_label(overlap_row, Colors.BG_PANEL)
         self._widgets["temporal_overlap_val"].pack(side="right")
         self._widgets["temporal_overlap"] = ctk.CTkSlider(
-            overlap_row, from_=0, to=30, number_of_steps=30,
+            overlap_row, from_=0, to=TEMPORAL_OVERLAP_SLIDER_MAX, number_of_steps=TEMPORAL_OVERLAP_SLIDER_MAX,
             fg_color=Colors.BG_CARD, progress_color=Colors.PRIMARY, button_color=Colors.PRIMARY,
             width=SLIDER_WIDTH, command=self._on_temporal_overlap_slider,
         )
@@ -140,6 +141,15 @@ class ProcessingSection:
             )),
             enabled,
         )
+
+    def limit_to_clip_size(self, max_clip_size: int) -> None:
+        """Clips overlap on both ends, so the overlap stays below half a clip."""
+        limit = max(0, min(TEMPORAL_OVERLAP_SLIDER_MAX, (max_clip_size - 1) // 2))
+        slider = self._widgets["temporal_overlap"]
+        slider.configure(to=limit, number_of_steps=max(1, limit))
+        overlap = min(int(slider.get()), limit)
+        slider.set(overlap)
+        self._widgets["temporal_overlap_val"].configure(text=str(overlap))
 
     def _on_temporal_overlap_slider(self, value: float):
         self._widgets["temporal_overlap_val"].configure(text=str(int(value)))
