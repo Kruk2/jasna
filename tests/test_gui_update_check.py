@@ -6,7 +6,7 @@ import pytest
 
 from jasna import license_status, update_check, updater
 from jasna.gui.components import CloseWhileProcessingDialog, OptionsDialog
-from jasna.gui.locales import t
+from jasna.gui.locales import TRANSLATIONS, t
 from jasna.gui.update_dialog import UpdateDialog, update_offer
 from jasna.gui.tray import TraySupport
 from jasna.updater import UpdateError
@@ -262,7 +262,7 @@ def test_the_options_dialog_has_the_update_check_on_by_default(tk_root, user_con
 
 
 @pytest.mark.parametrize("license_info", [(False, None), (True, "online")])
-@pytest.mark.parametrize("lang", ["en", "zh", "ja", "ko", "th"])
+@pytest.mark.parametrize("lang", sorted(TRANSLATIONS))
 def test_the_whole_header_fits_the_default_window_with_a_new_release_shown(
     lang, license_info, gui_language, make_jasna_app, settle_activation, show_window, monkeypatch
 ):

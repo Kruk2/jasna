@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from jasna.gui.engine_preflight import run_engine_preflight
+from jasna.gui.locales import TRANSLATIONS
 from jasna.gui.models import AppSettings
 
 
@@ -169,7 +170,7 @@ def test_ltx_preflight_needs_basicvsrpp_only_for_the_small_mosaics_it_routes(rou
     assert {r.key for r in run_engine_preflight(settings).requirements} == engines
 
 
-@pytest.mark.parametrize("language", ["en", "zh", "ja", "ko", "th"])
+@pytest.mark.parametrize("language", sorted(TRANSLATIONS))
 def test_first_run_warning_names_every_missing_engine_in_the_ui_language(gui_language, language) -> None:
     from jasna.gui.engine_preflight import first_run_warning
     from jasna.gui.locales import t
