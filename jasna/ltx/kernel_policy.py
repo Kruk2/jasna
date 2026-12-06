@@ -56,12 +56,13 @@ AMD_INT8_MM_TILES = dict.fromkeys(TRITON_HIP_ARCHITECTURES, ((64, 128, 128, 1, 4
 # 1.04-1.34x for the fused rotate-quantize + ``torch._int_mm`` + epilogue chain.
 CUBLAS_INT8_MM = {(7, 5), (8, 0)}  # RTX 20 series, A100-class GA100
 # SM 8.6 and 8.9 join SM 8.0 in all three gates (cuBLAS int8 GEMM, kitchen feed-forward, int4) from the Triton version
-# in this table on: Triton 3.8 and later compile the tiles of ``INT8_MM_TILES`` to a GEMM that runs a transformer
-# block in 2.18x (SM 8.9) and 7.12x (SM 8.6) the time of the same block on cuBLAS (Triton 3.9.0, torch path, 8192 rows,
-# denominator: the cuBLAS chain of the same run). The native block takes the same GEMM (``cublas_int8_mm``) when it
-# builds its kernels, and launches the GEMM family of a shipped kernel set otherwise. Below it the tiles and the
-# native block stay.
-AMPERE_GATES_SINCE_TRITON = {(8, 6): (3, 8), (8, 9): (3, 8)}
+# in this table on. Triton 3.9.0 compiles the tiles of ``INT8_MM_TILES`` to a GEMM that runs a transformer block in
+# 2.18x (SM 8.9) and 7.12x (SM 8.6) the time of the same block on cuBLAS (torch path, 8192 rows, denominator: the cuBLAS
+# chain of the same run); on Triton 3.7.1 they run in 0.94x of the cuBLAS chain's time (SM 8.6, torch chain of that run). Triton
+# 3.8.x was not run, so it keeps the tiles. The native block takes the same GEMM (``cublas_int8_mm``) when it builds its
+# kernels, and launches the GEMM family of a shipped kernel set otherwise. Below the version the tiles and the native
+# block stay.
+AMPERE_GATES_SINCE_TRITON = {(8, 6): (3, 9), (8, 9): (3, 9)}
 # GPUs whose linears can run as ConvRot W4A4 on comfy-kitchen's int4 MMA, opt-in with ``JASNA_LTX_INT4=1``. A ConvRot
 # W4A4 linear measured 2.3-3.2x of bf16 cuBLAS at 8192 rows on an A100-class GA100. A whole block runs in 0.80x (SM 8.0),
 # 0.83x (SM 8.9) and 0.85x (SM 8.6) of the cuBLAS int8 chain's time (same process, Triton 3.9.0). Not the default:

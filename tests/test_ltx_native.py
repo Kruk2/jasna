@@ -425,7 +425,7 @@ def test_newer_triton_runs_sm86_and_sm89_int8_gemms_on_cublas(monkeypatch, cuda_
     manifest.write_text("[]")
     dims = aot.BlockDims(4096, 16384, 32)
     module = SimpleNamespace(Config=SimpleNamespace, Block=lambda config: config)
-    for version, cublas in (((3, 7), False), ((3, 8), True), ((3, 9), True), ((4, 0), True)):
+    for version, cublas in (((3, 7), False), ((3, 8), False), ((3, 9), True), ((4, 0), True)):
         triton_version(*version)
         config = native.NativeBlockForward(module, torch.device("cuda", 0), dims, manifest).block
         assert config.cublas_int8 is cublas
@@ -450,7 +450,7 @@ def test_shipped_kernels_decide_the_gemm_family_the_block_launches(
     triton_version(*installed)
     module = SimpleNamespace(Config=SimpleNamespace, Block=lambda config: config)
     config = native.NativeBlockForward(module, torch.device("cuda", 0), dims, manifest).block
-    assert config.cublas_int8 is (built_with >= (3, 8))
+    assert config.cublas_int8 is (built_with >= (3, 9))
     assert {entry["family"] for entry in config.kernels} == {
         "rotate_quantize", "gated_rotate_quantize", "epilogue" if config.cublas_int8 else "mm"}
 
@@ -490,6 +490,8 @@ def test_sm86_and_sm89_join_the_sm80_gates_with_a_newer_triton(triton_version):
         triton_version(3, 7)
         assert not any(gate(capability) for gate in gates)
         triton_version(3, 8)
+        assert not any(gate(capability) for gate in gates)
+        triton_version(3, 9)
         assert all(gate(capability) for gate in gates)
         triton_version()
         assert not any(gate(capability) for gate in gates)
