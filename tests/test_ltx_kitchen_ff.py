@@ -73,3 +73,13 @@ def test_the_feed_forward_runs_each_half_in_row_chunks_with_that_halfs_modulatio
     for index, (target, reference) in enumerate([(5.0, 3.0 + 1.0), (6.0, 4.0 + 2.0)]):
         rows = slice(index * half, (index + 1) * half)
         torch.testing.assert_close(out[rows], x[rows] + target * (x[rows] + reference))
+
+
+def test_the_feed_forward_refuses_rows_that_do_not_split_into_two_equal_halves():
+    kitchen = _RecordingKitchen()
+    shift = scale = gate = torch.zeros(2, 8)
+
+    with pytest.raises(ValueError, match="equal rows"):
+        kitchen_ff._feed_forward_chunks(kitchen, torch.zeros(7, 8), shift, scale, gate, None, None, None, None, None, None, 4)
+
+    assert kitchen.norms == []

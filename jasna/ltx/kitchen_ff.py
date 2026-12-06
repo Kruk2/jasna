@@ -6,8 +6,8 @@ projections run as ``comfy_kitchen.int8_linear(convrot=True)`` instead of jasna'
 rotated int8 codes and per-row scales are kitchen's own ConvRot layout, so no weight is converted and the codes,
 hence the output quality, stay those of the int8 path. The AdaLN modulation is kitchen's one-pass ``rms_adaln``,
 the GELU rides in the down projection's activation quantizer and the gated residual in its epilogue. Rows run in
-chunks of ``chunk_rows`` within each half, as the Triton chain does, so the wide hidden activation stays one chunk
-long.
+chunks of ``chunk_rows`` within each half, as the Triton chain does, so the wide hidden activation spans a chunk's
+rows rather than the window's.
 """
 
 from __future__ import annotations
@@ -43,6 +43,8 @@ def _feed_forward_chunks(
 ) -> torch.Tensor:
     """The feed-forward on ``kitchen`` (comfy-kitchen), ``chunk_rows`` rows of a half at a time."""
     rows, width = x.shape
+    if rows % 2:
+        raise ValueError(f"the feed-forward takes a target half and a reference half of equal rows, got {rows} rows")
     half = rows // 2
     out = torch.empty_like(x)
     for index in range(2):
