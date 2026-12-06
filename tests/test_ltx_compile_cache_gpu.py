@@ -12,10 +12,13 @@ import sys
 import pytest
 import torch
 
-pytestmark = pytest.mark.skipif(
-    not torch.cuda.is_available() or importlib.util.find_spec("triton") is None,
-    reason="needs an NVIDIA GPU and Triton",
-)
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.skipif(
+        not torch.cuda.is_available() or importlib.util.find_spec("triton") is None,
+        reason="needs an NVIDIA GPU and Triton",
+    ),
+]
 
 _RUN_BLOCK = """
 import sys

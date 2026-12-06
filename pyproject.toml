@@ -111,6 +111,7 @@ ignore = ["B905", "B008", "B023"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
+addopts = ["--strict-markers"]
 markers = [
   "slow: takes over ten seconds; deselect with -m 'not slow'",
 ]
