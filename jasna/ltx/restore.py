@@ -162,7 +162,7 @@ class LtxRender:
     """What every pass needs besides the spans: the detector, the model files, the frame
     size, where a stereo VR frame keeps its eyes (None for flat video), detection batch
     size, the 768 px decision, the frames between window starts, the decode budget per
-    canvas and its name (decode tiling follows the budget, so it keys the speed profile),
+    canvas, the speed profile key (``speed.model_profile_key``; decode tiling follows the budget, so the key names it),
     the GPU, the speed profile file (``speed.py``), the max detection gap a track bridges
     (``track_max_gap``), the fewest frames a kept track spans, the super resolution of
     windows compose enlarges (``super_res.py``), if any, the VR fisheye/gnomonic
@@ -178,7 +178,7 @@ class LtxRender:
     large_canvas: bool
     window_hop: int
     budget: DecodeBudget
-    budget_name: str
+    speed_key: str
     device: torch.device
     speed_profile: Path
     max_gap: int
@@ -188,7 +188,6 @@ class LtxRender:
     frame_numbers: FrameNumbers
     routing: BasicvsrppRouting | None
     scene_detection: bool
-    vaes: tuple[str, str]
 
 
 @dataclass(frozen=True)
@@ -455,12 +454,6 @@ def _first_frames(frames: FrameSource, count: int) -> FrameSource:
     return first
 
 
-def _profile_key(render: LtxRender) -> str:
-    return speed.profile_key(
-        torch.cuda.get_device_name(render.device), render.files.transformer_name, render.vaes, render.budget_name
-    )
-
-
 def restore_spans(
     spans: Sequence[LtxSpan], render: LtxRender, *, work_dir: Path, resume_dir: Path, progress: Progress,
     cancel: threading.Event, runtime: ModelRuntime,
@@ -471,7 +464,7 @@ def restore_spans(
     Without a speed profile for this GPU and model, a speed test runs first in a temporary
     directory under ``work_dir``: the first frames of the first span with two made-up mosaics,
     restored and thrown away, so the run's time left is known once its scan has planned it."""
-    if not speed.load_rates(render.speed_profile, _profile_key(render)):
+    if not speed.load_rates(render.speed_profile, render.speed_key):
         logger.info("LTX speed test: no speed profile for this GPU and model yet")
         speed_test = LtxSpan(
             _first_frames(spans[0].frames, SPEED_TEST_FRAMES),
@@ -495,7 +488,7 @@ def _restore_spans(
     spans: Sequence[LtxSpan], render: LtxRender, directory: Path, *, progress: Progress, cancel: threading.Event,
     runtime: ModelRuntime,
 ) -> None:
-    profile_key = _profile_key(render)
+    profile_key = render.speed_key
     progress.expect(speed.load_rates(render.speed_profile, profile_key))
     torch.cuda.reset_peak_memory_stats(render.device)
     blocks = None
@@ -565,7 +558,7 @@ def restore_video(
     frame_numbers: FrameNumbers,
     routing: BasicvsrppRouting | None,
     scene_detection: bool,
-    vaes: tuple[str, str],
+    speed_key: str,
     runtime: ModelRuntime,
 ) -> None:
     """Restore every mosaic of the video ``frames`` yields as one segment. ``large_canvas``
@@ -583,7 +576,7 @@ def restore_video(
             large_canvas=large_canvas,
             window_hop=window_hop,
             budget=free_vram_budget(device),
-            budget_name=speed.FREE_VRAM_BUDGET,
+            speed_key=speed_key,
             device=device,
             speed_profile=speed_profile,
             max_gap=max_gap,
@@ -593,7 +586,6 @@ def restore_video(
             frame_numbers=frame_numbers,
             routing=routing,
             scene_detection=scene_detection,
-            vaes=vaes,
         ),
         work_dir=work_dir,
         progress=progress,

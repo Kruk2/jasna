@@ -33,18 +33,13 @@ def range_key(segment: SegmentRange) -> RangeKey:
 
 def ltx_render_seconds(settings: AppSettings, metadata: VideoMetadata, segment: SegmentRange) -> float:
     """Estimated LTX render time of ``segment`` on this GPU."""
-    import torch
-
     from jasna.gui.video_session import GUI_DEVICE
-    from jasna.ltx.model_files import bundle_names, resolved_vaes
+    from jasna.ltx.speed import SEGMENT_BUDGET, model_profile_key, profile_path, segment_estimate_seconds
     from jasna.ltx.windows import window_hop
-    from jasna.ltx.speed import profile_path, segment_estimate_seconds
 
     return segment_estimate_seconds(
         profile_path(),
-        torch.cuda.get_device_name(GUI_DEVICE),
-        bundle_names(settings.ltx_model, fast=settings.ltx_fast, previous=settings.ltx_previous_models)[0],
-        resolved_vaes(settings.ltx_model, settings.ltx_vae_encoder, settings.ltx_vae_decoder),
+        model_profile_key(GUI_DEVICE, settings, SEGMENT_BUDGET),
         frames=max(1, round(segment.duration * metadata.mean_fps)),
         fps=float(metadata.mean_fps),
         megapixels=metadata.video_width * metadata.video_height / 1e6,

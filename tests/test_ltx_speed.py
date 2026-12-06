@@ -1,10 +1,12 @@
 import json
 
 import pytest
+import torch
 
 from jasna import __version__
 from jasna.ltx import speed
 from jasna.ltx.model_files import LtxModelFiles
+from factories import gui_session_config
 
 
 VAES = ("full", "full")
@@ -194,6 +196,23 @@ def test_run_summary_without_mosaics_has_only_scan_and_compose():
     ]
 
 
+def test_a_job_and_the_gui_get_the_same_profile_key_for_the_same_model_choice(monkeypatch):
+    from jasna.gui.models import AppSettings
+    from jasna.ltx.model_files import transformer_name
+
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda device: "RTX 5090")
+    settings = AppSettings(ltx_model="distilled4", ltx_fast=False, ltx_vae_encoder="half", ltx_vae_decoder="auto")
+    config = gui_session_config(settings)
+
+    key = speed.model_profile_key("cuda:0", settings, speed.SEGMENT_BUDGET)
+
+    assert key == speed.model_profile_key(torch.device("cuda:0"), config, speed.SEGMENT_BUDGET)
+    assert key == speed.profile_key(
+        "RTX 5090", transformer_name("distilled4", fast=False, previous=False), ("half", "full"), "segment"
+    )
+    assert key != speed.model_profile_key("cuda:0", settings, speed.FREE_VRAM_BUDGET)
+
+
 def test_segment_estimate_uses_the_learned_rates_of_this_gpu_and_model(tmp_path):
     path = tmp_path / "profile.json"
     rates = {f"{stage}/fixed": 10.0 for stage in speed.TIMED_PASSES}
@@ -202,7 +221,7 @@ def test_segment_estimate_uses_the_learned_rates_of_this_gpu_and_model(tmp_path)
     speed.save_rates(path, speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"), rates)
 
     seconds = speed.segment_estimate_seconds(
-        path, "RTX 5090", "m.safetensors", VAES, frames=300, fps=30.0, megapixels=2.0, window_hop=88
+        path, speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"), frames=300, fps=30.0, megapixels=2.0, window_hop=88
     )
 
     windows = 4
@@ -221,7 +240,7 @@ def test_a_segment_that_fits_one_window_is_estimated_at_its_short_windows_share(
     speed.save_rates(path, speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"), rates)
 
     seconds = speed.segment_estimate_seconds(
-        path, "RTX 5090", "m.safetensors", VAES, frames=30, fps=30.0, megapixels=2.0, window_hop=88
+        path, speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"), frames=30, fps=30.0, megapixels=2.0, window_hop=88
     )
 
     latents_of_a_33_frame_window = 5
@@ -230,7 +249,7 @@ def test_a_segment_that_fits_one_window_is_estimated_at_its_short_windows_share(
 
 def test_segment_estimate_without_a_profile_assumes_five_times_the_range(tmp_path):
     seconds = speed.segment_estimate_seconds(
-        tmp_path / "missing.json", "RTX 5090", "m.safetensors", VAES, frames=600, fps=30.0, megapixels=2.0, window_hop=88
+        tmp_path / "missing.json", speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"), frames=600, fps=30.0, megapixels=2.0, window_hop=88
     )
     assert seconds == pytest.approx(30.0 + 5 * 20.0)
 

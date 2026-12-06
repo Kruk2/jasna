@@ -157,11 +157,11 @@ def _render(tmp_path):
         large_canvas=False,
         window_hop=WINDOW_HOP,
         budget=vram_budget.segment_decode_budget(12 << 30, encoder_bytes=0),
-        budget_name="segment",
+        speed_key=speed.profile_key("Test GPU", "t", VAES, "segment"),
         device=torch.device("cpu"),
         speed_profile=tmp_path / "speed.json",
         max_gap=MAX_GAP, min_duration=0, super_res=None, vr_projector=None, frame_numbers=TEN_PTS_PER_FRAME, routing=None,
-        scene_detection=True, vaes=VAES,
+        scene_detection=True,
     )
 
 
@@ -181,7 +181,8 @@ def _restore_video(
         large_canvas=False, window_hop=WINDOW_HOP, seed=seed, device=torch.device("cpu"),
         work_dir=tmp_path, resume_dir=_new_dir(tmp_path), speed_profile=tmp_path / "speed.json", progress=progress,
         cancel=threading.Event(), max_gap=MAX_GAP, min_duration=0, super_res=None, vr_projector=None, routing=routing,
-        frame_numbers=TEN_PTS_PER_FRAME, scene_detection=True, vaes=VAES, runtime=_runtime(),
+        frame_numbers=TEN_PTS_PER_FRAME, scene_detection=True,
+        speed_key=speed.profile_key("Test GPU", "t", VAES, "free VRAM"), runtime=_runtime(),
     )
 
 

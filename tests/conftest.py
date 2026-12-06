@@ -231,7 +231,7 @@ def jasna_app(make_jasna_app):
 @pytest.fixture
 def gui_language(user_config_dir):
     """Switch the GUI language for one test; the choice is saved under ``tmp_path``."""
-    from jasna.gui.locales import get_locale
+    from jasna.locales import get_locale
 
     locale = get_locale()
     original = locale.current_language
@@ -447,7 +447,8 @@ def exact_crops(monkeypatch):
 
 @pytest.fixture
 def cpu_gpu_memory(monkeypatch):
-    """A pipeline on the CPU, which has no GPU memory for the job to sample."""
+    """A pipeline on the CPU, which has no GPU memory for the job to sample and no GPU name."""
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda _device: "Test GPU")
     monkeypatch.setattr("jasna.pipeline.device_used_bytes", lambda _device: 0)
     monkeypatch.setattr("jasna.pipeline.device_free_bytes", lambda _device: 0)
     monkeypatch.setattr("jasna.ltx_job.device_free_bytes", lambda _device: 0)

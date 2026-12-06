@@ -45,6 +45,21 @@ def profile_key(gpu: str, transformer: str, vaes: tuple[str, str], decode_budget
     return f"{__version__} | {gpu} | {transformer} | vae {'/'.join(vaes)} | decode {decode_budget}"
 
 
+def model_profile_key(device, choice, decode_budget: str) -> str:
+    """The profile key of the LTX model ``choice`` names, on ``device``. ``choice`` is a job's
+    ``SessionConfig`` or the GUI's settings: both name the model, its precision and its VAEs alike."""
+    import torch
+
+    from jasna.ltx.model_files import resolved_vaes, transformer_name
+
+    return profile_key(
+        torch.cuda.get_device_name(device),
+        transformer_name(choice.ltx_model, fast=choice.ltx_fast, previous=choice.ltx_previous_models),
+        resolved_vaes(choice.ltx_model, choice.ltx_vae_encoder, choice.ltx_vae_decoder),
+        decode_budget,
+    )
+
+
 def load_rates(path: Path, key: str) -> dict[str, float]:
     if not path.is_file():
         return {}
@@ -175,11 +190,10 @@ UNPROFILED_SECONDS_PER_VIDEO_SECOND = 5.0
 
 
 def segment_estimate_seconds(
-    path: Path, gpu: str, transformer: str, vaes: tuple[str, str], *, frames: int, fps: float, megapixels: float,
-    window_hop: int,
+    path: Path, key: str, *, frames: int, fps: float, megapixels: float, window_hop: int
 ) -> float:
     """About how long a segment render of ``frames`` takes, for one mosaic at the 512 canvas:
-    from this GPU's learned rates when the profile has them, else 30 s plus 5x the range
+    from the learned rates of the profile ``key`` (``model_profile_key`` with ``SEGMENT_BUDGET``) when it has them, else 30 s plus 5x the range
     (an RTX 5090 run)."""
     from jasna.ltx.camera import PLAN_CANVAS, WINDOW_FRAMES
     from jasna.ltx.windows import track_window_frames, window_starts
@@ -188,7 +202,7 @@ def segment_estimate_seconds(
     window_frames = sum(min(WINDOW_FRAMES, frames - start) for start in starts)
     crop_megapixels = window_frames * min(PLAN_CANVAS * PLAN_CANVAS / 1e6, megapixels)
     work = Work(frames, megapixels, {512: len(starts) * window_work(track_window_frames(frames))}, crop_megapixels)
-    estimates = pass_estimates(load_rates(path, profile_key(gpu, transformer, vaes, SEGMENT_BUDGET)), work)
+    estimates = pass_estimates(load_rates(path, key), work)
     if estimates is None:
         return UNPROFILED_FIXED_SECONDS + UNPROFILED_SECONDS_PER_VIDEO_SECOND * frames / fps
     return sum(fixed + per_unit for fixed, per_unit in estimates.values())
