@@ -23,7 +23,14 @@ from jasna.gui.settings_sections.widgets import (
     set_widgets_enabled,
 )
 from jasna.gui.theme import Colors, Fonts, Sizing
-from jasna.session_config import LTX_SECONDARY_RESTORATIONS, TVAI_DEFAULT_FFMPEG_PATH, RtxLevelName, RtxQualityName
+from jasna.session_config import (
+    LTX_SECONDARY_RESTORATIONS,
+    TVAI_DEFAULT_FFMPEG_PATH,
+    RtxLevelName,
+    RtxQualityName,
+    RtxScale,
+    TvaiScale,
+)
 from jasna.session_factory import secondary_restorations_for
 
 _TVAI_MODELS = ("iris-2", "iris-3", "prob-4", "nyx-1")
@@ -102,7 +109,7 @@ class SecondarySection:
         tvai_model_row = self._card_menu_row(
             tvai_inner, "tvai_model", "model", {model: model for model in _TVAI_MODELS}, width=100
         )
-        tvai_scale_row = self._card_menu_row(tvai_inner, "tvai_scale", "scale", _scales(1, 2, 4), width=80)
+        tvai_scale_row = self._card_menu_row(tvai_inner, "tvai_scale", "scale", _scales(*get_args(TvaiScale)), width=80)
 
         tvai_denoise_row = ctk.CTkFrame(tvai_inner, fg_color="transparent")
         add_setting_label(tvai_denoise_row, "tvai_denoise")
@@ -142,7 +149,7 @@ class SecondarySection:
         rtx_inner = ctk.CTkFrame(self._rtx_frame, fg_color="transparent")
         rtx_inner.pack(fill="x", padx=12, pady=12)
         rtx_rows = (
-            self._card_menu_row(rtx_inner, "rtx_scale", "rtx_scale", _scales(2, 4), width=80),
+            self._card_menu_row(rtx_inner, "rtx_scale", "rtx_scale", _scales(*get_args(RtxScale)), width=80),
             self._card_menu_row(rtx_inner, "rtx_quality", "rtx_quality", _rtx_levels(get_args(RtxQualityName)), width=100),
             self._card_menu_row(rtx_inner, "rtx_denoise", "rtx_denoise", _rtx_levels(get_args(RtxLevelName)), width=100),
             self._card_menu_row(rtx_inner, "rtx_deblur", "rtx_deblur", _rtx_levels(get_args(RtxLevelName)), width=100),

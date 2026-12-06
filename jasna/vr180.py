@@ -4,16 +4,18 @@ import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import get_args
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 
 from jasna.mosaic.detections import Detections
+from jasna.session_config import VrModeName
 
 log = logging.getLogger(__name__)
 
-VR_MODES = ("auto", "off", "sbs", "sbs-fisheye", "tb")
+VR_MODES = get_args(VrModeName)
 FISHEYE_NAME_TOKENS = frozenset({"FSVSS", "SAVR", "URVRSP", "CRVR", "PXVR"})
 DIRECT_VR_NAME_TOKENS = frozenset({"S1VR", "MDVR", "VRKM", "IPVR"})
 PROJECTION_KINDS = ("raw", "fisheye", "gnomonic")

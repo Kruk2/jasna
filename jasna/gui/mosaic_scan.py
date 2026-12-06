@@ -20,6 +20,7 @@ from pathlib import Path
 
 from jasna.gui.queues import CommandWorker
 from jasna.gui.models import AppSettings
+from jasna.gui.video_session import GUI_DEVICE, release_session_memory
 from jasna.media.probe import VideoMetadata
 from jasna.mosaic_scan import (
     SCAN_MASK_HW,
@@ -373,9 +374,7 @@ class MosaicScanWorker(CommandWorker):
                 self._on_stopped()
         finally:
             detector.close()
-            from jasna.gui.video_session import release_session_memory
-
-            release_session_memory("cuda:0")
+            release_session_memory(GUI_DEVICE)
 
     def _build_detector(self):
         import torch
@@ -384,7 +383,7 @@ class MosaicScanWorker(CommandWorker):
         from jasna.session_factory import build_compiled_detection_model
 
         settings = self.settings
-        device = torch.device("cuda:0")
+        device = torch.device(GUI_DEVICE)
         detection_model_name, detection_model_path, _ = resolve_detection_model(
             str(settings.detection_model), "", None
         )
@@ -414,7 +413,7 @@ class MosaicScanWorker(CommandWorker):
         from jasna.mosaic.detection_registry import default_detection_batch_size
 
         metadata = self.metadata
-        device = torch.device("cuda:0")
+        device = torch.device(GUI_DEVICE)
         duration = float(metadata.duration)
         frame_stride = scan_sample_stride(metadata.video_fps, seconds=self.stride_seconds)
         sample_stride_seconds = frame_stride / float(metadata.video_fps)
@@ -579,7 +578,7 @@ class MosaicScanWorker(CommandWorker):
         from jasna.mosaic.detection_registry import default_detection_batch_size
 
         metadata = self.metadata
-        device = torch.device("cuda:0")
+        device = torch.device(GUI_DEVICE)
         batch_size = default_detection_batch_size(device)
         reader = VideoReader(
             str(self.path),

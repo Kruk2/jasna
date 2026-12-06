@@ -220,7 +220,7 @@ def build_image_session(
     detection_model_name, detection_model_path, _ = resolve_detection_model(
         str(settings.detection_model), "", None
     )
-    device = torch.device("cuda:0")
+    device = torch.device(GUI_DEVICE)
     return build_session(
         detection_model_name,
         detection_model_path,
@@ -232,7 +232,7 @@ def build_image_session(
     )
 
 
-def release_session_memory(device: "torch.device") -> None:
+def release_session_memory(device: "torch.device | str") -> None:
     import gc
     import torch
     from jasna.accelerator import empty_cache, ipc_collect, synchronize

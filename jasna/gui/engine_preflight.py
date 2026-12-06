@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from jasna.gui.models import AppSettings, JobItem
+from jasna.gui.video_session import GUI_DEVICE
 
 if TYPE_CHECKING:
     import torch
@@ -86,7 +87,7 @@ def run_engine_preflight(settings: AppSettings, jobs: Sequence[JobItem]) -> Engi
     from jasna.session_factory import engine_requests
     from jasna.upscale.network import UPSCALE_NETWORKS
 
-    device = torch.device("cuda:0")
+    device = torch.device(GUI_DEVICE)
     if not is_nvidia_device(device) or not torch.cuda.is_available():
         # Only NVIDIA GPUs run TensorRT engines; AMD runs every model through PyTorch.
         return EnginePreflightResult(requirements=())

@@ -23,7 +23,13 @@ from jasna.accelerator import device_free_bytes, release_blas_workspaces
 from jasna.gui.models import AppSettings
 from jasna.gui.preview_frames import preview_image
 from jasna.gui.queues import CommandWorker, drain
-from jasna.gui.video_session import SessionCache, build_preview_pipeline, build_video_session, video_session_key
+from jasna.gui.video_session import (
+    GUI_DEVICE,
+    SessionCache,
+    build_preview_pipeline,
+    build_video_session,
+    video_session_key,
+)
 from jasna.job_resume import plan_settings
 from jasna.media.probe import VideoMetadata
 from jasna.media.splice import KeyframeIndex, segment_render_span
@@ -291,7 +297,7 @@ class LtxSeedPreviewWorker(CommandWorker):
                                 directory,
                                 effect,
                                 self.metadata,
-                                lut_applier(command.settings.lut_path, torch.device("cuda:0")),
+                                lut_applier(command.settings.lut_path, torch.device(GUI_DEVICE)),
                                 stereo,
                             ),
                             report=lambda fraction, eta, stage: self.events.put(

@@ -40,9 +40,10 @@ from jasna.session_config import (
     LTX_DEFAULT_SEED,
     LTX_OVERLAP_CHOICES,
     LtxVaeName,
+    RestorationModelName,
 )
 
-_MODELS = ("basicvsrpp", "ltx", "none")
+_MODELS = get_args(RestorationModelName)
 # The simple view leaves out the barely faster and the much slower LTX variants.
 SIMPLE_LTX_MODELS = ("distilled2", "distilled4", "distilled")
 

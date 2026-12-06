@@ -12,8 +12,7 @@ from jasna.gui.settings_sections.widgets import (
     set_entry_text,
 )
 from jasna.gui.theme import Colors, Fonts, Sizing
-
-_ACTIONS = ("none", "shutdown", "command")
+from jasna.post_export_action import POST_EXPORT_ACTIONS
 
 
 class PostExportSection:
@@ -29,7 +28,7 @@ class PostExportSection:
         add_setting_label(row1, "post_export_action")
 
         self._widgets["post_export_action"] = option_menu(
-            row1, {action: t(f"post_export_{action}") for action in _ACTIONS}, self._on_action_changed, width=160
+            row1, {action: t(f"post_export_{action}") for action in POST_EXPORT_ACTIONS}, self._on_action_changed, width=160
         )
         self._widgets["post_export_action"].pack(side="right")
         self._widgets["post_export_action"].set_value("none")
@@ -74,7 +73,7 @@ class PostExportSection:
     def _refresh(self) -> None:
         action = self._widgets["post_export_action"].get_value()
         self._widgets["post_export_action"].offer(
-            [value for value in _ACTIONS if value != "command" or self._level == "expert" or action == "command"]
+            [value for value in POST_EXPORT_ACTIONS if value != "command" or self._level == "expert" or action == "command"]
         )
         hidden = () if action == "command" else (self._command_frame,)
         layout_rows(self._rows, self._level, standard=True, ltx=True, hidden=hidden)

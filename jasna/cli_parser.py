@@ -5,6 +5,7 @@ from typing import get_args
 
 from jasna import __version__
 from jasna.cli_help import CLI_HELP
+from jasna.post_export_action import POST_EXPORT_ACTIONS
 from jasna.session_config import (
     DEFAULT_DEINTERLACE,
     DEFAULT_RETARGET_HIGH_FPS,
@@ -41,15 +42,21 @@ from jasna.session_config import (
     UPSCALE_RTX_DEFAULT_DENOISE,
     UPSCALE_RTX_DEFAULT_QUALITY,
     CodecName,
+    DenoiseStrengthName,
     Dlss5PresetName,
     Dlss5StyleName,
+    FrameGenerationName,
     LtxModelName,
     LtxVaeName,
     RestorationModelName,
     RtxLevelName,
     RtxQualityName,
+    RtxScale,
+    SecondaryRestorationName,
+    TvaiScale,
     UpscaleModelName,
     VideoEncoderName,
+    VrModeName,
 )
 
 
@@ -204,7 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--denoise",
         type=str,
         default="none",
-        choices=["none", "low", "medium", "high"],
+        choices=get_args(DenoiseStrengthName),
         help=CLI_HELP["denoise"],
     )
 
@@ -213,7 +220,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--secondary-restoration",
         type=str,
         default="none",
-        choices=["none", "unet-4x", "tvai", "rtx-super-res"],
+        choices=get_args(SecondaryRestorationName),
         help=CLI_HELP["secondary_restoration"],
     )
 
@@ -277,28 +284,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--rtx-scale",
         type=int,
         default=RTX_DEFAULT_SCALE,
-        choices=[2, 4],
+        choices=get_args(RtxScale),
         help=CLI_HELP["rtx_scale"],
     )
     rtx.add_argument(
         "--rtx-quality",
         type=str,
         default=RTX_DEFAULT_QUALITY,
-        choices=["low", "medium", "high", "ultra"],
+        choices=get_args(RtxQualityName),
         help=CLI_HELP["rtx_quality"],
     )
     rtx.add_argument(
         "--rtx-denoise",
         type=str,
         default=RTX_DEFAULT_DENOISE,
-        choices=["none", "low", "medium", "high", "ultra"],
+        choices=get_args(RtxLevelName),
         help=CLI_HELP["rtx_denoise"],
     )
     rtx.add_argument(
         "--rtx-deblur",
         type=str,
         default=RTX_DEFAULT_DEBLUR,
-        choices=["none", "low", "medium", "high", "ultra"],
+        choices=get_args(RtxLevelName),
         help=CLI_HELP["rtx_deblur"],
     )
 
@@ -381,7 +388,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--tvai-scale",
         type=int,
         default=TVAI_DEFAULT_SCALE,
-        choices=[1, 2, 4],
+        choices=get_args(TvaiScale),
         help=CLI_HELP["tvai_scale"],
     )
     tvai.add_argument(
@@ -450,7 +457,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--vr-mode",
         type=str,
         default="auto",
-        choices=["auto", "off", "sbs", "sbs-fisheye", "tb"],
+        choices=get_args(VrModeName),
         help=CLI_HELP["vr_mode"],
     )
 
@@ -542,7 +549,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--frame-generation",
         type=str,
         default="none",
-        choices=["none", "2x"],
+        choices=get_args(FrameGenerationName),
         help=CLI_HELP["frame_generation"],
     )
     encoding.add_argument(
@@ -566,7 +573,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--post-export-action",
         type=str,
         default="none",
-        choices=["none", "shutdown", "command"],
+        choices=POST_EXPORT_ACTIONS,
         help=CLI_HELP["post_export_action"],
     )
     post_export.add_argument(

@@ -439,7 +439,8 @@ def _ask_to_replace_progress(error) -> bool:
 def _reject_options_of_other_restoration_backend(
     parser: argparse.ArgumentParser, args: argparse.Namespace, restoration_backend: str, *, routing: bool
 ) -> None:
-    ltx_only = (LTX_ONLY_ARG_DESTS, "ltx-basic, ltx, ltx-4step, ltx-8step or ltx-undistilled")
+    ltx_names = [name for name, (backend, _model) in CLI_RESTORATION_MODELS.items() if backend == "ltx"]
+    ltx_only = (LTX_ONLY_ARG_DESTS, f"{', '.join(ltx_names[:-1])} or {ltx_names[-1]}")
     basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp or --ltx-auto-split")
     restoration_only = (RESTORATION_ONLY_ARG_DESTS, "basicvsrpp or an LTX model")
     foreign = {

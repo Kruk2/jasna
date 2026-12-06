@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable
 from jasna import os_utils, system_requirements
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.locales import t
+from jasna.gui.video_session import GUI_DEVICE
 from jasna.gui.workers import run_in_background
 
 logger = logging.getLogger(__name__)
@@ -94,8 +95,8 @@ def warm_up_cuda() -> tuple[AcceleratorVendor, bool, bool, bool]:
 
     torch.zeros(1, device="cuda")
     vendor = vendor_for_device()
-    runs_ltx = ltx_unavailable_reason("cuda:0", fast=False) is None
-    return vendor, supports_nvfp4("cuda:0"), supports_frame_generation("cuda:0"), runs_ltx
+    runs_ltx = ltx_unavailable_reason(GUI_DEVICE, fast=False) is None
+    return vendor, supports_nvfp4(GUI_DEVICE), supports_frame_generation(GUI_DEVICE), runs_ltx
 
 
 def start_cuda_warmup(on_support: Callable[[AcceleratorVendor, bool, bool, bool], None]) -> threading.Thread:

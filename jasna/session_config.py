@@ -46,6 +46,9 @@ SecondaryRestorationName = Literal["none", "unet-4x", "tvai", "rtx-super-res"]
 LTX_SECONDARY_RESTORATIONS: tuple[SecondaryRestorationName, ...] = ("none", "rtx-super-res")
 """What LTX restoration supports; the small mosaics it routes to BasicVSR++ get none."""
 
+TvaiScale = Literal[1, 2, 4]
+RtxScale = Literal[2, 4]
+
 DenoiseStrengthName = Literal["none", "low", "medium", "high"]
 VrModeName = Literal["auto", "off", "sbs", "sbs-fisheye", "tb"]
 VrProjectionName = Literal["auto", "raw", "fisheye", "gnomonic"]
@@ -66,6 +69,10 @@ rate, "double" makes a frame of each field, at twice the rate); progressive sour
 touched."""
 DEFAULT_DEINTERLACE: DeinterlaceName = "off"
 FrameGenerationName = Literal["none", "2x"]
+FileConflictName = Literal["auto_rename", "overwrite", "skip"]
+"""What a GUI job does when its output file exists."""
+SavedProgressConflictName = Literal["ask", "start_over", "skip"]
+"""What a GUI job does with saved progress that no longer matches its settings."""
 RetargetHighFpsName = Literal["auto", "on", "off"]
 """Whether 60/59.94 fps sources are restored at 30/29.97 fps; "auto" does it for LTX only, which
 takes about twice as long per frame as BasicVSR++."""
@@ -152,10 +159,10 @@ class SessionConfig:
     secondary_restoration: SecondaryRestorationName
     tvai_ffmpeg_path: str
     tvai_model: str
-    tvai_scale: int
+    tvai_scale: TvaiScale
     tvai_args: str
     tvai_workers: int
-    rtx_scale: int
+    rtx_scale: RtxScale
     rtx_quality: RtxQualityName
     rtx_denoise: RtxLevelName
     rtx_deblur: RtxLevelName

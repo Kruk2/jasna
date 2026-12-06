@@ -229,7 +229,7 @@ class Processor:
         self._end_job(job, ending)
 
         try:
-            release_session_memory("cuda:0")
+            release_session_memory(GUI_DEVICE)
         except Exception:
             logger.warning("Torch cleanup failed after job", exc_info=True)
 
