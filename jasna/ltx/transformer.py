@@ -30,7 +30,7 @@ import torch
 import torch.nn.functional as F
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
-from jasna.accelerator import KernelBackend, amd_gpu_architecture, has_triton, is_amd_device, kernel_backend
+from jasna.accelerator import KernelBackend, amd_gpu_architecture, has_fast_fp16, has_triton, is_amd_device, kernel_backend
 from jasna.tensor_utils import half_dtype
 
 Weights = Mapping[str, torch.Tensor]
@@ -472,8 +472,8 @@ def enable_int8_attention(device: torch.device) -> None:
 
 
 def self_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
-    """Video self-attention ``[1, heads, tokens, d]``: INT8 attention once enabled."""
-    if _int8_attention is not None and q.is_cuda:
+    """Video self-attention ``[1, heads, tokens, d]``: INT8 attention once enabled, SDPA for fp32 q/k/v."""
+    if _int8_attention is not None and q.is_cuda and q.dtype != torch.float32:
         return _int8_attention(q, k, v)
     with sdpa_kernel(SDPA_PRIORITY, set_priority=True):
         return F.scaled_dot_product_attention(q, k, v)
@@ -481,8 +481,8 @@ def self_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.T
 
 def cross_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
     """Prompt cross-attention ``[1, heads, tokens, d]`` against ``[1, heads, prompt, d]``: INT8 attention
-    once enabled where ``kernel_policy.int8_cross_attention``, else SDPA."""
-    if _int8_attention is not None and _int8_cross_attention and q.is_cuda:
+    once enabled where ``kernel_policy.int8_cross_attention`` (not for fp32 q/k/v), else SDPA."""
+    if _int8_attention is not None and _int8_cross_attention and q.is_cuda and q.dtype != torch.float32:
         return _int8_attention(q, k, v)
     with sdpa_kernel(SDPA_PRIORITY, set_priority=True):
         return F.scaled_dot_product_attention(q, k, v)
@@ -640,24 +640,26 @@ def _residual_linear(
 
 
 def _self_attention(
-    w: Weights, x: torch.Tensor | QuantizedRows, rope: Rope, heads: int, *, skip: bool
+    w: Weights, x: torch.Tensor | QuantizedRows, rope: Rope, heads: int, *, skip: bool, fp32: bool
 ) -> torch.Tensor | QuantizedRows:
-    """Gated video self-attention output before its ``to_out.0`` projection; NVFP4 Q/K/V
-    projections share one quantization of ``x``."""
+    """Gated video self-attention output before its ``to_out.0`` projection, the attention itself in
+    fp32 when ``fp32``; NVFP4 Q/K/V projections share one quantization of ``x``."""
     qkv_in = _shared_fp4_input(w, "attn1.to_v", x)
     v = linear(w, "attn1.to_v", qkv_in)
     if skip:
         return _gated(w, "attn1", x, v, heads)
     q = rms_norm(linear(w, "attn1.to_q", qkv_in), w["attn1.q_norm.weight"])
     k = rms_norm(linear(w, "attn1.to_k", qkv_in), w["attn1.k_norm.weight"])
-    out = self_attention(_apply_rope(q, rope, heads), _apply_rope(k, rope, heads), _heads(v, heads))
+    q, k, v = _apply_rope(q, rope, heads), _apply_rope(k, rope, heads), _heads(v, heads)
+    out = self_attention(q.float(), k.float(), v.float()).to(q.dtype) if fp32 else self_attention(q, k, v)
     return _gated_heads(w, "attn1", x, out, heads)
 
 
 def prompt_key_value(
     w: Weights, cond: StepConditioning, context: torch.Tensor, *, heads: int = HEADS
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """One block's cross-attention key and value heads ``[1, heads, prompt, d]`` at one step.
+    """One block's cross-attention key and value heads ``[1, heads, prompt, d]`` at one step, in fp32 on
+    GPUs without fast fp16 (``block_forward`` then runs both attentions in fp32), else ``half_dtype``.
     They depend on neither the video tokens nor STG, so every window of a step shares them."""
     kv = w["prompt_scale_shift_table"][None, None] + cond.prompt_rows
     prompt = context * (1 + kv[:, :, 1]) + kv[:, :, 0]
@@ -666,6 +668,9 @@ def prompt_key_value(
     prompt = _shared_fp4_input(w, "attn2.to_v", prompt)
     key = rms_norm(linear(w, "attn2.to_k", prompt), w["attn2.k_norm.weight"])
     dtype = half_dtype(context.device)
+    # has_fast_fp16 only for fp16 GPUs (below SM 8.0), which never compile this: dynamo cannot trace it
+    if dtype == torch.float16 and not has_fast_fp16(context.device):
+        dtype = torch.float32
     return _heads(key, heads).to(dtype), _heads(linear(w, "attn2.to_v", prompt), heads).to(dtype)
 
 
@@ -691,11 +696,11 @@ def block_forward(
     skip_self_attention: bool = False,
 ) -> torch.Tensor:
     """One transformer block on ``x`` ``[1, 2n, D]`` (target half, then reference half), given
-    the block's ``prompt_key_value`` for this step."""
+    the block's ``prompt_key_value`` for this step; fp32 prompt keys/values run both attentions in fp32."""
     ada = w["scale_shift_table"][None, None] + cond.block_rows  # [1, 2, 9, D]
     fused = _quant_kernels is not None and x.is_cuda and "ff.net.2.qdata" in w
     attn_in = _modulated(x, ada[:, :, 0], ada[:, :, 1], fused)
-    attn_out = _self_attention(w, attn_in, rope, heads, skip=skip_self_attention)
+    attn_out = _self_attention(w, attn_in, rope, heads, skip=skip_self_attention, fp32=prompt[0].dtype == torch.float32)
     x = _residual_linear(w, "attn1.to_out.0", attn_out, x, ada[:, :, 2])
     query = _modulated(x, ada[:, :, 6], ada[:, :, 7], fused)
     attn_out = _cross_attention(w, query, prompt, heads)

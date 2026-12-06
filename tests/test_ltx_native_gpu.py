@@ -16,7 +16,6 @@ from jasna.ltx import native
 from jasna.ltx import transformer as T
 from jasna.ltx.kernel_policy import supports
 from jasna.ltx.model_files import PlaceholderHandle, PlaceholderTensors
-from jasna.tensor_utils import half_dtype
 
 pytestmark = pytest.mark.skipif(
     not torch.cuda.is_available() or not supports(torch.device("cuda")),
@@ -28,6 +27,8 @@ needs_nvfp4 = pytest.mark.skipif(
     reason="NVFP4 blocks need consumer Blackwell",
 )
 QUANTIZATIONS = ["int8", pytest.param("nvfp4", marks=needs_nvfp4)]
+# fp32 attention (NVIDIA GPUs without fast fp16); AMD prompt keys/values are always bf16
+FP32_ATTENTION = pytest.param(True, marks=pytest.mark.skipif(AMD, reason="AMD attention runs in INT8"))
 DEVICE = torch.device("cuda")
 # canvas 512 and 768: 16 latent frames of 16x16 / 24x24 tokens, target and reference halves
 CANVAS_SIDES = {8192: 16, 18432: 24}
@@ -79,15 +80,19 @@ def test_native_prompt_key_value_matches_the_python_heads_and_dtype(block):
         linears, weights["attn2.k_norm.weight"], weights["prompt_scale_shift_table"], cond.prompt_rows, context
     )
     for got, want in zip(actual, expected):
-        assert got.dtype == want.dtype == half_dtype(DEVICE)
+        assert got.dtype == want.dtype
         assert _relative_error(got, want) < tolerance
 
 
+# fp32 prompt keys/values (GPUs without fast fp16) run both attentions in fp32
+@pytest.mark.parametrize("fp32_prompt", [False, FP32_ATTENTION], ids=["prompt_key_value", "fp32 prompt"])
 @pytest.mark.parametrize("rows", list(CANVAS_SIDES))
 @pytest.mark.parametrize("skip", [False, True], ids=["full", "stg"])
-def test_native_block_matches_block_forward(block, rows, skip):
+def test_native_block_matches_block_forward(block, rows, skip, fp32_prompt):
     weights, forward, (output_tolerance, update_tolerance) = block
     x, cond, prompt, rope = _inputs(weights, rows, seed=rows)
+    if fp32_prompt:
+        prompt = tuple(t.float() for t in prompt)
     expected = T.block_forward(weights, x, cond, prompt, rope, skip_self_attention=skip)
     actual = forward(weights, x, cond, prompt, rope, skip_self_attention=skip)
     assert actual.shape == expected.shape and actual.dtype == expected.dtype
@@ -150,9 +155,11 @@ def test_native_int8_attention_is_comfy_kitchens_bit_for_bit(int8_block, head_di
     assert _relative_error(attention, exact[0].transpose(0, 1)) < 3e-2
 
 
-# 100 / 500 / 4096 tokens per half: comfy-kitchen's short-key rotation, lengths off the tiles, a 512 canvas
+# 100 / 500 / 4096 tokens per half: comfy-kitchen's short-key rotation, lengths off the tiles, a 512 canvas;
+# fp32 (GPUs without fast fp16) is SDPA in fp32
+@pytest.mark.parametrize("fp32", [False, FP32_ATTENTION], ids=["int8", "fp32"])
 @pytest.mark.parametrize("frames, side", [(1, 10), (5, 10), (16, 16)])
-def test_native_normed_self_attention_is_norm_rope_then_self_attention(int8_block, frames, side):
+def test_native_normed_self_attention_is_norm_rope_then_self_attention(int8_block, frames, side, fp32):
     rows, dim, heads = 2 * frames * side * side, 4096, T.HEADS
     head_dim = dim // heads
     generator = torch.Generator(device=DEVICE).manual_seed(rows)
@@ -173,8 +180,13 @@ def test_native_normed_self_attention_is_norm_rope_then_self_attention(int8_bloc
     q, k = torch.empty_like(q_projection), torch.empty_like(k_projection)
     module.norm_rope(q_projection, q_norm, rope.cos, rope.sin, q, head_dim, T.EPS)
     module.norm_rope(k_projection, k_norm, rope.cos, rope.sin, k, head_dim, T.EPS)
-    expected = int8_block.block.attention(q, k, v, heads, head_dim, cta_k)
-    actual = int8_block.block.normed_self_attention(q_projection, k_projection, v, q_norm, k_norm, rope.cos, rope.sin, cta_k)
+    if fp32:
+        heads_first = [t.view(1, rows, heads, head_dim).transpose(1, 2).float() for t in (q, k, v)]
+        expected = F.scaled_dot_product_attention(*heads_first)[0].transpose(0, 1).to(torch.bfloat16)
+    else:
+        expected = int8_block.block.attention(q, k, v, heads, head_dim, cta_k)
+    actual = int8_block.block.normed_self_attention(q_projection, k_projection, v, q_norm, k_norm, rope.cos, rope.sin,
+                                                    cta_k, fp32)
     assert torch.equal(actual, expected)
 
 

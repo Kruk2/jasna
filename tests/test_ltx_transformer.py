@@ -52,16 +52,17 @@ def test_block_matches_across_token_chunking(monkeypatch):
     assert not torch.equal(whole, skipped)
 
 
-def test_fp16_prompt_attention_keeps_the_block_in_bf16():
+@pytest.mark.parametrize("dtype", [torch.float16, torch.float32])
+def test_prompt_attention_dtype_keeps_the_block_in_bf16(dtype):
     generator = torch.Generator().manual_seed(0)
     dim, heads = 64, 4
     weights = ltx_block_weights(dim, heads, generator)
     x, cond, context, rope = ltx_block_inputs(dim, heads, generator)
     prompt = T.prompt_key_value(weights, cond, context, heads=heads)
     bf16 = T.block_forward(weights, x, cond, prompt, rope, heads=heads)
-    fp16 = T.block_forward(weights, x, cond, tuple(t.half() for t in prompt), rope, heads=heads)
-    assert fp16.dtype == torch.bfloat16
-    torch.testing.assert_close(fp16, bf16, atol=2e-2, rtol=2e-2)
+    other = T.block_forward(weights, x, cond, tuple(t.to(dtype) for t in prompt), rope, heads=heads)
+    assert other.dtype == torch.bfloat16
+    torch.testing.assert_close(other, bf16, atol=2e-2, rtol=2e-2)
 
 
 def test_latent_positions_are_causal_seconds():
@@ -315,14 +316,20 @@ def test_int8_cross_attention_runs_on_amd_and_blackwell(architecture, expected):
     assert kernel_policy.int8_cross_attention(architecture) is expected
 
 
-@pytest.mark.parametrize("int8_cross, expected", [(True, "int8"), (False, "sdpa")])
-def test_prompt_cross_attention_runs_int8_attention_where_enabled(monkeypatch, int8_cross, expected):
-    q, k, v = torch.randn(1, 2, 8, 64), torch.randn(1, 2, 4, 64), torch.randn(1, 2, 4, 64)
+@pytest.mark.parametrize("attention, int8_cross, dtype, expected", [
+    (T.cross_attention, True, torch.bfloat16, "int8"),
+    (T.cross_attention, False, torch.bfloat16, "sdpa"),
+    (T.cross_attention, True, torch.float32, "sdpa"),
+    (T.self_attention, False, torch.bfloat16, "int8"),
+    (T.self_attention, False, torch.float32, "sdpa"),
+])
+def test_attention_runs_int8_where_enabled_on_16_bit_inputs(monkeypatch, attention, int8_cross, dtype, expected):
+    q, k, v = (torch.randn(1, 2, tokens, 64, dtype=dtype) for tokens in (8, 4, 4))
     monkeypatch.setattr(T, "_int8_attention", lambda q, k, v: "int8")
     monkeypatch.setattr(T, "_int8_cross_attention", int8_cross)
     monkeypatch.setattr(torch.Tensor, "is_cuda", property(lambda self: True))
     monkeypatch.setattr(T.F, "scaled_dot_product_attention", lambda q, k, v: "sdpa")
-    assert T.cross_attention(q, k, v) == expected
+    assert attention(q, k, v) == expected
 
 
 def test_amd_runs_ltx_without_triton(monkeypatch):
