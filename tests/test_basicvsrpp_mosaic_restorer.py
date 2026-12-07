@@ -145,3 +145,19 @@ def test_tensorrt_restoration_is_the_same_from_a_side_stream() -> None:
         from_side_stream = restorer.raw_process(frames).float().cpu()
 
     torch.testing.assert_close(from_side_stream, expected, atol=2e-3, rtol=0)
+
+
+def test_a_closed_restorer_loads_its_model_again_on_the_next_clip(monkeypatch) -> None:
+    loads = []
+    monkeypatch.setattr(br, "load_model", lambda checkpoint_path, device, fp16: loads.append(1) or _CaptureIdentityModel())
+    restorer = br.BasicvsrppMosaicRestorer(
+        checkpoint_path="unused.pth", device=torch.device("cpu"), max_clip_size=30, use_tensorrt=False, fp16=False
+    )
+    clip = [torch.zeros(3, 4, 4, dtype=torch.uint8)] * 2
+
+    restorer.close()
+    assert restorer.model is None
+    restorer.raw_process(clip)
+    restorer.raw_process(clip)
+
+    assert len(loads) == 2

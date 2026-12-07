@@ -89,7 +89,11 @@ def _ltx_routing(video: Pipeline) -> BasicvsrppRouting | None:
 
     if video.config.ltx_auto_split_percent is None:
         return None
-    return BasicvsrppRouting(video.config.ltx_auto_split_percent / 100, video.restoration_pipeline.restore_crops)
+    return BasicvsrppRouting(
+        video.config.ltx_auto_split_percent / 100,
+        video.restoration_pipeline.restore_crops,
+        video.restoration_pipeline.restorer.close,
+    )
 
 
 def ltx_span(

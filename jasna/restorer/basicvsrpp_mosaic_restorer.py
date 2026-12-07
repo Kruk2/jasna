@@ -52,6 +52,13 @@ class BasicvsrppMosaicRestorer:
         fp16 = fp16 and (use_tensorrt or has_fast_fp16(self.device))
         self.input_dtype = torch.float16 if fp16 else torch.float32
 
+        self._checkpoint_path = checkpoint_path
+        self._use_tensorrt = use_tensorrt
+        self._fp16 = fp16
+        self._load()
+
+    def _load(self) -> None:
+        checkpoint_path, use_tensorrt, fp16 = self._checkpoint_path, self._use_tensorrt, self._fp16
         self._split_forward = None
         self._clip_graph = None
         self.model = None
@@ -88,6 +95,7 @@ class BasicvsrppMosaicRestorer:
             logger.info("BasicVSR++ loaded from checkpoint: %s (fp16=%s)", checkpoint_path, fp16)
 
     def close(self) -> None:
+        """Frees the model; the next ``raw_process`` loads it again."""
         self._clip_graph = None
         if self._split_forward is not None:
             self._split_forward.close()
@@ -101,6 +109,8 @@ class BasicvsrppMosaicRestorer:
         Returns:
             (T, C, 256, 256) float tensor in [0, 1]
         """
+        if self._split_forward is None and self.model is None:
+            self._load()
         with torch.inference_mode():
             stacked = torch.stack(video).to(device=self.device, dtype=self.input_dtype, memory_format=torch.contiguous_format).div_(255.0)
             if self.device.type != "cuda":
