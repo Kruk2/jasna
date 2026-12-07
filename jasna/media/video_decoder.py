@@ -15,6 +15,7 @@ from av.video.reformatter import ColorRange as AvColorRange, VideoReformatter
 from jasna.accelerator import (
     AcceleratorVendor,
     current_stream,
+    limit_amf_to_gpu,
     new_event,
     new_stream,
     set_device,
@@ -604,6 +605,7 @@ class _PyAvFrameSource:
             source_ctx.thread_type = "AUTO"
             log.info("AMF has no %s decoder; decoding %s on the CPU", self.metadata.codec_name, self.file)
             return
+        limit_amf_to_gpu(self.device)
         try:
             # Without an FFmpeg hwaccel the AMF decoder downloads each surface in
             # its own format. With one, FFmpeg 8.1 downloads 10-bit HEVC as NV12

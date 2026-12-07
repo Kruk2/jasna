@@ -24,6 +24,7 @@ from jasna.accelerator import (
     AcceleratorVendor,
     current_stream,
     device_name,
+    limit_amf_to_gpu,
     new_event,
     new_stream,
     set_device,
@@ -105,6 +106,7 @@ def planar_frame(packed: torch.Tensor, height: int, frame_format: str) -> np.nda
 def _hwaccel_kwargs(encoder_vendor: AcceleratorVendor, device: torch.device) -> dict[str, HWAccel]:
     if encoder_vendor is not AcceleratorVendor.AMD:
         return {}
+    limit_amf_to_gpu(device)
     return {
         "hwaccel": HWAccel(
             "amf",

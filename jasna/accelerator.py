@@ -265,6 +265,30 @@ def amd_gpu_architecture(device: torch.device | str) -> str:
     return torch.cuda.get_device_properties(device).gcnArchName.split(":")[0]
 
 
+_PCI_DEVICES = Path("/sys/bus/pci/devices")
+
+
+def limit_amf_to_gpu(device: torch.device | str) -> None:
+    """Show AMF only the Radeon the job runs on. On Linux AMF opens its GPU through Vulkan and takes the
+    first one. Beside a Ryzen's integrated GPU that is often the integrated one, where no encoder can be
+    made, so the video was encoded on the CPU. A ``MESA_VK_DEVICE_SELECT`` the user set stays."""
+    if sys.platform != "linux" or not torch.version.hip or "MESA_VK_DEVICE_SELECT" in os.environ:
+        return
+    properties = torch.cuda.get_device_properties(device)
+    try:
+        gpu = _PCI_DEVICES / f"{properties.pci_domain_id:04x}:{properties.pci_bus_id:02x}:{properties.pci_device_id:02x}.0"
+        vendor, model = (int((gpu / name).read_text(), 16) for name in ("vendor", "device"))
+    except (AttributeError, OSError, ValueError):
+        log.debug("No PCI ids for %s; AMF picks its own GPU", device)
+        return
+    if vendor != 0x1002:
+        return
+    # shortcut: the first job's GPU stays selected for the whole process, and two cards of one model look
+    # alike to this filter; select per job by PCI address when a PC with several Radeons needs it.
+    os.environ["MESA_VK_DEVICE_SELECT"] = f"{vendor:04x}:{model:04x}!"
+    log.info("AMF video uses %s (MESA_VK_DEVICE_SELECT=%s)", properties.name, os.environ["MESA_VK_DEVICE_SELECT"])
+
+
 def device_module(device: torch.device | str):
     return torch.get_device_module(torch.device(device))
 

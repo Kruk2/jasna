@@ -1,6 +1,7 @@
 """ROCm-only environment defaults applied at process entry points."""
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -10,6 +11,7 @@ from jasna.accelerator import (
     apply_rocm_env_defaults,
     configure_rocm_process_env,
     has_aotriton_flash_images,
+    limit_amf_to_gpu,
     windows_ascii_miopen_user_folders,
     windows_miopen_system_db,
 )
@@ -208,3 +210,34 @@ def test_amd_backend_line_warns_when_a_runtime_is_missing(monkeypatch, tmp_path,
     assert "R9700 (gfx1201)" in record.message
     assert "prebuilt kernels" in record.message
     assert "MIOPEN_FIND_MODE=HYBRID" in record.message
+
+
+@pytest.mark.parametrize(("platform", "hip", "user_choice", "pci_vendor", "expected"), [
+    ("linux", "7.1", None, "0x1002", "1002:7551!"),
+    ("linux", "7.1", "1002:13c0", "0x1002", "1002:13c0"),
+    ("linux", "7.1", None, "0x10de", None),
+    ("linux", "7.1", None, None, None),
+    ("win32", "7.1", None, "0x1002", None),
+    ("linux", None, None, "0x1002", None),
+])
+def test_amf_sees_only_the_radeon_of_the_job_on_linux(monkeypatch, tmp_path, platform, hip, user_choice, pci_vendor, expected):
+    if pci_vendor is not None:
+        gpu = tmp_path / "0000:03:00.0"
+        gpu.mkdir()
+        (gpu / "vendor").write_text(f"{pci_vendor}\n")
+        (gpu / "device").write_text("0x7551\n")
+    monkeypatch.setattr(accelerator, "_PCI_DEVICES", tmp_path)
+    monkeypatch.setattr(accelerator.sys, "platform", platform)
+    monkeypatch.setattr(torch.version, "hip", hip)
+    monkeypatch.setattr(
+        torch.cuda, "get_device_properties",
+        lambda device: SimpleNamespace(pci_domain_id=0, pci_bus_id=3, pci_device_id=0, name="Radeon"),
+    )
+    # Set first, so monkeypatch also removes what the function itself sets.
+    monkeypatch.setenv("MESA_VK_DEVICE_SELECT", user_choice or "")
+    if user_choice is None:
+        monkeypatch.delenv("MESA_VK_DEVICE_SELECT")
+
+    limit_amf_to_gpu(torch.device("cuda:0"))
+
+    assert os.environ.get("MESA_VK_DEVICE_SELECT") == expected
