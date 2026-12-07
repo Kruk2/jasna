@@ -75,13 +75,34 @@ def test_an_ltx_job_routing_small_mosaics_never_requests_the_basicvsrpp_engine()
     assert not any(request.basicvsrpp for request in engine_requests(config, frozenset({"ltx"}), None))
 
 
-def test_every_denoise_option_is_a_strength_the_restorer_has() -> None:
-    from typing import get_args
+class _UnchangedCrops:
+    """Stands in for BasicVSR++: gives the crops back as they came."""
 
-    from jasna.restorer.denoise import DenoiseStrength
-    from jasna.session_config import DenoiseStrengthName
+    def __init__(self, **_options) -> None:
+        pass
 
-    assert {strength.value for strength in DenoiseStrength} == set(get_args(DenoiseStrengthName))
+    def raw_process(self, crops: list):
+        import torch
+
+        return torch.stack(crops).float().div(255.0)
+
+
+def test_each_denoise_option_smooths_the_restored_crops_more_than_the_one_before() -> None:
+    import torch
+
+    crops = torch.randint(120, 137, (1, 3, 32, 32), dtype=torch.uint8, generator=torch.Generator().manual_seed(0))
+    restored = {}
+    for option in ("none", "low", "medium", "high"):
+        with (
+            patch("jasna.engine_compiler.ensure_engines_compiled"),
+            patch("jasna.restorer.basicvsrpp_mosaic_restorer.BasicvsrppMosaicRestorer", _UnchangedCrops),
+        ):
+            session = build_restoration_session(session_config(denoise_strength=option), log_callback=None)
+        restored[option] = session.restoration_pipeline.restore_crops(crops)
+
+    assert torch.equal(restored["none"], crops)
+    roughness = [float(frames.float().diff(dim=-1).abs().mean()) for frames in restored.values()]
+    assert roughness == sorted(set(roughness), reverse=True)
 
 
 def test_session_selects_tvai_secondary() -> None:
