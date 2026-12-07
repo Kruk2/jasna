@@ -125,8 +125,6 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
         (["--ltx-vae-decoder", "half"], (), LTX_NEEDED),
         (["--restoration-model-name", "ltx", "--ltx-vae-decoder", "quarter"], (), "argument --ltx-vae-decoder: invalid choice"),
         (["--ltx-seed", "7"], (), LTX_NEEDED),
-        (["--restoration-model-name", "ltx", "--no-compile-basicvsrpp"], (),
-         "--compile-basicvsrpp needs --restoration-model-name basicvsrpp or --ltx-auto-split"),
         (["--restoration-model-name", "ltx-undistilled", "--ltx-auto-split", "0", "--no-compile-basicvsrpp"], (),
          "--compile-basicvsrpp needs --restoration-model-name basicvsrpp or --ltx-auto-split"),
         (["--restoration-model-name", "ltx", "--temporal-overlap", "12"], (),
@@ -245,7 +243,7 @@ def test_ltx_on_an_old_linux_kernel_is_a_usage_error(tmp_path, capsys, model):
 @pytest.mark.parametrize(
     ("args", "missing", "error"),
     [
-        (["--restoration-model-name", "ltx-undistilled", "--denoise", "low"], (),
+        (["--restoration-model-name", "ltx-undistilled", "--ltx-auto-split", "0", "--denoise", "low"], (),
          "--restoration-model-name ltx-undistilled supports --denoise only with --ltx-auto-split"),
         (["--restoration-model-name", "ltx", "--ltx-auto-split", "10", "--secondary-restoration", "unet-4x"], (),
          "--restoration-model-name ltx does not support --secondary-restoration unet-4x"),

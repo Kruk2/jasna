@@ -19,7 +19,7 @@ pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
 _MODELS = {  # restoration model, LTX only for big mosaics -> its command line
     ("basicvsrpp", False): [],
-    ("ltx", False): ["--restoration-model-name", "ltx"],
+    ("ltx", False): ["--restoration-model-name", "ltx", "--ltx-auto-split", "0"],
     ("ltx", True): ["--restoration-model-name", "ltx", "--ltx-auto-split", "10"],
     ("none", False): ["--restoration-model-name", "none"],
 }

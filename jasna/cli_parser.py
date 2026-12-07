@@ -19,6 +19,7 @@ from jasna.session_config import (
     DEFAULT_TEMPORAL_OVERLAP,
     DEFAULT_UPSCALE_HEIGHT,
     DEFAULT_UPSCALE_STRENGTH,
+    LTX_AUTO_DEFAULT_PERCENT,
     LTX_DEFAULT_MODEL,
     LTX_DEFAULT_OVERLAP,
     LTX_DEFAULT_SEED,
@@ -187,7 +188,7 @@ def build_parser() -> argparse.ArgumentParser:
     restoration.add_argument(
         "--ltx-auto-split",
         type=float,
-        default=0,
+        default=LTX_AUTO_DEFAULT_PERCENT,
         metavar="PERCENT",
         help=CLI_HELP["ltx_auto_split"],
     )

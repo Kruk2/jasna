@@ -63,7 +63,7 @@ def _prepared_key(segment: SegmentRange, settings: AppSettings) -> tuple:
     (SegmentRange(1, 2), {"vr_mode": "off"}, True),
     (SegmentRange(1, 2), {"ltx_model": "undistilled"}, True),
     (SegmentRange(1, 2), {"ltx_trial": True}, True),
-    (SegmentRange(1, 2), {"ltx_auto_split": True}, True),
+    (SegmentRange(1, 2), {"ltx_auto_split": False}, True),
     (SegmentRange(1, 2), {"max_detection_gap": MAX_GAP}, False),
     (SegmentRange(1, 2), {"max_detection_gap": MAX_GAP + 5}, True),
     (SegmentRange(1, 2), {"min_detection_duration": 30}, True),

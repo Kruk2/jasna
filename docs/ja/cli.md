@@ -64,7 +64,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-vae-decoder` | `auto` | LTX：LTX の結果を動画に戻す方法。`full`、`half`、`max`（上と同じ）。`auto`: `ltx-basic` は `max`、それ以外は `full`。アプリの **LTX デコーダー**と同じです。 |
 | `--ltx-seed` | `20260923` | LTX：シードを変えると結果が少し変わります。同じシードなら同じ結果になります。 |
 | `--ltx-trial` / `--no-ltx-trial` | オフ | LTX：モデルやライセンスなしで速度を試します。動画は復元されません。 |
-| `--ltx-auto-split` | オフ | LTX：大きなモザイク（動画の高さのこの割合以上、例 `10`）を LTX、小さなものを BasicVSR++ で復元します。`--denoise` は小さなモザイクに効きます。[LTX のオプション](models.md#ltx-のオプション)を参照。 |
+| `--ltx-auto-split` | `9` | LTX：大きなモザイク（動画の高さのこの割合以上）を LTX、小さなものを BasicVSR++ で復元します。`0` ですべて LTX で復元します。`--denoise` は小さなモザイクに効きます。[LTX のオプション](models.md#ltx-のオプション)を参照。 |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | オン | BasicVSR++ をお使いの GPU 向けに準備します。約 3 倍速く、VRAM はほとんど増えません。初回は 15～60 分かかります。NVIDIA のみ。詳しくは[調整ガイド](tuning.md)。 |
 | `--max-clip-size` | `90` | 一度に復元するフレーム数。大きいほど安定して速くなりますが、VRAM を多く使います。収まる最大の値を使ってください。 |
 | `--temporal-overlap` | `8` | 隣り合うクリップが共有するフレーム数で、つなぎ目のちらつきを隠します。`8`～`20` が目安で、`--max-clip-size` の半分未満にしてください。BasicVSR++ のみ。 |

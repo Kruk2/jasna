@@ -443,6 +443,7 @@ def test_ltx_hides_standard_only_settings_and_restores_them(panel_factory) -> No
     assert _shown(processing) and _shown(clip_row) and _shown(overlap_row)
 
     _select_ltx(panel)
+    _widget(panel, "ltx_auto_split")._toggle()  # on by default, and it shows BasicVSR++ settings
 
     assert panel.get_settings().restoration_model == "ltx"
     assert _shown(processing) and _shown(_widget(panel, "fp16_mode").master)
@@ -855,6 +856,7 @@ def test_finishing_a_run_keeps_locked_settings_locked(panel_factory, monkeypatch
     monkeypatch.setattr("jasna.restorer.sd15_download.bundle_present", lambda _directory: True)
     panel = panel_factory()
     panel.set_gpu_support(vendor=AcceleratorVendor.NVIDIA, blackwell=False, frame_generation=False)
+    _widget(panel, "ltx_auto_split")._toggle()  # off locks its percent
 
     panel.set_enabled(False)
     panel.set_enabled(True)

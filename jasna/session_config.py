@@ -32,7 +32,7 @@ def ltx_speed_ratio(model: LtxModelName) -> str:
     return f"{round(max(time, 1 / time), 1):g}"
 
 LTX_DEFAULT_SEED = 20260923
-LTX_AUTO_DEFAULT_PERCENT = 10
+LTX_AUTO_DEFAULT_PERCENT = 9
 # Frames two neighbouring LTX windows share: the hop stays whole latents and leaves room for
 # the crossfade after a window's unfused lead frames.
 LTX_OVERLAP_CHOICES = (17, 25, 33, 41, 49)

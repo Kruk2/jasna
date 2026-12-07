@@ -64,7 +64,7 @@ $env:TEMP = 'Z:\Temp'
 | `--ltx-vae-decoder` | `auto` | LTX: how LTX turns its result back into video: `full`, `half` or `max`, as above. `auto`: `max` for `ltx-basic`, `full` for the others. Same as **LTX Decoder** in the app. |
 | `--ltx-seed` | `20260923` | LTX: another seed gives a slightly different result; the same seed repeats it. |
 | `--ltx-trial` / `--no-ltx-trial` | off | LTX: test the speed without the model or a license. The video is not restored. |
-| `--ltx-auto-split` | off | LTX: big mosaics (at least this percent of the video height, e.g. `10`) with LTX, smaller ones with BasicVSR++. `--denoise` works on the small ones. See [LTX options](models.md#ltx-options). |
+| `--ltx-auto-split` | `9` | LTX: big mosaics (at least this percent of the video height) with LTX, smaller ones with BasicVSR++. `0` restores every mosaic with LTX. `--denoise` works on the small ones. See [LTX options](models.md#ltx-options). |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | on | Prepares BasicVSR++ for your GPU: about 3x faster, almost no extra VRAM. The first run takes 15–60 minutes. NVIDIA only. See [Tuning](tuning.md). |
 | `--max-clip-size` | `90` | Frames restored together. Bigger is steadier and faster but uses more VRAM. Use the biggest that fits. |
 | `--temporal-overlap` | `8` | Frames shared by neighboring clips, to hide flicker where they meet. `8`–`20` works well; must be less than half of `--max-clip-size`. BasicVSR++ only. |
