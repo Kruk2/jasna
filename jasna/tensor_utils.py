@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import functools
+import threading
 from collections.abc import Callable
 
 import torch
@@ -37,6 +39,21 @@ def compiles(device: torch.device, dtype: torch.dtype) -> bool:
     return has_triton() and (dtype != torch.bfloat16 or half_dtype(device) == torch.bfloat16)
 
 
+_limits_raised = threading.local()
+
+
+def _raise_recompile_limits() -> None:
+    """Dynamo settings are per thread, so each thread that runs a compiled function sets them.
+    An LTX run can meet 15 window lengths on two canvases, and a frame compiled on its own
+    (``transformer.linear``) takes about 13 graphs per length."""
+    if getattr(_limits_raised, "done", False):
+        return
+    torch._dynamo.config.cache_size_limit = max(torch._dynamo.config.cache_size_limit, 512)
+    torch._dynamo.config.accumulated_cache_size_limit = max(torch._dynamo.config.accumulated_cache_size_limit, 4096)
+    torch._dynamo.config.fail_on_recompile_limit_hit = True
+    _limits_raised.done = True
+
+
 def compile_static(fn: Callable, mode: str, device: torch.device, dtype: torch.dtype) -> Callable:
     """``fn`` (computing in ``dtype``) compiled with static shapes. Raises dynamo's recompile
     limits so every shape a run meets gets its own graph, and makes hitting them an error
@@ -44,7 +61,11 @@ def compile_static(fn: Callable, mode: str, device: torch.device, dtype: torch.d
     Triton, and in bf16 where inductor has no bf16 (:func:`half_dtype` is fp16)."""
     if not compiles(device, dtype):
         return fn
-    torch._dynamo.config.cache_size_limit = max(torch._dynamo.config.cache_size_limit, 64)
-    torch._dynamo.config.accumulated_cache_size_limit = max(torch._dynamo.config.accumulated_cache_size_limit, 1024)
-    torch._dynamo.config.fail_on_recompile_limit_hit = True
-    return torch.compile(fn, dynamic=False, mode=mode)
+    compiled = torch.compile(fn, dynamic=False, mode=mode)
+
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        _raise_recompile_limits()
+        return compiled(*args, **kwargs)
+
+    return run

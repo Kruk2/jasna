@@ -66,9 +66,25 @@ def test_compile_static_compiles_fp16_everywhere_and_bf16_from_sm80(major, dtype
     from jasna.tensor_utils import compile_static
 
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: SimpleNamespace(major=major))
-    monkeypatch.setattr(torch, "compile", lambda fn, **kwargs: "compiled")
+    monkeypatch.setattr(torch, "compile", lambda fn, **kwargs: lambda x: ("compiled", x))
 
-    assert compile_static(lambda x: x, mode="default", device=torch.device("cuda"), dtype=dtype) == "compiled"
+    assert compile_static(lambda x: x, mode="default", device=torch.device("cuda"), dtype=dtype)(1) == ("compiled", 1)
+
+
+def test_compile_static_raises_the_recompile_limits_in_the_thread_that_runs_it(monkeypatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from jasna.tensor_utils import compile_static
+
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: SimpleNamespace(major=8))
+    monkeypatch.setattr(
+        torch, "compile",
+        lambda fn, **kwargs: lambda: (torch._dynamo.config.recompile_limit, torch._dynamo.config.fail_on_recompile_limit_hit),
+    )
+    compiled = compile_static(lambda: None, mode="default", device=torch.device("cuda"), dtype=torch.float16)
+
+    with ThreadPoolExecutor(1) as other_thread:
+        assert other_thread.submit(compiled).result() == (512, True)
 
 
 def test_compile_static_runs_eager_without_triton(monkeypatch) -> None:
