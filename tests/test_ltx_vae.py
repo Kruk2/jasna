@@ -556,8 +556,8 @@ def test_decoder_load_success_preserves_cpu_weights_and_clears_overlay_sources(t
 def test_ltx25_tiling_needs_minimum_budget():
     decoder = _meta_ltx25_decoder()
     with pytest.raises(ValueError, match="Cannot fit"):
-        decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=2_000_000_000)
-    config = decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=4_200_000_000)
+        decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=1_900_000_000)
+    config = decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=2_500_000_000)
     assert config.frames == DimensionSizeConfig(tile_size=80, overlap=32)
     assert config.height.overlap == config.width.overlap == 128
     assert config.height.tile_size < 512 and config.width.tile_size < 512
@@ -582,7 +582,7 @@ def test_ltx25_tiling_fits_when_free_bytes_already_excludes_the_resident_decoder
     config = decoder.recommended_tiling_config(
         height=512, width=512, num_frames=121, free_bytes=rtx_3070_ti_free_after_decoder_load
     )
-    assert (config.frames.tile_size, config.height.tile_size, config.width.tile_size) == (64, 256, 256)
+    assert (config.frames.tile_size, config.height.tile_size, config.width.tile_size) == (64, 512, 512)
 
 
 def test_ltx25_tile_schedule_masks_partition_unity():
@@ -729,6 +729,20 @@ def test_a_decode_the_gpu_refuses_runs_again_with_a_smaller_budget_and_the_same_
     video = loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1))
 
     assert torch.equal(video, reference)
+
+
+def test_a_refused_decode_leaves_the_decoders_later_windows_a_smaller_budget(monkeypatch):
+    decoder = _tiny_decoder()
+    budgets = []
+    choose = loader._decode_tiling
+    monkeypatch.setattr(loader, "_decode_tiling", lambda d, pixels, free: budgets.append(free) or choose(d, pixels, free))
+    _refuse_tiled_decodes(monkeypatch, decoder, refusals=1)
+    latent = torch.randn(1, 8, 3, 3, 4)
+
+    for _ in range(2):
+        loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1))
+
+    assert budgets == [8 << 30, 6 << 30, 6 << 30]
 
 
 def test_a_decode_refused_down_to_the_smallest_tile_raises_out_of_memory(monkeypatch):

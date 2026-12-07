@@ -31,7 +31,7 @@ T = TypeVar("T")
 GPU_WINDOWS_MIN_FREE_BYTES = 18 << 30
 """Decode budget from which decoded windows stay on the GPU: a window only stays there while the
 budget it was decoded with reaches this, so the ones held (~95 MB each at 512 px, ~210 MB at
-768) still leave every later decode the 14.75 GiB that decodes a 768 px window in one tile, so
+768) still leave every later decode the 9.2 GiB that decodes a 768 px window in one tile, so
 no tile layout changes, and each frame skips uploading its canvases. From it on, an allocator's
 cached blocks stay cached between decodes: freeing them could change neither."""
 

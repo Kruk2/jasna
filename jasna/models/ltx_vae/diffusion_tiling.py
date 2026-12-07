@@ -30,9 +30,10 @@ ResizeAxisMode = Literal["repeat_last", "symmetric"]
 #   stage-4 input feature (resident for the whole decode): s4_t x s4_h x s4_w x stage4_channels x bf16
 #   accumulator: H x W x (2 x tile_t) x out_channels x fp16
 #   stage-5: stage5_tokens x stage5_channels x bf16 x coef (NA working-set multiplicity)
-_STAGE5_MEM_COEF: float = 5
+# Measured on an RTX 5090 (512 px, 41-121 frames, untiled): the stage-5 part of the peak is 1.7-2.6x
+# tokens x channels x bf16, so 3 keeps a margin; 5 made 8 GB cards tile every full window (+22-46 %).
+_STAGE5_MEM_COEF: float = 3
 _ELEMENT_SIZE: int = 2
-_MIN_MODEL_BYTES_FLOOR: int = 1 << 30
 _BUDGET_SAFETY_BYTES: int = 1 << 30
 
 
@@ -70,17 +71,15 @@ def recommended_decode_tiling_config(
     stage5_channels: int,
     stage4_channels: int,
     upsample_strides: Sequence[Tuple[int, int, int]],
-    model_bytes: int,
     natten_trailing_pad_latent_frames: int,
     out_channels: int,
 ) -> TileSizeConfig:
     """Pick decode tiling from stage-4/5 halos and the activation budget.
 
     Enumerates legal tile sizes, drops those whose peak-bytes estimate exceeds
-    ``free - max(model, 1 GiB) - 1 GiB - stage4_feature``, and picks the one with the
-    least overlap recompute (then the largest volume). When nothing fits, it tries again
-    without the model term: a ``free_bytes`` read after the decoder loaded already excludes
-    its weights.
+    ``free - 1 GiB - stage4_feature``, and picks the one with the least overlap recompute
+    (then the largest volume). ``free_bytes`` is what the activations may use: the decoder's
+    weights are already loaded when it is read (a fixed segment budget leaves them out itself).
     """
     overlap_t, overlap_hw = recommended_pixel_overlaps(tile_halos, pixel_scale)
 
@@ -93,7 +92,6 @@ def recommended_decode_tiling_config(
     min_h_px = _round_up(max(2 * fh, 2 * overlap_hw, _round_up(min_tile_size_s4[1] * fh, fh), 64), step_h)
     min_w_px = _round_up(max(2 * fw, 2 * overlap_hw, _round_up(min_tile_size_s4[2] * fw, fw), 64), step_w)
 
-    model_cost = max(model_bytes, _MIN_MODEL_BYTES_FLOOR)
     s4_feat_bytes = stage4_feature_bytes(
         height=height,
         width=width,
@@ -125,11 +123,8 @@ def recommended_decode_tiling_config(
                     scored.append((waste, -tile_t * tile_h * tile_w, n_t * n_h * n_w, tile_t, tile_h, tile_w))
         return scored
 
-    usable = max(0, free_bytes - model_cost - _BUDGET_SAFETY_BYTES - s4_feat_bytes)
+    usable = max(0, free_bytes - _BUDGET_SAFETY_BYTES - s4_feat_bytes)
     scored = tiles_fitting(usable)
-    if not scored:
-        usable = max(0, free_bytes - _BUDGET_SAFETY_BYTES - s4_feat_bytes)
-        scored = tiles_fitting(usable)
     if not scored:
         raise ValueError(
             "Cannot fit a DiffVAE decode tile under the memory budget: "

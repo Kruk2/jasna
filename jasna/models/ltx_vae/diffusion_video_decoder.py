@@ -144,6 +144,8 @@ class DiffusionVideoDecoder(nn.Module):
         self.norm_out = nn.RMSNorm(stage5_channels, eps=1e-6)
         self.conv_out = nn.Linear(stage5_channels, noised_pixel_channels, bias=True)
         self.timestep_scale_multiplier = timestep_scale_multiplier
+        self.budget_share = 1.0
+        """Share of each decode budget the tiles are chosen from; a decode the GPU refused lowers it."""
 
     def recommended_tiling_config(self, *, height: int, width: int, num_frames: int, free_bytes: int) -> TileSizeConfig:
         """Stage-4/5 overlaps + tile sizes that fit ``free_bytes`` of activations."""
@@ -159,7 +161,6 @@ class DiffusionVideoDecoder(nn.Module):
             stage5_channels=self.conv_in_x_t.out_features,
             stage4_channels=self.stage_channels[3],
             upsample_strides=tuple(tuple(u.stride) for u in self.upsamples),
-            model_bytes=sum(p.numel() * p.element_size() for p in self.parameters()),
             natten_trailing_pad_latent_frames=self._natten_trailing_pad_latent_frames,
             out_channels=self.out_channels,
         )

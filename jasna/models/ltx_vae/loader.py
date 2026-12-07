@@ -295,12 +295,15 @@ def decode_latent(
     is chosen from ``free_bytes`` (activation budget); raises ``ValueError`` when even the
     minimum tile does not fit. When the GPU still runs out of memory (on Windows it can refuse
     part of what it reports free), the window decodes again with the same noise in the tiles
-    of a quarter less budget, until even the smallest tile does not fit (#839).
+    of a quarter less budget, until even the smallest tile does not fit (#839); the decoder's
+    later windows keep that smaller share of their budgets, so a GPU that needs more than the
+    tile estimate pays for it once.
     """
     _b, _c, frames, height, width = latent.shape
     scale = decoder.video_downscale_factors
     pixels = (frames - 1) * scale.time + 1, height * scale.height, width * scale.width
     noise = generator.get_state() if generator is not None else None
+    free_bytes = int(free_bytes * decoder.budget_share)
     tiling = _decode_tiling(decoder, pixels, free_bytes)
     fp16_sums = latent.is_cuda and is_geforce_rtx_20(
         torch.cuda.get_device_name(latent.device), torch.cuda.get_device_capability(latent.device))
@@ -311,6 +314,7 @@ def decode_latent(
                 return _decode_in_tiles(decoder, latent, pixels, tiling, generator)
         except torch.OutOfMemoryError as refused:
             free_bytes = free_bytes * 3 // 4
+            decoder.budget_share *= 0.75
             try:
                 tiling = _decode_tiling(decoder, pixels, free_bytes)
             except ValueError:

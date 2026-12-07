@@ -45,9 +45,15 @@ SEGMENT_DECODE_BUDGETS = (
     (7 << 30, {PLAN_CANVAS: 5 << 30, LARGE_CANVAS: 8 << 30}),
     (0, {PLAN_CANVAS: 4 << 30, LARGE_CANVAS: 8 << 30}),
 )
-"""(least total VRAM, decode budget per canvas): 8 GiB decodes a 512 window in one tile,
-16 GiB a 768 window; 5 GiB keeps an 8 GB card's whole job under 7 GiB while BasicVSR++
-and NVENC share it (#697), and a 6 GB card gets less again for the same reason."""
+"""(least total VRAM, decode budget per canvas, the decoder's weights included): 8 GiB decodes a
+512 window in one tile, 16 GiB a 768 window (both with room to spare); 5 GiB keeps an 8 GB
+card's whole job under 7 GiB while BasicVSR++ and NVENC share it (#697), and a 6 GB card gets
+less again for the same reason."""
+
+
+SEGMENT_DECODER_WEIGHTS_BYTES = 1 << 30
+"""What a segment budget sets aside for the decoder's weights (0.8 GiB): the tile chooser takes
+a budget read after they loaded, which already leaves them out."""
 
 
 DECODE_BUDGET_STEP_BYTES = 512 << 20
@@ -60,7 +66,7 @@ def free_vram_budget(device: torch.device) -> DecodeBudget:
     """Free VRAM rounded down to ``DECODE_BUDGET_STEP_BYTES``: decode tiling follows the budget and
     each tile shape is a compiled graph, so an exact figure that wanders (8 GB cards) runs past
     the compile limit (#690). Under ``DECODE_BUDGET_EXACT_BELOW`` the exact figure stays, so the
-    step never drops a decode that the smallest tiles (~3.3 GiB at 512) would fit."""
+    step never drops a decode that the smallest tiles (~1.9 GiB at 512) would fit."""
 
     def budget(_canvas: int) -> int:
         free = device_free_bytes(device)
@@ -75,7 +81,8 @@ def segment_decode_budget(total_bytes: int, *, encoder_bytes: int) -> FixedDecod
     depend on the VRAM free at that moment, less the ``encoder_bytes`` the fragment encoder
     holds beside the decode: the budgets were set with an encode of 4K or less on the card (#923)."""
     budgets = next(budgets for least, budgets in SEGMENT_DECODE_BUDGETS if total_bytes >= least)
-    return FixedDecodeBudget({canvas: size - encoder_bytes for canvas, size in budgets.items()})
+    return FixedDecodeBudget({canvas: size - encoder_bytes - SEGMENT_DECODER_WEIGHTS_BYTES
+                              for canvas, size in budgets.items()})
 
 
 def large_canvas_fits(requested: bool, available_bytes: int) -> bool:
