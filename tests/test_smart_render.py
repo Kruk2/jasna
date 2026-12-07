@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 from contextlib import contextmanager
 from fractions import Fraction
@@ -10,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import torch
 
-from factories import make_pipeline, video_metadata
+from factories import FakeLtxTransformer, MarkedFrameDetector, make_pipeline, video_metadata
 from jasna.accelerator import AcceleratorVendor
 from jasna.job_resume import ResumeJob
 from jasna.ltx_job import ltx_estimate_seconds
@@ -405,3 +406,132 @@ def test_ltx_smart_resume_keeps_completed_fragments_and_retries_partial_span(tmp
         assert (mocks["run_pass"].call_count, mocks["copy_fragment"].call_count) == (1, 2)
         mocks["mux"].assert_called_once()
     assert restored == [FOUR_SPANS[1], FOUR_SPANS[1]]
+
+
+SOURCE = video_metadata(fps=30, num_frames=240, profile="Main", video_height=64, video_width=64)
+
+
+class _SourceDecoder:
+    """Decodes ``SOURCE``: every frame shows a mosaic (``ltx_model_fakes``) and nothing restored."""
+
+    def __init__(self, path, batch_size, device, metadata, **_options) -> None:
+        self._batch_size = batch_size
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error) -> None:
+        pass
+
+    def frames(self, seek_ts):
+        for start in range(round((seek_ts or 0) * 30), 240, self._batch_size):
+            numbers = list(range(start, min(start + self._batch_size, 240)))
+            batch = torch.zeros(len(numbers), 3, 64, 64, dtype=torch.uint8)
+            batch[:, 0, 0, 0] = 1
+            yield batch, numbers
+
+
+class _RecordingEncoder:
+    """Keeps each frame's timestamp and whether it came restored (a non-zero first blue value)."""
+
+    def __init__(self, path: str, output_fps=30, **_options) -> None:
+        self.path = Path(path)
+        self.output_fps = output_fps
+        self.frames: list[tuple[int, bool]] = []
+
+    def __enter__(self):
+        self.path.write_bytes(b"encoded")
+        return self
+
+    def __exit__(self, *_error) -> None:
+        pass
+
+    def encode(self, frame, pts) -> None:
+        self.frames.append((int(pts), bool(frame[2, 0, 0])))
+
+    def abort(self) -> None:
+        pass
+
+    @property
+    def frames_encoded(self) -> int:
+        return len(self.frames)
+
+    def restored(self) -> list[int]:
+        return [pts for pts, restored in self.frames if restored]
+
+
+def _basicvsrpp_pass(pipeline, metadata, writer, _cancel, *, seek_ts, cut, effect_ranges, frame_stride, **_options):
+    """BasicVSR++ without its models: marks the frames it would restore as ``ltx_model_fakes`` marks LTX's."""
+    for batch, numbers in pipeline.decoded_frames(metadata, frame_stride=frame_stride, seek_ts=seek_ts, cut=cut)():
+        for frame, number in zip(batch, numbers):
+            frame[2, 0, 0] = effect_ranges is None or any(start <= number < end for start, end in effect_ranges)
+            writer.write(frame, number)
+
+
+@contextmanager
+def _job_run():
+    """A job on ``SOURCE`` with a fake decoder, encoders and BasicVSR++ pass, and no ffmpeg file
+    work; yields the fragment encoders, the whole-video encoders and the final mux."""
+    fragments: list[_RecordingEncoder] = []
+    whole: list[_RecordingEncoder] = []
+
+    def encoder_into(encoders):
+        def encoder(path, **options):
+            encoders.append(_RecordingEncoder(path, **options))
+            return encoders[-1]
+
+        return encoder
+
+    with (
+        patch("jasna.pipeline.restoration_metadata", return_value=SOURCE),
+        patch("jasna.media.video_decoder.VideoReader", _SourceDecoder),
+        patch("jasna.pipeline.run_restoration_pass", _basicvsrpp_pass),
+        patch("jasna.pipeline.VideoEncoder", encoder_into(whole)),
+        patch("jasna.smart_render.VideoEncoder", encoder_into(fragments)),
+        patch(
+            "jasna.smart_render.create_copy_fragment",
+            side_effect=lambda _source, _span, _index, path, **_kwargs: path.write_bytes(b"copy"),
+        ),
+        patch("jasna.smart_render.normalize_fragment"),
+        patch("jasna.smart_render.concatenate_fragments"),
+        patch("jasna.smart_render.mux_final_output") as mux,
+    ):
+        yield fragments, whole, mux
+
+
+def test_a_range_job_restores_each_range_with_its_model_and_copies_the_rest(
+    tmp_path, ltx_model_fakes, cuda_total_memory, user_config_dir
+) -> None:
+    cuda_total_memory(24 << 30)
+    progress = MagicMock()
+    pipeline = _segment_pipeline(
+        tmp_path, (SegmentRange(2.5, 3.0), SegmentRange(6.5, 7.0, LTX)), FOUR_SPANS,
+        detection_model=MarkedFrameDetector(), progress_callback=progress,
+    )
+    pipeline.input_video.touch()
+
+    with _job_run() as (fragments, whole, mux):
+        pipeline.run()
+
+    standard, ltx = fragments
+    assert [pts for pts, _ in standard.frames] == list(range(60, 120))
+    assert standard.restored() == list(range(75, 90))
+    assert [pts for pts, _ in ltx.frames] == list(range(180, 240))
+    assert ltx.restored() == list(range(195, 210))
+    assert FakeLtxTransformer.seeds == [[42]]
+    assert whole == []
+    tag = json.loads(mux.call_args.kwargs["comment"])
+    assert tag["segments"] == {
+        "count": 2,
+        "basicvsrpp": {"count": 1, "seconds": 0.5},
+        "ltx": {"count": 1, "seconds": 0.5, "seeds": [42]},
+    }
+    assert "basicvsrpp" in tag
+    assert (tag["ltx"]["weights"], tag["ltx"]["large_canvas"]) == ("ltx-restore-alpha1-distill2-int8.safetensors", True)
+    _, stage_bars = ltx_model_fakes
+    # Scan, encode and compose count the LTX range's 60 frames; denoise counts its 8 steps.
+    assert [(bar.total, bar.n) for bar in stage_bars] == [(60, 60), (60, 60), (8, 8), (60, 60)]
+    # Until LTX reports its own time left, the job reports the estimate for LTX's 60 frames.
+    assert progress.call_args_list[0].args[2] == pytest.approx(ltx_estimate_seconds(pipeline, SOURCE, 60))
+    assert pipeline.completed
+
