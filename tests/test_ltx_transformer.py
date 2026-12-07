@@ -352,8 +352,5 @@ def test_windows_are_grouped_by_what_fits_in_the_free_memory():
     assert window_groups([full] * 2, room_for([full] * 2), stg=True) == [range(0, 1), range(1, 2)]
 
 
-def test_the_opaque_store_gets_one_token_count_per_group():
-    plenty = 1 << 40
-    tokens = [8192, 8192, 1024, 1024, 8192]
-    assert window_groups(tokens, plenty, stg=False) == [range(0, 5)]
-    assert window_groups(tokens, plenty, stg=False, same_tokens=True) == [range(0, 2), range(2, 4), range(4, 5)]
+def test_windows_of_mixed_lengths_share_a_group():
+    assert window_groups([8192, 8192, 1024, 1024, 8192], 1 << 40, stg=False) == [range(0, 5)]

@@ -289,13 +289,10 @@ class LtxTransformer:
 
     def _groups(self, tokens: Sequence[int]) -> list[range]:
         """The windows (latent plus reference ``tokens`` of each, in order) cut into the runs that
-        are denoised on the GPU together: as many as its free memory holds. The native opaque
-        store takes one token count per group."""
+        are denoised on the GPU together: as many as its free memory holds, of any lengths."""
         free = self._free_vram(self.device)
         free += torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
-        return window_groups(
-            tokens, free, stg=bool(self.stg_scale), same_tokens=isinstance(self.blocks, OpaqueBlockStore)
-        )
+        return window_groups(tokens, free, stg=bool(self.stg_scale))
 
     @torch.inference_mode()
     def denoise_chain(
@@ -347,7 +344,7 @@ class LtxTransformer:
         xs = [T.embed_tokens(self.top, x, tokens_per_frame) for x in inputs]
         perturbed: list[torch.Tensor | None] = [None] * len(xs)
         if isinstance(self.blocks, OpaqueBlockStore):
-            self.blocks.begin_step(xs[0].shape[1], len(xs), bool(self.stg_scale))
+            self.blocks.begin_step([x.shape[1] for x in xs], bool(self.stg_scale))
             for index in range(T.NUM_BLOCKS):
                 self.blocks.activate(index)
                 for j in range(len(xs)):
@@ -379,15 +376,15 @@ class LtxTransformer:
         return out
 
 
-def window_groups(tokens: Sequence[int], free_bytes: int, *, stg: bool, same_tokens: bool = False) -> list[range]:
+def window_groups(tokens: Sequence[int], free_bytes: int, *, stg: bool) -> list[range]:
     """Consecutive windows (the latent plus reference ``tokens`` of each) in the runs whose
     hidden states fit in ``free_bytes`` beside the workspace of the largest; a window that fits
-    nowhere runs alone. ``same_tokens`` also starts a new run where the token count changes."""
+    nowhere runs alone."""
     groups = []
     start = 0
     while start < len(tokens):
         stop, state, largest = start + 1, _window_state_bytes(tokens[start], stg=stg), tokens[start]
-        while stop < len(tokens) and not (same_tokens and tokens[stop] != tokens[start]):
+        while stop < len(tokens):
             grown = state + _window_state_bytes(tokens[stop], stg=stg)
             if grown + _window_workspace_bytes(max(largest, tokens[stop])) > free_bytes:
                 break

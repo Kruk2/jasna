@@ -60,8 +60,8 @@ class _NativeStore:
     def activate(self, block):
         self.events.append(("activate", block))
 
-    def begin_step(self, rows, windows, stg):
-        self.events.append(("step", rows, windows, stg))
+    def begin_step(self, rows, stg):
+        self.events.append(("step", rows, stg))
 
     def block_forward(self, x, block_rows, prompt_rows, context, rope_cos, rope_sin, stg_branch):
         self.events.append(("forward", stg_branch))
@@ -330,12 +330,15 @@ def test_opaque_denoise_uses_only_native_complete_block_forward(tmp_path, monkey
     native = transformer.blocks._native
     rope = T.Rope(cos=torch.ones(1, 1, 4, 4), sin=torch.zeros(1, 1, 4, 4))
     try:
-        result = transformer._denoise([torch.zeros(1, 8, 8)], transformer.conditions[0], [rope], 1, torch.tensor(1.0))
-        assert len(result) == 1
+        # two windows of different lengths in one step: the store gets each one's rows in call order
+        result = transformer._denoise(
+            [torch.zeros(1, 8, 8), torch.zeros(1, 4, 8)], transformer.conditions[0], [rope, rope], 1, torch.tensor(1.0),
+        )
+        assert [r.shape[1] for r in result] == [4, 2]
         assert native.events == [
-            ("step", 8, 1, True),
-            ("activate", 0), ("forward", False),
-            ("activate", 1), ("forward", True), ("forward", False),
+            ("step", [8, 4], True),
+            ("activate", 0), ("forward", False), ("forward", False),
+            ("activate", 1), ("forward", True), ("forward", False), ("forward", True), ("forward", False),
         ]
     finally:
         transformer.close()

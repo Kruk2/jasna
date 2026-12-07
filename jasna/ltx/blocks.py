@@ -335,8 +335,8 @@ class OpaqueBlockStore:
     def activate(self, index: int) -> None:
         self._native.activate(index)
 
-    def begin_step(self, rows: int, windows: int, stg: bool) -> None:
-        self._native.begin_step(rows, windows, stg)
+    def begin_step(self, rows: list[int], stg: bool) -> None:
+        self._native.begin_step(rows, stg)
 
     def block_forward(self, x, cond, context, rope, *, stg_branch: bool = False):
         return self._native.block_forward(
