@@ -1095,6 +1095,53 @@ class FakeFrameGeneration:
         self.closed = True
 
 
+LTX_TEST_VAES = ("half", "half")
+
+
+def ltx_test_mosaic():
+    """The one mosaic ``ltx_model_fakes`` finds on a marked frame."""
+    import numpy as np
+
+    from jasna.ltx.tracks import Region
+
+    return Region(
+        box=(10.0, 10.0, 40.0, 40.0), polygon=np.array([[10, 10], [40, 10], [40, 40], [10, 40]], dtype=np.int32)
+    )
+
+
+class MarkedFrameDetector:
+    """A detector for test frames that carry their own marks: it hands each batch on as its
+    detections (``ltx_model_fakes`` reads the mosaic mark) and records the frame numbers."""
+
+    def __init__(self):
+        self.batches: list[list[int]] = []
+
+    def __call__(self, batch, target_hw):
+        self.batches.append([int(frame[1, 0, 0]) for frame in batch])
+        return batch
+
+
+class FakeLtxTransformer:
+    """The LTX transformer without weights: records the seeds of every denoised batch."""
+
+    seeds: list[list[int]] = []
+
+    def __init__(self, path, device, free_vram):
+        from jasna.ltx.blocks import OpaqueBlockStore
+
+        self.conditions = [None] * 8
+        self.blocks = OpaqueBlockStore(None, torch.device("cpu"), count=48, resident=40)
+
+    def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
+        FakeLtxTransformer.seeds.append(list(seeds))
+        for _ in self.conditions:
+            advance(len(references))
+        return [torch.zeros(1) for _ in references]
+
+    def close(self):
+        pass
+
+
 class NullProgressBar:
     """Stands in for a stage bar of the LTX ``Progress``: counts the frames or steps done, times nothing."""
 

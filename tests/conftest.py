@@ -446,6 +446,63 @@ def exact_crops(monkeypatch):
 
 
 @pytest.fixture
+def ltx_model_fakes(monkeypatch, tmp_path):
+    """The LTX restore passes with fake models, on frames that carry their own marks: a non-zero
+    first red value is a frame with one mosaic (``factories.ltx_test_mosaic``), and a composited
+    frame gets the number of restored tracks as its first blue value. Every budget's speed profile
+    in ``tmp_path / "speed.json"`` has a rate, so no run on it starts with a speed test. Returns
+    the VRAM budget of every window decode and the stage bars."""
+    from factories import LTX_TEST_VAES, FakeLtxTransformer, MarkedFrameDetector, NullProgressBar, ltx_test_mosaic
+    from jasna.ltx import compose_pass, encode_pass, inference, restore, speed, vram_budget
+    from jasna.ltx import progress as ltx_progress
+    from jasna.ltx.camera import WINDOW_FRAMES
+
+    for budget in ("segment", "free VRAM"):
+        speed.save_rates(
+            tmp_path / "speed.json", speed.profile_key("Test GPU", "t", LTX_TEST_VAES, budget), {"denoise/window512": 4.0}
+        )
+    budgets = []
+    bars = []
+    mosaic = ltx_test_mosaic()
+
+    def decode(decoder, latent, free_bytes, generator):
+        budgets.append(free_bytes)
+        return torch.zeros(1, 3, WINDOW_FRAMES, 2, 2)
+
+    def composite(source, candidates, *, feather, projector):
+        out = source.clone()
+        out[2, 0, 0] = len(candidates)
+        return out
+
+    def bar(self, name, total, unit="frame", marks=None):
+        bars.append(NullProgressBar(total))
+        return bars[-1]
+
+    monkeypatch.setattr(
+        restore, "regions_per_frame", lambda frames, h, w: [[mosaic] if int(f[0, 0, 0]) else [] for f in frames]
+    )
+    monkeypatch.setattr(restore, "_SpeedTestMosaics", MarkedFrameDetector)
+    monkeypatch.setattr(encode_pass, "crop_to_canvas", lambda frame, crop, projector: torch.zeros(1))
+    monkeypatch.setattr(encode_pass, "vae_pixels", lambda canvases, device: torch.zeros(1))
+    monkeypatch.setattr(inference, "load_video_encoder", lambda path, device, encoder: lambda pixels: torch.zeros(1))
+    monkeypatch.setattr(inference, "load_video_decoder", lambda vae, tuned, device: object())
+    monkeypatch.setattr(inference, "TransformerSource", lambda path: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(inference, "LtxTransformer", FakeLtxTransformer)
+    monkeypatch.setattr(inference, "decode_latent", decode)
+    monkeypatch.setattr(compose_pass, "composite_frame", composite)
+    monkeypatch.setattr(ltx_progress.Progress, "bar", bar)
+    monkeypatch.setattr(vram_budget, "device_free_bytes", lambda device: (3 << 30) + (123 << 20))
+    monkeypatch.setattr(encode_pass, "device_free_bytes", lambda device: (3 << 30) + (123 << 20))
+    monkeypatch.setattr(inference, "device_free_bytes", lambda device: (3 << 30) + (123 << 20))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda device: "Test GPU")
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda device: None)
+    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda device: 5 << 20)
+    FakeLtxTransformer.seeds = []
+    return budgets, bars
+
+
+@pytest.fixture
 def cpu_gpu_memory(monkeypatch):
     """A pipeline on the CPU, which has no GPU memory for the job to sample and no GPU name."""
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda _device: "Test GPU")
