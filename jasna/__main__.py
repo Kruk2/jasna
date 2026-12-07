@@ -27,10 +27,22 @@ if __name__ == "__main__" and not set(sys.argv[1:2]) & set(_HELPER_LAUNCHES):
 
     limit_cuda_at_launch(sys.argv, cli=_wants_cli(sys.argv))
 
+def _restores_with_ltx(argv: list[str]) -> bool:
+    """A CLI job whose arguments choose LTX: its worker starts with the app (``initialize_runtime``)."""
+    if not _wants_cli(argv) or set(argv[1:2]) & set(_HELPER_LAUNCHES) or {"-h", "--help"} & set(argv):
+        return False
+    for position, argument in enumerate(argv):
+        if argument == "--restoration-model-name" and position + 1 < len(argv):
+            return argv[position + 1] == "ltx"
+        if argument.startswith("--restoration-model-name="):
+            return argument.partition("=")[2] == "ltx"
+    return False
+
+
 if __name__ == "__main__" and sys.platform in ("linux", "win32") and is_frozen():
     from jasna.protection import initialize_runtime
     try:
-        initialize_runtime()
+        initialize_runtime(prelaunch_ltx_worker=_restores_with_ltx(sys.argv))
         startup_timing.mark_startup_checked()
     except Exception as error:
         if sys.argv[1:2] == ["--ltx-worker"]:
