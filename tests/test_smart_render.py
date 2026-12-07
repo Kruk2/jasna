@@ -14,6 +14,7 @@ from factories import make_pipeline, video_metadata
 from jasna.accelerator import AcceleratorVendor
 from jasna.job_resume import ResumeJob
 from jasna.ltx_job import ltx_estimate_seconds
+from jasna.media.frames import SpanCut
 from jasna.media.splice import KeyframeIndex, SmartRenderCompatibilityError, SplicePlan, SpliceSpan
 from jasna.pipeline import Pipeline
 from jasna.segments import SegmentRange, SegmentRestoration, job_restoration
@@ -140,7 +141,7 @@ def test_smart_run_restores_only_render_spans_and_assembles_every_fragment(tmp_p
         "cq": 22, "profile": "main", "g": 60, "bf": 3, "b_ref_mode": "disabled",
     }
     pass_args = mocks["run_pass"].call_args.kwargs
-    assert (pass_args["seek_ts"], pass_args["end_pts"], pass_args["effect_ranges"]) == (2.0, 120, ((75, 90),))
+    assert (pass_args["seek_ts"], pass_args["cut"], pass_args["effect_ranges"]) == (2.0, SpanCut(120, 60), ((75, 90),))
     assert _fragment_names(mocks) == ["0000.ts", "0001.ts", "0002.ts"]
     mocks["mux"].assert_called_once()
 
@@ -334,7 +335,7 @@ def test_a_span_that_cannot_be_copied_is_encoded_again_without_restoring(tmp_pat
         _render(pipeline, mocks)
 
     assert [reencode.args[2] for reencode in mocks["reencode_span"].call_args_list] == [spans[0]]
-    assert [restored.kwargs["end_pts"] for restored in mocks["run_pass"].call_args_list] == [120]
+    assert [restored.kwargs["cut"] for restored in mocks["run_pass"].call_args_list] == [SpanCut(120, 60)]
     assert mocks["progressbar"].call_args.kwargs["total_frames"] == 120
 
 
@@ -349,7 +350,7 @@ def test_reencoded_span_writes_every_decoded_frame_and_closes_its_writer() -> No
         decoded_frames=frames, cancel=threading.Event(),
     )
 
-    assert (frames.call_args.kwargs["seek_ts"], frames.call_args.kwargs["end_pts"]) == (2.0, 120)
+    assert (frames.call_args.kwargs["seek_ts"], frames.call_args.kwargs["cut"]) == (2.0, SpanCut(120, 60))
     assert [written.args[1] for written in writer.write.call_args_list] == [60, 61, 62]
     assert [update.args[0] for update in progress.update.call_args_list] == [2, 1]
     writer.finish.assert_called_once_with()

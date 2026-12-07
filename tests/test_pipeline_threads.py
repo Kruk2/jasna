@@ -11,6 +11,7 @@ import torch
 from factories import RecordingWriter, make_pipeline, pass_context, video_metadata
 from jasna.blend_buffer import BlendBuffer
 from jasna.frame_queue import FrameQueue
+from jasna.media.frames import SpanCut
 from jasna.offline_writer import OfflineFrameWriter
 from jasna.pipeline_items import FrameMeta, SENTINEL
 from jasna.pipeline_threads import (
@@ -40,7 +41,7 @@ def _register_frames(**kwargs):
     return start + len(kwargs["pts_list"])
 
 
-def _decode(reader, *, process=_register_frames, end_pts=None, effect_ranges=None, **context):
+def _decode(reader, *, process=_register_frames, effect_ranges=None, **context):
     """Run ``decode_detect_loop`` over ``reader``; returns the frame metadata, error holder and detection mock."""
     ctx = pass_context(metadata=video_metadata(num_frames=100), **context)
     pipeline = make_pipeline(
@@ -55,7 +56,6 @@ def _decode(reader, *, process=_register_frames, end_pts=None, effect_ranges=Non
         decode_detect_loop(
             ctx,
             pipeline,
-            end_pts=end_pts,
             effect_ranges=effect_ranges,
             output_frame_count=None,
             output_fps=None,
@@ -90,7 +90,7 @@ def test_segment_pass_trims_at_end_and_detects_only_exact_effect_frames():
         _reader([(frames, [60, 61, 62, 63, 64, 65])]),
         batch_size=6,
         seek_ts=2.5,
-        end_pts=64,
+        cut=SpanCut(64),
         effect_ranges=((61, 63),),
     )
 
@@ -201,6 +201,28 @@ def _blend_encode(*, pending_tracks=None, encode_items=(), error_holder=None, ca
             MagicMock(),
         )
     return writer.written, error_holder
+
+
+def test_a_pass_cut_at_a_keyframe_stamped_too_early_writes_each_frame_with_its_own_pts():
+    # #951: the start keyframe 41 is decoded from the GOP before, so both readers of the pass drop
+    # the frames before it, also its late frame stamped 50.
+    def batches(seek_ts=None):
+        for pts in ([30, 50], [38, 41, 70], [60]):
+            yield torch.tensor(pts, dtype=torch.uint8).view(-1, 1, 1, 1).expand(-1, 3, 2, 2).clone(), pts
+
+    ctx = pass_context(seek_ts=1.0, cut=SpanCut(100, 41, late_at_start=(50,)), metadata=video_metadata(num_frames=100))
+    writer = RecordingWriter()
+    with (
+        patch("jasna.pipeline_threads.VideoReader", return_value=_reader(batches)),
+        patch("jasna.pipeline_threads.torch.cuda.set_device"),
+        patch("jasna.pipeline_threads.finalize_processing"),
+    ):
+        decode_detect_loop(
+            ctx, make_pipeline(), effect_ranges=(), output_frame_count=None, output_fps=None, progress=None
+        )
+        blend_encode_loop(ctx, writer, MagicMock())
+
+    assert [(int(frame[0, 0, 0]), pts) for frame, pts in writer.written] == [(41, 41), (70, 70), (60, 60)]
 
 
 def test_blend_encode_writes_nothing_once_cancelled():

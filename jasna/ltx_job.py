@@ -103,11 +103,11 @@ def ltx_span(
     """The LTX work of one render span: decoded from its keyframe, one LTX segment per
     effect range with that range's seed."""
     from jasna.ltx.spans import LtxSegment, LtxSpan
+    from jasna.smart_render import span_decoding
 
+    seek_ts, cut = span_decoding(span, index)
     return LtxSpan(
-        video.decoded_frames(
-            metadata, frame_stride=1, seek_ts=index.seconds_for_pts(span.start_pts), end_pts=span.end_pts
-        ),
+        video.decoded_frames(metadata, frame_stride=1, seek_ts=seek_ts, cut=cut),
         tuple(
             LtxSegment(start, end, segment.restoration.ltx_seed)
             for (start, end), segment in zip(span.effect_ranges, segments)

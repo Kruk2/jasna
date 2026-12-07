@@ -12,6 +12,7 @@ import torch
 
 from jasna.accelerator import AcceleratorVendor
 from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options
+from jasna.media.frames import FrameWriter, SpanCut
 from jasna.media.lut import CubeLut
 from jasna.media.splice import (
     KeyframeIndex,
@@ -36,11 +37,18 @@ from jasna.settings_tag import settings_comment
 
 if TYPE_CHECKING:
     from jasna.ltx.restore import LtxRender
-    from jasna.media.frames import FrameWriter
 
 
 def _span_seconds(span: SpliceSpan, index: KeyframeIndex) -> float:
     return float((span.end_pts - span.start_pts) * index.time_base)
+
+
+def span_decoding(span: SpliceSpan, index: KeyframeIndex) -> tuple[float, SpanCut]:
+    """Where decoding ``span`` starts (seconds past the video start) and which decoded frames
+    belong to it, cut in decode order at its keyframes."""
+    start, end = span.start_pts, span.end_pts
+    cut = SpanCut(end, start, index.late_pts_before(start), index.late_pts_before(end))
+    return index.seconds_for_pts(index.decode_start_pts(start)), cut
 
 
 def span_frames(span: SpliceSpan, index: KeyframeIndex, metadata) -> int:
@@ -137,9 +145,8 @@ def _reencode_span(
     cancel: threading.Event,
 ) -> None:
     """A span with nothing to restore, encoded again so the LUT and sharpening cover it as well."""
-    frames = decoded_frames(
-        metadata, frame_stride=1, seek_ts=index.seconds_for_pts(span.start_pts), end_pts=span.end_pts
-    )
+    seek_ts, cut = span_decoding(span, index)
+    frames = decoded_frames(metadata, frame_stride=1, seek_ts=seek_ts, cut=cut)
     write_decoded_frames(frames, writer, progress, cancel)
 
 
@@ -251,11 +258,12 @@ def run_smart_render(
                     decoded_frames=decoded_frames, cancel=cancel,
                 )
             elif span not in ltx_spans:
+                seek_ts, cut = span_decoding(span, index)
                 restore_span(
                     encoder_ctx=fragment_encoder(fragments, span_index, span),
                     progress=progress,
-                    seek_ts=index.seconds_for_pts(span.start_pts),
-                    end_pts=span.end_pts,
+                    seek_ts=seek_ts,
+                    cut=cut,
                     effect_ranges=span.effect_ranges,
                     output_frame_count=max(1, span_frames(span, index, metadata)),
                 )

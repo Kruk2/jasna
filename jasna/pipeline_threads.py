@@ -16,6 +16,7 @@ from jasna.accelerator import empty_cache, ipc_collect
 from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer
 from jasna.frame_queue import FrameQueue
+from jasna.media.frames import FrameBatches, SpanCut, frames_in_span
 from jasna.media.probe import VideoMetadata
 from jasna.media.video_decoder import VideoReader
 from jasna.pipeline_debug_logging import PipelineDebugMemoryLogger
@@ -54,6 +55,8 @@ class PassContext:
     batch_size: int
     metadata: VideoMetadata
     seek_ts: float | None
+    cut: SpanCut | None
+    """Which decoded frames from ``seek_ts`` on the pass covers; every reader of the pass reads through it."""
     frame_stride: int
     blend_buffer: BlendBuffer
     crop_buffers: dict[int, CropBuffer]
@@ -77,6 +80,9 @@ class PassContext:
             deinterlace=self.deinterlace,
         )
 
+    def pass_frames(self, reader: VideoReader) -> FrameBatches:
+        return frames_in_span(reader.frames(seek_ts=self.seek_ts), self.cut)
+
 
 def effect_runs(
     pts_list: list[int], effect_ranges: tuple[tuple[int, int], ...] | None
@@ -99,7 +105,6 @@ def decode_detect_loop(
     ctx: PassContext,
     pipeline,
     *,
-    end_pts: int | None,
     effect_ranges: tuple[tuple[int, int], ...] | None,
     output_frame_count: int | None,
     output_fps: float | None,
@@ -122,7 +127,7 @@ def decode_detect_loop(
                 metadata.video_height,
             )
             _detect_batches(
-                ctx, pipeline, reader, timer, end_pts=end_pts, effect_ranges=effect_ranges, progress=progress
+                ctx, pipeline, reader, timer, effect_ranges=effect_ranges, progress=progress
             )
     except BaseException as e:
         if not ctx.stop_event.is_set():
@@ -141,7 +146,6 @@ def _detect_batches(
     reader: VideoReader,
     timer: LoopTimer,
     *,
-    end_pts: int | None,
     effect_ranges: tuple[tuple[int, int], ...] | None,
     progress: Progressbar | None,
 ) -> None:
@@ -157,7 +161,6 @@ def _detect_batches(
     frame_idx = 0 if ctx.seek_ts is None else _estimate_start_frame(ctx.metadata, ctx.seek_ts)
     frame_shape = target_hw
     effect_active = effect_ranges is None
-    stop_after_batch = False
 
     def _finalize_tracker() -> None:
         nonlocal effect_active
@@ -177,19 +180,11 @@ def _detect_batches(
             scene_detector.reset()
         effect_active = False
 
-    for frames, pts_list in timer.timed_iter(reader.frames(seek_ts=ctx.seek_ts), "decode"):
+    for frames, pts_list in timer.timed_iter(ctx.pass_frames(reader), "decode"):
         if ctx.stop_event.is_set():
             break
-        if end_pts is not None:
-            keep_count = next((i for i, pts in enumerate(pts_list) if int(pts) >= end_pts), len(pts_list))
-            if keep_count < len(pts_list):
-                stop_after_batch = True
-                frames = frames[:keep_count]
-                pts_list = pts_list[:keep_count]
         effective_bs = len(pts_list)
         if effective_bs == 0:
-            if stop_after_batch:
-                break
             continue
 
         frame_shape = (int(frames.shape[-2]), int(frames.shape[-1]))
@@ -227,8 +222,6 @@ def _detect_batches(
         ctx.debug_memory.snapshot("decode", f"frame_start={batch_start} batch={effective_bs}")
         if progress is not None:
             progress.update(effective_bs)
-        if stop_after_batch:
-            break
 
     if not ctx.stop_event.is_set():
         _finalize_tracker()
@@ -328,7 +321,7 @@ def blend_encode_loop(ctx: PassContext, frame_writer: PassFrameWriter, vram_offl
         torch.cuda.set_device(ctx.device)
 
         def _flat_frames(rdr: VideoReader):
-            for batch, pts in rdr.frames(seek_ts=ctx.seek_ts):
+            for batch, pts in ctx.pass_frames(rdr):
                 for i in range(len(pts)):
                     yield batch[i]
 
@@ -592,7 +585,7 @@ def run_restoration_pass(
     *,
     seek_ts: float | None,
     use_async_secondary: bool,
-    end_pts: int | None = None,
+    cut: SpanCut | None = None,
     effect_ranges: tuple[tuple[int, int], ...] | None = None,
     frame_stride: int = 1,
     output_frame_count: int | None = None,
@@ -638,6 +631,7 @@ def run_restoration_pass(
         batch_size=pipeline.config.batch_size,
         metadata=metadata,
         seek_ts=seek_ts,
+        cut=cut,
         frame_stride=frame_stride,
         blend_buffer=blend_buffer,
         crop_buffers=crop_buffers,
@@ -663,7 +657,6 @@ def run_restoration_pass(
     else:
         secondary_loop = secondary_restore_loop
     decode_options = dict(
-        end_pts=end_pts,
         effect_ranges=effect_ranges,
         output_frame_count=output_frame_count,
         output_fps=output_fps,

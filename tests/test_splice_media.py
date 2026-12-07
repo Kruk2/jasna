@@ -15,6 +15,7 @@ import pytest
 from jasna.accelerator import AcceleratorVendor
 from jasna.media.audio_utils import source_audio_codec
 from jasna.media.container_utils import output_creation_time
+from jasna.media.frames import frames_in_span
 from jasna.media.probe import get_video_meta_data
 from jasna.media.splice import (
     SpliceSpan,
@@ -29,6 +30,7 @@ from jasna.media.splice import (
 )
 from jasna.os_utils import resolve_executable, subprocess_no_window_kwargs
 from jasna.segments import SegmentRange
+from jasna.smart_render import span_decoding
 
 from factories import (
     creation_times,
@@ -215,13 +217,55 @@ def test_copy_spans_keep_every_frame_when_a_keyframe_shows_before_an_earlier_dec
     assert sorted(copied_times) == pytest.approx(source_times)
 
 
-def test_smart_settings_keep_the_source_keyframe_interval_past_keyframes_left_out_as_cuts(tmp_path: Path) -> None:
-    # #951: re-encoded parts keep the source's keyframe interval even where a keyframe is no cut point.
-    source = tmp_path / "late-frame.mp4"
-    # Packet 11 is decoded just before the second keyframe; moved, it shows after it.
+def _pictures(path: Path, seek_pts: int | None = None) -> list[tuple[int, np.ndarray]]:
+    """(pts, Y plane) per frame in decoder output order, from the keyframe before ``seek_pts``."""
+    with av.open(str(path)) as container:
+        if seek_pts is not None:
+            container.seek(seek_pts, stream=container.streams.video[0], backward=True)
+        return [(frame.pts, frame.to_ndarray(format="gray")) for frame in container.decode(video=0)]
+
+
+def test_parts_cut_at_keyframes_stamped_too_early_hold_every_frame_once(tmp_path: Path) -> None:
+    # #951: the second IDR is stamped before the P-frame decoded ahead of it, and the frame decoded
+    # just before the third one shares its stamp; cuts follow decode order there.
+    source = tmp_path / "early-keyframes.mp4"
     _ffmpeg(
         "-i", str(_one_second_gop_source(tmp_path)),
-        "-c", "copy", "-bsf:v", "setts=pts=if(eq(N\\,11)\\,PTS+250\\,PTS)",
+        "-c", "copy", "-bsf:v", "setts=pts=if(eq(N\\,12)\\,PTS-150\\,if(eq(N\\,23)\\,PTS+100\\,PTS))",
+        str(source),
+    )
+    index = probe_keyframes(source, get_video_meta_data(str(source)))
+    frame = round(1 / (12 * index.time_base))
+    assert index.pts == (0, frame * 21 // 2, frame * 24, frame * 36)
+    assert [index.late_pts_before(pts) for pts in index.pts] == [(), (frame * 11,), (frame * 24,), ()]
+    source_pictures = [picture for _, picture in _pictures(source)]
+
+    bounds = (*index.pts, index.end_pts)
+    copied, decoded = [], []
+    for span_index, (start, end) in enumerate(zip(bounds, bounds[1:])):
+        span = SpliceSpan("render", start, end)
+        fragment = tmp_path / f"copy-{span_index}.nut"
+        create_copy_fragment(source, replace(span, kind="copy"), index, fragment, codec="h264")
+        copied += [picture for _, picture in _pictures(fragment)]
+        # As a reader does: decode from the keyframe at or before the seek, drop frames shown before it.
+        seek_ts, cut = span_decoding(span, index)
+        seek_pts = index.start_pts + round(seek_ts / index.time_base)
+        shown = [(pts, picture) for pts, picture in _pictures(source, seek_pts) if pts >= seek_pts]
+        batch = ([picture for _, picture in shown], [pts for pts, _ in shown])
+        decoded += [picture for pictures, _ in frames_in_span(iter([batch]), cut) for picture in pictures]
+
+    for parts in (copied, decoded):
+        assert len(parts) == len(source_pictures) == 48
+        assert all(np.array_equal(part, picture) for part, picture in zip(parts, source_pictures))
+
+
+def test_smart_settings_keep_the_source_keyframe_interval_past_keyframes_left_out_as_cuts(tmp_path: Path) -> None:
+    # #951: re-encoded parts keep the source's keyframe interval even where a keyframe is no cut point.
+    source = tmp_path / "early-frame.mp4"
+    # Packet 13 is decoded just after the second keyframe; moved, it shows before it.
+    _ffmpeg(
+        "-i", str(_one_second_gop_source(tmp_path)),
+        "-c", "copy", "-bsf:v", "setts=pts=if(eq(N\\,13)\\,PTS-450\\,PTS)",
         str(source),
     )
     metadata = get_video_meta_data(str(source))

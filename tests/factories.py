@@ -182,6 +182,7 @@ def pass_context(**overrides) -> PassContext:
         batch_size=2,
         metadata=video_metadata(),
         seek_ts=None,
+        cut=None,
         frame_stride=1,
         blend_buffer=BlendBuffer(vr_projector=None),
         crop_buffers={},

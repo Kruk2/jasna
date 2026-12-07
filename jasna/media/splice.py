@@ -71,6 +71,21 @@ class KeyframeIndex:
     random_access_pts: tuple[int, ...] = ()
     """Every random-access keyframe, also those ``pts`` leaves out as cut points; they set
     how often re-encoded parts get a keyframe."""
+    late_pts: tuple[tuple[int, tuple[int, ...]], ...] = ()
+    """(cut keyframe, pts of the frames decoded before it but stamped after it) for each cut
+    keyframe that has such frames: a source can stamp a keyframe too early (#951). Those frames
+    belong to the part before the keyframe."""
+
+    def late_pts_before(self, keyframe_pts: int) -> tuple[int, ...]:
+        return dict(self.late_pts).get(keyframe_pts, ())
+
+    def decode_start_pts(self, keyframe_pts: int) -> int:
+        """Where decoding from ``keyframe_pts`` starts: at the keyframe before it when it has
+        late frames, so all of them come out before it and none can be taken for it."""
+        if not self.late_pts_before(keyframe_pts):
+            return keyframe_pts
+        position = bisect.bisect_left(self.random_access_pts, keyframe_pts)
+        return self.random_access_pts[position - 1] if position else self.start_pts
 
     def seconds_for_pts(self, pts: int) -> float:
         return float((int(pts) - self.start_pts) * self.time_base)
@@ -372,7 +387,14 @@ def probe_keyframes(path: str | Path, metadata: VideoMetadata) -> KeyframeIndex:
                 keyframe_positions.append(len(packet_pts) - 1)
         stream_duration = stream.duration
 
-    keyframes = sorted(set(_clean_cut_keyframes(packet_pts, keyframe_positions)))
+    # AV1 copies cut by time, so only H.264/HEVC parts can be cut in decode order.
+    cuts = (
+        [(pts, ()) for pts in _clean_cut_keyframes(packet_pts, keyframe_positions)]
+        if codec == "av1"
+        else _decode_order_cut_keyframes(packet_pts, keyframe_positions)
+    )
+    keyframes = sorted({pts for pts, _ in cuts})
+    late_pts = tuple((pts, late) for pts, late in cuts if late)
     random_access_pts = sorted({packet_pts[position] for position in keyframe_positions})
     if not keyframes:
         raise SmartRenderCompatibilityError("No random-access video keyframes were found")
@@ -396,6 +418,7 @@ def probe_keyframes(path: str | Path, metadata: VideoMetadata) -> KeyframeIndex:
         uses_b_references=uses_b_references,
         monotonic_dts=monotonic_dts,
         random_access_pts=tuple(random_access_pts),
+        late_pts=late_pts,
     )
 
 
@@ -410,6 +433,24 @@ def _clean_cut_keyframes(packet_pts: list[int], keyframe_positions: list[int]) -
         for position in keyframe_positions
         if shown_before[position] < packet_pts[position] < shown_after[position + 1]
     ]
+
+
+def _decode_order_cut_keyframes(
+    packet_pts: list[int], keyframe_positions: list[int]
+) -> list[tuple[int, tuple[int, ...]]]:
+    """(pts, late frames' pts) of the keyframes (at ``keyframe_positions`` in decode order) a cut
+    in decode order splits into the right parts: every packet decoded after shows at or after
+    it, every packet decoded before the previous keyframe shows before it. Packets of the GOP
+    just before may show at or after it (#951: the keyframe is stamped too early); these late
+    frames stay in the part before."""
+    shown_before = [-math.inf, *itertools.accumulate(packet_pts, max)]
+    shown_after = [*itertools.accumulate(reversed(packet_pts), min)][::-1] + [math.inf]
+    cuts = []
+    for previous, position in zip([0, *keyframe_positions], keyframe_positions):
+        keyframe = packet_pts[position]
+        if shown_before[previous] < keyframe <= shown_after[position + 1]:
+            cuts.append((keyframe, tuple(pts for pts in packet_pts[previous:position] if pts >= keyframe)))
+    return cuts
 
 
 def _dts_in_order(packet: av.Packet, previous_dts: int | None) -> bool:
@@ -649,6 +690,10 @@ def create_copy_fragment(
         out_stream = dst.add_stream_from_template(in_stream)
         length_size, length_prefixed = _nal_framing(in_stream, codec)
         src.seek(keyframe_seek_pts(src, in_stream, span.start_pts), stream=in_stream, backward=True)
+        # A part between cut keyframes runs from its keyframe's packet to the next one's in decode
+        # order: frames decoded before a keyframe but stamped after it stay in the part before (#951).
+        started = span.start_pts not in index.pts
+        ends_at_keyframe = span.end_pts in index.pts
         carried = b""
         first_pts = None
         for packet in src.demux(in_stream):
@@ -656,12 +701,20 @@ def create_copy_fragment(
                 continue
             if index.monotonic_dts and packet.dts is not None and packet.dts >= span.end_pts:
                 break
+            if ends_at_keyframe and packet.is_keyframe and packet.pts == span.end_pts:
+                break
             data = bytes(packet)
             cut = _next_access_unit_offset(
                 data, codec=codec, length_size=length_size, length_prefixed=length_prefixed
             )
             access_unit, carried = carried + data[:cut], data[cut:]
-            if packet.pts is None or not (span.start_pts <= packet.pts < span.end_pts):
+            started = started or (packet.is_keyframe and packet.pts == span.start_pts)
+            if (
+                packet.pts is None
+                or not started
+                or packet.pts < span.start_pts
+                or (packet.pts >= span.end_pts and not ends_at_keyframe)
+            ):
                 continue
             if first_pts is None:
                 first_pts = packet.pts

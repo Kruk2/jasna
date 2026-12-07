@@ -55,7 +55,7 @@ from jasna.vr_projection import build_vr_projector
 
 if TYPE_CHECKING:
     from jasna.ltx.restore import LtxRender
-    from jasna.media.frames import FrameWriter
+    from jasna.media.frames import FrameWriter, SpanCut
     from jasna.session_factory import RestorationSession
 
 log = logging.getLogger(__name__)
@@ -187,7 +187,7 @@ class Pipeline:
         output_frame_count: int,
         frame_ticks: int | None,
         seek_ts: float | None = None,
-        end_pts: int | None = None,
+        cut: SpanCut | None = None,
         effect_ranges: tuple[tuple[int, int], ...] | None = None,
     ) -> None:
         encode_heartbeat: list[float] = [time.monotonic()]
@@ -204,7 +204,7 @@ class Pipeline:
                 use_async_secondary=self.restoration_pipeline is not None and isinstance(
                     self.restoration_pipeline.secondary_restorer, AsyncSecondaryRestorer
                 ),
-                end_pts=end_pts,
+                cut=cut,
                 effect_ranges=effect_ranges,
                 frame_stride=frame_rate.frame_stride,
                 output_frame_count=output_frame_count,
@@ -426,7 +426,7 @@ class Pipeline:
             OfflineFrameWriter(encoder_ctx, [time.monotonic()]), metadata, _even_frame_ticks(metadata, frame_rate)
         )
         write_decoded_frames(
-            self.decoded_frames(metadata, frame_stride=frame_rate.frame_stride, seek_ts=None, end_pts=None),
+            self.decoded_frames(metadata, frame_stride=frame_rate.frame_stride, seek_ts=None, cut=None),
             frame_writer,
             progress,
             self._cancel_event,
@@ -453,7 +453,7 @@ class Pipeline:
         encoder = self._video_encoder(metadata, frame_rate, settings)
         self._ltx.restore_video(
             metadata,
-            self.decoded_frames(metadata, frame_stride=frame_rate.frame_stride, seek_ts=None, end_pts=None),
+            self.decoded_frames(metadata, frame_stride=frame_rate.frame_stride, seek_ts=None, cut=None),
             # Opened when compose starts, so frame generation loads after the denoiser is
             # gone and before the free VRAM sets the first decode's budget.
             lambda: self._frame_writer(
@@ -466,7 +466,7 @@ class Pipeline:
         )
         self._log_memory_at_end()
 
-    def decoded_frames(self, metadata, *, frame_stride: int, seek_ts: float | None, end_pts: int | None):
+    def decoded_frames(self, metadata, *, frame_stride: int, seek_ts: float | None, cut: SpanCut | None):
         from jasna.media.frames import video_frames
 
         return video_frames(
@@ -478,7 +478,7 @@ class Pipeline:
             decode_backend=self.config.decode_backend,
             deinterlace=self.config.deinterlace,
             seek_ts=seek_ts,
-            end_pts=end_pts,
+            cut=cut,
         )
 
     def _restore_ltx_spans(

@@ -16,6 +16,7 @@ from jasna.media.splice import (
     SmartRenderCompatibilityError,
     _analyze_packet_reordering,
     _clean_cut_keyframes,
+    _decode_order_cut_keyframes,
     _is_safe_random_access_packet,
     build_splice_plan,
     resolve_smart_encoder_settings,
@@ -154,6 +155,24 @@ def test_packet_reordering_detects_flat_and_hierarchical_b_frames() -> None:
 def test_clean_cut_keyframes_split_the_stream_in_time(packet_pts: list[int], clean: list[int]) -> None:
     keyframe_positions = [0, packet_pts.index(4)]
     assert _clean_cut_keyframes(packet_pts, keyframe_positions) == clean
+
+
+@pytest.mark.parametrize(
+    ("packet_pts", "keyframe_positions", "cuts"),
+    [
+        ([0, 3, 1, 2, 4, 7, 5, 6], [0, 4], [(0, ()), (4, ())]),
+        # #951: the keyframe is stamped before a frame decoded ahead of it
+        ([0, 6, 1, 2, 4, 8, 7, 9], [0, 4], [(0, ()), (4, (6,))]),
+        ([0, 3, 1, 2, 4, 6, 4, 5], [0, 4], [(0, ()), (4, ())]),  # a frame decoded after it shares its stamp
+        ([0, 3, 1, 4, 2, 7, 5, 6], [0, 3], [(0, ())]),  # a frame decoded after it shows before it
+        ([0, 4, 1, 2, 4, 7, 5, 6], [0, 4], [(0, ()), (4, (4,))]),  # a frame decoded before it shares its stamp
+        ([0, 9, 1, 3, 5, 4, 8, 11, 10], [0, 3, 6], [(0, ()), (3, (9,))]),  # a frame two GOPs back shows after it
+    ],
+)
+def test_decode_order_cuts_keep_late_frames_of_the_gop_before_in_its_part(
+    packet_pts: list[int], keyframe_positions: list[int], cuts: list[tuple[int, tuple[int, ...]]]
+) -> None:
+    assert _decode_order_cut_keyframes(packet_pts, keyframe_positions) == cuts
 
 
 def test_smart_h264_settings_match_source_structure() -> None:

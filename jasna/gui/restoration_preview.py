@@ -249,6 +249,7 @@ class RestorationPreviewWorker(PreviewPipelineWorker):
         self.events.put(RestorationFailed(str(exc), command.generation))
 
     def _run_preview_pass(self, command: _Request, pipeline) -> RestorationFrame | RestorationClip | None:
+        from jasna.media.frames import SpanCut
         from jasna.pipeline_threads import run_restoration_pass
 
         settings = command.settings
@@ -274,7 +275,7 @@ class RestorationPreviewWorker(PreviewPipelineWorker):
                 cancel_event,
                 seek_ts=window.seek_ts if window.seek_ts > 0 else None,
                 use_async_secondary=False,
-                end_pts=window.end_pts,
+                cut=SpanCut(window.end_pts),
                 poll=self._superseded,
             )
 
