@@ -389,7 +389,7 @@ jasna --input folder_in --output folder_out --post-export-video-command "ffmpeg 
 | オプション | 説明 |
 | ------ | ----- |
 | `--license-code CODE` | 有効化して終了します（`--input` も指定すればそのまま処理を続けます）。TPM 2.0 チップのある PC はその後オフラインで動き、それ以外は支援者向けモデルを使う間オンラインで確認します。`JASNA_LICENSE_CODE` でも指定でき、コードがコマンドラインに出ません。まだ有効化されていない PC でだけ使われます。 |
-| `--online` | `--license-code` または `JASNA_LICENSE_CODE` と一緒に使います。オフラインで使わず、ライセンスをオンラインで確認します。レンタル・共用の PC で使うと、3 台の枠を使い続けません。 |
+| `--online` | `--license-code` または `JASNA_LICENSE_CODE` と一緒に使います。オフラインで使わず、ライセンスをオンラインで確認します。レンタル・共用の PC で使うと、ライセンスコードの枠を使い続けません。 |
 | `--activation-status` | 有効化されているか、使用中のデバイスとその ID を表示して終了します。有効化されていなければ 1 で終了します。 |
 
 ```bash

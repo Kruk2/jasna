@@ -371,7 +371,7 @@ jasna --input folder_in --output folder_out --post-export-video-command "ffmpeg 
 | 选项 | 说明 |
 | ------ | ----- |
 | `--license-code CODE` | 激活后退出（同时指定 `--input` 时会继续处理）。有 TPM 2.0 芯片的电脑之后可离线使用；其他电脑在使用支持者模型时在线核验。也可以用 `JASNA_LICENSE_CODE`，这样许可证码不会出现在命令行里；Jasna 只在尚未激活的电脑上使用它。 |
-| `--online` | 与 `--license-code` 或 `JASNA_LICENSE_CODE` 一起使用：不离线使用，改为在线核验许可证。在租用或共用的电脑上使用，这样不会一直占用 3 个名额中的 1 个。 |
+| `--online` | 与 `--license-code` 或 `JASNA_LICENSE_CODE` 一起使用：不离线使用，改为在线核验许可证。在租用或共用的电脑上使用，这样不会一直占用许可证码的设备名额。 |
 | `--activation-status` | 显示 Jasna 是否已激活以及正在使用的设备及其 ID，然后退出。未激活时以 1 退出。 |
 
 ```bash

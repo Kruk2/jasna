@@ -13,7 +13,7 @@ CLI_HELP: dict[str, str] = {
         "Instead of this option you can set the JASNA_LICENSE_CODE environment variable; Jasna uses it only on a "
         "computer that is not activated yet."
     ),
-    "online": "With --license-code or JASNA_LICENSE_CODE: check the license online instead of working offline. Use it on rented or shared PCs, where an offline activation would keep one of your 3 devices.",
+    "online": "With --license-code or JASNA_LICENSE_CODE: check the license online instead of working offline. Use it on rented or shared PCs, where an offline activation would keep one device of your License code.",
     "update": (
         "Check for a new Jasna version now and download it. The update finishes when Jasna closes. "
         "When this version can't be updated, it shows the download page instead."

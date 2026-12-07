@@ -388,7 +388,7 @@ To replace the file, use a script with a temporary file. `ffmpeg` must be on
 | Option | Notes |
 | ------ | ----- |
 | `--license-code CODE` | Activate, then exit (or keep going if you also give `--input`). PCs with a TPM 2.0 chip then work offline; others check online while supporter models run. `JASNA_LICENSE_CODE` works too and keeps the code out of the command line; Jasna uses it only on a PC that is not activated yet. |
-| `--online` | With `--license-code` or `JASNA_LICENSE_CODE`: check the license online instead of working offline. Use it on rented or shared PCs, so they never keep one of your 3 devices. |
+| `--online` | With `--license-code` or `JASNA_LICENSE_CODE`: check the license online instead of working offline. Use it on rented or shared PCs, so they never keep one device of your License code. |
 | `--activation-status` | Show whether Jasna is activated and which of your devices are in use, then exit. Exits with 1 when Jasna is not activated. |
 
 ```bash

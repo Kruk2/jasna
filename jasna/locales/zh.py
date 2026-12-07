@@ -482,7 +482,7 @@ ZH = {
         "license_activate": "激活",
         "license_mode_offline": "我的电脑（离线使用）",
         "license_mode_online": "租用或共用的电脑（在线使用）",
-        "license_lease_hint": "粘贴许可证码，选择电脑类型，然后点击“激活”。我的电脑：有 TPM 2.0 安全芯片的电脑可离线使用，并长期占用 3 台设备中的 1 台。租用或共用的电脑：在线核验许可证，只在 Jasna 运行时占用 1 台设备，请保持联网。一个许可证码可同时在 3 台设备上使用。",
+        "license_lease_hint": "粘贴许可证码，选择电脑类型，然后点击“激活”。我的电脑：有 TPM 2.0 安全芯片的电脑可离线使用，并长期占用许可证码的 1 个设备名额。租用或共用的电脑：在线核验许可证，只在 Jasna 运行时占用 1 台设备，请保持联网。可同时使用的设备数量由许可证码决定。",
         "license_offline_active": "Jasna 已激活。在这台电脑上可离线使用。",
         "license_offline_permission": "正在核验许可证码… Windows 可能会请求一次权限。这是为离线使用进行的一次性许可证检查。",
         "license_tss_hint": "如需离线使用，请运行 `sudo usermod -aG tss $USER`，重启电脑，然后再次输入许可证码。",

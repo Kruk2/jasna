@@ -482,7 +482,7 @@ EN = {
         "license_activate": "Activate",
         "license_mode_offline": "This is my PC (works offline)",
         "license_mode_online": "Rented or shared PC (works online)",
-        "license_lease_hint": "Paste your License code, choose your PC type and select Activate. This is my PC: on a computer with a TPM 2.0 security chip, Jasna works offline and keeps 1 of your 3 devices for good. Rented or shared PC: Jasna checks your license online and uses a device only while it runs, so keep it connected. One License code works on 3 devices at the same time.",
+        "license_lease_hint": "Paste your License code, choose your PC type and select Activate. This is my PC: on a computer with a TPM 2.0 security chip, Jasna works offline and keeps one device of your License code for good. Rented or shared PC: Jasna checks your license online and uses a device only while it runs, so keep it connected. Your License code sets how many devices can run at the same time.",
         "license_offline_active": "Jasna activated. It works offline on this computer.",
         "license_offline_permission": "Checking your License code… Windows may ask for permission once. This is a one-time license check for offline use.",
         "license_tss_hint": "For offline use run `sudo usermod -aG tss $USER`, restart the PC, then enter your License code again.",
