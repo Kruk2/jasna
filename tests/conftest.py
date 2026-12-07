@@ -337,6 +337,8 @@ def cuda_total_memory(monkeypatch):
     import torch
 
     def use(total_bytes: int) -> None:
+        if torch.cuda.is_available():
+            torch.cuda.init()  # torch's own start-up reads the real properties, so it runs first
         monkeypatch.setattr(
             torch.cuda, "get_device_properties", lambda device=None: SimpleNamespace(total_memory=total_bytes)
         )
