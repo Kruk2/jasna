@@ -160,7 +160,7 @@ class SeedRenderer:
         session = self._sessions.get(settings, lambda: build_video_session(settings, log=lambda _msg: None))
         pipeline = build_preview_pipeline(settings, session, self.path, self.metadata, segments=(seeded,))
         # A preview encodes nothing; the range job's fragment encoder shapes the canvas above 4K.
-        render = ltx_segment_render(pipeline, self.metadata, lambda: self.job_fragment_encoder(settings))
+        render = ltx_segment_render(pipeline.ltx_video(), self.metadata, lambda: self.job_fragment_encoder(settings))
         if self._runtime is None or self._runtime.files != render.files:
             self._drop_runtime()
             self._runtime = ModelRuntime(render.files, render.device, cancel)
@@ -170,7 +170,7 @@ class SeedRenderer:
         run_dir = self._temp / f"run-{self._runs}"
         run_dir.mkdir()
         writer = writer_for(run_dir, span.effect_ranges[0], pipeline.vr_resolution.resolved)
-        preview_span = ltx_span(pipeline, self.metadata, self.index, span, (seeded,), lambda: writer)
+        preview_span = ltx_span(pipeline.decoded_frames, self.metadata, self.index, span, (seeded,), lambda: writer)
         frames = round((span.end_pts - span.start_pts) * self.index.time_base * self.metadata.video_fps)
         progress = Progress(frames, disable=True, writer_adds_frame_work=False, report=report)
 

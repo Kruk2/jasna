@@ -42,7 +42,7 @@ def test_ltx_span_gives_each_effect_range_its_segment_seed() -> None:
         SegmentRange(4.0, 5.0, SegmentRestoration("ltx", 9)),
     )
 
-    ltx = ltx_span(make_pipeline(), video_metadata(), index, span, segments, MagicMock())
+    ltx = ltx_span(make_pipeline().decoded_frames, video_metadata(), index, span, segments, MagicMock())
 
     assert ltx.segments == (LtxSegment(2500, 3000, 7), LtxSegment(4000, 5000, 9))
 
@@ -58,7 +58,7 @@ def test_an_8k_segment_decode_leaves_room_for_the_fragment_encoder(monkeypatch) 
     def large_window_budget(metadata) -> int:
         pipeline = make_pipeline(restoration_model_name="ltx", ltx_files=TRIAL_FILES, vr_mode="off", codec="hevc")
         pipeline.configure_vr(metadata)
-        return ltx_segment_render(pipeline, metadata, _hevc_fragment_encoder(metadata)).budget(768)
+        return ltx_segment_render(pipeline.ltx_video(), metadata, _hevc_fragment_encoder(metadata)).budget(768)
 
     source_8k = video_metadata(video_width=8192, video_height=4096)
     spec, options = _hevc_fragment_encoder(source_8k)()
@@ -82,7 +82,7 @@ def test_a_12_gb_card_restores_segments_at_768_px_whatever_vram_is_free(monkeypa
     )
     pipeline.configure_vr(metadata)
 
-    assert ltx_segment_render(pipeline, metadata, _hevc_fragment_encoder(metadata)).large_canvas is large
+    assert ltx_segment_render(pipeline.ltx_video(), metadata, _hevc_fragment_encoder(metadata)).large_canvas is large
 
 
 class _LtxQueue:
@@ -221,6 +221,6 @@ def test_a_job_without_ltx_stops_the_worker_a_release_build_started_ahead(monkey
         sys.modules, "jasna.protection", SimpleNamespace(stop_unused_ltx_worker=lambda: stopped.append("ahead"))
     )
     session = SimpleNamespace(stop_ltx_worker=lambda: stopped.append("idle"))
-    video = SimpleNamespace(config=SimpleNamespace(restoration_model_name="basicvsrpp"), segments=None)
-    ltx_job.LtxJob(video, session, threading.Event()).open(resuming=lambda: False, encoder_bytes=lambda: 0)
+    config = session_config(restoration_model_name="basicvsrpp")
+    ltx_job.LtxJob(config, session, threading.Event(), None).open(resuming=lambda: False, encoder_bytes=lambda: 0)
     assert stopped == ["idle", "ahead"]

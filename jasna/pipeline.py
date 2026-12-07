@@ -16,7 +16,7 @@ import torch
 from jasna import startup_timing
 from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes, empty_cache
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
-from jasna.ltx_job import LtxJob, encoder_vram_bytes, ltx_estimate_seconds, ltx_segment_render
+from jasna.ltx_job import LtxJob, LtxVideo, encoder_vram_bytes, ltx_estimate_seconds, ltx_segment_render
 from jasna.media.container_utils import MOV_SUFFIXES
 from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
@@ -144,7 +144,7 @@ class Pipeline:
         self.job_detection_model = self.detection_model
         self._cancel_event = threading.Event()
         self._video_pipe = Y4mOutput(video_stdout(), self._cancel_event) if output_video == STDOUT_OUTPUT else None
-        self._ltx = LtxJob(self, session, self._cancel_event)
+        self._ltx = LtxJob(config, session, self._cancel_event, self.segments)
         self._resolved_encoder: tuple[EncoderSpec, dict[str, str]] | None = None
         self._output_encoder: VideoEncoder | None = None
         self._expected_output_frames = 0
@@ -175,6 +175,20 @@ class Pipeline:
             build_vr_projector(self.vr_resolution.projection, self.stereo, device=self.device)
             if self.stereo is not None
             else None
+        )
+        self._ltx.video = self.ltx_video()
+
+    def ltx_video(self) -> LtxVideo:
+        """What LTX reads of this video; its detector and VR layout are those ``configure_vr`` set."""
+        return LtxVideo(
+            config=self.config,
+            device=self.device,
+            detector=self.job_detection_model,
+            files=self.ltx_files,
+            stereo=self.stereo,
+            vr_projector=self.vr_projector,
+            super_res=self.ltx_super_res,
+            restoration_pipeline=self.restoration_pipeline,
         )
 
     def _run_pass(
@@ -462,7 +476,9 @@ class Pipeline:
             large_canvas=large_canvas,
             output_frames=frame_rate.output_frame_count(metadata.num_frames),
             writer_adds_frame_work=self._frame_writer_adds_work(metadata),
+            work_dir=self.config.working_dir or self.output_video.parent,
             resume_dir=resume_dir,
+            progress_callback=self.progress_callback,
         )
         self._log_memory_at_end()
 
@@ -497,6 +513,7 @@ class Pipeline:
             spans,
             work_dir,
             progress_callback,
+            decoded_frames=self.decoded_frames,
             frames=sum(span_frames(span, index, metadata) for span, _, _ in spans),
             resume_dir=self.resume.directory / "ltx",
         )
@@ -545,8 +562,10 @@ class Pipeline:
             decoded_frames=self.decoded_frames,
             # A span sits between copied ones, which keep the source's timestamps.
             restore_span=partial(self._run_pass, metadata=metadata, frame_rate=frame_rate, frame_ticks=None),
-            ltx_segment_render=lambda fragment_encoder: ltx_segment_render(self, metadata, lambda: fragment_encoder),
-            ltx_estimate_seconds=partial(ltx_estimate_seconds, self),
+            ltx_segment_render=lambda fragment_encoder: ltx_segment_render(
+                self.ltx_video(), metadata, lambda: fragment_encoder
+            ),
+            ltx_estimate_seconds=partial(ltx_estimate_seconds, self.ltx_video()),
             restore_ltx_spans=self._restore_ltx_spans,
         )
 

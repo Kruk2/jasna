@@ -118,7 +118,7 @@ def _render(pipeline: Pipeline, mocks, metadata=METADATA) -> None:
         decoded_frames=MagicMock(),
         restore_span=mocks["run_pass"],
         ltx_segment_render=mocks["ltx_segment_render"],
-        ltx_estimate_seconds=partial(ltx_estimate_seconds, pipeline),
+        ltx_estimate_seconds=partial(ltx_estimate_seconds, pipeline.ltx_video()),
         restore_ltx_spans=mocks["run_ltx_spans"],
     )
 
@@ -532,7 +532,7 @@ def test_a_range_job_restores_each_range_with_its_model_and_copies_the_rest(
     # Scan, encode and compose count the LTX range's 60 frames; denoise counts its 8 steps.
     assert [(bar.total, bar.n) for bar in stage_bars] == [(60, 60), (60, 60), (8, 8), (60, 60)]
     # Until LTX reports its own time left, the job reports the estimate for LTX's 60 frames.
-    assert progress.call_args_list[0].args[2] == pytest.approx(ltx_estimate_seconds(pipeline, SOURCE, 60))
+    assert progress.call_args_list[0].args[2] == pytest.approx(ltx_estimate_seconds(pipeline.ltx_video(), SOURCE, 60))
     assert pipeline.completed
 
 

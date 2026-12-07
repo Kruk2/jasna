@@ -92,7 +92,7 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
         plan = build_splice_plan((previewed, other), index, duration=metadata.duration)
         pipeline.resume = ResumeJob(config, video, tmp_path / "out.mkv", metadata, plan)
         pipeline.resume.prepare()
-        ltx = LtxJob(pipeline, session, threading.Event())
+        ltx = LtxJob(config, session, threading.Event(), (previewed, other))
         ltx.open(resuming=lambda: False, encoder_bytes=lambda: 0)
         captures = []
 
@@ -103,7 +103,7 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
 
         ltx.restore_spans(
             ltx_segment_render(
-                pipeline,
+                pipeline.ltx_video(),
                 metadata,
                 lambda: resolve_encoder_options(AcceleratorVendor.NVIDIA, "hevc", metadata, {}, smart_fragment=True),
             ),
@@ -112,6 +112,7 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
             [(span, segments, opener(span)) for span, segments in zip(plan.render_spans, plan.render_span_segments())],
             tmp_path,
             None,
+            decoded_frames=pipeline.decoded_frames,
             frames=sum(span_frames(span, index, metadata) for span in plan.render_spans),
             resume_dir=pipeline.resume.directory / "ltx",
         )
