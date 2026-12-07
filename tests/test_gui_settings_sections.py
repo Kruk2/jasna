@@ -442,6 +442,7 @@ def test_ltx_keeps_the_scene_cut_switch(panel_factory) -> None:
     panel.set_view("expert")
 
     _select_ltx(panel)
+    _widget(panel, "ltx_auto_split")._toggle()  # on by default, and it shows BasicVSR++ settings
 
     assert _shown(_widget(panel, "scene_detection").master.master)
 
