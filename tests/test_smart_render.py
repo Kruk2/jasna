@@ -535,3 +535,17 @@ def test_a_range_job_restores_each_range_with_its_model_and_copies_the_rest(
     assert progress.call_args_list[0].args[2] == pytest.approx(ltx_estimate_seconds(pipeline, SOURCE, 60))
     assert pipeline.completed
 
+
+def test_a_range_job_encodes_the_whole_video_when_its_b_frames_rule_out_copied_parts(tmp_path) -> None:
+    pipeline = _segment_pipeline(tmp_path, (SegmentRange(2.5, 3.0),), ONE_RENDER, max_b_frames=5)
+    pipeline.input_video.touch()
+
+    with _job_run() as (fragments, whole, mux):
+        pipeline.run()
+
+    (output,) = whole
+    assert output.path == pipeline.output_video
+    assert [pts for pts, _ in output.frames] == list(range(240))
+    assert output.restored() == list(range(75, 90))
+    assert fragments == []
+    assert pipeline.completed
