@@ -207,3 +207,20 @@ def test_a_job_that_resumes_saved_ltx_work_stops_the_idle_worker_as_it_starts_no
     queue.run("b", keeps_ltx_worker=False)
 
     assert kept.stopped and queue.workers == [kept], "a resumed job loads no model before its passes ask for one"
+
+
+def test_a_job_without_ltx_stops_the_worker_a_release_build_started_ahead(monkeypatch):
+    import sys
+    import threading
+
+    from jasna import ltx_job
+
+    stopped = []
+    monkeypatch.setattr(ltx_job, "is_frozen", lambda: True)
+    monkeypatch.setitem(
+        sys.modules, "jasna.protection", SimpleNamespace(stop_unused_ltx_worker=lambda: stopped.append("ahead"))
+    )
+    session = SimpleNamespace(stop_ltx_worker=lambda: stopped.append("idle"))
+    video = SimpleNamespace(config=SimpleNamespace(restoration_model_name="basicvsrpp"), segments=None)
+    ltx_job.LtxJob(video, session, threading.Event()).open(resuming=lambda: False, encoder_bytes=lambda: 0)
+    assert stopped == ["idle", "ahead"]

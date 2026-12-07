@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import torch
 
+from jasna._frozen import is_frozen
 from jasna.accelerator import AcceleratorVendor, device_free_bytes
 from jasna.media.encoder_options import EncoderSpec, nvenc_vram_beside_ltx
 from jasna.progressbar import ProgressCallback
@@ -171,6 +172,10 @@ class LtxJob:
         models = job_models(video.config.restoration_model_name, video.segments)
         if "ltx" not in models:
             self._session.stop_ltx_worker()
+            if is_frozen():
+                from jasna.protection import stop_unused_ltx_worker
+
+                stop_unused_ltx_worker()  # one started ahead (the GUI) never idles beside other work
             return
         self._runtime = ModelRuntime(video.ltx_files, video.device, self._cancel)
         starts_with_job = worker_starts_with_job(models, protected=self._runtime.protected, resuming=resuming())

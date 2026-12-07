@@ -5,7 +5,7 @@ import pytest
 
 from jasna.locales import t
 from jasna.gui.models import AppSettings, JobItem
-from jasna.gui.start_flow import LtxLicense, StartBlock, StartBlocked, start_blocker
+from jasna.gui.start_flow import LtxLicense, StartBlock, StartBlocked, ltx_worker_starts_ahead, start_blocker
 
 BASIC = AppSettings()
 LTX = replace(AppSettings(), restoration_model="ltx")
@@ -49,3 +49,15 @@ def test_start_blocker_names_the_first_thing_that_stops_a_start(
         dlss5_installed=dlss5_installed,
         ltx_license=ltx_license,
     ) == blocked
+
+
+@pytest.mark.parametrize(("model", "ready", "ltx_license", "ahead"), (
+    ("ltx", True, LtxLicense.USABLE, True),
+    ("ltx", True, LtxLicense.MISSING, False),  # the trial runs in the app's own process
+    ("ltx", True, LtxLicense.LOCKED, False),
+    ("ltx", False, LtxLicense.USABLE, False),
+    ("basicvsrpp", True, LtxLicense.USABLE, False),
+))
+def test_an_idle_app_starts_the_ltx_worker_ahead_only_for_an_installed_licensed_ltx_model(model, ready, ltx_license, ahead):
+    settings = replace(AppSettings(), restoration_model=model)
+    assert ltx_worker_starts_ahead(settings, ltx_ready=ready, ltx_license=lambda: ltx_license) is ahead

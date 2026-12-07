@@ -30,6 +30,13 @@ def read_ltx_license(directory: Path, settings: AppSettings) -> LtxLicense:
     return LtxLicense.USABLE
 
 
+def ltx_worker_starts_ahead(settings: AppSettings, *, ltx_ready: bool, ltx_license: Callable[[], LtxLicense]) -> bool:
+    """Whether an idle app starts a release build's LTX worker before a job asks for it: the
+    settings restore with LTX and its model is installed and licensed (the trial runs in the
+    app's own process and needs no worker)."""
+    return settings.restoration_model == "ltx" and ltx_ready and ltx_license() is LtxLicense.USABLE
+
+
 def jobs_by_preset(
     settings: AppSettings, jobs: list[JobItem], saved_preset: Callable[[str], AppSettings | None]
 ) -> list[tuple[str | None, AppSettings, list[JobItem]]]:

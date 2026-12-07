@@ -42,7 +42,14 @@ from jasna.gui.history_dialog import HistoryDialog
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.job_queue import queue_position
 from jasna.gui.models import AppSettings, JobItem, JobStatus, PresetManager, job_settings
-from jasna.gui.start_flow import StartBlock, StartBlocked, jobs_by_preset, read_ltx_license, start_blocker
+from jasna.gui.start_flow import (
+    StartBlock,
+    StartBlocked,
+    jobs_by_preset,
+    ltx_worker_starts_ahead,
+    read_ltx_license,
+    start_blocker,
+)
 from jasna.gui.validation import any_job_uses_ltx, job_is_resumable
 from jasna.locales import get_locale, t
 from jasna.media.media_files import IMAGE_EXTENSIONS, file_dialog_patterns
@@ -138,6 +145,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self.after_idle(self._start_update_check)
         self.after_idle(update_worker.start_clean_finished_updates)
         self.after_idle(license_status.start_pc_license_refresh)
+        self.after_idle(self._start_ltx_worker_ahead)
 
         if self._preset_manager.get_system_check_passed_version() != __version__:
             self.after(100, lambda: self._show_system_check(quit_when_blocked=True))
@@ -875,8 +883,27 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._update_start_button_state()
         self._enable_run_settings()
         self._queue_panel.set_running(False)
+        self._start_ltx_worker_ahead()
         if queue_finished:
             self._run_post_export_action()
+
+    def _start_ltx_worker_ahead(self):
+        """While the app is idle and the settings panel restores with a licensed LTX model, start
+        the LTX worker of a release build, so the first job or preview finds it running. It holds
+        no GPU memory until then; a job without LTX stops it (``LtxJob.open``)."""
+        # shortcut: checked at app start and after a queue, not when the model is switched to LTX
+        # in between; hook the settings change if that first job's wait gets reported.
+        if not is_frozen():
+            return
+        settings = self._settings_panel.get_settings()
+        if ltx_worker_starts_ahead(
+            settings,
+            ltx_ready=self._settings_panel.ltx_unavailable_reason_for(settings) is None,
+            ltx_license=lambda: read_ltx_license(self._ltx_models.directory, settings),
+        ):
+            from jasna.protection import start_ltx_worker_ahead
+
+            start_ltx_worker_ahead()
 
     def _run_post_export_action(self):
         from jasna.post_export_action import (
