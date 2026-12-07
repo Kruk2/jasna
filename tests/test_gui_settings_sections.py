@@ -397,6 +397,19 @@ def test_a_clip_size_of_ten_shortens_the_overlap_so_jobs_still_run(_processing_s
     assert _widget(panel, "temporal_overlap_val").cget("text") == "4"
 
 
+def test_a_preset_loaded_after_a_short_clip_preset_keeps_its_own_values(_processing_section_panel) -> None:
+    panel, _processing = _processing_section_panel
+    _apply(panel, replace(AppSettings(), max_clip_size=10))
+
+    _apply(panel, replace(
+        AppSettings(), max_clip_size=90, temporal_overlap=20, max_detection_gap=10, min_detection_duration=10
+    ))
+
+    settings = panel.get_settings()
+    assert (settings.temporal_overlap, settings.max_detection_gap, settings.min_detection_duration) == (20, 10, 10)
+    assert _widget(panel, "temporal_overlap_val").cget("text") == "20"
+
+
 def test_only_queue_wide_post_export_action_stays_editable_while_processing(panel_factory) -> None:
     panel = panel_factory()
 

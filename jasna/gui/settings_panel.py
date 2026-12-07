@@ -161,6 +161,8 @@ class SettingsPanel(ctk.CTkFrame):
     def _apply(self, preset: AppSettings) -> None:
         if self._gpu is not None:
             preset = fit_to_gpu(preset, self._gpu)
+        # Limits first: a slider refuses a value above the limit the last preset left on it.
+        self._limit_to_clip_size(preset.max_clip_size)
         for section in self._sections:
             section.apply(preset)
         self._limit_to_clip_size(self._processing_section.max_clip_size())
