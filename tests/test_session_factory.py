@@ -189,11 +189,23 @@ def test_every_job_is_checked_even_when_it_reuses_a_session() -> None:
         )
 
 
-def test_a_job_whose_options_cannot_be_combined_does_not_start() -> None:
-    from jasna.session_factory import require_runnable
+@pytest.mark.parametrize(
+    ("has_ranges", "streaming", "problem"),
+    [(True, False, "Ranges cannot be combined with upscaling"), (False, True, "Upscaling is only for exported files")],
+    ids=["ranges", "streaming"],
+)
+def test_a_job_whose_options_cannot_be_combined_does_not_start(has_ranges, streaming, problem) -> None:
+    from jasna.segment_job import SegmentJob
+    from jasna.session_factory import build_job_pipeline
 
-    with pytest.raises(ValueError, match="Ranges cannot be combined with upscaling"):
-        require_runnable(session_config(upscale_model="span"), has_ranges=True, streaming=False)
+    config = session_config(upscale_model="span")
+    segment_job = SegmentJob(config, MagicMock(), video_metadata()) if has_ranges else None
+
+    with pytest.raises(ValueError, match=problem):
+        build_job_pipeline(
+            config, _empty_session(), Path("in.mp4"), Path("out.mp4"), segment_job,
+            progress_callback=None, keeps_ltx_worker=lambda: False, streaming=streaming,
+        )
 
 
 class _ClosingRestorer:
