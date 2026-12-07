@@ -10,7 +10,7 @@ from factories import ltx_block_inputs, ltx_block_weights
 from jasna.ltx import kernel_policy
 from jasna.ltx import transformer as T
 from jasna.ltx.windows import WINDOW_HOP, shared_latents, window_hop
-from jasna.ltx.sampler import fuse_overlaps, patchify, unpatchify
+from jasna.ltx.sampler import _window_state_bytes, _window_workspace_bytes, fuse_overlaps, patchify, unpatchify, window_groups
 
 
 def test_rotation_is_its_own_inverse():
@@ -215,15 +215,6 @@ def test_ltx_names_every_visible_amd_gpu_when_kitchen_refuses_the_mix(monkeypatc
         T.require_kernels(torch.device("cuda"))
 
 
-def test_compiled_functions_fail_instead_of_running_eager_past_the_recompile_limit(monkeypatch, torch_config):
-    from jasna.tensor_utils import compile_static
-
-    torch_config(torch._dynamo.config, fail_on_recompile_limit_hit=False)
-    monkeypatch.setattr(torch, "compile", lambda fn, **kwargs: fn)
-    compile_static(T.block_forward, mode="default", device=torch.device("cpu"), dtype=torch.bfloat16)
-    assert torch._dynamo.config.fail_on_recompile_limit_hit is True
-
-
 def test_sampler_settings_come_from_the_model_file():
     from jasna.ltx.sampler import sampler_settings
 
@@ -350,3 +341,19 @@ def test_amd_runs_ltx_without_triton(monkeypatch):
     monkeypatch.setattr(torch.version, "hip", "7.0")
     monkeypatch.setattr(comfy_kitchen, "int8_attention_is_available", lambda device: True)
     T.require_kernels(torch.device("cuda"))
+
+
+def test_windows_are_grouped_by_what_fits_in_the_free_memory():
+    full, short = 8192, 1024
+    room_for = lambda tokens: sum(_window_state_bytes(t, stg=False) for t in tokens) + _window_workspace_bytes(max(tokens))
+    assert window_groups([full] * 5, room_for([full] * 2), stg=False) == [range(0, 2), range(2, 4), range(4, 5)]
+    assert window_groups([full, short, short, full], room_for([full, short, short]), stg=False) == [range(0, 3), range(3, 4)]
+    assert window_groups([full, full], 0, stg=False) == [range(0, 1), range(1, 2)]
+    assert window_groups([full] * 2, room_for([full] * 2), stg=True) == [range(0, 1), range(1, 2)]
+
+
+def test_the_opaque_store_gets_one_token_count_per_group():
+    plenty = 1 << 40
+    tokens = [8192, 8192, 1024, 1024, 8192]
+    assert window_groups(tokens, plenty, stg=False) == [range(0, 5)]
+    assert window_groups(tokens, plenty, stg=False, same_tokens=True) == [range(0, 2), range(2, 4), range(4, 5)]

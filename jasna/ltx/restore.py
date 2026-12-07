@@ -20,10 +20,11 @@ that directory to resume; previews and speed tests use temporary directories.
 
 from __future__ import annotations
 
+import itertools
 import logging
 import threading
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, replace
@@ -128,21 +129,49 @@ def scan_span(
     return plans
 
 
-def denoise_track(
-    plan: TrackPlan, transformer: LtxTransformer, references: LatentStore, *, seed: int, advance: Callable[[int], None]
+DENOISE_BATCH_WINDOWS = 32
+"""Windows of consecutive tracks denoised in one call: a step then fetches each transformer
+block once for all of them (a streamed block crosses PCIe once), not once per track. Also
+the most work a cancelled run denoises again."""
+
+
+def track_batches(plans: Sequence[TrackPlan]) -> Iterator[list[TrackPlan]]:
+    """Consecutive tracks of one canvas and window hop, up to ``DENOISE_BATCH_WINDOWS`` windows
+    together; a longer track goes alone."""
+    batch: list[TrackPlan] = []
+    for plan in plans:
+        windows = sum(len(p.windows) for p in batch) + len(plan.windows)
+        same = batch and (batch[0].windows[0].canvas, batch[0].window_hop) == (plan.windows[0].canvas, plan.window_hop)
+        if batch and (not same or windows > DENOISE_BATCH_WINDOWS):
+            yield batch
+            batch = []
+        batch.append(plan)
+    if batch:
+        yield batch
+
+
+def denoise_tracks(
+    plans: Sequence[TrackPlan], transformer: LtxTransformer, references: LatentStore, *, seed: int,
+    advance: Callable[[int], None],
 ) -> list[torch.Tensor]:
-    """The final latents of one track's windows, in window order. Latents that are not all finite
-    raise ``BrokenResultError`` before any of the track is stored, so a resume denoises it again."""
+    """The final latents of the windows of ``plans`` (one ``track_batches`` batch), in window order.
+    Latents that are not all finite raise ``BrokenResultError`` before any is stored, so a
+    resume denoises these tracks again."""
+    windows = [window for plan in plans for window in plan.windows]
+    chain_starts = set(itertools.accumulate((len(plan.windows) for plan in plans[:-1]), initial=0))
     latents = transformer.denoise_chain(
-        [references.get(w.index) for w in plan.windows],
-        [seed] * len(plan.windows),
-        plan.window_hop,
+        [references.get(w.index) for w in windows],
+        [seed] * len(windows),
+        plans[0].window_hop,
         advance,
+        chain_starts,
     )
     # host tensors (both runtimes return them), so this check waits for no GPU work
-    broken = [window.index for window, latent in zip(plan.windows, latents) if not torch.isfinite(latent).all()]
+    broken = [window.index for window, latent in zip(windows, latents) if not torch.isfinite(latent).all()]
     if broken:
-        logger.error("LTX denoise gave non-finite latents: track %d, windows %s", plan.track_id, broken)
+        logger.error(
+            "LTX denoise gave non-finite latents: tracks %s, windows %s", [plan.track_id for plan in plans], broken
+        )
         raise BrokenResultError()
     return latents
 
@@ -151,10 +180,12 @@ def denoise_track(
 class BasicvsrppRouting:
     """Tracks whose largest mosaic side stays under ``below`` of the frame height go to
     BasicVSR++: ``restore`` turns a window's uint8 ``[F, 3, 256, 256]`` crops on the GPU into
-    restored ones."""
+    restored ones. ``release`` frees its VRAM once the encode pass is over (the denoise pass
+    keeps more blocks on the GPU and the decoder needs fewer tiles); ``restore`` loads it again."""
 
     below: float
     restore: Callable[[torch.Tensor], torch.Tensor]
+    release: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -274,6 +305,10 @@ def prepare_spans(
         if reused:
             progress.skip_saved("encode")
         _settle(worker_ready)
+    if render.routing is not None:
+        render.routing.release()
+        if render.device.type == "cuda":
+            torch.cuda.empty_cache()
     return prepared
 
 
@@ -373,17 +408,20 @@ def denoise_spans(
         bar.reuse(len(reused) * len(transformer.conditions), 0, reused_work)
         for p, span_finals in zip(prepared, finals):
             for segment, segment_plans, references, store in zip(p.span.segments, p.plans, p.references, span_finals):
-                for plan in ltx_plans(segment_plans):
+                pending = [
+                    plan for plan in ltx_plans(segment_plans) if keep_references or not store.has_track(plan)
+                ]
+                for batch in track_batches(pending):
                     check_cancel(cancel)
-                    if not keep_references and store.has_track(plan):
-                        continue
-                    advance = bar.track(plan.windows[0].canvas, plan.windows[0].frames, len(transformer.conditions))
-                    latents = denoise_track(plan, transformer, references, seed=segment.seed, advance=advance)
-                    for window, latent in zip(plan.windows, latents):
+                    windows = [window for plan in batch for window in plan.windows]
+                    advance = bar.tracks(windows[0].canvas, [w.frames for w in windows], len(transformer.conditions))
+                    latents = denoise_tracks(batch, transformer, references, seed=segment.seed, advance=advance)
+                    for window, latent in zip(windows, latents):
                         store.put(window.index, latent)
                     if not keep_references:
-                        store.commit_track(plan)
-                        for window in plan.windows:
+                        for plan in batch:
+                            store.commit_track(plan)
+                        for window in windows:
                             references.delete(window.index)
 
 

@@ -93,18 +93,33 @@ def test_a_short_window_counts_its_share_of_a_full_window_and_each_lengths_first
 
 def test_a_track_of_several_steps_is_timed_without_its_first_step():
     timing = speed.PassTiming()
-    timing.add_track(512, 121, 3, [(2, 10.0), (2, 12.0), (2, 14.0)])
-    timing.add_track(768, 121, 3, [(2, 30.0)])
-    assert timing.windows == [(512, 121, pytest.approx(4.0 / 4 * 3))]
-    assert timing.steps == [(512, 121, 1.0), (512, 121, 1.0)]
+    timing.add_tracks(512, [121, 121], 3, [(2, 10.0), (2, 12.0), (2, 14.0)])
+    timing.add_tracks(768, [121, 121], 3, [(2, 30.0)])
+    assert timing.windows == [(512, 121, pytest.approx(4.0 / 4 * 3))] * 2
+    assert timing.steps == [(512, 121, 1.0)] * 4
+
+
+def test_windows_denoised_together_share_a_group_steps_time_by_their_work():
+    """A 9-frame window runs 2 of a full window's 16 latent frames, so it gets 2/18 of the step."""
+    timing = speed.PassTiming()
+    timing.add_tracks(512, [121, 9], 2, [(2, 5.0), (2, 14.0)])
+    assert timing.steps == [(512, 121, pytest.approx(8.0)), (512, 9, pytest.approx(1.0))]
+    assert timing.windows == [(512, 121, pytest.approx(16.0)), (512, 9, pytest.approx(2.0))]
+    assert speed.full_window_seconds([(frames, seconds) for _, frames, seconds in timing.windows]) == pytest.approx(16.0)
+
+
+def test_a_group_of_some_of_the_windows_is_timed_on_those_windows():
+    timing = speed.PassTiming()
+    timing.add_tracks(512, [121, 121, 121], 1, [(2, 4.0), (1, 5.0)])
+    assert timing.windows == [(512, 121, 2.0), (512, 121, 2.0), (512, 121, 1.0)]
 
 
 def test_a_one_step_model_learns_its_denoise_rate_from_its_only_step():
     """ltx-basic denoises each window in one step, so a track's first step is all of it (#748)."""
     seconds_per_window = 1.2
     denoise = speed.PassTiming(seconds=25.0)
-    denoise.add_track(512, 121, 1, [(2, 2 * seconds_per_window)])
-    denoise.add_track(512, 121, 1, [(2, 2 * seconds_per_window), (1, 3 * seconds_per_window)])
+    denoise.add_tracks(512, [121, 121], 1, [(2, 2 * seconds_per_window)])
+    denoise.add_tracks(512, [121, 121, 121], 1, [(2, 2 * seconds_per_window), (1, 3 * seconds_per_window)])
     planned = speed.Work(frames=500, megapixels=2.0, windows={512: 5}, crop_megapixels=50.0)
     rates = speed.learned_rates({"denoise": denoise}, planned, known={})
     video = speed.Work(frames=9000, megapixels=2.0, windows={512: 80}, crop_megapixels=900.0)
@@ -117,7 +132,7 @@ def test_a_one_step_model_learns_its_denoise_rate_from_its_only_step():
 
     assert variable == pytest.approx(80 * seconds_per_window)
     assert fixed == pytest.approx(25.0 - 5 * seconds_per_window)
-    assert denoise.steps == [(512, 121, pytest.approx(seconds_per_window))] * 3
+    assert denoise.steps == [(512, 121, pytest.approx(seconds_per_window))] * 5
 
 
 def test_the_fixed_part_uses_known_rates_for_what_one_window_cannot_time():
@@ -224,7 +239,8 @@ def test_segment_estimate_uses_the_learned_rates_of_this_gpu_and_model(tmp_path)
         path, speed.profile_key("RTX 5090", "m.safetensors", VAES, "segment"), frames=300, fps=30.0, megapixels=2.0, window_hop=88
     )
 
-    windows = 4
+    a_36_frame_window_runs_41_frames = 6 / 16
+    windows = 3 + a_36_frame_window_runs_41_frames
     window_frames = 3 * 121 + (300 - 3 * 88)
     crop_megapixels = window_frames * 512 * 512 / 1e6
     assert seconds == pytest.approx(

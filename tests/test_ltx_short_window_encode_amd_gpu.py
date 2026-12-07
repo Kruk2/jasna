@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from conftest import requires_amd
-from jasna.ltx.windows import LONE_WINDOW_LENGTHS, WINDOW_FRAMES, latent_frames
+from jasna.ltx.windows import WINDOW_FRAMES, WINDOW_LENGTHS, latent_frames
 
 pytestmark = [
     pytest.mark.slow,
@@ -44,7 +44,7 @@ print(json.dumps(shapes))
 
 
 def test_every_short_window_encodes_on_a_fresh_miopen_database(tmp_path):
-    lengths = [frames for frames in LONE_WINDOW_LENGTHS if frames < WINDOW_FRAMES]
+    lengths = [frames for frames in WINDOW_LENGTHS if frames < WINDOW_FRAMES]
     env = {**os.environ, "MIOPEN_USER_DB_PATH": str(tmp_path / "db"), "MIOPEN_CUSTOM_CACHE_DIR": str(tmp_path / "cache")}
     result = subprocess.run([sys.executable, "-c", PROGRAM, *map(str, lengths)], env=env, capture_output=True,
                             text=True, timeout=1800)

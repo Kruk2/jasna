@@ -27,7 +27,7 @@ class Window:
     start: int
     real_frames: int
     crops: tuple[CropFrame, ...]  # one per real frame
-    frames: int = WINDOW_FRAMES  # what the model sees: real frames, then the last one repeated
+    frames: int = WINDOW_FRAMES  # what the model sees: real frames, then the last one repeated (``window_frames``)
 
     @property
     def stop(self) -> int:
@@ -43,16 +43,16 @@ class Window:
         return window_work(self.frames)
 
 
-LONE_WINDOW_LENGTHS = (9, 17, 33, 65, WINDOW_FRAMES)
-"""Model frames a track's only window may run at (8k+1, latents 2/3/5/9/16): a few fixed
-lengths, since each length compiles its own encoder and decoder graphs."""
+WINDOW_LENGTHS = tuple(range(1 + TEMPORAL_SCALE, WINDOW_FRAMES + 1, TEMPORAL_SCALE))
+"""Model frames a window may run at: every 8k+1 from 9 (2 latent frames) to a full window.
+Each length compiles its own encoder and decoder graphs."""
 
 
-def track_window_frames(track_frames: int) -> int:
-    """Model frames of each window of an LTX track of ``track_frames``: a track that fits one
-    window runs it at the shortest of ``LONE_WINDOW_LENGTHS`` holding it, a longer one in full
-    windows."""
-    return next((length for length in LONE_WINDOW_LENGTHS if length >= track_frames), WINDOW_FRAMES)
+def window_frames(real_frames: int) -> int:
+    """Model frames of a window holding ``real_frames``: the shortest of ``WINDOW_LENGTHS``
+    holding them, so a short track and the last window of a long one run no padding beyond
+    their last latent frame."""
+    return next(length for length in WINDOW_LENGTHS if length >= real_frames)
 
 
 def latent_frames(frames: int) -> int:

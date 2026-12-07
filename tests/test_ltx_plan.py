@@ -11,7 +11,7 @@ from jasna.ltx.compose import crop_to_canvas
 from jasna.ltx.plan import BASICVSRPP_CANVAS, LARGE_CANVAS, TrackPlan, handover_presence, plan_summary, plan_video, plan_window_lines, track_restorer
 from jasna.ltx.tracks import BLEND_FRAMES, LEAD_IN_FRAMES, MAX_GAP, Region, RegionGroup, Track, build_tracks, filled_frames, group_regions, handover_leads, merge_continuations, rejoin_across_cover, restart_cameras, track_max_gap
 from jasna.ltx.windows import (
-    WINDOW_HOP, Window, crossfade_weights, shared_latents, track_window_frames, window_hop, window_starts,
+    WINDOW_HOP, Window, crossfade_weights, shared_latents, window_frames, window_hop, window_starts,
 )
 from jasna.ltx import regions as ltx_regions
 from jasna.ltx.regions import regions_per_frame
@@ -288,17 +288,14 @@ def test_window_starts_cover_the_frames_with_hop(hop, frames, starts):
 
 
 @pytest.mark.parametrize(
-    ("track_frames", "frames"),
-    [
-        (1, 9), (9, 9), (10, 17), (17, 17), (18, 33), (33, 33), (34, 65), (65, 65),
-        (66, 121), (121, 121), (122, 121), (500, 121),
-    ],
+    ("real_frames", "frames"),
+    [(1, 9), (9, 9), (10, 17), (17, 17), (18, 25), (34, 41), (65, 65), (66, 73), (113, 113), (114, 121), (121, 121)],
 )
-def test_a_track_runs_its_windows_at_the_shortest_length_holding_it(track_frames, frames):
-    assert track_window_frames(track_frames) == frames
+def test_a_window_runs_at_the_shortest_length_holding_its_frames(real_frames, frames):
+    assert window_frames(real_frames) == frames
 
 
-def test_only_a_short_ltx_tracks_lone_window_is_shortened():
+def test_an_ltx_window_is_as_short_as_its_frames_allow_and_a_basicvsrpp_one_stays_full():
     regions = [
         ([_square(1000, 300, 400)] if t < 20 else []) + [_square(100, 600, 300)] + ([_square(100, 100, 80)] if t < 20 else [])
         for t in range(300)
@@ -308,8 +305,8 @@ def test_only_a_short_ltx_tracks_lone_window_is_shortened():
         max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=0.12,
     )
     assert [(p.restorer, [(w.real_frames, w.frames) for w in p.windows]) for p in plans] == [
-        ("ltx", [(20, 33)]),
-        ("ltx", [(121, 121), (121, 121), (121, 121), (36, 121)]),
+        ("ltx", [(20, 25)]),
+        ("ltx", [(121, 121), (121, 121), (121, 121), (36, 41)]),
         ("basicvsrpp", [(20, 121)]),
     ]
 
@@ -692,7 +689,7 @@ def test_a_short_tracks_twin_keeps_its_short_window_on_the_large_canvas():
         regions, set(), frame_w=stereo.frame_w, frame_h=stereo.frame_h, stereo=stereo, large_canvas=True,
         window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None,
     )
-    assert [[(w.canvas, w.real_frames, w.frames) for w in p.windows] for p in plans] == [[(LARGE_CANVAS, 40, 65)]] * 2
+    assert [[(w.canvas, w.real_frames, w.frames) for w in p.windows] for p in plans] == [[(LARGE_CANVAS, 40, 41)]] * 2
 
 
 def test_a_twin_takes_its_left_tracks_restorer_and_a_right_only_track_gets_its_own():

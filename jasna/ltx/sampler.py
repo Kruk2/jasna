@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from contextlib import ExitStack, closing
 from pathlib import Path
 
@@ -287,11 +287,15 @@ class LtxTransformer:
             self._ropes[key] = T.build_rope(frames, height, width, dim=dim, heads=T.HEADS, device=self.device)
         return self._ropes[key]
 
-    def _group_size(self, windows: int, tokens: int) -> int:
+    def _groups(self, tokens: Sequence[int]) -> list[range]:
+        """The windows (latent plus reference ``tokens`` of each, in order) cut into the runs that
+        are denoised on the GPU together: as many as its free memory holds. The native opaque
+        store takes one token count per group."""
         free = self._free_vram(self.device)
         free += torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
-        fits = (free - _window_workspace_bytes(tokens)) // _window_state_bytes(tokens, stg=bool(self.stg_scale))
-        return max(1, min(windows, int(fits)))
+        return window_groups(
+            tokens, free, stg=bool(self.stg_scale), same_tokens=isinstance(self.blocks, OpaqueBlockStore)
+        )
 
     @torch.inference_mode()
     def denoise_chain(
@@ -300,16 +304,19 @@ class LtxTransformer:
         seeds: Sequence[int],
         window_hop: int,
         advance: Callable[[int], None],
+        chain_starts: Collection[int] = (0,),
     ) -> list[torch.Tensor]:
-        """Final latents ``[1, 128, F, H, W]`` (on the CPU) of one track's windows, given each window's
-        reference latent (the encoded mosaic crop), noise seed and the frames between window
-        starts. ``advance(n)`` reports n window-steps done."""
-        frames, height, width = references[0].shape[2:]
+        """Final latents ``[1, 128, F, H, W]`` (on the CPU) of the windows of one or more tracks of
+        one canvas, given each window's reference latent (the encoded mosaic crop), noise seed
+        and the frames between window starts. A window shares its overlap with the window
+        before it unless its index is in ``chain_starts`` (a track's first window).
+        ``advance(n)`` reports the next n windows done with a step."""
+        height, width = references[0].shape[3:]
         tokens_per_frame = height * width
-        rope = self._rope(frames, height, width)
 
         def denoise(inputs: list[torch.Tensor], step: int) -> list[torch.Tensor]:
-            return self._denoise(inputs, self.conditions[step], rope, tokens_per_frame, self.sigmas[step])
+            ropes = [self._rope(x.shape[1] // 2 // tokens_per_frame, height, width) for x in inputs]
+            return self._denoise(inputs, self.conditions[step], ropes, tokens_per_frame, self.sigmas[step])
 
         latents = denoise_windows(
             references,
@@ -317,10 +324,11 @@ class LtxTransformer:
             self.sigmas,
             window_hop=window_hop,
             steps=len(self.conditions),
-            group=self._group_size(len(references), 2 * frames * tokens_per_frame),
+            groups=self._groups([2 * reference.shape[2] * tokens_per_frame for reference in references]),
             denoise=denoise,
             advance=advance,
             device=self.device,
+            chain_starts=chain_starts,
         )
         # the allocator still holds the chain's peak, so this reads it; once per transformer
         if not self._over_budget_warned:
@@ -331,7 +339,7 @@ class LtxTransformer:
         self,
         inputs: list[torch.Tensor],
         cond: T.StepConditioning,
-        rope: T.Rope,
+        ropes: Sequence[T.Rope],
         tokens_per_frame: int,
         sigma: torch.Tensor,
     ) -> list[torch.Tensor]:
@@ -346,9 +354,9 @@ class LtxTransformer:
                     if self.stg_scale and index >= STG_BLOCK:
                         source = xs[j] if index == STG_BLOCK else perturbed[j]
                         perturbed[j] = self.blocks.block_forward(
-                            source, cond, self.context, rope, stg_branch=True,
+                            source, cond, self.context, ropes[j], stg_branch=True,
                         )
-                    xs[j] = self.blocks.block_forward(xs[j], cond, self.context, rope)
+                    xs[j] = self.blocks.block_forward(xs[j], cond, self.context, ropes[j])
         else:
             for index in range(T.NUM_BLOCKS):
                 weights = self.blocks.acquire(index)
@@ -357,9 +365,9 @@ class LtxTransformer:
                     if self.stg_scale and index >= STG_BLOCK:
                         source = xs[j] if index == STG_BLOCK else perturbed[j]
                         perturbed[j] = self._block_forward(
-                            weights, source, cond, prompt, rope, skip_self_attention=index == STG_BLOCK
+                            weights, source, cond, prompt, ropes[j], skip_self_attention=index == STG_BLOCK
                         )
-                    xs[j] = self._block_forward(weights, xs[j], cond, prompt, rope)
+                    xs[j] = self._block_forward(weights, xs[j], cond, prompt, ropes[j])
                 self.blocks.release(index)
         out = []
         for lat, x, xp in zip(latents, xs, perturbed):
@@ -369,6 +377,24 @@ class LtxTransformer:
                 denoised = (denoised.float() + self.stg_scale * (denoised.float() - weak.float())).to(lat.dtype)
             out.append(denoised)
         return out
+
+
+def window_groups(tokens: Sequence[int], free_bytes: int, *, stg: bool, same_tokens: bool = False) -> list[range]:
+    """Consecutive windows (the latent plus reference ``tokens`` of each) in the runs whose
+    hidden states fit in ``free_bytes`` beside the workspace of the largest; a window that fits
+    nowhere runs alone. ``same_tokens`` also starts a new run where the token count changes."""
+    groups = []
+    start = 0
+    while start < len(tokens):
+        stop, state, largest = start + 1, _window_state_bytes(tokens[start], stg=stg), tokens[start]
+        while stop < len(tokens) and not (same_tokens and tokens[stop] != tokens[start]):
+            grown = state + _window_state_bytes(tokens[stop], stg=stg)
+            if grown + _window_workspace_bytes(max(largest, tokens[stop])) > free_bytes:
+                break
+            stop, state, largest = stop + 1, grown, max(largest, tokens[stop])
+        groups.append(range(start, stop))
+        start = stop
+    return groups
 
 
 def _pinned_windows(count: int, shape: tuple[int, ...]) -> list[torch.Tensor]:
@@ -383,19 +409,22 @@ def _pinned_windows(count: int, shape: tuple[int, ...]) -> list[torch.Tensor]:
 
 
 class _FusedChain:
-    """Windows' latents pushed in order: each is fused on the GPU with the one before it,
-    which then goes back to its host window."""
+    """Windows' latents pushed in order: each is fused on the GPU with the one before it unless
+    it starts a chain, and the one before it then goes back to its host window."""
 
-    def __init__(self, host: list[torch.Tensor], tokens: int, tokens_per_frame: int, shared: SharedLatents) -> None:
+    def __init__(
+        self, host: list[torch.Tensor], tokens_per_frame: int, shared: SharedLatents, chain_starts: Collection[int]
+    ) -> None:
         self._host = host
         self._shared = shared
-        self._tokens = tokens
         self._tokens_per_frame = tokens_per_frame
+        self._chain_starts = chain_starts
         self._held: tuple[int, torch.Tensor] | None = None
 
     def push(self, index: int, latent: torch.Tensor, right_weights: Sequence[float]) -> None:
         if self._held is not None:
-            fuse_overlaps([self._held[1], latent], self._tokens_per_frame, self._shared, right_weights)
+            if index not in self._chain_starts:
+                fuse_overlaps([self._held[1], latent], self._tokens_per_frame, self._shared, right_weights)
             self._store(*self._held)
         self._held = (index, latent)
 
@@ -404,7 +433,7 @@ class _FusedChain:
         self._held = None
 
     def _store(self, index: int, latent: torch.Tensor) -> None:
-        self._host[index][:, : self._tokens].copy_(latent, non_blocking=True)
+        self._host[index][:, : latent.shape[1]].copy_(latent, non_blocking=True)
 
 
 def denoise_windows(
@@ -414,39 +443,47 @@ def denoise_windows(
     *,
     window_hop: int,
     steps: int,
-    group: int,
+    groups: Sequence[range],
     denoise: Callable[[list[torch.Tensor], int], list[torch.Tensor]],
     advance: Callable[[int], None],
     device: torch.device,
+    chain_starts: Collection[int] = (0,),
 ) -> list[torch.Tensor]:
-    """Final latents of a chain of overlapping windows. Each window waits in pinned host
-    memory as ``[1, 2T, C]`` latent-then-reference tokens; only the ``group`` windows being
-    denoised are on the GPU, so a long take needs no more VRAM than a short one.
+    """Final latents of chains of overlapping windows of one canvas; a window may have fewer
+    frames than the one before it. Each window waits in pinned host memory as ``[1, 2T, C]``
+    latent-then-reference tokens; only the windows of one of ``groups`` are on the GPU at a
+    time, so a long take needs no more VRAM than a short one. A window is fused with the one
+    before it unless its index is in ``chain_starts``.
     ``denoise(inputs, step)`` returns the denoised latents of a group's GPU inputs."""
-    frames, height, width = references[0].shape[2:]
+    height, width = references[0].shape[3:]
     tokens_per_frame = height * width
-    tokens = frames * tokens_per_frame
-    host = _pinned_windows(len(references), (1, 2 * tokens, references[0].shape[1]))
-    for window, reference in zip(host, references):
-        window[:, tokens:].copy_(patchify(reference))
+    tokens = [reference.shape[2] * tokens_per_frame for reference in references]
+    host: list[torch.Tensor] = [None] * len(references)
+    for count in set(tokens):
+        same = [index for index, n in enumerate(tokens) if n == count]
+        for index, window in zip(same, _pinned_windows(len(same), (1, 2 * count, references[0].shape[1]))):
+            host[index] = window
+    for window, reference, count in zip(host, references, tokens):
+        window[:, count:].copy_(patchify(reference))
     shared = shared_latents(window_hop)
-    chain = _FusedChain(host, tokens, tokens_per_frame, shared)
-    for index, seed in enumerate(seeds):
+    chain = _FusedChain(host, tokens_per_frame, shared, chain_starts)
+    for index, (seed, count) in enumerate(zip(seeds, tokens)):
         generator = torch.Generator(device=device).manual_seed(int(seed))
-        noise = torch.randn(1, 2 * tokens, host[0].shape[-1], device=device, dtype=torch.bfloat16, generator=generator)
-        chain.push(index, noise[:, :tokens].clone(), [0.0] * len(shared.ramp))
+        noise = torch.randn(1, 2 * count, host[0].shape[-1], device=device, dtype=torch.bfloat16, generator=generator)
+        chain.push(index, noise[:, :count].clone(), [0.0] * len(shared.ramp))
     chain.flush()
     for step in range(steps):
-        for start in range(0, len(host), group):
-            members = range(start, min(start + group, len(host)))
+        for members in groups:
             inputs = [host[i].to(device, non_blocking=True) for i in members]
             denoised = denoise(inputs, step)
             for i, x, value in zip(members, inputs, denoised):
-                chain.push(i, _euler(x[:, :tokens], value, sigmas, step), shared.ramp)
+                chain.push(i, _euler(x[:, : tokens[i]], value, sigmas, step), shared.ramp)
             advance(len(members))
         chain.flush()
     torch.cuda.current_stream(device).synchronize()
-    return [unpatchify(window[:, :tokens], frames, height, width) for window in host]
+    return [
+        unpatchify(window[:, :count], count // tokens_per_frame, height, width) for window, count in zip(host, tokens)
+    ]
 
 
 def compiled_block_forward(device: torch.device):

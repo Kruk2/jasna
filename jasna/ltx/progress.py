@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Literal
 
@@ -242,7 +242,7 @@ class StageBar:
         self._warm_from: tuple[float, int, float] | None = None
         self._windows: list[tuple[int, int, TimingMark, TimingMark]] = []
         self._waits: list[tuple[TimingMark, TimingMark]] = []
-        self._tracks: list[tuple[int, int, int, TimingMark, list[tuple[int, TimingMark]]]] = []
+        self._tracks: list[tuple[int, tuple[int, ...], int, TimingMark, list[tuple[int, TimingMark]]]] = []
         progress._advanced(stage, 0, bar.total, None, 0.0, 1.0)
 
     def update(self, n: int) -> None:
@@ -304,17 +304,21 @@ class StageBar:
         """Count ``work`` full windows of ``canvas`` as done toward the time left."""
         self._windows_done[canvas] += work
 
-    def track(self, canvas: int, frames: int, steps: int) -> Callable[[int], None]:
-        """``advance`` for the denoise of one track of ``frames`` windows: counts its window-steps
-        and marks the stream at the track's start and after each window group's step, for
-        ``PassTiming.add_track``."""
+    def tracks(self, canvas: int, frames: Sequence[int], steps: int) -> Callable[[int], None]:
+        """``advance`` for the denoise of tracks whose windows run at ``frames`` (in order) and
+        take each step together: ``advance(n)`` counts the next n windows done with a step and
+        marks the stream, as it is marked now, for ``PassTiming.add_tracks``."""
         start = self._marks()
         start.record()
         marks: list[tuple[int, TimingMark]] = []
-        self._tracks.append((canvas, frames, steps, start, marks))
+        self._tracks.append((canvas, tuple(frames), steps, start, marks))
+        done = 0
 
         def advance(n: int) -> None:
-            self.windows_done(canvas, n / steps * window_work(frames))
+            nonlocal done
+            work = sum(window_work(frames[(done + offset) % len(frames)]) for offset in range(n))
+            done += n
+            self.windows_done(canvas, work / steps)
             self._count(n)
             mark = self._marks()
             mark.record()
@@ -338,7 +342,7 @@ class StageBar:
         for canvas, frames, steps, start, marks in self._tracks:
             if marks:
                 marks[-1][1].synchronize()
-            timing.add_track(canvas, frames, steps, [(n, start.elapsed_time(mark) / 1000) for n, mark in marks])
+            timing.add_tracks(canvas, frames, steps, [(n, start.elapsed_time(mark) / 1000) for n, mark in marks])
         self._progress._finished(self._stage, timing)
 
     def __enter__(self) -> StageBar:

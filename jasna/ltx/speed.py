@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -106,9 +107,8 @@ class PassTiming:
     ``units`` it counted (frames, or window-steps for denoise); ``warm_seconds`` and
     ``warm_frames`` after its first batch; ``waited_seconds`` (compose) how long its frame
     loop waited for a window decode; ``windows`` the ``(canvas, frames, seconds)`` of each
-    window in order (denoise: seconds per window of each track, ``add_track``);
-    ``steps`` (denoise) the ``(canvas, frames, seconds per window-step)`` of each window
-    group's step a track was timed on."""
+    window in order (denoise: seconds per window, ``add_tracks``);
+    ``steps`` (denoise) the ``(canvas, frames, seconds)`` of each window's timed steps."""
 
     seconds: float = 0.0
     units: int = 0
@@ -118,20 +118,32 @@ class PassTiming:
     windows: list[tuple[int, int, float]] = field(default_factory=list)
     steps: list[tuple[int, int, float]] = field(default_factory=list)
 
-    def add_track(self, canvas: int, frames: int, steps: int, group_step_ends: list[tuple[int, float]]) -> None:
-        """Time one track's denoise, whose windows run at ``frames``, from the ``(window-steps,
-        seconds since the track started)`` of each window group's step. A track of several steps leaves out its
-        first group step, which carries the track's setup; a one-step model has only its
-        first step, so its track is timed whole."""
+    def add_tracks(
+        self, canvas: int, frames: Sequence[int], steps: int, group_step_ends: list[tuple[int, float]]
+    ) -> None:
+        """Time the denoise of tracks that took each step together, whose windows run at
+        ``frames`` (in order), from the ``(windows, seconds since the start)`` of each window
+        group's step; a group step's seconds go to its windows by their ``window_work``. Several
+        steps leave out the first group step, which carries the setup; a one-step model has only
+        that one, so it is timed whole."""
         cold = 1 if steps > 1 else 0
-        group_step_starts = [0.0, *(end for _, end in group_step_ends)]
-        timed = list(zip(group_step_starts, group_step_ends))[cold:]
-        if not timed:
-            return
-        for start, (count, end) in timed:
-            self.steps.append((canvas, frames, (end - start) / count))
-        window_steps = sum(count for _, (count, _) in timed)
-        self.windows.append((canvas, frames, (group_step_ends[-1][1] - timed[0][0]) / window_steps * steps))
+        seconds = [0.0] * len(frames)
+        timed_steps = [0] * len(frames)
+        done, start = 0, 0.0
+        for number, (count, end) in enumerate(group_step_ends):
+            members = [(done + offset) % len(frames) for offset in range(count)]
+            done += count
+            if number >= cold:
+                work = sum(window_work(frames[index]) for index in members)
+                for index in members:
+                    share = (end - start) * window_work(frames[index]) / work
+                    self.steps.append((canvas, frames[index], share))
+                    seconds[index] += share
+                    timed_steps[index] += 1
+            start = end
+        for window_frames, window_seconds, count in zip(frames, seconds, timed_steps):
+            if count:
+                self.windows.append((canvas, window_frames, window_seconds / count * steps))
 
 
 Samples = dict[int, list[tuple[int, float]]]
@@ -147,7 +159,7 @@ def _by_canvas(samples: list[tuple[int, int, float]]) -> Samples:
 
 def warm_windows(stage: str, timing: PassTiming) -> Samples:
     """The windows of each canvas without the cold first window of each length: each length
-    compiles its own graphs (denoise times its windows per track instead, ``PassTiming.add_track``)."""
+    compiles its own graphs (denoise leaves out its first group step instead, ``PassTiming.add_tracks``)."""
     if stage == "denoise":
         return _by_canvas(timing.windows)
     seen = set()
@@ -196,12 +208,12 @@ def segment_estimate_seconds(
     from the learned rates of the profile ``key`` (``model_profile_key`` with ``SEGMENT_BUDGET``) when it has them, else 30 s plus 5x the range
     (an RTX 5090 run)."""
     from jasna.ltx.camera import PLAN_CANVAS, WINDOW_FRAMES
-    from jasna.ltx.windows import track_window_frames, window_starts
+    from jasna.ltx.windows import window_frames, window_starts
 
     starts = window_starts(frames, window_hop)
-    window_frames = sum(min(WINDOW_FRAMES, frames - start) for start in starts)
-    crop_megapixels = window_frames * min(PLAN_CANVAS * PLAN_CANVAS / 1e6, megapixels)
-    work = Work(frames, megapixels, {512: len(starts) * window_work(track_window_frames(frames))}, crop_megapixels)
+    real_frames = [min(WINDOW_FRAMES, frames - start) for start in starts]
+    crop_megapixels = sum(real_frames) * min(PLAN_CANVAS * PLAN_CANVAS / 1e6, megapixels)
+    work = Work(frames, megapixels, {512: sum(window_work(window_frames(real)) for real in real_frames)}, crop_megapixels)
     estimates = pass_estimates(load_rates(path, key), work)
     if estimates is None:
         return UNPROFILED_FIXED_SECONDS + UNPROFILED_SECONDS_PER_VIDEO_SECOND * frames / fps

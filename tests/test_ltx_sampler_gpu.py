@@ -45,24 +45,49 @@ def _windows(count: int) -> list[torch.Tensor]:
 def _fake_denoise(peaks: list[int]):
     def denoise(inputs, step):
         peaks.append(torch.cuda.memory_allocated())
-        half = inputs[0].shape[1] // 2
-        return [(x[:, :half].float() * 0.7 + x[:, half:].float() * 0.2 + 0.01 * step).bfloat16() for x in inputs]
+        halves = [x.shape[1] // 2 for x in inputs]
+        return [(x[:, :h].float() * 0.7 + x[:, h:].float() * 0.2 + 0.01 * step).bfloat16() for x, h in zip(inputs, halves)]
 
     return denoise
 
 
-def _denoise_windows(references, group, peaks, window_hop):
+def _denoise_windows(references, group, peaks, window_hop, chain_starts=(0,), seeds=None):
     return denoise_windows(
         references,
-        list(range(len(references))),
+        list(range(len(references))) if seeds is None else seeds,
         SIGMAS,
         window_hop=window_hop,
         steps=len(SIGMAS) - 1,
-        group=group,
+        groups=[range(start, min(start + group, len(references))) for start in range(0, len(references), group)],
         denoise=_fake_denoise(peaks),
         advance=lambda _n: None,
         device=torch.device("cuda"),
+        chain_starts=chain_starts,
     )
+
+
+def _window(frames: int, seed: int) -> torch.Tensor:
+    generator = torch.Generator().manual_seed(seed)
+    return torch.randn(1, 128, frames, 4, 4, generator=generator).bfloat16()
+
+
+def test_tracks_denoised_together_give_the_same_bits_as_each_on_its_own():
+    """Two tracks in one call: a 3-window one whose last window is short, then a lone short window."""
+    hop = window_hop(17)
+    long_track = [_window(LATENT_FRAMES, 1), _window(LATENT_FRAMES, 2), _window(4, 3)]
+    lone = [_window(2, 4)]
+    expected = _denoise_windows(long_track, 1, [], hop, seeds=[5, 5, 5]) + _denoise_windows(lone, 1, [], hop, seeds=[5])
+    out = _denoise_windows(long_track + lone, 3, [], hop, chain_starts={0, 3}, seeds=[5] * 4)
+    assert [latent.shape[2] for latent in out] == [LATENT_FRAMES, LATENT_FRAMES, 4, 2]
+    assert all(torch.equal(a, b) for a, b in zip(out, expected))
+
+
+def test_a_short_last_window_shares_its_overlap_with_the_window_before_it():
+    hop = window_hop(17)
+    full, short = _denoise_windows([_window(LATENT_FRAMES, 1), _window(4, 2)], 2, [], hop)
+    assert torch.equal(full[:, :, 14:16], short[:, :, 1:3])
+    apart = _denoise_windows([_window(LATENT_FRAMES, 1), _window(4, 2)], 2, [], hop, chain_starts={0, 1})
+    assert not torch.equal(apart[0][:, :, 14:16], apart[1][:, :, 1:3])
 
 
 @pytest.mark.parametrize("window_hop", [WINDOW_HOP, window_hop(17)])

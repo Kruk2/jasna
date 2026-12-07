@@ -74,7 +74,7 @@ class _Transformer:
         self.conditions = [None] * 8
         self.blocks = OpaqueBlockStore(None, torch.device("cpu"), count=48, resident=40)
 
-    def denoise_chain(self, references, seeds, window_hop, advance):
+    def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
         _Transformer.seeds.append(list(seeds))
         for _ in self.conditions:
             advance(len(references))
@@ -362,6 +362,7 @@ def test_every_window_of_a_job_denoises_and_decodes_with_the_job_seed(fakes, tmp
 def test_a_routed_track_is_restored_by_basicvsrpp_instead_of_denoised(fakes, tmp_path, below, restored, denoised):
     """The 30 px mosaic is 47% of the 64 px frame: routed below 50%, not below 40%."""
     shapes = []
+    released_before_denoise = []
 
     def basicvsrpp(crops):
         shapes.append(list(crops.shape))
@@ -370,9 +371,10 @@ def test_a_routed_track_is_restored_by_basicvsrpp_instead_of_denoised(fakes, tmp
     writer = _Writer()
     _restore_video(
         tmp_path, _source(_video(10, range(2, 7))), lambda: writer, seed=0, progress=_progress(10),
-        routing=restore.BasicvsrppRouting(below, basicvsrpp),
+        routing=restore.BasicvsrppRouting(below, basicvsrpp, lambda: released_before_denoise.append(not _Transformer.seeds)),
     )
     assert (shapes, _Transformer.seeds) == (restored, denoised)
+    assert released_before_denoise == [True]
     assert [candidates for _, candidates in writer.frames] == [0, 0, 1, 1, 1, 1, 1, 0, 0, 0]
 
 
@@ -926,14 +928,14 @@ def test_stage_bars_time_warm_units_for_the_profile(monkeypatch):
         clock.now = 6.0
         bar.update(6)
     with progress.bar("denoise", 6, unit="step") as bar:
-        advance = bar.track(512, 121, 3)
+        advance = bar.tracks(512, [121, 121], 3)
         clock.now = 16.0
         advance(2)
         clock.now = 18.0
         advance(2)
         clock.now = 20.0
         advance(2)
-        other = bar.track(512, 121, 3)
+        other = bar.tracks(512, [121, 121], 3)
         other(2)
 
     compose, denoise = progress.timings["compose"], progress.timings["denoise"]
@@ -943,8 +945,8 @@ def test_stage_bars_time_warm_units_for_the_profile(monkeypatch):
     assert compose.units == 10
     assert denoise.seconds == 14.0
     assert denoise.units == 8
-    assert denoise.windows == [(512, 121, pytest.approx(4.0 / 4 * 3))]
-    assert denoise.steps == [(512, 121, 1.0), (512, 121, 1.0)]
+    assert denoise.windows == [(512, 121, pytest.approx(4.0 / 4 * 3))] * 2
+    assert denoise.steps == [(512, 121, 1.0)] * 4
 
 
 def test_a_one_step_track_is_timed_from_its_start(monkeypatch):
@@ -952,11 +954,11 @@ def test_a_one_step_track_is_timed_from_its_start(monkeypatch):
     progress = _progress(10)
     with progress.bar("denoise", 3, unit="step") as bar:
         clock.now = 5.0
-        advance = bar.track(512, 121, 1)
+        advance = bar.tracks(512, [121, 121, 121], 1)
         clock.now = 8.0
         advance(3)
 
-    assert progress.timings["denoise"].windows == [(512, 121, 1.0)]
+    assert progress.timings["denoise"].windows == [(512, 121, 1.0)] * 3
 
 
 def test_worker_passes_are_timed_on_the_wall_clock(monkeypatch):
@@ -995,10 +997,10 @@ def test_worker_passes_are_timed_on_the_wall_clock(monkeypatch):
             with bar.window(512, 121):
                 clock.now += 2.0
     with progress.bar("denoise", 6, unit="step", marks=ltx_progress.timing_marks(transformer)) as bar:
-        transformer.denoise_chain([torch.zeros(1), torch.zeros(1)], [1, 2], WINDOW_HOP, bar.track(512, 121, 3))
+        transformer.denoise_chain([torch.zeros(1), torch.zeros(1)], [1, 2], WINDOW_HOP, bar.tracks(512, [121, 121], 3))
 
     assert progress.timings["encode"].windows == [(512, 121, 2.0), (512, 121, 2.0)]
-    assert progress.timings["denoise"].steps == [(512, 121, 0.25), (512, 121, 0.25)]
+    assert progress.timings["denoise"].steps == [(512, 121, 0.25)] * 4
 
 
 def test_restore_spans_logs_the_run_summary(fakes, tmp_path, caplog):
@@ -1036,8 +1038,8 @@ def test_the_planned_work_counts_a_short_windows_share_and_its_crop_on_every_fra
         [span], _render(tmp_path), tmp_path, progress=progress, cancel=threading.Event(), runtime=_runtime()
     )
     (work,) = planned
-    a_33_frame_windows_latents = 5 / 16
-    assert (work.frames, work.windows) == (30, {512: a_33_frame_windows_latents})
+    a_25_frame_windows_latents = 4 / 16
+    assert (work.frames, work.windows) == (30, {512: a_25_frame_windows_latents})
     assert work.crop_megapixels == pytest.approx(25 * 60 * 60 / 1e6)
 
 
@@ -1567,6 +1569,44 @@ def _two_tracks():
     return [ltx_spans.LtxSpan(_source(video), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)]
 
 
+def _tracks_of(window_counts, *, canvas: int = 4, hops=None) -> list:
+    """One plan per count, with that many windows on ``canvas``; window indices run on."""
+    crop = CropFrame((0, 0, canvas, canvas), (canvas, canvas), (0, 0, 0, 0))
+    plans, index = [], 0
+    for track, count in enumerate(window_counts):
+        windows = [Window(index + offset, track, 3 * offset, 13, (crop,) * 13) for offset in range(count)]
+        index += count
+        plans.append(replace(track_plan(windows, window_hop=hops[track] if hops else 3), track_id=track))
+    return plans
+
+
+def test_consecutive_tracks_are_denoised_together_up_to_the_batch_size(monkeypatch):
+    monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 4)
+    plans = _tracks_of([1, 2, 1, 1, 6, 1])
+    assert [[p.track_id for p in batch] for batch in restore.track_batches(plans)] == [[0, 1, 2], [3], [4], [5]]
+
+
+def test_a_batch_holds_one_canvas_and_one_window_hop():
+    small, large, other_hop = _tracks_of([1, 1]), _tracks_of([1], canvas=8), _tracks_of([1], hops=[5])
+    batches = restore.track_batches([*small, *large, *other_hop, *small])
+    assert [len(batch) for batch in batches] == [2, 1, 1, 2]
+
+
+def test_a_batch_denoises_every_window_in_one_call_with_each_track_starting_a_chain(tmp_path):
+    plans = _tracks_of([1, 3, 2])
+    references = _window_latents(tmp_path, 6)
+    calls = []
+
+    class Transformer:
+        def denoise_chain(self, references, seeds, window_hop, advance, chain_starts):
+            calls.append(([float(r) for r in references], list(seeds), window_hop, set(chain_starts)))
+            return list(references)
+
+    latents = restore.denoise_tracks(plans, Transformer(), references, seed=9, advance=lambda _n: None)
+    assert calls == [([0.0, 1.0, 2.0, 3.0, 4.0, 5.0], [9] * 6, 3, {0, 1, 4})]
+    assert [float(latent) for latent in latents] == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+
+
 def _record_latent_writes(monkeypatch, kind: str, fail_at: int | None = None) -> list[int]:
     """Window indices of the ``kind`` ("reference" or "final") latents saved from now on; the
     ``fail_at``-th save raises instead."""
@@ -1585,6 +1625,7 @@ def _record_latent_writes(monkeypatch, kind: str, fail_at: int | None = None) ->
 
 def test_resume_reuses_plans_and_encoded_windows_after_encode_failure(fakes, monkeypatch, tmp_path):
     spans = _two_tracks()
+    monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 1)
     _record_latent_writes(monkeypatch, "reference", fail_at=2)
     with pytest.raises(RuntimeError, match="reference write interrupted"):
         _resume_spans(tmp_path, spans)
@@ -1597,18 +1638,19 @@ def test_resume_reuses_plans_and_encoded_windows_after_encode_failure(fakes, mon
 
 def test_resume_skips_finished_tracks_and_does_not_load_encoder(fakes, monkeypatch, tmp_path):
     spans = _two_tracks()
-    denoise = restore.denoise_track
+    monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 1)
+    denoise = restore.denoise_tracks
 
-    def interrupted(plan, *args, **kwargs):
-        if plan.track_id == 1:
+    def interrupted(plans, *args, **kwargs):
+        if plans[0].track_id == 1:
             raise RuntimeError("denoise interrupted")
-        return denoise(plan, *args, **kwargs)
+        return denoise(plans, *args, **kwargs)
 
-    monkeypatch.setattr(restore, "denoise_track", interrupted)
+    monkeypatch.setattr(restore, "denoise_tracks", interrupted)
     with pytest.raises(RuntimeError, match="denoise interrupted"):
         _resume_spans(tmp_path, spans)
     assert _Transformer.seeds == [[7]]
-    monkeypatch.setattr(restore, "denoise_track", denoise)
+    monkeypatch.setattr(restore, "denoise_tracks", denoise)
     monkeypatch.setattr(inference, "load_video_encoder", lambda *_a: pytest.fail("encoder loaded again"))
     monkeypatch.setattr(restore, "scan_span", lambda *_a, **_k: pytest.fail("scan repeated"))
     _Transformer.seeds.clear()
@@ -1627,8 +1669,8 @@ def _broken_second_track(value: float, loads: int | None = None):
             loaded.append(self)
             self.broken = loads is None or len(loaded) <= loads
 
-        def denoise_chain(self, references, seeds, window_hop, advance):
-            latents = super().denoise_chain(references, seeds, window_hop, advance)
+        def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
+            latents = super().denoise_chain(references, seeds, window_hop, advance, chain_starts)
             return [torch.full((1,), value)] if self.broken and len(_Transformer.seeds) > 1 else latents
 
     return BrokenSecondTrack
@@ -1643,6 +1685,7 @@ def test_a_track_with_non_finite_latents_after_a_restart_stops_the_run_unsaved_a
     fakes, monkeypatch, tmp_path, caplog, broken_value
 ):
     spans = _two_tracks()
+    monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 1)
     monkeypatch.setattr(inference, "LtxTransformer", _broken_second_track(broken_value))
     with caplog.at_level("WARNING"), pytest.raises(inference.BrokenResultError, match="broken result"):
         _resume_spans(tmp_path, spans)
@@ -1668,6 +1711,7 @@ def test_a_broken_track_is_denoised_again_with_a_fresh_transformer_and_the_run_f
     fakes, monkeypatch, tmp_path, caplog
 ):
     spans = _two_tracks()
+    monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 1)
     monkeypatch.setattr(inference, "LtxTransformer", _broken_second_track(float("nan"), loads=1))
     writer = _Writer()
     with caplog.at_level("WARNING"):

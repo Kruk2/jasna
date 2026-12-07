@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -110,9 +110,13 @@ class WorkerTransformer:
         seeds: Sequence[int],
         window_hop: int,
         advance: Callable[[int], None],
+        chain_starts: Collection[int] = (0,),
     ) -> list[torch.Tensor]:
         _, tensors = self._runtime.request(
-            "denoise_chain", {"seeds": list(seeds), "window_hop": window_hop}, list(references), advance
+            "denoise_chain",
+            {"seeds": list(seeds), "window_hop": window_hop, "chain_starts": sorted(chain_starts)},
+            list(references),
+            advance,
         )
         return tensors
 
@@ -512,7 +516,9 @@ class WorkerBackend:
                 torch.cuda.synchronize(self.device)
                 advance(count)
 
-            return {}, self.transformer.denoise_chain(tensors, params["seeds"], params["window_hop"], completed)
+            return {}, self.transformer.denoise_chain(
+                tensors, params["seeds"], params["window_hop"], completed, params.get("chain_starts", (0,))
+            )
         elif op == "load_decoder":
             if self.decoder is None:
                 self.decoder = load_video_decoder(self.files.vae, self.files.tuned_decoder, self.device)

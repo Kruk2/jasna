@@ -1116,7 +1116,7 @@ class NullProgressBar:
     def windows_done(self, canvas, work):
         pass
 
-    def track(self, canvas, frames, steps):
+    def tracks(self, canvas, frames, steps):
         return self.update
 
     def __enter__(self):

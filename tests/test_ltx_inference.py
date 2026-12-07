@@ -50,7 +50,7 @@ class _Transformer:
     def __init__(self, source, device, free_vram):
         pass
 
-    def denoise_chain(self, references, seeds, window_hop, advance):
+    def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
         advance(8)
         return [reference + 1 for reference in references]
 
@@ -488,7 +488,7 @@ def test_worker_peak_vram_counts_the_native_block_store(monkeypatch, allocator):
         def native_vram_bytes(self):
             return 13 << 30
 
-        def denoise_chain(self, references, seeds, window_hop, advance):
+        def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
             allocator["peak"] = 5 << 30
             return references
 
@@ -550,7 +550,7 @@ def test_worker_reports_denoise_progress_after_gpu_completion(monkeypatch, alloc
         def native_vram_bytes(self):
             return 0
 
-        def denoise_chain(self, references, seeds, window_hop, advance):
+        def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
             for count in (1, 2):
                 events.append(("queued", count))
                 advance(count)
