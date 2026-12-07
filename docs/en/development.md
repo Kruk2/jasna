@@ -31,7 +31,10 @@ releases. This release mapping is shared by NVIDIA and AMD.
   `ninja` (in the `dev` extra) build the native LTX block on first use (see
   [Benchmarks](#benchmarks)); without them LTX runs its `torch.compile` path.
   On Windows start jasna from an x64 Developer prompt of VS 2022, so MSVC's
-  `cl` is on `PATH` (CUDA 13.0 does not accept VS 2026's MSVC).
+  `cl` is on `PATH` (CUDA 13.0 does not accept VS 2026's MSVC), or run
+  `python scripts/build_ltx_native.py` once from any shell: it finds Visual
+  Studio itself and keeps the built block for later runs. Run it again after
+  updating the code or torch, or changing the GPU.
 - Optional, NVIDIA: a `python_vali` wheel built from
   <https://codeberg.org/Kruk2/vali> (needs CUDA 13, `cmake`, `ninja`; on
   Windows also VS Build Tools 2022 with C++). Without that fork the decoder
