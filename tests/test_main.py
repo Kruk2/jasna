@@ -353,6 +353,22 @@ def test_folder_video_progress_counts_images_too(tmp_path, capsys):
     assert "[2/2] Processing clip.mp4 -> clip_out.mp4" in printed
 
 
+def test_a_folder_is_refused_before_its_images_when_the_gpu_cannot_generate_frames(tmp_path, capsys):
+    argv = _folder_args(tmp_path, ["clip.mp4"], "--frame-generation", "2x")
+    write_test_image(tmp_path / "in" / "photo.png")
+    with (
+        cli_image_models(),
+        patch("jasna.accelerator.supports_frame_generation", return_value=False),
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        run_cli(argv)
+
+    assert exit_info.value.code == 2
+    captured = capsys.readouterr()
+    assert "Frame generation needs an NVIDIA RTX 40-series or newer GPU" in captured.err
+    assert "Processing" not in captured.out
+
+
 def test_post_export_video_command_failure_continues_folder_and_exits_1(tmp_path, capsys):
     command = MagicMock(side_effect=[PostExportVideoCommandError("exit code 7"), None])
     with (
