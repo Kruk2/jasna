@@ -323,7 +323,7 @@ def _native_load_fails(monkeypatch, cuda_capability, frozen: bool):
     monkeypatch.setattr(native, "_prebuilt_extension", lambda: native.PREBUILT / "jasna_ltx_native.so")
     monkeypatch.setattr(native.policy, "gpu_architecture", lambda device: "gfx1201")
     monkeypatch.setattr(native, "_kernel_manifest", lambda architecture, dims, fp4: Path("manifest.json"))
-    monkeypatch.setattr(native, "_extension", Mock(side_effect=OSError("undefined symbol")))
+    monkeypatch.setattr(native, "_extension", Mock(side_effect=ImportError("undefined symbol")))
 
 
 def test_a_source_run_whose_native_block_fails_to_load_warns_and_runs_the_torch_path(monkeypatch, cuda_capability, caplog):

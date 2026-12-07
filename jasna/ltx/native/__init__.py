@@ -443,7 +443,7 @@ def load(device: torch.device, block_specs: dict[str, tuple[torch.dtype, tuple[i
             policy.gpu_architecture(device), dims, fp4=block_quantization(block_specs) == "nvfp4"
         )
         return NativeBlockForward(_extension(), device, dims, manifest)
-    except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
+    except (RuntimeError, OSError, ImportError, subprocess.CalledProcessError) as error:
         if is_frozen() and _prebuilt_extension() is not None:
             raise RuntimeError(f"The installed LTX native block does not load ({error}). Reinstall Jasna.") from error
         logger.warning("LTX native blocks failed to build or load; running %s: %s", torch_path, error)
