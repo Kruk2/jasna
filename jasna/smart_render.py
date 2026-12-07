@@ -36,7 +36,7 @@ from jasna.session_config import RestorationModelName, SessionConfig
 from jasna.settings_tag import settings_comment
 
 if TYPE_CHECKING:
-    from jasna.ltx.restore import LtxRender
+    from jasna.ltx_job import LtxJob
 
 
 def _span_seconds(span: SpliceSpan, index: KeyframeIndex) -> float:
@@ -178,16 +178,16 @@ def run_smart_render(
     job_settings: Callable[[frozenset[RestorationModelName], bool | None], dict[str, object]],
     decoded_frames: Callable,
     restore_span: Callable[..., None],
-    ltx_segment_render: Callable[[tuple[EncoderSpec, dict[str, str]]], LtxRender],
-    ltx_estimate_seconds: Callable[[object, int], float],
-    restore_ltx_spans: Callable[..., None],
+    ltx: LtxJob | None,
+    log_memory_at_end: Callable[[], None],
 ) -> None:
     """Render a range job: copy the spans between the ranges, restore the others into
     fragments kept under ``checkpoint`` (a restart skips the finished ones), then join them
     into ``output_video``. Standard spans are restored first by ``restore_span`` (a
-    restoration pass into the encoder it is given), then every LTX span in one
-    ``restore_ltx_spans`` run. Every fragment encoder runs with one resolved spec and options,
-    which ``ltx_segment_render`` gets for LTX's VRAM estimate.
+    restoration pass into the encoder it is given), then every LTX span in one run of
+    ``ltx`` (None for a job without LTX ranges), after which ``log_memory_at_end`` is called.
+    Every fragment encoder runs with one resolved spec and options, which ``ltx`` gets for
+    its VRAM estimate.
     ``job_settings(models, ltx_large_canvas)`` are the settings the output's tag records;
     ``decoded_frames`` opens the input's frames."""
     index = plan.index
@@ -195,7 +195,7 @@ def run_smart_render(
     segments_of, ltx_spans, standard_spans = steps.segments_of, steps.ltx_spans, steps.standard_spans
     smart_encoder_settings, resolved_encoder = resolve_fragment_encoder(config, metadata, index)
     smart_spec, smart_encoder_options = resolved_encoder
-    ltx_render = ltx_segment_render(resolved_encoder) if ltx_spans else None
+    ltx_render = ltx.segment_render(metadata, resolved_encoder) if ltx_spans else None
     comment = settings_comment(
         job_settings(
             frozenset(segments[0].restoration.model for segments in segments_of.values()),
@@ -208,7 +208,7 @@ def run_smart_render(
     if progress_callback is not None and ltx_spans and steps.standard_frames:
         job_progress = JobProgress(
             progress_callback,
-            {"standard": 0.0, "ltx": ltx_estimate_seconds(metadata, steps.ltx_frames)},
+            {"standard": 0.0, "ltx": ltx.estimate_seconds(metadata, steps.ltx_frames)},
         )
         standard_callback, ltx_callback = job_progress.part("standard"), job_progress.part("ltx")
     progress = Progressbar(
@@ -278,7 +278,13 @@ def run_smart_render(
             if span in ltx_spans and not fragments.done(span_index)
         ]
         if pending_ltx:
-            restore_ltx_spans(ltx_render, metadata, index, pending_ltx, work_root, ltx_callback)
+            ltx.restore_spans(
+                ltx_render, metadata, index, pending_ltx, work_root, ltx_callback,
+                decoded_frames=decoded_frames,
+                frames=sum(span_frames(span, index, metadata) for span, _, _ in pending_ltx),
+                resume_dir=checkpoint / "ltx",
+            )
+            log_memory_at_end()
         if cancel.is_set():
             return
         _assemble(fragments, plan, comment, codec=config.codec, input_video=input_video, output_video=output_video)

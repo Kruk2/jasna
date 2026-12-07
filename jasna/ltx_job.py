@@ -303,6 +303,14 @@ class LtxJob:
         except Cancelled:
             log.info("LTX restoration cancelled")
 
+    def segment_render(self, metadata, fragment_encoder: tuple[EncoderSpec, dict[str, str]]) -> LtxRender:
+        """``ltx_segment_render`` of the job's video; ``fragment_encoder`` is the resolved
+        spec and options of the job's fragment encoders."""
+        return ltx_segment_render(self.video, metadata, lambda: fragment_encoder)
+
+    def estimate_seconds(self, metadata, frames: int) -> float:
+        return ltx_estimate_seconds(self.video, metadata, frames)
+
     def restore_spans(
         self,
         render: LtxRender,

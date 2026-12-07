@@ -117,9 +117,12 @@ def _render(pipeline: Pipeline, mocks, metadata=METADATA) -> None:
         job_settings=lambda _models, _ltx_large_canvas: {"output": {}},
         decoded_frames=MagicMock(),
         restore_span=mocks["run_pass"],
-        ltx_segment_render=mocks["ltx_segment_render"],
-        ltx_estimate_seconds=partial(ltx_estimate_seconds, pipeline.ltx_video()),
-        restore_ltx_spans=mocks["run_ltx_spans"],
+        ltx=MagicMock(
+            segment_render=mocks["ltx_segment_render"],
+            estimate_seconds=partial(ltx_estimate_seconds, pipeline.ltx_video()),
+            restore_spans=mocks["run_ltx_spans"],
+        ),
+        log_memory_at_end=MagicMock(),
     )
 
 
@@ -155,7 +158,7 @@ def test_the_ltx_vram_estimate_gets_the_options_the_fragment_encoders_run_with(t
     with _smart_run() as mocks:
         _render(pipeline, mocks)
 
-    (estimated,), _ = mocks["ltx_segment_render"].call_args
+    (_, estimated), _ = mocks["ltx_segment_render"].call_args
     assert estimated is mocks["encoder"].call_args.kwargs["resolved"]
     _, options = estimated
     assert (options["bf"], options["g"]) == ("3", "60")
@@ -381,7 +384,7 @@ def test_ltx_smart_resume_keeps_completed_fragments_and_retries_partial_span(tmp
         def abort(self):
             pass
 
-    def ltx_run(_ltx_render, _metadata, _index, pending, *_args):
+    def ltx_run(_ltx_render, _metadata, _index, pending, *_args, **_kwargs):
         restored.extend(span for span, _, _ in pending)
         writer = pending[0][2]()
         writer.write(torch.zeros(1), 75)

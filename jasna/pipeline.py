@@ -16,7 +16,7 @@ import torch
 from jasna import startup_timing
 from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes, empty_cache
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
-from jasna.ltx_job import LtxJob, LtxVideo, encoder_vram_bytes, ltx_estimate_seconds, ltx_segment_render
+from jasna.ltx_job import LtxJob, LtxVideo, encoder_vram_bytes
 from jasna.media.container_utils import MOV_SUFFIXES
 from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
@@ -31,7 +31,7 @@ from jasna.media.y4m import (
 )
 from jasna.media.frame_rate import FrameRateRetarget
 from jasna.media.lut import CubeLut, parse_cube_file
-from jasna.media.splice import H264_SMART_MAX_B_FRAMES, KeyframeIndex, SplicePlan, SpliceSpan
+from jasna.media.splice import H264_SMART_MAX_B_FRAMES, SplicePlan
 from jasna.offline_writer import OfflineFrameWriter, write_decoded_frames
 from jasna.os_utils import committable_bytes
 from jasna.peak_sampler import PeakSampler
@@ -48,14 +48,13 @@ from jasna.session_factory import (
     nothing_to_do,
 )
 from jasna.settings_tag import job_settings
-from jasna.smart_render import run_smart_render, smart_render_steps, span_frames
+from jasna.smart_render import run_smart_render, smart_render_steps
 from jasna.upscale import FrameUpscaleWriter, upscaled_metadata
 from jasna.vr180 import resolve_vr_mode, stereo_detector
 from jasna.vr_projection import build_vr_projector
 
 if TYPE_CHECKING:
-    from jasna.ltx.restore import LtxRender
-    from jasna.media.frames import FrameWriter, SpanCut
+    from jasna.media.frames import SpanCut
     from jasna.session_factory import RestorationSession
 
 log = logging.getLogger(__name__)
@@ -497,28 +496,6 @@ class Pipeline:
             cut=cut,
         )
 
-    def _restore_ltx_spans(
-        self,
-        render: "LtxRender",
-        metadata,
-        index: KeyframeIndex,
-        spans: list[tuple[SpliceSpan, tuple[SegmentRange, ...], Callable[[], "FrameWriter"]]],
-        work_dir: Path,
-        progress_callback: ProgressCallback | None,
-    ) -> None:
-        self._ltx.restore_spans(
-            render,
-            metadata,
-            index,
-            spans,
-            work_dir,
-            progress_callback,
-            decoded_frames=self.decoded_frames,
-            frames=sum(span_frames(span, index, metadata) for span, _, _ in spans),
-            resume_dir=self.resume.directory / "ltx",
-        )
-        self._log_memory_at_end()
-
     def _run_smart(self, metadata) -> None:
         plan = self.splice_plan
         vendor = self._encoder_vendor
@@ -562,11 +539,8 @@ class Pipeline:
             decoded_frames=self.decoded_frames,
             # A span sits between copied ones, which keep the source's timestamps.
             restore_span=partial(self._run_pass, metadata=metadata, frame_rate=frame_rate, frame_ticks=None),
-            ltx_segment_render=lambda fragment_encoder: ltx_segment_render(
-                self.ltx_video(), metadata, lambda: fragment_encoder
-            ),
-            ltx_estimate_seconds=partial(ltx_estimate_seconds, self.ltx_video()),
-            restore_ltx_spans=self._restore_ltx_spans,
+            ltx=self._ltx if steps.ltx_spans else None,
+            log_memory_at_end=self._log_memory_at_end,
         )
 
     def run(self) -> None:
