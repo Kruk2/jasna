@@ -49,6 +49,9 @@ def _cli_refuses(tmp_path: Path, argv: list[str]) -> bool:
 def test_the_cli_and_the_gui_refuse_the_same_option_combinations(
     tmp_path, model, secondary, denoise, tvai_denoise, upscale, frame_generation, fmp4, has_ranges
 ) -> None:
+    """Wiring only: the CLI and the GUI both ask ``option_problems`` and follow its answer. Which
+    combinations it refuses is pinned by the tables in ``test_session_config.py``,
+    ``test_main_validation.py`` and ``test_gui_tvai_validation.py``."""
     restoration_model, routing = model
     problems = option_problems(
         restoration_model=restoration_model, routing=routing, secondary_restoration=secondary,
