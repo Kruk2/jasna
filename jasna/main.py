@@ -430,12 +430,15 @@ def _reject_options_of_other_restoration_backend(
     restoration_only = (RESTORATION_ONLY_ARG_DESTS, "basicvsrpp or an LTX model")
     foreign = {
         "basicvsrpp": [ltx_only],
-        # routing runs BasicVSR++ on smaller mosaics
-        "ltx": [basicvsrpp_clips] if routing else [basicvsrpp_clips, basicvsrpp_only],
+        "ltx": [] if routing else [basicvsrpp_only],  # routing runs BasicVSR++ on smaller mosaics
         "none": [ltx_only, basicvsrpp_clips, basicvsrpp_only, restoration_only],
     }[restoration_backend]
     for foreign_dests, needed in foreign:
         _reject_given_options(parser, args, foreign_dests, f"needs --restoration-model-name {needed}")
+    if restoration_backend == "ltx":
+        for dest in BASICVSRPP_CLIP_ARG_DESTS:
+            if getattr(args, dest) != parser.get_default(dest):
+                print(f"Warning: --{dest.replace('_', '-')} has no effect with an LTX model", file=sys.stderr)
 
 
 def _reject_given_options(

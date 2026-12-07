@@ -66,6 +66,15 @@ def test_ltx_accepts_segments(tmp_path):
     assert job.splice_plan.segments == (SegmentRange(1, 2),)
 
 
+def test_ltx_runs_with_a_warning_for_each_basicvsrpp_clip_option(tmp_path, capsys):
+    job = _segment_job(tmp_path, "--restoration-model-name", "ltx", "--temporal-overlap", "12", "--rtx-scale", "2")
+
+    assert job.config.restoration_model_name == "ltx"
+    warnings = capsys.readouterr().err
+    assert "Warning: --temporal-overlap has no effect with an LTX model" in warnings
+    assert "Warning: --rtx-scale has no effect with an LTX model" in warnings
+
+
 def test_ltx_trial_needs_no_model_files_or_download(tmp_path, capsys):
     with (
         patch("jasna.accelerator.is_nvidia_device", return_value=True),
@@ -127,10 +136,8 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
         (["--ltx-seed", "7"], (), LTX_NEEDED),
         (["--restoration-model-name", "ltx-undistilled", "--ltx-auto-split", "0", "--no-compile-basicvsrpp"], (),
          "--compile-basicvsrpp needs --restoration-model-name basicvsrpp or --ltx-auto-split"),
-        (["--restoration-model-name", "ltx", "--temporal-overlap", "12"], (),
+        (["--restoration-model-name", "none", "--temporal-overlap", "12"], (),
          "--temporal-overlap needs --restoration-model-name basicvsrpp"),
-        (["--restoration-model-name", "ltx", "--ltx-auto-split", "10", "--rtx-scale", "2"], (),
-         "--rtx-scale needs --restoration-model-name basicvsrpp"),
         (["--tvai-denoise"], (), "--tvai-denoise needs --secondary-restoration tvai"),
         (["--stream", "--restoration-model-name", "ltx"], (), "--restoration-model-name ltx does not support --stream"),
         (["--stream", "--restoration-model-name", "none"], (), "--restoration-model-name none does not support --stream"),
