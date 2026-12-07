@@ -97,7 +97,13 @@ def download_dlss5_runtime(runtime_dir: Path, progress_callback: Callable[[int, 
     """Download the DLSS 5 Visual Enhancer release, check its sha256 and extract the runtime."""
     source, _, name = DLSS5_RELEASE_URL.rpartition("/")
     release_file = DownloadableFile(name, DLSS5_RELEASE_SIZE, DLSS5_RELEASE_SHA256)
-    download_files(runtime_dir, [release_file], progress_callback, sources=(source,))
+    download_files(
+        runtime_dir,
+        [release_file],
+        progress_callback,
+        sources=(source,),
+        manual_step=f"extract the files of its {_RELEASE_RUNTIME_FOLDER} folder into {runtime_dir}",
+    )
     release = runtime_dir / name
     try:
         extract_dlss5_runtime(release, runtime_dir)

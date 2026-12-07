@@ -570,7 +570,7 @@ def test_the_dlss5_download_installs_only_the_runtime_of_the_expected_release(mo
     if matches:
         dlss5.download_dlss5_runtime(runtime, lambda done, total: progress.append(done))
     else:
-        with pytest.raises(RuntimeError, match="checksum mismatch"):
+        with pytest.raises(RuntimeError, match="checksum mismatch.*extract the files of its bin/runtime/ folder"):
             dlss5.download_dlss5_runtime(runtime, lambda done, total: progress.append(done))
 
     installed = sorted(path.name for path in runtime.iterdir())

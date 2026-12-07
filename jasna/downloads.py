@@ -59,11 +59,14 @@ def download_files(
     progress_callback: DownloadProgressCallback | None,
     *,
     sources: Sequence[str],
+    manual_step: str | None = None,
 ) -> None:
     """Download ``files`` into ``directory``, verifying each sha256 before it replaces
     anything. Each file is fetched from ``{source}/{name}``, trying the next source when one is
     unreachable. An interrupted download resumes from its ``.part`` file.
-    ``progress_callback(done_bytes, total_bytes)`` covers all files together."""
+    ``progress_callback(done_bytes, total_bytes)`` covers all files together. ``manual_step``
+    is what a failed download tells the user to do with a file fetched by hand, when that is
+    more than putting it in ``directory``."""
     context = ssl.create_default_context(cafile=certifi.where())
     directory.mkdir(parents=True, exist_ok=True)
     total = sum(f.size_bytes for f in files)
@@ -71,7 +74,9 @@ def download_files(
     for file in files:
         target = directory / file.name
         partial = target.with_name(target.name + ".part")
-        manual_hint = f"Download it yourself from {sources[0]}/{file.name} and put it in {directory}"
+        manual_hint = (
+            f"Download it yourself from {sources[0]}/{file.name} and {manual_step or f'put it in {directory}'}"
+        )
         for attempt in range(2):
             for source, fallback in zip(sources, (*sources[1:], None)):
                 url = f"{source}/{file.name}"
