@@ -121,7 +121,13 @@ def download_sd15_bundle(
     if progress_callback is not None:
         kwargs["tqdm_class"] = _progress_tqdm_class(progress_callback)
     if mirror_preferred():
-        kwargs["endpoint"] = HF_MIRROR_ENDPOINT
+        import httpx
+
+        try:
+            snapshot_download(**kwargs, endpoint=HF_MIRROR_ENDPOINT)
+            return
+        except (OSError, httpx.HTTPError) as error:
+            logger.warning("Downloading from %s failed (%s); trying huggingface.co", HF_MIRROR_ENDPOINT, error)
     snapshot_download(**kwargs)
 
 

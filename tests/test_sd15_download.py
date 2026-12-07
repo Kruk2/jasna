@@ -98,6 +98,16 @@ def test_only_the_chinese_ui_downloads_from_the_mirror(tmp_path: Path, user_conf
     assert mock_snapshot.call_args.kwargs.get("endpoint") == endpoint
 
 
+def test_the_chinese_ui_falls_back_to_hugging_face_when_the_mirror_fails(tmp_path: Path, user_config_dir):
+    from jasna.user_settings import update_settings
+
+    update_settings(language="zh")
+    with patch("huggingface_hub.snapshot_download", side_effect=[ConnectionError("mirror down"), None]) as mock_snapshot:
+        dl.download_sd15_bundle(tmp_path)
+
+    assert [call.kwargs.get("endpoint") for call in mock_snapshot.call_args_list] == [HF_MIRROR_ENDPOINT, None]
+
+
 def test_download_progress_reports_bytes_silently():
     events: list[tuple[int, int | None]] = []
     progress_cls = dl._progress_tqdm_class(lambda done, total: events.append((done, total)))
