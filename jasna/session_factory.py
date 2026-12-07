@@ -307,7 +307,7 @@ def engine_requests(
             bool(config.fp16),
         ))
     if _runs_basicvsrpp(config, models):
-        requests.append(_basicvsrpp_engine_request(config, config.device))
+        requests.append(_basicvsrpp_engine_request(config, config.device, models))
     upscale_size = None if source_size is None else frame_upscale_size(config, *source_size)
     if upscale_size is not None:
         requests.append(_frame_upscale_engine_request(config, source_size, upscale_size))
@@ -462,7 +462,7 @@ def provide_restoration_models(
     """Load each of ``models`` the session does not hold yet; LTX with ``ltx_auto_split_percent``
     also needs BasicVSR++ for the small mosaics."""
     if _runs_basicvsrpp(config, models) and session.restoration_pipeline is None:
-        session.restoration_pipeline = _build_basicvsrpp_pipeline(config, session.device, log_callback=log_callback)
+        session.restoration_pipeline = _build_basicvsrpp_pipeline(config, session.device, models, log_callback=log_callback)
     if "ltx" in models and session.ltx_files is None:
         session.ltx_files = _ltx_model_files(config, session.device)
     if "ltx" in models and config.secondary_restoration == "rtx-super-res" and session.ltx_super_res is None:
@@ -477,15 +477,19 @@ def _runs_basicvsrpp(config: SessionConfig, models: frozenset[RestorationModelNa
     return "basicvsrpp" in models or ("ltx" in models and config.ltx_auto_split_percent is not None)
 
 
-def _basicvsrpp_engine_request(config: SessionConfig, device: str) -> "EngineCompilationRequest":
+def _basicvsrpp_engine_request(
+    config: SessionConfig, device: str, models: frozenset[RestorationModelName]
+) -> "EngineCompilationRequest":
     from jasna.engine_compiler import EngineCompilationRequest
 
     return EngineCompilationRequest(
         device=device,
         fp16=bool(config.fp16),
-        # An LTX job sends BasicVSR++ only small mosaics: TensorRT gains nothing there (8 GB card: 188 s
-        # either way) and costs VRAM and the engine build.
-        basicvsrpp=config.compile_basicvsrpp and config.restoration_model_name != "ltx",
+        # A job that only routes LTX's small mosaics here gains nothing from TensorRT (8 GB card: 188 s
+        # either way) and pays its VRAM and the engine build.
+        # shortcut: a session keeps the pipeline it built first, so a BasicVSR++ job queued after such
+        # a job runs without TensorRT; rebuild the pipeline there if that queue shows up as slow.
+        basicvsrpp=config.compile_basicvsrpp and "basicvsrpp" in models,
         basicvsrpp_model_path=str(config.model_path("basicvsrpp")),
         detection=True,
         detection_model_name=config.detection_model_name,
@@ -496,7 +500,7 @@ def _basicvsrpp_engine_request(config: SessionConfig, device: str) -> "EngineCom
 
 
 def _build_basicvsrpp_pipeline(
-    config: SessionConfig, device: "torch.device", *, log_callback: Callable[[str], None] | None
+    config: SessionConfig, device: "torch.device", models: frozenset[RestorationModelName], *, log_callback: Callable[[str], None] | None
 ) -> "RestorationPipeline":
     from jasna.engine_compiler import ensure_engines_compiled
     from jasna.restorer.basicvsrpp_mosaic_restorer import BasicvsrppMosaicRestorer
@@ -504,7 +508,7 @@ def _build_basicvsrpp_pipeline(
     from jasna.restorer.restoration_pipeline import RestorationPipeline
 
     model_path = config.model_path("basicvsrpp")
-    compile_result = ensure_engines_compiled(_basicvsrpp_engine_request(config, str(device)), log_callback=log_callback)
+    compile_result = ensure_engines_compiled(_basicvsrpp_engine_request(config, str(device), models), log_callback=log_callback)
     return RestorationPipeline(
         restorer=BasicvsrppMosaicRestorer(
             checkpoint_path=str(model_path),

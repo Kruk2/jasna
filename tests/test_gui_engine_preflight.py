@@ -174,11 +174,11 @@ def test_preflight_off_nvidia_has_no_engine_requirements(monkeypatch, gpu, secon
     assert result.missing == ()
 
 
-@pytest.mark.parametrize(("routing", "engines"), [(True, {"rfdetr", "basicvsrpp"}), (False, {"rfdetr"})])
-def test_ltx_preflight_needs_basicvsrpp_only_for_the_small_mosaics_it_routes(routing, engines) -> None:
+@pytest.mark.parametrize("routing", [True, False])
+def test_ltx_preflight_needs_no_basicvsrpp_engine_for_the_small_mosaics_it_routes(routing) -> None:
     settings = AppSettings(restoration_model="ltx", ltx_auto_split=routing, secondary_restoration="unet-4x")
 
-    assert {r.key for r in run_engine_preflight(settings).requirements} == engines
+    assert {r.key for r in run_engine_preflight(settings).requirements} == {"rfdetr"}
 
 
 def test_ltx_preflight_needs_basicvsrpp_for_a_range_restored_with_it() -> None:
