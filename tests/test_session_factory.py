@@ -67,6 +67,14 @@ def test_the_basicvsrpp_engine_is_requested_unless_its_compile_is_turned_off(com
     assert any(request.basicvsrpp for request in requests) is compile_basicvsrpp
 
 
+def test_an_ltx_job_routing_small_mosaics_never_requests_the_basicvsrpp_engine() -> None:
+    from jasna.session_factory import engine_requests
+
+    config = session_config(restoration_model_name="ltx", ltx_auto_split_percent=9.0, compile_basicvsrpp=True)
+
+    assert not any(request.basicvsrpp for request in engine_requests(config, frozenset({"ltx"}), None))
+
+
 def test_every_denoise_option_is_a_strength_the_restorer_has() -> None:
     from typing import get_args
 

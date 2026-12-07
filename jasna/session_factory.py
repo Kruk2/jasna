@@ -483,7 +483,9 @@ def _basicvsrpp_engine_request(config: SessionConfig, device: str) -> "EngineCom
     return EngineCompilationRequest(
         device=device,
         fp16=bool(config.fp16),
-        basicvsrpp=config.compile_basicvsrpp,
+        # An LTX job sends BasicVSR++ only small mosaics: TensorRT gains nothing there (8 GB card: 188 s
+        # either way) and costs VRAM and the engine build.
+        basicvsrpp=config.compile_basicvsrpp and config.restoration_model_name != "ltx",
         basicvsrpp_model_path=str(config.model_path("basicvsrpp")),
         detection=True,
         detection_model_name=config.detection_model_name,
