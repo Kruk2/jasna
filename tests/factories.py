@@ -294,16 +294,16 @@ def run_cli(argv: list[str], *, pipeline=None) -> MagicMock:
     return pipeline_cls
 
 
-def cli_video_job(argv: list[str]):
+def cli_video_job(argv: list[str], *, gpu_encoder_failure: str | None = None):
     """The ``SessionConfig`` and the segment job (None without ``--segments``) the CLI plans for the
-    video job of ``argv`` after its usage checks, on a PC whose GPU encoder works; nothing is loaded
-    or run."""
+    video job of ``argv`` after its usage checks, on a PC whose GPU encoder works unless
+    ``gpu_encoder_failure`` says why it does not; nothing is loaded or run."""
     from jasna import main
     from jasna.cli_parser import build_parser
 
     parser = build_parser()
     args = parser.parse_args(argv)
-    with patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=None):
+    with patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=gpu_encoder_failure):
         return main._plan_video_job(parser, args, main._validate_args(parser, args))
 
 

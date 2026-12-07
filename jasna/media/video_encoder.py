@@ -219,17 +219,10 @@ def _gpu_encode_failure(device: str, codec: str) -> str | None:
 
 def resolve_encoder_vendor(choice: VideoEncoderName, device: torch.device | str, codec: str) -> AcceleratorVendor:
     """Whose encoder a job uses: the CPU's when chosen or for a codec only it encodes, else the GPU's,
-    or the CPU's with a warning when the GPU cannot encode ``codec`` here."""
+    or the CPU's when the GPU cannot encode ``codec`` here (``log_cpu_fallback`` tells the user)."""
     if choice == "cpu" or codec in FIXED_QUALITY_CODECS:
         return AcceleratorVendor.CPU
-    failure = gpu_encoder_failure(str(torch.device(device)), codec)
-    if failure is not None:
-        logger.warning(
-            "The GPU video encoder cannot make %s video on this PC (%s); Jasna encodes on the CPU "
-            "instead, which is slower",
-            codec.upper(),
-            failure,
-        )
+    if gpu_encoder_failure(str(torch.device(device)), codec) is not None:
         return AcceleratorVendor.CPU
     return vendor_for_device(device)
 
@@ -243,14 +236,31 @@ def resolve_job_encoder(
     device: torch.device | str,
 ) -> tuple[AcceleratorVendor, dict[str, object]]:
     """A job's encoder and its validated settings. Custom settings name one encoder's own
-    options, so a job that falls back to the CPU encoder drops them with a warning; ``cq``
-    stays, since the CPU encoders' ranges hold every GPU encoder's."""
+    options, so a job that falls back to the CPU encoder drops them (``log_cpu_fallback`` tells
+    the user); ``cq`` stays, since the CPU encoders' ranges hold every GPU encoder's."""
     encoder_vendor = resolve_encoder_vendor(choice, device, codec)
-    fell_back = choice == "gpu" and codec not in FIXED_QUALITY_CODECS and encoder_vendor is AcceleratorVendor.CPU
-    if fell_back and parse_encoder_settings(custom_settings):
-        logger.warning("The custom encoder settings %r are for the GPU encoder; the CPU encoder does not use them", custom_settings)
+    if choice == "gpu" and codec not in FIXED_QUALITY_CODECS and encoder_vendor is AcceleratorVendor.CPU:
         custom_settings = ""
     return encoder_vendor, resolve_custom_encoder_settings(custom_settings, cq=cq, codec=codec, vendor=encoder_vendor)
+
+
+def log_cpu_fallback(custom_settings: str, *, codec: str, choice: VideoEncoderName, device: torch.device | str) -> None:
+    """Where a job starts: warn that it encodes on the CPU although the GPU encoder was chosen,
+    and that its custom encoder settings are not used. Previews and checks resolve the same
+    encoder many times, so the resolvers stay silent."""
+    if choice != "gpu" or codec in FIXED_QUALITY_CODECS:
+        return
+    failure = gpu_encoder_failure(str(torch.device(device)), codec)
+    if failure is None:
+        return
+    logger.warning(
+        "The GPU video encoder cannot make %s video on this PC (%s); Jasna encodes on the CPU "
+        "instead, which is slower",
+        codec.upper(),
+        failure,
+    )
+    if parse_encoder_settings(custom_settings):
+        logger.warning("The custom encoder settings %r are for the GPU encoder; the CPU encoder does not use them", custom_settings)
 
 
 def _file_type_holds(encoder_name: str, suffix: str) -> bool:

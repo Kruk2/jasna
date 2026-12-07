@@ -866,6 +866,55 @@ def test_job_encoder_falls_back_to_the_cpu_when_the_gpu_cannot_encode(choice, gp
         assert resolve_job_encoder(custom, cq=24, codec="hevc", choice=choice, device="cuda:0") == expected
 
 
+def _encoder_warnings(caplog) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == "jasna.media.video_encoder"]
+
+
+def test_resolving_a_job_encoder_that_falls_back_logs_nothing(caplog):
+    from jasna.media.video_encoder import resolve_job_encoder
+
+    with (
+        caplog.at_level(logging.WARNING, logger="jasna.media.video_encoder"),
+        patch("jasna.media.video_encoder.gpu_encoder_failure", return_value="hevc_nvenc: no device"),
+    ):
+        resolve_job_encoder("rc-lookahead=8", cq=24, codec="hevc", choice="gpu", device="cuda:0")
+
+    assert _encoder_warnings(caplog) == []
+
+
+def test_a_job_that_falls_back_to_the_cpu_encoder_says_so_and_names_the_unused_settings(caplog):
+    from jasna.media.video_encoder import log_cpu_fallback
+
+    with (
+        caplog.at_level(logging.WARNING, logger="jasna.media.video_encoder"),
+        patch("jasna.media.video_encoder.gpu_encoder_failure", return_value="hevc_nvenc: no device"),
+    ):
+        log_cpu_fallback("rc-lookahead=8", codec="hevc", choice="gpu", device="cuda:0")
+
+    assert _encoder_warnings(caplog) == [
+        "The GPU video encoder cannot make HEVC video on this PC (hevc_nvenc: no device); Jasna encodes on the CPU "
+        "instead, which is slower",
+        "The custom encoder settings 'rc-lookahead=8' are for the GPU encoder; the CPU encoder does not use them",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("choice", "codec", "gpu_failure"),
+    [("gpu", "hevc", None), ("cpu", "hevc", "hevc_nvenc: no device"), ("gpu", "ffv1", "hevc_nvenc: no device")],
+    ids=["gpu-encoder-works", "cpu-chosen", "cpu-only-codec"],
+)
+def test_a_job_without_a_cpu_fallback_logs_no_fallback_warning(choice, codec, gpu_failure, caplog):
+    from jasna.media.video_encoder import log_cpu_fallback
+
+    with (
+        caplog.at_level(logging.WARNING, logger="jasna.media.video_encoder"),
+        patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=gpu_failure),
+    ):
+        log_cpu_fallback("rc-lookahead=8", codec=codec, choice=choice, device="cuda:0")
+
+    assert _encoder_warnings(caplog) == []
+
+
 @pytest.mark.parametrize("codec", ["ffv1", "prores"])
 def test_codecs_for_editing_take_no_cq_and_no_bitrate_cap(codec):
     from jasna.media.encoder_options import resolve_encoder_options

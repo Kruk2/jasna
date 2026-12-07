@@ -745,7 +745,7 @@ def _require_frame_generation_gpu(parser: argparse.ArgumentParser, args: argpars
 def _video_job_config(parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths) -> SessionConfig:
     """The config of a video job; a missing model or a wrong encoder option is a usage error."""
     from jasna.accelerator import AcceleratorVendor
-    from jasna.media.video_encoder import resolve_job_encoder
+    from jasna.media.video_encoder import log_cpu_fallback, resolve_job_encoder
 
     restoration_backend = CLI_RESTORATION_MODELS[args.restoration_model_name][0]
     detection_model_name, detection_model_path, detection_score_threshold = _detection_model(parser, args)
@@ -766,6 +766,9 @@ def _video_job_config(parser: argparse.ArgumentParser, args: argparse.Namespace,
                 codec=codec,
                 choice=args.video_encoder,
                 device=str(args.device),
+            )
+            log_cpu_fallback(
+                str(args.encoder_settings), codec=codec, choice=args.video_encoder, device=str(args.device)
             )
         return _session_config_from_args(
             args,

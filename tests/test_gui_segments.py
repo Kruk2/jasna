@@ -65,6 +65,21 @@ def test_processor_passes_frozen_segments_to_video_job(tmp_path) -> None:
     assert job.status is JobStatus.COMPLETED
 
 
+def test_a_video_job_warns_once_that_it_encodes_on_the_cpu(tmp_path, caplog) -> None:
+    source = tmp_path / "video.mp4"
+    source.touch()
+
+    with (
+        caplog.at_level("WARNING", logger="jasna.media.video_encoder"),
+        patch("jasna.media.video_encoder.gpu_encoder_failure", return_value="hevc_nvenc: no device"),
+    ):
+        _run_one_job(JobItem(source), AppSettings())
+
+    warnings = [record.getMessage() for record in caplog.records if record.name == "jasna.media.video_encoder"]
+    assert len(warnings) == 1
+    assert "Jasna encodes on the CPU instead" in warnings[0]
+
+
 def test_processor_uses_each_videos_detection_and_projection_overrides(tmp_path) -> None:
     source = tmp_path / "video.mp4"
     source.touch()

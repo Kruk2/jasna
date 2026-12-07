@@ -319,8 +319,17 @@ class Processor:
             else:
                 self._close_image_session()
             job.unfinished_output = output_path
-            if not is_image and config is None:
-                config = job_config(settings)
+            if not is_image:
+                from jasna.media.video_encoder import log_cpu_fallback
+
+                if config is None:
+                    config = job_config(settings)
+                log_cpu_fallback(
+                    settings.encoder_custom_args,
+                    codec=settings.codec,
+                    choice=settings.video_encoder,
+                    device=GUI_DEVICE,
+                )
             self._run_pipeline(job, input_path, output_path, segments=segments, settings=settings, config=config)
             if not is_image:
                 self._run_post_export_video_command(input_path, output_path, settings.post_export_video_command)

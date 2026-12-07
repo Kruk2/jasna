@@ -75,6 +75,16 @@ def test_ltx_runs_with_a_warning_for_each_basicvsrpp_clip_option(tmp_path, capsy
     assert "Warning: --rtx-scale has no effect with an LTX model" in warnings
 
 
+def test_a_cli_job_warns_once_that_it_encodes_on_the_cpu(tmp_path, caplog):
+    with caplog.at_level("WARNING", logger="jasna.media.video_encoder"):
+        config, _ = cli_video_job(cli_args(tmp_path), gpu_encoder_failure="hevc_nvenc: no device")
+
+    assert config.encoder_vendor == "cpu"
+    warnings = [record.getMessage() for record in caplog.records if record.name == "jasna.media.video_encoder"]
+    assert len(warnings) == 1
+    assert "Jasna encodes on the CPU instead" in warnings[0]
+
+
 def test_ltx_trial_needs_no_model_files_or_download(tmp_path, capsys):
     with (
         patch("jasna.accelerator.is_nvidia_device", return_value=True),
