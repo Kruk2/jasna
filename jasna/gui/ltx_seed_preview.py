@@ -37,6 +37,7 @@ from jasna.media.splice import KeyframeIndex, segment_render_span
 from jasna.os_utils import make_scratch_folder
 from jasna.segments import SegmentRange, SegmentRestoration
 from jasna.session_config import SessionConfig
+from jasna.smart_render import resolve_fragment_encoder, span_frames
 
 DECODE_HEADROOM_BYTES = 2 << 30
 JPEG_QUALITY = 95
@@ -133,7 +134,6 @@ class SeedRenderer:
         from jasna.gui.processor import job_config
         from jasna.media.splice import canonical_codec
         from jasna.segment_job import segment_job_config
-        from jasna.smart_render import resolve_fragment_encoder
 
         config = segment_job_config(job_config(settings), canonical_codec(self.metadata.codec_name))
         return resolve_fragment_encoder(config, self.metadata, self.index)[1]
@@ -171,8 +171,7 @@ class SeedRenderer:
         run_dir.mkdir()
         writer = writer_for(run_dir, span.effect_ranges[0], pipeline.vr_resolution.resolved)
         preview_span = ltx_span(pipeline.decoded_frames, self.metadata, self.index, span, (seeded,), lambda: writer)
-        frames = round((span.end_pts - span.start_pts) * self.index.time_base * self.metadata.video_fps)
-        progress = Progress(frames, disable=True, writer_adds_frame_work=False, report=report)
+        progress = Progress(span_frames(span, self.index, self.metadata), disable=True, writer_adds_frame_work=False, report=report)
 
         key = prepared_key(segment, settings, pipeline.config)
         prepared = self._prepared.get(key)
