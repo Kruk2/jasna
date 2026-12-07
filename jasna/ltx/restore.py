@@ -40,7 +40,7 @@ from jasna.ltx.encode_pass import encode_span
 from jasna.ltx.inference import BrokenResultError, ModelRuntime
 from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import TrackPlan, ltx_plans, plan_summary, plan_video, plan_window_lines
-from jasna.ltx.progress import SPEED_TEST_FRAMES, Progress, StageBar, timing_marks
+from jasna.ltx.progress import SPEED_TEST_FRAMES, SPEED_TEST_MIN_FRAMES, Progress, StageBar, timing_marks
 from jasna.ltx.regions import regions_per_frame
 from jasna.ltx.resume_files import (
     LatentStore,
@@ -501,8 +501,13 @@ def restore_spans(
     plans and latents are kept in ``resume_dir`` to resume.
     Without a speed profile for this GPU and model, a speed test runs first in a temporary
     directory under ``work_dir``: the first frames of the first span with two made-up mosaics,
-    restored and thrown away, so the run's time left is known once its scan has planned it."""
-    if not speed.load_rates(render.speed_profile, render.speed_key):
+    restored and thrown away, so the run's time left is known once its scan has planned it.
+    A video under ``SPEED_TEST_MIN_FRAMES`` runs without it, and without a profile it leaves
+    none: its few windows would give a profile that stops the test of a later long video
+    without estimating it."""
+    profiled = bool(speed.load_rates(render.speed_profile, render.speed_key))
+    if not profiled and progress.frames >= SPEED_TEST_MIN_FRAMES:
+        profiled = True
         logger.info("LTX speed test: no speed profile for this GPU and model yet")
         speed_test = LtxSpan(
             _first_frames(spans[0].frames, SPEED_TEST_FRAMES),
@@ -519,12 +524,14 @@ def restore_spans(
                 runtime=runtime,
             )
     resume_dir.mkdir(parents=True, exist_ok=True)
-    _restore_spans(spans, render, resume_dir, progress=progress, cancel=cancel, runtime=runtime)
+    _restore_spans(
+        spans, render, resume_dir, progress=progress, cancel=cancel, runtime=runtime, learn_speed=profiled
+    )
 
 
 def _restore_spans(
     spans: Sequence[LtxSpan], render: LtxRender, directory: Path, *, progress: Progress, cancel: threading.Event,
-    runtime: ModelRuntime,
+    runtime: ModelRuntime, learn_speed: bool = True,
 ) -> None:
     profile_key = render.speed_key
     progress.expect(speed.load_rates(render.speed_profile, profile_key))
@@ -566,7 +573,7 @@ def _restore_spans(
     peak_vram_bytes = runtime.peak_vram_bytes()
     for line in progress.summary(profile_key, peak_vram_bytes, blocks):
         logger.info(line)
-    if windows and not resuming:
+    if windows and not resuming and learn_speed:
         speed.save_rates(render.speed_profile, profile_key, progress.learned_rates())
 
 

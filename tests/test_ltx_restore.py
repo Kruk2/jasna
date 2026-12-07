@@ -1012,7 +1012,8 @@ def test_restore_spans_logs_the_run_summary(fakes, tmp_path, caplog):
     assert profile.endswith(speed.profile_key("Test GPU", "t", VAES, "segment"))
 
 
-def test_restore_spans_saves_the_speed_profile(fakes, tmp_path):
+def test_restore_spans_saves_the_speed_profile(fakes, monkeypatch, tmp_path):
+    monkeypatch.setattr(restore, "SPEED_TEST_MIN_FRAMES", 0)
     (tmp_path / "speed.json").unlink()
     video = _video(12, range(2, 10))
     _run_spans(tmp_path, [ltx_spans.LtxSpan(_source(video), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 1),), _Writer)])
@@ -1021,7 +1022,8 @@ def test_restore_spans_saves_the_speed_profile(fakes, tmp_path):
     assert key in json.loads((tmp_path / "speed.json").read_text())
 
 
-def test_a_whole_video_keeps_its_speed_profile_apart_from_segment_renders(fakes, tmp_path):
+def test_a_whole_video_keeps_its_speed_profile_apart_from_segment_renders(fakes, monkeypatch, tmp_path):
+    monkeypatch.setattr(restore, "SPEED_TEST_MIN_FRAMES", 0)
     (tmp_path / "speed.json").unlink()
     _restore_video(tmp_path, _source(_video(12, range(2, 10))), _Writer, seed=1, progress=_progress(0))
     assert list(json.loads((tmp_path / "speed.json").read_text())) == [
@@ -1490,7 +1492,25 @@ def test_a_worker_that_fails_to_start_stops_the_scan(fakes, monkeypatch, tmp_pat
     assert detector.batches == [[0, 1, 2, 3]]
 
 
-def test_a_run_without_a_speed_profile_runs_a_speed_test_first(fakes, tmp_path):
+def test_a_short_video_without_a_speed_profile_runs_no_speed_test_and_leaves_no_profile(fakes, tmp_path):
+    (tmp_path / "speed.json").unlink()
+    reports = []
+    writer = _Writer()
+    restore.restore_spans(
+        [ltx_spans.LtxSpan(_source(_video(12, range(2, 10))), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), lambda: writer)],
+        _render(tmp_path),
+        work_dir=tmp_path, resume_dir=_new_dir(tmp_path),
+        progress=_progress(12, report=lambda *args: reports.append(args)),
+        cancel=threading.Event(), runtime=_runtime(),
+    )
+    assert _Transformer.seeds == [[7]]
+    assert len(writer.frames) == 12
+    assert "speed_test" not in {report[2].name for report in reports}
+    assert not (tmp_path / "speed.json").exists()
+
+
+def test_a_run_without_a_speed_profile_runs_a_speed_test_first(fakes, monkeypatch, tmp_path):
+    monkeypatch.setattr(restore, "SPEED_TEST_MIN_FRAMES", 0)
     (tmp_path / "speed.json").unlink()
     reports = []
     writer = _Writer()
@@ -1512,7 +1532,8 @@ def test_a_run_without_a_speed_profile_runs_a_speed_test_first(fakes, tmp_path):
     )
 
 
-def test_the_speed_test_folder_replaces_crashed_ones_and_is_removed_after(fakes, tmp_path):
+def test_the_speed_test_folder_replaces_crashed_ones_and_is_removed_after(fakes, monkeypatch, tmp_path):
+    monkeypatch.setattr(restore, "SPEED_TEST_MIN_FRAMES", 0)
     (tmp_path / "speed.json").unlink()
     (tmp_path / ".ltx-crashed").mkdir()
     _run_spans(tmp_path, [ltx_spans.LtxSpan(_source(_video(12, range(2, 10))), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)])

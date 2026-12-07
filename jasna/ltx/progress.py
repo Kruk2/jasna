@@ -25,6 +25,9 @@ from jasna.progressbar import StageProgress
 SPEED_TEST_FRAMES = WINDOW_FRAMES + WINDOW_HOP
 """At least two windows per track at every overlap: the speed profile leaves out each canvas's cold first
 window."""
+SPEED_TEST_MIN_FRAMES = 10 * SPEED_TEST_FRAMES
+"""A shorter video runs without the speed test: the test would add over a tenth to the run, and a run
+that short needs no time left."""
 
 
 LtxStage = Literal["scan", "encode", "denoise", "compose"]
