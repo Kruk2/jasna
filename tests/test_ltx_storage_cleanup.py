@@ -330,7 +330,7 @@ def test_opaque_denoise_uses_only_native_complete_block_forward(tmp_path, monkey
     native = transformer.blocks._native
     rope = T.Rope(cos=torch.ones(1, 1, 4, 4), sin=torch.zeros(1, 1, 4, 4))
     try:
-        result = transformer._denoise([torch.zeros(1, 8, 8)], transformer.conditions[0], rope, 1, torch.tensor(1.0))
+        result = transformer._denoise([torch.zeros(1, 8, 8)], transformer.conditions[0], [rope], 1, torch.tensor(1.0))
         assert len(result) == 1
         assert native.events == [
             ("step", 8, 1, True),
