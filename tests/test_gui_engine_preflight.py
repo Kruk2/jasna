@@ -201,6 +201,15 @@ def test_preflight_needs_the_upscaler_engines_for_each_video_size(tmp_path, mode
     assert model not in {r.key for r in run_engine_preflight(settings, job).missing}
 
 
+def test_an_unreadable_video_does_not_hide_the_upscaler_engines_of_the_others(tmp_path) -> None:
+    unreadable = JobItem(path=tmp_path / "deleted.mp4")
+    readable = JobItem(path=write_dated_source(tmp_path / "source.mp4"))
+
+    missing = run_engine_preflight(AppSettings(upscale_model="span", upscale_height=1080), unreadable, readable).missing
+
+    assert "span" in {r.key for r in missing}
+
+
 @pytest.mark.parametrize("language", sorted(TRANSLATIONS))
 def test_first_run_warning_names_every_missing_engine_in_the_ui_language(gui_language, language) -> None:
     from jasna.gui.engine_preflight import first_run_warning

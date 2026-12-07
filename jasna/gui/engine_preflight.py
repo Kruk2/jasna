@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,6 +8,8 @@ from typing import TYPE_CHECKING
 
 from jasna.gui.models import AppSettings, JobItem
 from jasna.gui.video_session import GUI_DEVICE
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     import torch
@@ -97,8 +100,12 @@ def run_engine_preflight(settings: AppSettings, jobs: Sequence[JobItem]) -> Engi
     for job in jobs:
         source_size = None
         if not is_image(job.path) and config.upscale_model in UPSCALE_NETWORKS:
-            metadata = get_video_meta_data(str(job.path))
-            source_size = (int(metadata.video_width), int(metadata.video_height))
+            try:
+                metadata = get_video_meta_data(str(job.path))
+            except Exception as error:  # an unreadable video reports itself when its job runs
+                logger.warning("Engine check skipped the upscaler of %s: %s", job.path.name, error)
+            else:
+                source_size = (int(metadata.video_width), int(metadata.video_height))
         models = job_models(settings.restoration_model, job.snapshot_segments())
         for request in engine_requests(config, models, source_size):
             for key, paths in _requested_engine_files(request, device, gpu).items():
