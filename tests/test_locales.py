@@ -83,37 +83,40 @@ def test_large_canvas_tooltip_quotes_the_vram_limit_of_the_768_px_canvas(lang: s
 
 
 _TOOLTIP_CODE_VALUES = {
-    "image_restore_steps": [sc.SD15_DEFAULT_STEPS],
-    "image_restore_strength": [f"{sc.SD15_DEFAULT_STRENGTH:.2f}", f"{SD15_MAX_STRENGTH:.2f}"],
-    "max_clip_size": [sc.DEFAULT_MAX_CLIP_SIZE],
-    "temporal_overlap": [sc.DEFAULT_TEMPORAL_OVERLAP],
-    "max_detection_gap": [sc.DEFAULT_MAX_DETECTION_GAP, LTX_MAX_GAP],
-    "min_detection_duration": [sc.DEFAULT_MIN_DETECTION_DURATION],
-    "ltx_overlap": [sc.LTX_DEFAULT_OVERLAP],
-    "tvai_model": [sc.TVAI_DEFAULT_MODEL],
-    "tvai_scale": [f"{sc.TVAI_DEFAULT_SCALE}x"],
-    "tvai_workers": [sc.TVAI_DEFAULT_WORKERS],
-    "rtx_scale": [f"{sc.RTX_DEFAULT_SCALE}x", f"{SUPER_RES_SCALE}x"],
-    "upscale_model": [f"{round(DLSS5_RELEASE_SIZE / 1e6)} MB"],
-    "upscale_height": [sc.UPSCALE_MIN_HEIGHT, sc.UPSCALE_MAX_HEIGHT, sc.DEFAULT_UPSCALE_HEIGHT],
-    "upscale_strength": [f"{sc.DEFAULT_UPSCALE_STRENGTH:.2f}"],
-    "upscale_dlss5_preset": [sc.UPSCALE_DLSS5_DEFAULT_PRESET.upper()],
-    "upscale_dlss5_intensity": [f"{sc.UPSCALE_DLSS5_DEFAULT_INTENSITY:.2f}"],
-    "detection_model": [sc.DEFAULT_DETECTION_MODEL_NAME],
-    "post_export_action": [SHUTDOWN_COUNTDOWN_SECONDS],
+    "image_restore_steps": {"default": sc.SD15_DEFAULT_STEPS},
+    "image_restore_strength": {"default": f"{sc.SD15_DEFAULT_STRENGTH:.2f}", "max": f"{SD15_MAX_STRENGTH:.2f}"},
+    "max_clip_size": {"default": sc.DEFAULT_MAX_CLIP_SIZE},
+    "temporal_overlap": {"default": sc.DEFAULT_TEMPORAL_OVERLAP},
+    "max_detection_gap": {"default": sc.DEFAULT_MAX_DETECTION_GAP, "ltx_gap": LTX_MAX_GAP},
+    "min_detection_duration": {"default": sc.DEFAULT_MIN_DETECTION_DURATION},
+    "ltx_overlap": {"default": sc.LTX_DEFAULT_OVERLAP},
+    "tvai_model": {"default": sc.TVAI_DEFAULT_MODEL},
+    "tvai_scale": {"default": sc.TVAI_DEFAULT_SCALE},
+    "tvai_workers": {"default": sc.TVAI_DEFAULT_WORKERS},
+    "rtx_scale": {"default": sc.RTX_DEFAULT_SCALE, "ltx_scale": SUPER_RES_SCALE},
+    "upscale_model": {"dlss5_size": f"{round(DLSS5_RELEASE_SIZE / 1e6)} MB"},
+    "upscale_height": {
+        "min": sc.UPSCALE_MIN_HEIGHT, "max": sc.UPSCALE_MAX_HEIGHT, "default": f"{sc.DEFAULT_UPSCALE_HEIGHT}p"
+    },
+    "upscale_strength": {"default": f"{sc.DEFAULT_UPSCALE_STRENGTH:.2f}"},
+    "upscale_dlss5_preset": {"default": sc.UPSCALE_DLSS5_DEFAULT_PRESET.upper()},
+    "upscale_dlss5_intensity": {"default": f"{sc.UPSCALE_DLSS5_DEFAULT_INTENSITY:.2f}"},
+    "detection_model": {"default": sc.DEFAULT_DETECTION_MODEL_NAME},
+    "post_export_action": {"seconds": SHUTDOWN_COUNTDOWN_SECONDS},
 }
+"""What each tooltip must show from the code, by the placeholder its text has for it."""
 
 
 @pytest.mark.parametrize("lang", sorted(TRANSLATIONS))
 @pytest.mark.parametrize(("key", "values"), _TOOLTIP_CODE_VALUES.items(), ids=_TOOLTIP_CODE_VALUES)
-def test_tooltip_quotes_the_values_of_the_code(lang: str, key: str, values: list, gui_language) -> None:
+def test_tooltip_quotes_the_values_of_the_code(lang: str, key: str, values: dict, gui_language) -> None:
     from jasna.gui.settings_sections.widgets import get_tooltip
 
     gui_language(lang)
-    tip = get_tooltip(key)
+    text = TRANSLATIONS[lang][f"tip_{key}"]
 
-    assert [value for value in values if str(value) not in tip] == []
-
+    assert set(_PLACEHOLDER_RE.findall(text)) == set(values)
+    assert get_tooltip(key) == text.format(**values)
 
 
 @pytest.mark.parametrize("lang", sorted(TRANSLATIONS))
