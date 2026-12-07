@@ -661,6 +661,42 @@ def test_progress_begin_shows_the_next_pass_while_its_model_loads(monkeypatch):
     assert fraction == pytest.approx(0.02)
 
 
+def test_a_run_without_progress_logs_every_thread_and_then_waits_twice_as_long(caplog):
+    progress = _progress(10)
+    progress.begin("encode")
+    watch = ltx_progress.StallWatch(progress)
+    quiet_from = progress.advanced_at
+    limit = ltx_progress.STALL_WARN_SECONDS
+
+    with caplog.at_level("WARNING", logger="jasna.ltx.progress"):
+        watch.check(quiet_from + limit - 1)
+        assert caplog.messages == []
+        watch.check(quiet_from + limit + 1)
+        watch.check(quiet_from + 2 * limit - 1)
+        watch.check(quiet_from + 2 * limit + 1)
+
+    first, second = caplog.messages
+    assert first.startswith(f"LTX has reported no progress for {limit + 1:.0f} s in the encode pass")
+    assert f"[{threading.current_thread().name}]" in first
+    assert second.startswith(f"LTX has reported no progress for {2 * limit + 1:.0f} s")
+
+
+def test_a_stall_warning_after_new_progress_waits_for_the_doubled_silence(caplog):
+    progress = _progress(10)
+    progress.begin("encode")
+    watch = ltx_progress.StallWatch(progress)
+    limit = ltx_progress.STALL_WARN_SECONDS
+
+    with caplog.at_level("WARNING", logger="jasna.ltx.progress"):
+        watch.check(progress.advanced_at + limit + 1)
+        progress.begin("denoise")
+        watch.check(progress.advanced_at + limit + 1)
+        assert len(caplog.messages) == 1
+        watch.check(progress.advanced_at + 2 * limit + 1)
+
+    assert "in the denoise pass" in caplog.messages[1]
+
+
 _RATES = {
     "encode/fixed": 5.0,
     "encode/frame": 0.01,

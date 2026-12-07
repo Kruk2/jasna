@@ -3,6 +3,8 @@ profile once the scan has planned the run), and each pass's timing for the profi
 
 from __future__ import annotations
 
+import logging
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
@@ -21,6 +23,9 @@ from jasna.ltx.inference import (
 )
 from jasna.ltx.windows import WINDOW_HOP, window_work
 from jasna.progressbar import StageProgress
+from jasna.thread_stacks import thread_stack_lines
+
+logger = logging.getLogger(__name__)
 
 SPEED_TEST_FRAMES = WINDOW_FRAMES + WINDOW_HOP
 """At least two windows per track at every overlap: the speed profile leaves out each canvas's cold first
@@ -40,6 +45,11 @@ _STAGE_NUMBER = {"scan": 1, "encode": 2, "denoise": 3, "compose": 4}
 
 
 _STAGE_SHARE = {"scan": 0.02, "encode": 0.08, "denoise": 0.8, "compose": 0.1}
+
+
+STALL_WARN_SECONDS = 60.0
+"""A run that reports no progress for this long gets every thread's stack logged."""
+_STALL_POLL_SECONDS = 5.0
 
 
 class _WallClockMark:
@@ -97,6 +107,8 @@ class Progress:
         self._report = report
         self._started = time.monotonic()
         self._pass_end = self._started
+        self.advanced_at = self._started
+        self.stage: LtxStage | None = None
         self._done_share = 0.0
         self._reported_fraction = 0.0
         self._timed = False
@@ -109,7 +121,7 @@ class Progress:
     def expect(self, rates: dict[str, float]) -> None:
         """The profile's ``rates`` for the run, whose passes start now."""
         self._rates = rates
-        self._started = self._pass_end = time.monotonic()
+        self._started = self._pass_end = self.advanced_at = time.monotonic()
 
     def speed_test(self) -> Progress:
         """The progress of the speed test run before this run, reported as its own step."""
@@ -203,6 +215,8 @@ class Progress:
         so far, ``profiled_done`` the profile's seconds of its work done and ``pace_ratio``
         its measured seconds per profile second. Returns the run's seconds left the
         profile gives, if any."""
+        self.advanced_at = time.monotonic()
+        self.stage = stage
         stage_fraction = min(1.0, done / total) if total else 1.0
         profile_stage_left = self._profile_stage_left(stage, paced_left, profiled_done, pace_ratio)
         left = None
@@ -231,6 +245,41 @@ class Progress:
         timing.seconds = now - self._pass_end
         self._pass_end = now
         self.timings[stage] = timing
+
+
+class StallWatch:
+    """While entered, logs what every thread is doing once ``progress`` has reported nothing for
+    ``STALL_WARN_SECONDS``, and again each time the silence has doubled. The wait stays doubled
+    after progress resumes, so a GPU whose steps take that long is not logged at every step."""
+
+    def __init__(self, progress: Progress) -> None:
+        self._progress = progress
+        self._wait = STALL_WARN_SECONDS
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="LtxStallWatch", daemon=True)
+
+    def check(self, now: float) -> None:
+        quiet = now - self._progress.advanced_at
+        if quiet < self._wait:
+            return
+        self._wait *= 2
+        stage = self._progress.stage
+        where = f"in the {stage} pass" if stage is not None else "before its first pass"
+        lines = [f"LTX has reported no progress for {quiet:.0f} s {where}; what every thread is doing:"]
+        lines.extend(thread_stack_lines(excluding=self._thread.name))
+        logger.warning("\n".join(lines))
+
+    def _run(self) -> None:
+        while not self._stop.wait(_STALL_POLL_SECONDS):
+            self.check(time.monotonic())
+
+    def __enter__(self) -> StallWatch:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self._stop.set()
+        self._thread.join()
 
 
 class StageBar:

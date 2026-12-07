@@ -40,7 +40,14 @@ from jasna.ltx.encode_pass import encode_span
 from jasna.ltx.inference import BrokenResultError, ModelRuntime
 from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import TrackPlan, ltx_plans, plan_summary, plan_video, plan_window_lines
-from jasna.ltx.progress import SPEED_TEST_FRAMES, SPEED_TEST_MIN_FRAMES, Progress, StageBar, timing_marks
+from jasna.ltx.progress import (
+    SPEED_TEST_FRAMES,
+    SPEED_TEST_MIN_FRAMES,
+    Progress,
+    StageBar,
+    StallWatch,
+    timing_marks,
+)
 from jasna.ltx.regions import regions_per_frame
 from jasna.ltx.resume_files import (
     LatentStore,
@@ -532,6 +539,16 @@ def restore_spans(
 def _restore_spans(
     spans: Sequence[LtxSpan], render: LtxRender, directory: Path, *, progress: Progress, cancel: threading.Event,
     runtime: ModelRuntime, learn_speed: bool = True,
+) -> None:
+    with StallWatch(progress):
+        _run_passes(
+            spans, render, directory, progress=progress, cancel=cancel, runtime=runtime, learn_speed=learn_speed
+        )
+
+
+def _run_passes(
+    spans: Sequence[LtxSpan], render: LtxRender, directory: Path, *, progress: Progress, cancel: threading.Event,
+    runtime: ModelRuntime, learn_speed: bool,
 ) -> None:
     profile_key = render.speed_key
     progress.expect(speed.load_rates(render.speed_profile, profile_key))

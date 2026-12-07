@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import logging
-import sys
 import threading
 import time
-import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -17,6 +15,7 @@ from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer, RawCrop
 from jasna.frame_queue import FrameQueue
 from jasna.pipeline_items import SecondaryRestoreResult
+from jasna.thread_stacks import thread_stack_lines
 
 _log = logging.getLogger(__name__)
 
@@ -240,13 +239,7 @@ class VramOffloader:
         )
 
         lines.append("  --- Thread stacks ---")
-        thread_names = {t.ident: t.name for t in threading.enumerate()}
-        for tid, frame in sys._current_frames().items():
-            name = thread_names.get(tid, f"Thread-{tid}")
-            if name == "VramOffloader":
-                continue
-            tb = "".join(traceback.format_stack(frame))
-            lines.append(f"  [{name}]\n{tb}")
+        lines.extend(thread_stack_lines(excluding=self._thread.name))
 
         lines.append("=== END STALL DIAGNOSTICS ===")
         _log.warning("\n".join(lines))
