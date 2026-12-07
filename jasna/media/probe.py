@@ -69,17 +69,20 @@ def color_space_of(color_space: AvColorspace) -> ColorSpace:
 
 def probed_color_space_name(ffprobe_name: str, width: int, height: int) -> str:
     """The ``COLOR_SPACES`` key of a stream's ffprobe matrix name. Untagged video follows the
-    players' convention: BT.709 from 1280 wide or above 576 lines (HD), BT.601 below."""
+    players' convention: BT.709 from 1280 wide or above 576 lines (HD), BT.601 below. So does a
+    matrix Jasna has no conversion for, with a warning."""
     ffprobe_name = ffprobe_name.lower()
-    if ffprobe_name in _UNTAGGED_MATRICES:
-        return "ITU709" if width >= 1280 or height > 576 else "ITU601"
     for key, color_space in COLOR_SPACES.items():
         if ffprobe_name in color_space.ffprobe_names:
             return key
-    raise UnsupportedVideoError(
-        f"Unsupported color space {ffprobe_name!r}. Only BT.709, BT.601, and BT.2020 "
-        "non-constant-luminance are supported."
-    )
+    default = "ITU709" if width >= 1280 or height > 576 else "ITU601"
+    if ffprobe_name not in _UNTAGGED_MATRICES:
+        logger.warning(
+            "Color space %r is not supported; reading the video as %s, so its colors can be slightly off",
+            ffprobe_name,
+            COLOR_SPACES[default].name,
+        )
+    return default
 
 
 @dataclass

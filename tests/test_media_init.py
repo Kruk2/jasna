@@ -13,7 +13,6 @@ from jasna.media.encoder_settings import (
     validate_encoder_settings,
 )
 from jasna.media.probe import (
-    UnsupportedVideoError,
     constant_frame_ticks,
     is_stream_10bit,
     get_video_meta_data,
@@ -257,9 +256,12 @@ def test_untagged_color_space_follows_the_picture_size(width, height, expected, 
 
 
 @pytest.mark.parametrize("name", ["smpte240m", "bt2020c", "fcc", "ycgco"])
-def test_probe_refuses_an_unsupported_color_space(name):
-    with pytest.raises(UnsupportedVideoError, match="Only BT.709, BT.601, and BT.2020"):
-        _probe(color_space=name)
+@pytest.mark.parametrize(("height", "expected"), [(1080, AvColorspace.ITU709), (480, AvColorspace.ITU601)])
+def test_an_unsupported_color_space_is_read_as_untagged_with_a_warning(name, height, expected, caplog):
+    with caplog.at_level("WARNING", logger="jasna.media.probe"):
+        assert _probe(width=height * 16 // 9, height=height, color_space=name).color_space == expected
+
+    assert name in caplog.text
 
 
 def test_missing_frame_count_falls_back_to_counting():
