@@ -160,7 +160,8 @@ including `.enc`. Start the LTX job again; Jasna will not ask to download.
   CLI: `--ltx-trial`.
 - **LTX only for big mosaics**: big mosaics get LTX, the small ones the faster
   BasicVSR++. A mosaic is big when its longest side, at its biggest, is at least
-  this share of the video height. On by default at 9%. Saves time on videos with
+  this share of the video height (a video taller than 1080p counts as 1080p, so
+  BasicVSR++ only gets mosaics it restores at full detail). On by default at 9%. Saves time on videos with
   many small mosaics. CLI: `--ltx-auto-split 9`; `0` turns it off.
 - **LTX Encoder** and **LTX Decoder** (**Expert** view): leave them on **Auto**. **Max** is
   faster but a little softer. If Basic Quality looks too soft, set both to **Full**. Another

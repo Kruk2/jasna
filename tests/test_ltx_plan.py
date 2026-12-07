@@ -442,6 +442,11 @@ def test_a_track_goes_to_basicvsrpp_while_its_largest_mosaic_side_stays_under_th
     assert track_restorer(boxes, frame_h=1080, basicvsrpp_below=below) == expected
 
 
+@pytest.mark.parametrize(("frame_h", "side", "expected"), [(2160, 96, "basicvsrpp"), (2160, 150, "ltx"), (720, 60, "basicvsrpp"), (720, 70, "ltx")])
+def test_a_video_taller_than_1080p_routes_by_the_1080p_size(frame_h, side, expected):
+    assert track_restorer([(0.0, 0.0, float(side), 10.0)], frame_h=frame_h, basicvsrpp_below=0.09) == expected
+
+
 def test_routing_gives_small_tracks_basicvsrpp_on_its_canvas_and_big_ones_ltx():
     regions = [[_square(100, 100, 80), _square(1000, 300, 400)] for _ in range(150)]
     plans = plan_video(

@@ -47,6 +47,10 @@ from jasna.vr180 import StereoLayout
 LARGE_CANVAS = 768
 LARGE_CANVAS_MIN_SIDE = 640
 BASICVSRPP_CANVAS = 256
+# Up to this frame height a routed track's crop fits BASICVSRPP_CANVAS unscaled (1080p films:
+# median 178 px, none over 256). A taller video has more pixels in the same mosaic, which
+# BasicVSR++ would shrink and LTX keeps, so its share counts as if the video were this high.
+BASICVSRPP_FULL_DETAIL_HEIGHT = 1080
 
 Restorer = Literal["ltx", "basicvsrpp"]
 
@@ -72,11 +76,12 @@ def ltx_plans(plans: Sequence[TrackPlan]) -> list[TrackPlan]:
 
 def track_restorer(boxes: Sequence[Box], *, frame_h: int, basicvsrpp_below: float | None) -> Restorer:
     """BasicVSR++ for a track whose largest mosaic box side over its whole life stays under
-    ``basicvsrpp_below`` of the frame (eye) height; LTX otherwise, or with no threshold."""
+    ``basicvsrpp_below`` of the frame (eye) height, of ``BASICVSRPP_FULL_DETAIL_HEIGHT`` for a
+    taller frame; LTX otherwise, or with no threshold."""
     if basicvsrpp_below is None:
         return "ltx"
     largest = max(max(x2 - x1, y2 - y1) for x1, y1, x2, y2 in boxes)
-    return "basicvsrpp" if largest < basicvsrpp_below * frame_h else "ltx"
+    return "basicvsrpp" if largest < basicvsrpp_below * min(frame_h, BASICVSRPP_FULL_DETAIL_HEIGHT) else "ltx"
 
 
 def plan_summary(frames: int, cuts: int, plans: Sequence[TrackPlan]) -> str:
