@@ -399,7 +399,7 @@ def test_find_ranges_checkpoint_with_effective_codec(job):
     config, source, output, metadata = job
     config = replace(config, codec="av1")
     segments = (SegmentRange(1, 2),)
-    ResumeJob(segment_job_config(config, "hevc", source), source, output, metadata, _plan(segments)).prepare()
+    ResumeJob(segment_job_config(config, "hevc"), source, output, metadata, _plan(segments)).prepare()
     probe, restoration_probe, validate, keyframes = _splice_patches(metadata)
     with probe, restoration_probe, validate, keyframes:
         assert find_resume_output(config, source, output, segments) == output

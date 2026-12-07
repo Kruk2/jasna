@@ -150,6 +150,18 @@ def _reencode_span(
     write_decoded_frames(frames, writer, progress, cancel)
 
 
+def resolve_fragment_encoder(
+    config: SessionConfig, metadata, index: KeyframeIndex
+) -> tuple[dict[str, object], tuple[EncoderSpec, dict[str, str]]]:
+    """The encoder settings every fragment of a segment job is cut with, matched to the source
+    stream, and the spec and options they resolve to. ``config`` is the segment job's."""
+    vendor = AcceleratorVendor(config.encoder_vendor)
+    settings = resolve_smart_encoder_settings(
+        config.codec, metadata, index, config.encoder_settings, vendor=vendor
+    )
+    return settings, resolve_encoder_options(vendor, config.codec, metadata, settings, smart_fragment=True)
+
+
 def run_smart_render(
     plan: SplicePlan,
     steps: SmartRenderSteps,
@@ -181,16 +193,7 @@ def run_smart_render(
     index = plan.index
     vendor = AcceleratorVendor(config.encoder_vendor)
     segments_of, ltx_spans, standard_spans = steps.segments_of, steps.ltx_spans, steps.standard_spans
-    smart_encoder_settings = resolve_smart_encoder_settings(
-        config.codec,
-        metadata,
-        index,
-        config.encoder_settings,
-        vendor=vendor,
-    )
-    resolved_encoder = resolve_encoder_options(
-        vendor, config.codec, metadata, smart_encoder_settings, smart_fragment=True
-    )
+    smart_encoder_settings, resolved_encoder = resolve_fragment_encoder(config, metadata, index)
     smart_spec, smart_encoder_options = resolved_encoder
     ltx_render = ltx_segment_render(resolved_encoder) if ltx_spans else None
     comment = settings_comment(

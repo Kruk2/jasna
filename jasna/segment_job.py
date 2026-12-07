@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def segment_job_config(config: SessionConfig, source_codec: str, input_video: Path) -> SessionConfig:
+def segment_job_config(config: SessionConfig, source_codec: str) -> SessionConfig:
     """A segment job copies the parts it leaves alone, so its output keeps the source codec.
     The CQ and custom encoder settings were chosen for ``config.codec`` (``tune=uhq`` of
     av1_nvenc fails on h264_nvenc), so another codec gets only its own default CQ."""
@@ -26,15 +26,6 @@ def segment_job_config(config: SessionConfig, source_codec: str, input_video: Pa
     from jasna.media.encoder_settings import encoder_cq_spec
 
     cq = encoder_cq_spec(source_codec, config.encoder_vendor).default
-    logger.warning(
-        "%s: the output keeps the source codec %s so the parts without changes can be copied; "
-        "the CQ and custom encoder settings are for %s and are not used (%s CQ %d)",
-        input_video.name,
-        source_codec.upper(),
-        config.codec.upper(),
-        source_codec.upper(),
-        cq,
-    )
     return replace(config, codec=source_codec, encoder_settings={"cq": cq})
 
 
@@ -132,7 +123,17 @@ def plan_segment_job(
             source.name,
         )
         plan = plan.reencoding_copies()
-    job_config = segment_job_config(config, spliced.codec, source)
+    job_config = segment_job_config(config, spliced.codec)
+    if job_config.codec != config.codec:
+        logger.warning(
+            "%s: the output keeps the source codec %s so the parts without changes can be copied; "
+            "the CQ and custom encoder settings are for %s and are not used (%s CQ %d)",
+            source.name,
+            job_config.codec.upper(),
+            config.codec.upper(),
+            job_config.codec.upper(),
+            job_config.encoder_settings["cq"],
+        )
     if job_config.fmp4:
         logger.warning(
             "Fragmented MP4 is not available with segment processing; the output is assembled after processing finishes"
