@@ -199,7 +199,7 @@ Good to know:
   disk or RAM keeps it; a new motherboard, a BIOS update or security chip
   reset, or on AMD PCs a new CPU counts as a new PC.
 - Online devices count only while Jasna runs, and each open Jasna counts.
-  "In use on 3 devices"? Close Jasna on another device and start again. If
+  "In use on all its devices"? Close Jasna on another device and start again. If
   Jasna crashed or was force-closed, wait up to 15 minutes.
 
 ### If activation fails

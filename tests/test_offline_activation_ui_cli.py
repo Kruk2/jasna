@@ -132,7 +132,7 @@ def test_cli_license_code_failure_is_safe_and_stops_processing(monkeypatch, leas
         main.main()
     output = capsys.readouterr()
     assert error.value.code == 1
-    assert "already in use on three devices" in output.err
+    assert "already in use on all its devices" in output.err
     assert code not in output.out + output.err
 
 
