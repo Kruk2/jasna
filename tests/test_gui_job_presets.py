@@ -205,6 +205,7 @@ def test_saved_preset_drops_what_this_gpu_cannot_use(gpu, changes) -> None:
 
 def test_pinned_preset_is_fitted_to_this_gpu_like_the_settings_panel(jasna_app, monkeypatch) -> None:
     monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr("platform.release", lambda: "6.8.0-generic")
     jasna_app._preset_manager.create_preset("Night", replace(NIGHT, upscale_model="dlss5"))
 
     assert jasna_app._presets_for_this_gpu()["Night"] == NIGHT
