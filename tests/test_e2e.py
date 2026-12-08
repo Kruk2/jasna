@@ -90,31 +90,24 @@ class TestVideoDecoderE2E:
 
 @REQUIRES_TEST_CLIP
 @requires_gpu
+@REQUIRES_RFDETR
 class TestDetectionE2E:
     def test_rfdetr_detection_on_real_frames(self):
-        from jasna.mosaic.detection_registry import (
-            build_detection_model,
-            detection_model_weights_path,
-        )
-
-        model_path = detection_model_weights_path("rfdetr-v5")
-        if not model_path.exists():
-            model_path = Path("model_weights") / "rfdetr-v5.onnx"
-        if not model_path.exists():
-            pytest.skip("rfdetr-v5 model weights not found")
+        from jasna.session_factory import build_compiled_detection_model
 
         meta = get_video_meta_data(str(TEST_CLIP))
         from jasna.media.video_decoder import VideoReader
 
         device = torch.device("cuda:0")
         bs = 4
-        model = build_detection_model(
+        model = build_compiled_detection_model(
             "rfdetr-v5",
-            model_path,
-            batch_size=bs,
+            RFDETR_ONNX,
             device=device,
-            score_threshold=0.25,
+            batch_size=bs,
             fp16=True,
+            score_threshold=0.25,
+            log_callback=None,
         )
 
         with VideoReader(str(TEST_CLIP), batch_size=bs, device=device, metadata=meta, deinterlace="off") as reader:
