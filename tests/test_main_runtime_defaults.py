@@ -40,6 +40,10 @@ def test_entry_defaults_precede_frozen_torch_initialization(monkeypatch, platfor
 @pytest.mark.parametrize(('arguments', 'prelaunch'), (
     (['--input', 'a.mp4', '--restoration-model-name', 'ltx'], True),
     (['--input', 'a.mp4', '--restoration-model-name=ltx'], True),
+    (['--input', 'a.mp4', '--restoration-model-name', 'ltx-4step'], True),
+    (['--input', 'a.mp4', '--restoration-model-name=ltx-basic'], True),
+    (['--input', 'a.mp4', '--restoration-model-name', 'none'], False),
+    (['--input', 'a.mp4', '--restoration-model-name', 'no-such-model'], False),
     (['--input', 'a.mp4', '--restoration-model-name', 'basicvsrpp'], False),
     (['--input', 'a.mp4'], False),
     (['--restoration-model-name', 'ltx', '--help'], False),

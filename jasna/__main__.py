@@ -31,11 +31,13 @@ def _restores_with_ltx(argv: list[str]) -> bool:
     """A CLI job whose arguments choose LTX: its worker starts with the app (``initialize_runtime``)."""
     if not _wants_cli(argv) or set(argv[1:2]) & set(_HELPER_LAUNCHES) or {"-h", "--help"} & set(argv):
         return False
+    from jasna.cli_parser import CLI_RESTORATION_MODELS
+
     for position, argument in enumerate(argv):
         if argument == "--restoration-model-name" and position + 1 < len(argv):
-            return argv[position + 1] == "ltx"
+            return CLI_RESTORATION_MODELS.get(argv[position + 1], ("none",))[0] == "ltx"
         if argument.startswith("--restoration-model-name="):
-            return argument.partition("=")[2] == "ltx"
+            return CLI_RESTORATION_MODELS.get(argument.partition("=")[2], ("none",))[0] == "ltx"
     return False
 
 
