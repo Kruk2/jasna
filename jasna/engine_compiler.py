@@ -59,7 +59,17 @@ def _detection_engine_exists(
     fp16: bool,
     gpu: str,
 ) -> bool:
-    from jasna.mosaic.detection_registry import detection_engine_path
+    from jasna.accelerator import tensorrt_supported
+    from jasna.mosaic.detection_registry import (
+        coerce_detection_model_name,
+        detection_engine_path,
+        is_rfdetr_model,
+    )
+
+    if is_rfdetr_model(coerce_detection_model_name(detection_model_name)) and not tensorrt_supported():
+        # RF-DETR runs from its torch checkpoint where TensorRT is unusable
+        # (e.g. Windows ARM64, NVIDIA/TensorRT#4904): no engine to build.
+        return True
 
     return detection_engine_path(
         detection_model_name, Path(detection_model_path), batch_size, fp16=fp16, gpu=gpu

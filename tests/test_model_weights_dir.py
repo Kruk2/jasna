@@ -11,6 +11,12 @@ from jasna.mosaic import detection_registry
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
 
+@pytest.fixture(autouse=True)
+def _tensorrt_buildable(monkeypatch) -> None:
+    """These helper tests pin the NVIDIA file layout, which ends in .onnx."""
+    monkeypatch.setattr(detection_registry, "tensorrt_supported", lambda: True)
+
+
 @pytest.fixture
 def frozen_executable(monkeypatch, tmp_path: Path) -> Path:
     """A frozen build whose executable is in ``tmp_path``."""

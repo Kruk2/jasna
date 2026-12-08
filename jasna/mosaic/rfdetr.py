@@ -9,7 +9,7 @@ from torch.nn import functional as F
 
 logger = logging.getLogger(__name__)
 
-from jasna.accelerator import cuda_arch_name, current_stream, is_amd_device, is_nvidia_device, new_stream, stream_context
+from jasna.accelerator import cuda_arch_name, current_stream, is_amd_device, is_nvidia_device, new_stream, stream_context, tensorrt_supported
 from jasna.engine_paths import get_onnx_tensorrt_engine_path
 from jasna.media.resize_normalize import ResizeNormalizer
 from jasna.mosaic.detections import Detections
@@ -67,10 +67,14 @@ class RfDetrMosaicDetectionModel:
         if self.batch_size <= 0:
             raise ValueError(f"batch_size must be > 0, got {batch_size}")
 
-        if is_amd_device(self.device):
+        if is_amd_device(self.device) or (
+            is_nvidia_device(self.device) and not tensorrt_supported()
+        ):
+            # NVIDIA devices without usable TensorRT (e.g. Windows ARM64,
+            # NVIDIA/TensorRT#4904) run the same eager torch model as AMD.
             if torch_variant is None:
                 raise RuntimeError(
-                    f"RF-DETR on AMD requires a torch variant for {weights_path.name}"
+                    f"RF-DETR requires a torch variant for {weights_path.name} on this device"
                 )
             from jasna.mosaic.rfdetr_torch_runner import RfDetrTorchRunner
 
@@ -85,7 +89,7 @@ class RfDetrMosaicDetectionModel:
                 variant=torch_variant,
             )
             self.engine_path = self.weights_path
-            self._stream = new_stream(self.device)
+            self._stream = None if is_nvidia_device(self.device) else new_stream(self.device)
         elif is_nvidia_device(self.device):
             from jasna.trt import require_engine_file
             from jasna.trt.trt_runner import TrtRunner

@@ -27,6 +27,10 @@ def _ada_gpu_and_empty_model_folder(monkeypatch, tmp_path, cuda_capability):
     developer's own stay out of reach."""
     import torch
 
+    import jasna.accelerator as accelerator
+
+    # The module describes machines where TensorRT engines can be built.
+    monkeypatch.setattr(accelerator, "tensorrt_supported", lambda: True)
     cuda_capability((8, 9))
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.chdir(tmp_path)
@@ -262,6 +266,22 @@ def test_detection_engine_exists_rfdetr(tmp_path: Path) -> None:
     assert _detection_engine_exists(
         "rfdetr-v5", str(onnx_path), 4, True, "sm89"
     ) is True
+
+
+def test_detection_engine_exists_rfdetr_without_tensorrt(tmp_path: Path, monkeypatch) -> None:
+    """RF-DETR runs its torch checkpoint where TensorRT is unusable (e.g.
+    Windows ARM64), so session setup must not wait for a missing engine."""
+    import jasna.accelerator as accelerator
+
+    monkeypatch.setattr(accelerator, "tensorrt_supported", lambda: False)
+    onnx_path = tmp_path / "model.onnx"
+    onnx_path.write_text("x")
+
+    assert _detection_engine_exists("rfdetr-v5", str(onnx_path), 4, True, "sm89") is True
+    # The gate only covers RF-DETR: YOLO models still need their engine.
+    yolo_path = tmp_path / "yolo.pt"
+    yolo_path.write_text("x")
+    assert _detection_engine_exists("lada-yolo-v4", str(yolo_path), 4, True, "sm89") is False
 
 
 def test_detection_engine_exists_rfdetr_v6_uses_dynamic_path(

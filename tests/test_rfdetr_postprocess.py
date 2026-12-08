@@ -9,6 +9,15 @@ import pytest
 from jasna.mosaic.rfdetr import RfDetrMosaicDetectionModel
 
 
+@pytest.fixture(autouse=True)
+def _nvidia_with_tensorrt(monkeypatch):
+    """The NVIDIA cases here describe machines where TensorRT builds engines;
+    devices without usable TensorRT take the torch path tested via the AMD cases."""
+    import jasna.mosaic.rfdetr as module
+
+    monkeypatch.setattr(module, "tensorrt_supported", lambda: True)
+
+
 _DEVICES = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
 
 
