@@ -156,6 +156,25 @@ def test_an_update_helper_that_cannot_start_still_closes_jasna(
     assert "Could not start the update" in caplog.text
 
 
+def test_the_next_start_says_the_update_was_not_installed_and_offers_its_release_page(
+    make_jasna_app, settle_activation, monkeypatch, tmp_path
+):
+    folder = updater.updates_dir() / "99.0.0"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(updater, "install_dir", lambda: tmp_path / "install")
+    monkeypatch.setattr(updater, "start_outliving_jasna", lambda command: None)  # it never runs
+    updater.start_update_helper(folder, relaunch=True)
+    asked, opened = [], []
+    monkeypatch.setattr(messagebox, "askyesno", lambda title, message, **_kwargs: asked.append(message) or True)
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+
+    app = make_jasna_app()
+    settle_activation(app)
+
+    assert asked == [f"{t('update_not_installed', version='99.0.0')}\n\n{t('update_open_release_page')}"]
+    assert opened == [update_check.release_page_url("99.0.0")]
+
+
 def test_a_close_kept_open_installs_the_update_on_the_next_close(
     make_jasna_app, settle_activation, monkeypatch, tmp_path
 ):

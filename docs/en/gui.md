@@ -163,6 +163,8 @@ now**: Jasna downloads the update, closes and starts again.
   **Release notes** opens the page to download the full release.
 - If Jasna stays open (for example a video is still processing), the update
   installs the next time you close Jasna.
+- If the update could not be installed, Jasna tells you the next time it
+  starts. Then download the full release from the release page.
 - From the command line: `jasna --update` ([CLI](cli.md)).
 - The check sends no personal data. To turn it off, click the gear in the
   header and turn off **Check for updates**.

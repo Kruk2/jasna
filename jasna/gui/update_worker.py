@@ -30,10 +30,13 @@ def start_install_update(
     return start_download(install, on_percent, lambda error: on_done(staged[0] if error is None else None, error))
 
 
-def start_clean_finished_updates() -> threading.Thread:
-    return run_in_background(updater.clean_finished_updates, _log_clean_failure, name="update-clean")
+def start_check_last_update(on_failed: Callable[[str], None]) -> threading.Thread:
+    """``updater.check_last_update``; calls ``on_failed(version)`` when the last update could not be installed."""
 
+    def done(failed: str | None, error: Exception | None) -> None:
+        if error is not None:
+            logger.warning("Could not check the last update: %s", error)
+        elif failed is not None:
+            on_failed(failed)
 
-def _log_clean_failure(_result, error) -> None:
-    if error is not None:
-        logger.warning("Could not remove finished update files: %s", error)
+    return run_in_background(updater.check_last_update, done, name="update-last-check")

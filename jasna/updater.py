@@ -5,8 +5,9 @@ sha256, and swaps the files in after it exits.
 
 The install folder must stay exactly the release tree (leftover files from an older version break it), so everything
 is downloaded and staged in ``updates_dir()``. A helper script started just before Jasna exits (``start_update_helper``)
-waits for it, moves the files, rolls back on failure and writes ``result`` and ``update.log`` in the staging folder;
-``clean_finished_updates`` removes finished staging at the next start."""
+waits for it, moves the files, rolls back on failure and writes ``result`` and ``update.log`` in the staging folder.
+Jasna records the attempt in settings.json before it starts the helper; ``check_last_update`` at the next start reports
+an attempt that installed nothing (once) and removes finished staging."""
 
 import base64
 import hashlib
@@ -25,6 +26,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from collections.abc import Callable
+from enum import Enum
 from pathlib import Path
 
 import certifi
@@ -35,6 +37,7 @@ from jasna import __version__
 from jasna._frozen import is_frozen
 from jasna.os_utils import install_dir
 from jasna.update_check import RELEASE_VERSION, is_newer
+from jasna.user_settings import read_settings, update_settings
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +117,7 @@ class UpdateError(RuntimeError):
 MAX_MANIFEST_BYTES = 16 << 20
 _RESULT = "result"
 _LOG = "update.log"
+_ATTEMPT_SETTING = "update_attempt"
 
 
 def install_platform() -> str | None:
@@ -405,11 +409,14 @@ def helper_command(folder: Path, root: Path, pid: int, relaunch: str | None) -> 
 
 def start_update_helper(folder: Path, relaunch: bool) -> None:
     """Start the helper that swaps the staged files in after this process exits; exit soon after calling this.
-    ``relaunch`` starts Jasna again afterwards (the GUI)."""
+    ``relaunch`` starts Jasna again afterwards (the GUI). The attempt is recorded first, so the next start can tell
+    the user when it installed nothing, also when the helper never ran."""
     from jasna.os_utils import get_application_executable
 
     executable = get_application_executable()
-    start_outliving_jasna(helper_command(folder, install_dir(), os.getpid(), executable if relaunch else None))
+    command = helper_command(folder, install_dir(), os.getpid(), executable if relaunch else None)
+    update_settings(**{_ATTEMPT_SETTING: {"from": __version__, "to": folder.name}})
+    start_outliving_jasna(command)
 
 
 def start_outliving_jasna(command: list[str]) -> subprocess.Popen:
@@ -443,6 +450,60 @@ def start_outliving_jasna(command: list[str]) -> subprocess.Popen:
 UNFINISHED_UPDATE_SECONDS = 10 * 60
 
 
+class LastUpdate(Enum):
+    SETTLED = "settled"
+    RUNNING = "running"
+    FAILED = "failed"
+
+
+def last_update_outcome(attempt: dict, current: str, result: str | None, helper_may_run: bool) -> LastUpdate:
+    """How the recorded update ``attempt`` (``from``/``to`` versions) ended, seen by version ``current``: FAILED while
+    ``current`` is still the version it updated from and its helper wrote no ``ok``, also when the helper never ran;
+    RUNNING while the helper may still be at work; else SETTLED."""
+    if attempt["from"] != current or result == "ok":
+        return LastUpdate.SETTLED
+    if result is None and helper_may_run:
+        return LastUpdate.RUNNING
+    return LastUpdate.FAILED
+
+
+def check_last_update() -> str | None:
+    """At start: the version the last in-app update did not install, reported once per attempt; then removes the
+    staging of finished updates (``clean_finished_updates``)."""
+    failed = _take_failed_update()
+    clean_finished_updates()
+    return failed
+
+
+def _take_failed_update() -> str | None:
+    """Judge the recorded attempt while its staging is still there; forget it unless its helper may still run."""
+    attempt = read_settings().get(_ATTEMPT_SETTING)
+    if attempt is None:
+        return None
+    recorded = isinstance(attempt, dict) and all(
+        isinstance(attempt.get(key), str) and RELEASE_VERSION.fullmatch(attempt[key]) for key in ("from", "to")
+    )
+    outcome = LastUpdate.SETTLED
+    if recorded:
+        folder = updates_dir() / attempt["to"]
+        outcome = last_update_outcome(attempt, __version__, _read_result(folder), _helper_may_still_run(folder))
+    if outcome is LastUpdate.RUNNING:
+        return None
+    update_settings(**{_ATTEMPT_SETTING: None})
+    return attempt["to"] if outcome is LastUpdate.FAILED else None
+
+
+def _read_result(folder: Path) -> str | None:
+    result_file = folder / _RESULT
+    return result_file.read_text(encoding="ascii", errors="replace").strip() if result_file.is_file() else None
+
+
+def _helper_may_still_run(folder: Path) -> bool:
+    """Its log changed in the last ``UNFINISHED_UPDATE_SECONDS``."""
+    log = folder / _LOG
+    return log.is_file() and time.time() - log.stat().st_mtime <= UNFINISHED_UPDATE_SECONDS
+
+
 def clean_finished_updates() -> None:
     """Remove the staging of applied or outdated updates. A failed update keeps its log in ``updates_dir()`` and logs
     a warning naming it; an update whose helper started over ``UNFINISHED_UPDATE_SECONDS`` ago and did not finish
@@ -450,15 +511,14 @@ def clean_finished_updates() -> None:
     for folder in updates_dir().glob("*"):
         if not folder.is_dir():
             continue
-        result_file = folder / _RESULT
-        result = result_file.read_text(encoding="ascii", errors="replace").strip() if result_file.is_file() else None
+        result = _read_result(folder)
         if result not in (None, "ok"):
             _keep_failed_update_log(folder)
         if result is None and RELEASE_VERSION.fullmatch(folder.name) and not is_newer(__version__, folder.name):
             # Its helper may still run, or a power loss stopped it and its backup is all that is left (this run
             # may already be the new version).
             log = folder / _LOG
-            if log.is_file() and time.time() - log.stat().st_mtime > UNFINISHED_UPDATE_SECONDS:
+            if log.is_file() and not _helper_may_still_run(folder):
                 logger.warning(
                     "The update to Jasna %s did not finish. If Jasna does not work, download the full release. "
                     "Details: %s", folder.name, log,

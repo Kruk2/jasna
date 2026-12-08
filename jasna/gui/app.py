@@ -143,7 +143,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self.after_idle(self._warn_if_installed_on_hard_disk)
         self.after_idle(self._warn_if_older_version_files_left)
         self.after_idle(self._start_update_check)
-        self.after_idle(update_worker.start_clean_finished_updates)
+        self.after_idle(self._start_check_last_update)
         self.after_idle(license_status.start_pc_license_refresh)
         self.after_idle(self._start_ltx_worker_ahead)
 
@@ -417,6 +417,22 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             is_processing=lambda: self._processor is not None and self._processor.is_running(),
             on_installed=self._close_for_update,
         )
+
+    def _start_check_last_update(self):
+        update_worker.start_check_last_update(
+            lambda version: self._main_thread.post(lambda: self._report_update_not_installed(version))
+        )
+
+    def _report_update_not_installed(self, version: str):
+        import webbrowser
+        from tkinter import messagebox
+
+        message = t("update_not_installed", version=version)
+        self._log_panel.warning(message)
+        if messagebox.askyesno(
+            t("update_not_installed_title"), f"{message}\n\n{t('update_open_release_page')}", icon="warning", parent=self
+        ):
+            webbrowser.open(update_check.release_page_url(version))
 
     def _close_for_update(self, folder: Path) -> bool:
         """Install the staged update when Jasna closes, and close it now; False when it stays open for now."""
