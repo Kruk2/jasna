@@ -468,3 +468,39 @@ def test_commit_file_waits_for_another_program_only_on_windows(monkeypatch, tmp_
         with pytest.raises(PermissionError):
             os_utils.commit_file(partial, target)
         assert not target.exists()
+
+
+def _windows_slows_this_process_without_focus(slowed: bool | None = None) -> tuple[bool, bool]:
+    """(the process decided it, it is slowed) as Windows reports it; ``slowed`` sets it first."""
+    import ctypes
+    from ctypes import wintypes
+
+    class PowerThrottling(ctypes.Structure):
+        _fields_ = [("version", wintypes.ULONG), ("control_mask", wintypes.ULONG), ("state_mask", wintypes.ULONG)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    for function in (kernel32.GetProcessInformation, kernel32.SetProcessInformation):
+        function.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    state = PowerThrottling(1, 0x1, int(bool(slowed)))
+    if slowed is not None and not kernel32.SetProcessInformation(kernel32.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    state = PowerThrottling(1, 0, 0)
+    if not kernel32.GetProcessInformation(kernel32.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return bool(state.control_mask & 0x1), bool(state.state_mask & 0x1)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows slows processes without focus")
+def test_a_process_windows_would_slow_without_focus_keeps_full_speed() -> None:
+    assert _windows_slows_this_process_without_focus(slowed=True) == (True, True)
+
+    assert os_utils.keep_full_speed_without_focus() is True
+
+    assert _windows_slows_this_process_without_focus() == (True, False)
+
+
+def test_there_is_no_speed_to_keep_outside_windows(monkeypatch) -> None:
+    monkeypatch.setattr(os_utils.sys, "platform", "linux")
+
+    assert os_utils.keep_full_speed_without_focus() is False

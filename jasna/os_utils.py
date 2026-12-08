@@ -169,6 +169,33 @@ def drop_console_window() -> None:
     _redirect_std_streams_to_null()
 
 
+def keep_full_speed_without_focus() -> bool:
+    """Tell Windows to run this process at full speed also while none of its windows has the focus.
+    Left alone, Windows slows such a process to save power (on a CPU with fast and slow cores it runs
+    on the slow ones), and a restoration job is mostly a process nobody looks at. Each process sets
+    it for itself; children do not inherit it. ``False`` where there is nothing to set."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class PowerThrottling(ctypes.Structure):
+        _fields_ = [("version", wintypes.ULONG), ("control_mask", wintypes.ULONG), ("state_mask", wintypes.ULONG)]
+
+    process_power_throttling = 4
+    execution_speed = 0x1
+    decided_here_never_slowed = PowerThrottling(version=1, control_mask=execution_speed, state_mask=0)
+    kernel32 = ctypes.windll.kernel32
+    return bool(
+        kernel32.SetProcessInformation(
+            wintypes.HANDLE(kernel32.GetCurrentProcess()),
+            process_power_throttling,
+            ctypes.byref(decided_here_never_slowed),
+            ctypes.sizeof(decided_here_never_slowed),
+        )
+    )
+
+
 def escape_unencodable_output(*streams) -> None:
     """Keep each stream's encoding but write characters it cannot encode as escapes. A Windows
     pipe uses the locale code page (e.g. cp1252), so printing a non-ASCII filename would crash."""

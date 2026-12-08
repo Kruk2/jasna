@@ -11,6 +11,9 @@ from jasna._frozen import is_frozen
 if __name__ == "__main__":
     os.environ.setdefault("OMP_WAIT_POLICY", "passive")
     os.environ.setdefault("CUDA_MODULE_LOADING", "LAZY")
+    from jasna.os_utils import keep_full_speed_without_focus
+
+    keep_full_speed_without_focus()
 
 def _wants_cli(argv: list[str]) -> bool:
     if sys.platform == "win32":
