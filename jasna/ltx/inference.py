@@ -88,6 +88,17 @@ class BlockLayout:
     count: int
 
 
+DECODER_BESIDE_TRANSFORMER_MIN_FREE_BYTES = 12 << 30
+"""Free VRAM left beside a loaded transformer from which the worker loads the decoder (under
+1 GiB) during the denoise pass: far more than the denoise of the largest tracks takes."""
+
+
+def decoder_loads_beside_transformer(blocks: BlockLayout, free_bytes: int) -> bool:
+    """Whether the decoder loads while the transformer denoises, so the compose pass starts
+    without waiting for it: only with every block on the GPU and ``free_bytes`` to spare."""
+    return blocks.resident == blocks.count and free_bytes >= DECODER_BESIDE_TRANSFORMER_MIN_FREE_BYTES
+
+
 class WorkerEncoder:
     def __init__(self, runtime: ModelRuntime) -> None:
         self._runtime = runtime
@@ -451,8 +462,9 @@ class WorkerBackend:
         self.transformer = None
         self.decoder = None
         self.peak_vram_bytes = 0
-        self._preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxTransformerSource")
+        self._preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxLoadAhead")
         self._prepared: Future[TransformerSource] | None = None
+        self._decoder_ahead: Future | None = None
 
     def _unload_module(self, name: str) -> None:
         model = getattr(self, name)
@@ -500,6 +512,10 @@ class WorkerBackend:
             if self.transformer is None:
                 free_vram = free_vram_beside_parent(self.device, params["free_bytes"])
                 self.transformer = LtxTransformer(self._transformer_source(), self.device, free_vram)
+                if self.decoder is None and decoder_loads_beside_transformer(
+                    self.transformer.blocks, free_vram(self.device)
+                ):
+                    self._decoder_ahead = self._preparer.submit(self._load_decoder)
             return {"steps": len(self.transformer.conditions), "resident": self.transformer.blocks.resident,
                     "count": self.transformer.blocks.count}, []
         elif op == "unload_transformer":
@@ -520,8 +536,9 @@ class WorkerBackend:
                 tensors, params["seeds"], params["window_hop"], completed, params.get("chain_starts", (0,))
             )
         elif op == "load_decoder":
+            self._take_decoder_loaded_ahead()
             if self.decoder is None:
-                self.decoder = load_video_decoder(self.files.vae, self.files.tuned_decoder, self.device)
+                self.decoder = self._load_decoder()
         elif op == "unload_decoder":
             self._unload_module("decoder")
         elif op == "decode":
@@ -543,6 +560,16 @@ class WorkerBackend:
         prepared, self._prepared = self._prepared, None
         return prepared.result() if prepared is not None else TransformerSource(self.files.transformer)
 
+    @torch.inference_mode()
+    def _load_decoder(self):
+        return load_video_decoder(self.files.vae, self.files.tuned_decoder, self.device)
+
+    def _take_decoder_loaded_ahead(self) -> None:
+        """The decoder loaded during the denoise pass becomes the loaded one; its failure raises here."""
+        ahead, self._decoder_ahead = self._decoder_ahead, None
+        if ahead is not None:
+            self.decoder = ahead.result()
+
     def _drop_prepared(self) -> None:
         prepared, self._prepared = self._prepared, None
         if prepared is None:
@@ -560,6 +587,10 @@ class WorkerBackend:
         if self.transformer is not None:
             self.transformer.close()
             self.transformer = None
+        try:
+            self._take_decoder_loaded_ahead()
+        except Exception as error:
+            logger.debug("LTX decoder loaded ahead was never used; loading it had failed: %r", error)
         self._unload_module("decoder")
 
     def _end_job(self) -> None:

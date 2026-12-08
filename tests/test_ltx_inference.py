@@ -772,6 +772,93 @@ def test_worker_opens_the_transformer_file_ahead_on_its_own_thread(monkeypatch, 
     assert len(opened) == 2 and len(released) == 1 and released[0] is not loaded[0]
 
 
+@pytest.mark.parametrize(
+    ("resident", "free_bytes", "expected"),
+    [
+        pytest.param(48, inference.DECODER_BESIDE_TRANSFORMER_MIN_FREE_BYTES, True, id="every block resident, room to spare"),
+        pytest.param(48, inference.DECODER_BESIDE_TRANSFORMER_MIN_FREE_BYTES - 1, False, id="too little room"),
+        pytest.param(47, 2 * inference.DECODER_BESIDE_TRANSFORMER_MIN_FREE_BYTES, False, id="blocks stream from RAM"),
+    ],
+)
+def test_the_decoder_loads_beside_the_transformer_only_with_vram_to_spare(resident, free_bytes, expected):
+    assert inference.decoder_loads_beside_transformer(inference.BlockLayout(resident, 48), free_bytes) is expected
+
+
+def _backend_with_a_loaded_transformer(monkeypatch, free_bytes: int, load_decoder) -> inference.WorkerBackend:
+    """A worker backend whose transformer (every block resident) left ``free_bytes`` of VRAM."""
+
+    class Transformer:
+        conditions = [None] * 2
+        blocks = inference.BlockLayout(48, 48)
+
+        def __init__(self, source, device, free_vram):
+            pass
+
+        def native_vram_bytes(self):
+            return 0
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (free_bytes, 32 << 30))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    monkeypatch.setattr(inference, "release_blas_workspaces", lambda: None)
+    monkeypatch.setattr(inference, "TransformerSource", lambda path: path)
+    monkeypatch.setattr(inference, "LtxTransformer", Transformer)
+    monkeypatch.setattr(inference, "load_video_decoder", load_decoder)
+    backend = _backend()
+    backend.dispatch("load_transformer", {"free_bytes": free_bytes}, [], lambda _n: None)
+    return backend
+
+
+@pytest.mark.parametrize(
+    ("free_bytes", "loaded_ahead"),
+    [(2 * inference.DECODER_BESIDE_TRANSFORMER_MIN_FREE_BYTES, True), (4 << 30, False)],
+)
+def test_worker_loads_the_decoder_during_the_denoise_pass_when_vram_allows(monkeypatch, allocator, free_bytes, loaded_ahead):
+    loads = []
+
+    def load_decoder(*_args):
+        loads.append(threading.current_thread() is not threading.main_thread())
+        return torch.nn.Linear(1, 1)
+
+    backend = _backend_with_a_loaded_transformer(monkeypatch, free_bytes, load_decoder)
+    backend.dispatch("unload_transformer", {}, [], lambda _n: None)
+    backend.dispatch("load_decoder", {}, [], lambda _n: None)
+    backend.dispatch("load_decoder", {}, [], lambda _n: None)
+
+    assert loads == [loaded_ahead]
+    assert isinstance(backend.decoder, torch.nn.Linear)
+    backend.close()
+
+
+def test_a_decoder_loaded_ahead_and_never_used_is_wiped_when_the_job_ends(monkeypatch, allocator):
+    decoders = []
+    backend = _backend_with_a_loaded_transformer(
+        monkeypatch, 2 * inference.DECODER_BESIDE_TRANSFORMER_MIN_FREE_BYTES,
+        lambda *_args: decoders.append(torch.nn.Linear(1, 1)) or decoders[-1],
+    )
+
+    backend.dispatch("end_job", {}, [], lambda _n: None)
+
+    assert backend.decoder is None
+    assert [tensor.count_nonzero().item() for tensor in decoders[0].state_dict().values()] == [0, 0]
+    backend.close()
+
+
+def test_a_failed_decoder_load_ahead_fails_the_decoder_load(monkeypatch, allocator):
+    def failing(*_args):
+        raise RuntimeError("synthetic decoder failure")
+
+    backend = _backend_with_a_loaded_transformer(
+        monkeypatch, 2 * inference.DECODER_BESIDE_TRANSFORMER_MIN_FREE_BYTES, failing
+    )
+
+    with pytest.raises(RuntimeError, match="synthetic decoder failure"):
+        backend.dispatch("load_decoder", {}, [], lambda _n: None)
+    backend.close()
+
+
 def test_unused_transformer_file_opened_ahead_closes_with_the_worker_even_after_failing(monkeypatch, allocator):
     def failing(path):
         raise RuntimeError("synthetic license failure")
