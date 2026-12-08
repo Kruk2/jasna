@@ -999,6 +999,7 @@ def test_cpu_encoder_writes_the_frames_it_was_given(tmp_path, codec, suffix):
         assert {"hevc": b"x265", "h264": b"x264"}[codec] in dst.read_bytes()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="PyTorch has no expandable segments on Windows")
 def test_gpu_encoder_test_fails_on_memory_nvenc_cannot_register():
     """PyTorch's expandable segments give NVENC device memory it cannot register (#509), so a job
     with them encodes on the CPU instead of failing at its first frame."""

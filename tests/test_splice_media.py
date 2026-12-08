@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import struct
+import sys
 from dataclasses import replace
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -956,6 +957,7 @@ def test_concatenation_fails_when_a_fragment_cannot_be_read(tmp_path: Path) -> N
         )
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are Unicode, so none is non-UTF-8 bytes")
 def test_ffmpeg_failure_naming_a_non_utf8_path_reports_its_error(tmp_path: Path) -> None:
     unreadable = tmp_path / os.fsdecode(b"broken\x90.nut")
     unreadable.write_bytes(b"not a video")

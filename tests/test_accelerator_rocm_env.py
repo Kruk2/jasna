@@ -1,5 +1,6 @@
 """ROCm-only environment defaults applied at process entry points."""
 import os
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -212,6 +213,7 @@ def test_amd_backend_line_warns_when_a_runtime_is_missing(monkeypatch, tmp_path,
     assert "MIOPEN_FIND_MODE=HYBRID" in record.message
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="sysfs PCI addresses like 0000:03:00.0 are not valid Windows file names")
 @pytest.mark.parametrize(("platform", "hip", "user_choice", "pci_vendor", "expected"), [
     ("linux", "7.1", None, "0x1002", "1002:7551!"),
     ("linux", "7.1", "1002:13c0", "0x1002", "1002:13c0"),

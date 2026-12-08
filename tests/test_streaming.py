@@ -4,6 +4,7 @@ import io
 import json
 import re
 import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -126,6 +127,7 @@ def test_loading_and_unloading_a_video():
     assert not segments_dir.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX folder modes")
 def test_segments_that_cannot_be_removed_on_stop_are_logged(tmp_path, caplog):
     segments_dir = tmp_path / "hls"
     segments_dir.mkdir()
