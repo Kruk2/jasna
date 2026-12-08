@@ -233,9 +233,11 @@ def without_app_library_path(environment: Mapping[str, str], app_dir: PurePosixP
 def host_program_environment() -> dict[str, str]:
     """Environment for programs of the user's system that Jasna starts (shutdown, the user's own
     commands, the file manager, the update helper and the Jasna it starts again): without Jasna's
-    main-process marker, which makes a Jasna started from it exit at once, and on Linux without the
-    app's library folders."""
-    environment = {name: value for name, value in os.environ.items() if name != "JASNA_MAIN_PID"}
+    main-process marker, which makes a Jasna started from it exit at once, without the Tcl folders a
+    release points at its own copy, which no other program may load and a release refuses to start
+    with, and on Linux without the app's library folders."""
+    own = {"JASNA_MAIN_PID", *(("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH") if is_frozen() else ())}
+    environment = {name: value for name, value in os.environ.items() if name not in own}
     if sys.platform != "linux":
         return environment
     app_dir = PurePosixPath(install_dir()) if is_frozen() else PurePosixPath(sys.prefix)

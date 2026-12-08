@@ -200,6 +200,20 @@ def test_host_programs_inherit_the_environment_without_the_main_process_marker(m
     assert environment["JASNA_TEST_SETTING"] == "kept"
 
 
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+@pytest.mark.parametrize("frozen", [True, False])
+def test_only_a_release_hides_its_tcl_folders_from_host_programs(monkeypatch, platform, frozen) -> None:
+    monkeypatch.setattr(os_utils, "is_frozen", lambda: frozen)
+    monkeypatch.setattr(os_utils.sys, "platform", platform)
+    monkeypatch.setattr(os_utils, "get_application_executable", lambda: "/opt/jasna/jasna")
+    for name in ("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH"):
+        monkeypatch.setenv(name, "/opt/jasna/tcl")
+
+    environment = os_utils.host_program_environment()
+
+    assert [name in environment for name in ("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH")] == [not frozen] * 3
+
+
 def test_subprocess_window_options_are_empty_off_windows(monkeypatch) -> None:
     monkeypatch.setattr(os_utils.os, "name", "posix", raising=False)
 

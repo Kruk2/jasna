@@ -406,14 +406,21 @@ def helper_command(folder: Path, root: Path, pid: int, relaunch: str | None) -> 
 def start_update_helper(folder: Path, relaunch: bool) -> None:
     """Start the helper that swaps the staged files in after this process exits; exit soon after calling this.
     ``relaunch`` starts Jasna again afterwards (the GUI)."""
-    from jasna.os_utils import get_application_executable, host_program_environment, subprocess_no_window_kwargs
+    from jasna.os_utils import get_application_executable
 
     executable = get_application_executable()
-    command = helper_command(folder, install_dir(), os.getpid(), executable if relaunch else None)
+    start_outliving_jasna(helper_command(folder, install_dir(), os.getpid(), executable if relaunch else None))
+
+
+def start_outliving_jasna(command: list[str]) -> subprocess.Popen:
+    """Start ``command`` so that it keeps running after this process exits."""
+    from jasna.os_utils import host_program_environment, subprocess_no_window_kwargs
+
+    # A hidden console, never DETACHED_PROCESS: PowerShell started without a console exits at once, script not run.
     kwargs = subprocess_no_window_kwargs()
 
-    def start(**creation) -> None:
-        subprocess.Popen(
+    def start(**creation) -> subprocess.Popen:
+        return subprocess.Popen(
             command,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -424,15 +431,13 @@ def start_update_helper(folder: Path, relaunch: bool) -> None:
         )
 
     if sys.platform != "win32":
-        start()
-        return
-    detached = kwargs["creationflags"] | subprocess.DETACHED_PROCESS
+        return start()
     try:
         # Out of Jasna's job object, so a launcher that ends its job's processes with Jasna leaves the helper.
-        start(creationflags=detached | subprocess.CREATE_BREAKAWAY_FROM_JOB)
+        return start(creationflags=kwargs["creationflags"] | subprocess.CREATE_BREAKAWAY_FROM_JOB)
     except PermissionError:
         logger.debug("Jasna's job object forbids breaking away; the update helper stays in it")
-        start(creationflags=detached)
+        return start()
 
 
 UNFINISHED_UPDATE_SECONDS = 10 * 60

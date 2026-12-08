@@ -265,6 +265,15 @@ def test_a_retry_restores_an_interrupted_update_before_applying_it_again(install
     assert _tree(folder / "backup") == {"jasna": b"old binary", "lib/a.so": b"old library", "old.dll": b"leftover"}
 
 
+def test_a_helper_started_to_outlive_jasna_applies_the_update(installed):
+    root, folder = installed
+    helper = updater.start_outliving_jasna(updater.helper_command(folder, root, _exited_pid(), None))
+    assert helper.wait(timeout=60) == 0
+    assert (folder / "result").read_text().strip() == "ok"
+    assert _tree(root) == {"jasna": b"new binary", "kept.txt": b"kept", "lib/a.so": b"new library",
+                           "lib/new.so": b"added"}
+
+
 @pytest.fixture
 def updates(user_config_dir):
     folder = updater.updates_dir()
