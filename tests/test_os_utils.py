@@ -12,6 +12,13 @@ from jasna import os_utils
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
 
 
+@pytest.fixture(autouse=True)
+def _program_path_not_remembered_between_tests():
+    os_utils._running_windows_program.cache_clear()
+    yield
+    os_utils._running_windows_program.cache_clear()
+
+
 def test_frozen_linux_application_executable_ignores_the_python_placeholder(monkeypatch) -> None:
     monkeypatch.setattr(os_utils, "is_frozen", lambda: True)
     monkeypatch.setattr(os_utils.sys, "platform", "linux")
@@ -43,6 +50,26 @@ def test_frozen_windows_application_executable_uses_complete_running_module_path
     monkeypatch.setattr(os_utils.sys, "executable", "C:/relocated/app/python.exe")
 
     assert os_utils.get_application_executable() == path
+
+
+def test_frozen_windows_application_executable_loads_the_system_library_once(monkeypatch) -> None:
+    import ctypes
+
+    loaded = []
+
+    def module_path(module, buffer, size):
+        buffer.value = "C:/app/jasna.exe"
+        return len(buffer.value)
+
+    def load(name, **kwargs):
+        loaded.append(name)
+        return types.SimpleNamespace(GetModuleFileNameW=module_path)
+    monkeypatch.setattr(ctypes, "WinDLL", load, raising=False)
+    monkeypatch.setattr(os_utils, "is_frozen", lambda: True)
+    monkeypatch.setattr(os_utils.sys, "platform", "win32")
+
+    assert [os_utils.get_application_executable() for _ in range(3)] == ["C:/app/jasna.exe"] * 3
+    assert loaded == ["kernel32"]
 
 
 def test_frozen_windows_application_executable_reports_module_lookup_failure(monkeypatch) -> None:

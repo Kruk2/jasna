@@ -1,4 +1,5 @@
 import atexit
+import functools
 import logging
 import os
 import secrets
@@ -27,22 +28,28 @@ def get_application_executable() -> str:
         # CPython placeholder in the distribution rather than the compiled app.
         return os.readlink("/proc/self/exe")
     if sys.platform == "win32" and is_frozen():
-        import ctypes
-        from ctypes import wintypes
-
-        module_path = ctypes.WinDLL("kernel32", use_last_error=True).GetModuleFileNameW
-        module_path.argtypes = [wintypes.HMODULE, wintypes.LPWSTR, wintypes.DWORD]
-        module_path.restype = wintypes.DWORD
-        size = 260
-        while True:
-            buffer = ctypes.create_unicode_buffer(size)
-            length = module_path(None, buffer, size)
-            if not length:
-                raise ctypes.WinError(ctypes.get_last_error())
-            if length < size:
-                return buffer.value
-            size *= 2
+        return _running_windows_program()
     return sys.executable
+
+
+@functools.cache
+def _running_windows_program() -> str:
+    """Path of this process's .exe. Asked once: it cannot change, and every ask loaded kernel32 again."""
+    import ctypes
+    from ctypes import wintypes
+
+    module_path = ctypes.WinDLL("kernel32", use_last_error=True).GetModuleFileNameW
+    module_path.argtypes = [wintypes.HMODULE, wintypes.LPWSTR, wintypes.DWORD]
+    module_path.restype = wintypes.DWORD
+    size = 260
+    while True:
+        buffer = ctypes.create_unicode_buffer(size)
+        length = module_path(None, buffer, size)
+        if not length:
+            raise ctypes.WinError(ctypes.get_last_error())
+        if length < size:
+            return buffer.value
+        size *= 2
 
 
 def install_dir() -> Path:
