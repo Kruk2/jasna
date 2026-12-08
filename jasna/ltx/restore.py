@@ -36,7 +36,7 @@ import torch
 from jasna.accelerator import release_blas_workspaces
 from jasna.ltx import speed
 from jasna.ltx.compose_pass import compose_span
-from jasna.ltx.encode_pass import encode_span
+from jasna.ltx.encode_pass import encode_span, encoded_frames, graph_sharing_window_seconds
 from jasna.ltx.inference import BrokenResultError, ModelRuntime
 from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import TrackPlan, ltx_plans, plan_summary, plan_video, plan_window_lines
@@ -297,6 +297,10 @@ def prepare_spans(
                     saved_frames(p.span, directory) for p, encode in zip(prepared, encoded) if not encode
                 )
                 bar.reuse(reused_frames, reused_frames, reused)
+                window_frames = encoded_frames(
+                    [plan for p in pending for segment_plans in p.plans for plan in segment_plans],
+                    graph_sharing_window_seconds(render.device, bar),
+                )
                 for p, encode in zip(pending, encoded):
                     if encode:
                         encode_span(
@@ -304,6 +308,7 @@ def prepare_spans(
                             batch_size=render.batch_size, device=render.device, bar=bar, cancel=cancel,
                             projector=render.vr_projector,
                             basicvsrpp=render.routing.restore if render.routing is not None else None,
+                            encoded_frames=window_frames,
                         )
         finally:
             del encoder

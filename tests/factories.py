@@ -1160,6 +1160,9 @@ class NullProgressBar:
     def waiting(self):
         return nullcontext()
 
+    def full_window_seconds(self, canvas):
+        return 0.0
+
     def windows_done(self, canvas, work):
         pass
 

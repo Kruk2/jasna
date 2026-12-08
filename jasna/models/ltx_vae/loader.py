@@ -29,7 +29,7 @@ from jasna.models.ltx_vae.video_encoder import (
     compile_video_encoder,
     encoder_head,
 )
-from jasna.tensor_utils import half_dtype
+from jasna.tensor_utils import compiles, half_dtype
 
 _VAE_CLASS_NAME = "CausalDiffusionVAE"
 _DECODER_CLASS_NAME = "NADiffusionDecoder"
@@ -179,6 +179,12 @@ def _with_res_layers(blocks: list, state: Iterable[str]) -> list:
             depths.setdefault(int(parts[1]), set()).add(parts[3])
     return [[kind, {**params, "num_layers": len(depths[index])} if kind == "res_x" else params]
             for index, (kind, params) in enumerate(blocks)]
+
+
+def encoder_has_a_graph_per_window_length(device: torch.device) -> bool:
+    """Whether ``load_video_encoder``'s encoder on ``device`` runs compiled, one graph per window
+    length; else it runs eagerly (on the CPU, in fp32 chunks, without Triton)."""
+    return device.type == "cuda" and has_fast_fp16(device) and compiles(device, half_dtype(device))
 
 
 def load_video_encoder(vae_path: Path, device: torch.device, encoder_path: Path | None = None) -> VideoEncoder:

@@ -258,6 +258,23 @@ def test_a_gpu_without_fast_fp16_encodes_in_fp32_chunks_as_a_whole_fp32_window(t
     torch.testing.assert_close(latent.float(), whole.float(), atol=1e-6, rtol=2**-7)  # one bf16 rounding step
 
 
+@pytest.mark.parametrize(
+    ("device", "fast_fp16", "compiled", "expected"),
+    [
+        pytest.param("cuda", True, True, True, id="compiled whole-window encoder"),
+        pytest.param("cuda", False, True, False, id="fp32 chunks run eagerly"),
+        pytest.param("cuda", True, False, False, id="no compiler for the GPU"),
+        pytest.param("cpu", True, True, False, id="the CPU encodes eagerly"),
+    ],
+)
+def test_only_a_compiled_gpu_encoder_has_a_graph_per_window_length(monkeypatch, device, fast_fp16, compiled, expected):
+    monkeypatch.setattr(loader, "has_fast_fp16", lambda device: fast_fp16)
+    monkeypatch.setattr(loader, "half_dtype", lambda device: torch.bfloat16)
+    monkeypatch.setattr(loader, "compiles", lambda device, dtype: compiled)
+
+    assert loader.encoder_has_a_graph_per_window_length(torch.device(device)) is expected
+
+
 @pytest.mark.parametrize("triton", (True, False))
 def test_an_eager_amd_encoder_keeps_only_the_kitchen_head_channels_last(tmp_path, monkeypatch, eager_encoder, triton):
     path, _ = _encoder_checkpoint(tmp_path)
@@ -434,6 +451,19 @@ def test_an_encode_in_chunks_gives_the_latents_of_a_whole_window_encode(frames):
         chunked = [encoder(pixels), encoder(pixels)]
 
     assert all(torch.equal(latent, whole) for latent in chunked)
+
+
+@pytest.mark.parametrize("frames", [9, 25])
+def test_a_window_padded_with_its_last_frame_encodes_to_the_latent_frames_of_its_own_encode(frames):
+    torch.manual_seed(0)
+    encoder = VideoEncoder(**encoder_kwargs(_vae_config(TINY_ENCODER_CONFIG, LTX25_DECODER_CONFIG))).eval().double()
+    window = torch.rand(1, 3, frames, 64, 96, dtype=torch.float64) * 2 - 1
+    padded = torch.cat([window, window[:, :, -1:].expand(-1, -1, 41 - frames, -1, -1)], dim=2)
+    with torch.inference_mode():
+        own = encoder(window)
+        through_longer = encoder(padded)
+
+    assert torch.equal(through_longer[:, :, : own.shape[2]], own)
 
 
 def test_encode_chunks_must_line_up_with_the_latent_frames():

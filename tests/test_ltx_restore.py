@@ -22,7 +22,7 @@ from jasna.ltx.camera import WINDOW_FRAMES, CropFrame
 from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import plan_video
 from jasna.ltx.tracks import MAX_GAP
-from jasna.ltx.windows import WINDOW_HOP, Window, window_hop
+from jasna.ltx.windows import WINDOW_HOP, Window, latent_frames, window_hop
 from jasna.os_utils import atomic_write
 from jasna.tensor_utils import half_dtype
 
@@ -1074,6 +1074,96 @@ def test_restore_spans_frees_the_decoder_and_its_cached_memory_after_compose(ltx
     assert decoders and released[-1] is True
 
 
+def _own_lengths(windows):
+    """Every window encoded at its own length, as a pass without a speed profile encodes."""
+    return encode_pass.encoded_frames([track_plan(windows)], lambda canvas: 0.0)
+
+
+@pytest.mark.parametrize(
+    ("windows", "full_window_seconds", "encoded"),
+    [
+        pytest.param({9: 3, 121: 5}, 0.0, {9: 9, 121: 121}, id="unknown encode speed keeps every length"),
+        pytest.param({17: 2, 121: 30}, 0.26, {17: 121, 121: 121}, id="two short windows share the full graph"),
+        pytest.param({17: 40, 121: 30}, 0.26, {17: 17, 121: 121}, id="many short windows keep their graph"),
+        pytest.param({9: 30, 17: 30, 121: 10}, 0.26, {9: 17, 17: 17, 121: 121}, id="neighbours share the longer of them"),
+        pytest.param({113: 2, 121: 5}, 2.0, {113: 121, 121: 121}, id="a slow encoder still shares a short padding"),
+        pytest.param({97: 4, 121: 5}, 2.0, {97: 97, 121: 121}, id="a slow encoder keeps what costs more to pad"),
+        pytest.param({25: 1, 49: 1}, 0.26, {25: 49, 49: 49}, id="the longest length in use is the longest graph"),
+    ],
+)
+def test_window_lengths_share_an_encoder_graph_when_padding_costs_less_than_loading_one(
+    monkeypatch, windows, full_window_seconds, encoded
+):
+    monkeypatch.setattr(encode_pass, "ENCODER_GRAPH_SECONDS", 1.0)
+
+    assert encode_pass.shared_encoder_lengths(windows, full_window_seconds) == encoded
+
+
+def _encode_bar_with_a_profile():
+    progress = _progress(100)
+    progress.expect(_RATES)
+    progress.plan(speed.Work(frames=100, megapixels=2.0, windows={512: 10}, crop_megapixels=40.0))
+    return progress.bar("encode", 100)
+
+
+def test_an_eager_encoder_keeps_every_window_length():
+    with _encode_bar_with_a_profile() as bar:
+        assert bar.full_window_seconds(512) == 0.5
+        assert encode_pass.graph_sharing_window_seconds(torch.device("cpu"), bar)(512) == 0.0
+
+
+def test_a_compiled_encoder_shares_graphs_at_the_profiled_encode_speed(monkeypatch):
+    monkeypatch.setattr(encode_pass, "encoder_has_a_graph_per_window_length", lambda device: True)
+    with _encode_bar_with_a_profile() as bar:
+        assert encode_pass.graph_sharing_window_seconds(torch.device("cpu"), bar)(512) == 0.5
+
+
+def test_window_lengths_keep_their_own_graphs_until_a_speed_profile_covers_the_run():
+    with _progress(100).bar("encode", 100) as bar:
+        assert bar.full_window_seconds(512) == 0.0
+
+
+def test_encoded_frames_share_graphs_per_canvas_among_ltx_windows_only(monkeypatch):
+    def crop(canvas):
+        return CropFrame(crop_box=(0, 0, canvas, canvas), resize_hw=(canvas, canvas), pad=(0, 0, 0, 0))
+
+    ltx = track_plan((Window(0, 0, 0, 9, (crop(512),) * 9, 9), Window(1, 0, 9, 121, (crop(512),) * 121),
+                      Window(2, 0, 130, 17, (crop(768),) * 17, 17)))
+    basicvsrpp = track_plan((Window(3, 0, 0, 25, (crop(256),) * 25, 25),), restorer="basicvsrpp")
+
+    monkeypatch.setattr(encode_pass, "ENCODER_GRAPH_SECONDS", 1.0)
+
+    encoded = encode_pass.encoded_frames([ltx, basicvsrpp], {512: 0.26, 768: 0.6}.__getitem__)
+
+    assert encoded == {(512, 9): 121, (512, 121): 121, (768, 17): 17}
+
+
+def test_a_window_sharing_a_longer_graph_is_padded_with_its_last_frame_and_keeps_its_own_latent_frames(tmp_path):
+    crop = CropFrame(crop_box=(0, 0, 8, 8), resize_hw=(8, 8), pad=(0, 0, 0, 0))
+    window = Window(0, 0, 0, 2, (crop,) * 2, 9)
+    encoded = []
+
+    def one_latent_frame_per_eight(pixels):
+        encoded.append(pixels)
+        return pixels[:, :, ::8]
+
+    store = resume_files.LatentStore(tmp_path, "reference")
+    buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
+    encodes = encode_pass._WindowEncodes(one_latent_frame_per_eight, None, buffers, torch.device("cpu"), NullProgressBar())
+    segment = encode_pass._SegmentEncoder([track_plan((window,))], store, buffers, encodes, None, {(8, 9): 25})
+    try:
+        for value in (10, 20):
+            segment.frame(torch.full((3, 16, 16), value, dtype=torch.uint8))
+        encodes.finish()
+        segment.finish()
+    finally:
+        encodes.close()
+
+    padded = torch.tensor([10.0] + [20.0] * 24).view(1, 1, -1, 1, 1).expand(1, 3, -1, 8, 8)
+    assert torch.equal(encoded[0], padded.div(127.5).sub(1.0).to(half_dtype(torch.device("cpu"))))
+    assert store.get(0).shape[2] == latent_frames(9)
+
+
 @pytest.mark.parametrize(
     ("device", "gpu_bytes"),
     [("cpu", 0), pytest.param("cuda", 0, marks=requires_gpu), pytest.param("cuda", 1 << 30, marks=requires_gpu)],
@@ -1090,7 +1180,7 @@ def test_segment_encoder_feeds_each_window_its_crops_padded_with_the_last(tmp_pa
     store = resume_files.LatentStore(tmp_path, "reference")
     buffers = encode_pass._WindowBuffers(torch.device(device), gpu_bytes)
     encodes = encode_pass._WindowEncodes(encode, None, buffers, torch.device(device), NullProgressBar())
-    encoder = encode_pass._SegmentEncoder([track_plan(windows)], store, buffers, encodes, None)
+    encoder = encode_pass._SegmentEncoder([track_plan(windows)], store, buffers, encodes, None, _own_lengths(windows))
     try:
         for value in range(5):
             encoder.frame(torch.full((3, 16, 16), value * 10, dtype=torch.uint8, device=device))
@@ -1117,7 +1207,7 @@ def _two_window_encoder(encode, directory):
     store = resume_files.LatentStore(directory, "reference")
     buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
     encodes = encode_pass._WindowEncodes(encode, None, buffers, torch.device("cpu"), NullProgressBar())
-    return encode_pass._SegmentEncoder([plan], store, buffers, encodes, None), encodes, store
+    return encode_pass._SegmentEncoder([plan], store, buffers, encodes, None, _own_lengths(plan.windows)), encodes, store
 
 
 def test_the_frame_loop_fills_the_next_window_while_a_window_encodes(tmp_path):
@@ -1199,7 +1289,7 @@ def _encode_two_windows(encode, store):
     windows = (Window(0, 0, 0, 1, (crop,)), Window(1, 0, 1, 1, (crop,)))
     buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
     encodes = encode_pass._WindowEncodes(encode, None, buffers, torch.device("cpu"), NullProgressBar())
-    segment = encode_pass._SegmentEncoder([track_plan(windows)], store, buffers, encodes, None)
+    segment = encode_pass._SegmentEncoder([track_plan(windows)], store, buffers, encodes, None, _own_lengths(windows))
     try:
         for value in range(2):
             segment.frame(torch.full((3, 16, 16), value, dtype=torch.uint8))
@@ -1305,7 +1395,7 @@ def test_worker_encoder_gets_host_pixels_of_a_gpu_window(tmp_path):
     buffers = encode_pass._WindowBuffers(torch.device("cuda"), 1 << 30)
     encodes = encode_pass._WindowEncodes(inference.WorkerEncoder(Runtime()), None, buffers, torch.device("cuda"), NullProgressBar())
     plans = [track_plan((Window(0, 0, 0, 2, (crop,) * 2),))]
-    segment = encode_pass._SegmentEncoder(plans, store, buffers, encodes, None)
+    segment = encode_pass._SegmentEncoder(plans, store, buffers, encodes, None, _own_lengths(plans[0].windows))
     try:
         for value in (5, 7):
             segment.frame(torch.full((3, 16, 16), value, dtype=torch.uint8, device="cuda"))

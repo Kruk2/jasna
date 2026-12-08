@@ -352,6 +352,11 @@ class StageBar:
         end.record()
         self._waits.append((start, end))
 
+    def full_window_seconds(self, canvas: int) -> float:
+        """The profile's seconds for one full window of ``canvas`` in this pass, 0 when the
+        profile does not cover the run."""
+        return self._progress.profiled_seconds(self._stage, 0, {canvas: 1.0})
+
     def windows_done(self, canvas: int, work: float) -> None:
         """Count ``work`` full windows of ``canvas`` as done toward the time left."""
         self._windows_done[canvas] += work
