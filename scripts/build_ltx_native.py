@@ -14,6 +14,8 @@ What it works around on Windows:
 
 - ``cl`` is not on PATH in a plain shell: the environment of ``vcvars64.bat`` (found with
   ``vswhere``, or given with ``--vcvars``) is read into this process.
+- ``nvcc`` refuses the MSVC of Visual Studio 2026: the newest Visual Studio 2019 or 2022 is taken,
+  also when a newer one is installed beside it.
 - A localized ``cl`` prints its banner in a code page ``torch.utils.cpp_extension`` does not
   decode (UTF-8 Japanese against the ``oem`` codec): compiler output is decoded as UTF-8 with
   replacement, which keeps the version number torch reads from it.
@@ -42,6 +44,7 @@ EXTENSION_NAME = "jasna_ltx_native"
 RECORD_NAME = f"{EXTENSION_NAME}.build.json"
 SOURCE_SUFFIXES = {".cpp", ".cu", ".h", ".hip", ".hpp", ".cuh"}
 VC_TOOLS = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+NVCC_VISUAL_STUDIO_MAJORS = (16, 17)  # CUDA 13's nvcc takes the MSVC of VS 2019 and 2022 and refuses VS 2026's
 PREPROCESSOR_FLAGS = "-Xcompiler /Zc:preprocessor"
 _DUMP_ENVIRONMENT = "--dump-environment"
 
@@ -98,17 +101,28 @@ def current_build() -> dict[str, object]:
     }
 
 
+def newest_nvcc_visual_studio(installations: list[dict]) -> Path | None:
+    """Folder of the newest listed Visual Studio whose MSVC ``nvcc`` accepts."""
+    accepted = [
+        (tuple(int(part) for part in found["installationVersion"].split(".")), found["installationPath"])
+        for found in installations
+        if int(found["installationVersion"].split(".")[0]) in NVCC_VISUAL_STUDIO_MAJORS
+    ]
+    return Path(max(accepted)[1]) if accepted else None
+
+
 def find_vcvars() -> Path | None:
-    """``vcvars64.bat`` of the newest Visual Studio (or Build Tools) with the x64 C++ tools."""
+    """``vcvars64.bat`` of the newest Visual Studio (or Build Tools) with x64 C++ tools ``nvcc`` accepts."""
     vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
     if not vswhere.is_file():
         return None
     found = subprocess.run(
-        [str(vswhere), "-latest", "-products", "*", "-requires", VC_TOOLS, "-property", "installationPath", "-utf8"],
+        [str(vswhere), "-all", "-products", "*", "-requires", VC_TOOLS, "-format", "json", "-utf8"],
         capture_output=True,
     )
-    lines = found.stdout.decode("utf-8", "replace").strip().splitlines()
-    vcvars = Path(lines[0]) / "VC" / "Auxiliary" / "Build" / "vcvars64.bat" if lines else None
+    listed = found.stdout.decode("utf-8", "replace").strip()
+    studio = newest_nvcc_visual_studio(json.loads(listed)) if listed else None
+    vcvars = studio / "VC" / "Auxiliary" / "Build" / "vcvars64.bat" if studio is not None else None
     return vcvars if vcvars is not None and vcvars.is_file() else None
 
 
@@ -137,7 +151,7 @@ def prepare_windows(vcvars: Path | None) -> None:
         vcvars = vcvars or find_vcvars()
         if vcvars is None:
             raise RuntimeError(
-                "cl is not on PATH and no Visual Studio with the x64 C++ tools was found; "
+                "cl is not on PATH and no Visual Studio 2019 or 2022 with the x64 C++ tools was found; "
                 "install the Visual Studio 2022 Build Tools with the x64 C++ tools or pass --vcvars"
             )
         os.environ.update(vcvars_environment(vcvars))

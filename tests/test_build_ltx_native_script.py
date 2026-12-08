@@ -79,6 +79,26 @@ def test_the_prebuilt_status_reads_the_block_and_its_record(tmp_path):
     assert status == "stale" and "the native sources changed" in detail
 
 
+def _studio(version: str) -> dict:
+    return {"installationPath": f"C:/vs/{version}", "installationVersion": version}
+
+
+@pytest.mark.parametrize(
+    "versions, chosen",
+    [
+        (["17.14.37628.2", "18.9.12128.139"], "17.14.37628.2"),
+        (["16.11.5.1", "17.2.0.0", "17.14.1.0"], "17.14.1.0"),
+        (["17.9.0.0", "17.10.0.0"], "17.10.0.0"),
+        (["18.9.12128.139"], None),
+        ([], None),
+    ],
+)
+def test_the_newest_visual_studio_nvcc_accepts_is_chosen(versions, chosen):
+    found = builder.newest_nvcc_visual_studio([_studio(version) for version in versions])
+
+    assert found == (Path(f"C:/vs/{chosen}") if chosen else None)
+
+
 def test_the_preprocessor_flags_are_appended_once():
     flags = builder.PREPROCESSOR_FLAGS
 
