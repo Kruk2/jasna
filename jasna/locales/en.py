@@ -667,7 +667,7 @@ EN = {
         "tip_ltx_trial": "Runs LTX without the model files to test speed.\nOutput is not restored.",
         "tip_model_basicvsrpp": "Default model. Fast and works well on most videos.",
         "tip_model_ltx": "High quality, but much slower.\nNeeds an NVIDIA GTX 16 (very slow), RTX or AMD Radeon RX 7000/9000 GPU (AMD integrated GPUs untested). On Windows, AMD is in beta.",
-        "tip_model_none": "Finds and restores no mosaics. Use it to only make the whole video better with Frame Generation, Upscale, a Color LUT or Sharpening.",
+        "tip_model_none": "Finds and restores no mosaics. Use it to only make the whole video better with Frame Generation, Upscale, a Color LUT or Sharpening. With none of those on, the video is only encoded again with your output settings.",
         "tip_model_ltx_distilled": "{name} LTX model: more detail, about {ratio}x slower than {standard}.",
         "tip_model_ltx_undistilled": "{name} LTX model: slightly better than {high}, about {ratio}x slower than {standard}. Rarely worth it.",
         "tip_model_ltx_distilled1": "{name} LTX model: the fastest, about {ratio}x faster than {standard}, slightly softer.",

@@ -237,17 +237,13 @@ def frame_upscale_size(config: SessionConfig, width: int, height: int) -> "Size 
     return upscaled_size(width, height, config.upscale_height)
 
 
-NOTHING_TO_DO = (
-    "Nothing to do: turn on Frame Generation, Upscale, LUT, Sharpen, Deinterlace (for interlaced video) "
-    "or Reduce 60 FPS to 30 FPS"
-)
-
-
-def nothing_to_do(config: SessionConfig, metadata: "VideoMetadata") -> str:
-    """Why a job without a restoration model that does not change the video of ``metadata`` stops."""
-    if config.upscale_model != "none":
-        return f"Nothing to do: the video is already {int(metadata.video_height)} px tall, so there is nothing to upscale"
-    return NOTHING_TO_DO
+def nothing_to_upscale(config: SessionConfig, metadata: "VideoMetadata") -> str | None:
+    """Why a job without a restoration model stops: it asks for an upscale the video of
+    ``metadata`` is already tall enough for, and for nothing else that changes the video. Without
+    an upscale such a job encodes the video again with the output settings."""
+    if config.upscale_model == "none" or changes_whole_video(config, metadata):
+        return None
+    return f"Nothing to do: the video is already {int(metadata.video_height)} px tall, so there is nothing to upscale"
 
 
 def changes_whole_video(config: SessionConfig, metadata: "VideoMetadata") -> bool:

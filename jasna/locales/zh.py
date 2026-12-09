@@ -667,7 +667,7 @@ ZH = {
         "tip_ltx_trial": "无需模型文件即可运行 LTX，用于测试速度。\n输出不会被修复。",
         "tip_model_basicvsrpp": "默认模型。速度快，适合大多数视频。",
         "tip_model_ltx": "画质很高，但慢得多。\n需要 NVIDIA GTX 16（非常慢）、RTX 或 AMD Radeon RX 7000/9000 显卡（AMD 核显未测试）。Windows 上的 AMD 为测试版。",
-        "tip_model_none": "不查找也不修复马赛克。只想用补帧、放大、色彩 LUT 或锐化改善整个视频时使用。",
+        "tip_model_none": "不查找也不修复马赛克。只想用补帧、放大、色彩 LUT 或锐化改善整个视频时使用。这些都没开时，只按输出设置重新编码视频。",
         "tip_model_ltx_distilled": "{name} LTX 模型：细节更多，比{standard}慢约 {ratio} 倍。",
         "tip_model_ltx_undistilled": "{name} LTX 模型：比{high}稍好，比{standard}慢约 {ratio} 倍，通常不值得。",
         "tip_model_ltx_distilled1": "{name} LTX 模型：速度最快，比{standard}快约 {ratio} 倍，画面稍柔和。",

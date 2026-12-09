@@ -667,7 +667,7 @@ JA = {
         "tip_ltx_trial": "モデルファイルなしで LTX を動かし、速度を確認します。\n出力は復元されません。",
         "tip_model_basicvsrpp": "標準のモデル。速く、ほとんどの動画でうまく動きます。",
         "tip_model_ltx": "高画質ですが、かなり遅くなります。\nNVIDIA GTX 16（とても遅い）、RTX または AMD Radeon RX 7000/9000 GPU が必要です（AMD 内蔵 GPU は未検証）。Windows の AMD はベータ版です。",
-        "tip_model_none": "モザイクを検出・修復しません。フレーム生成、アップスケール、LUT、シャープネスで動画全体だけを良くしたいときに使います。",
+        "tip_model_none": "モザイクを検出・修復しません。フレーム生成、アップスケール、LUT、シャープネスで動画全体だけを良くしたいときに使います。どれもオンでない場合は、出力設定で動画を再エンコードするだけです。",
         "tip_model_ltx_distilled": "{name}の LTX モデル：より精細で、{standard}より約 {ratio} 倍遅くなります。",
         "tip_model_ltx_undistilled": "{name}の LTX モデル：{high}より少し良く、{standard}より約 {ratio} 倍遅くなります。通常は不要です。",
         "tip_model_ltx_distilled1": "{name}の LTX モデル：最も速く、{standard}より約 {ratio} 倍速く、少しやわらかい仕上がりです。",

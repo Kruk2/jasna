@@ -42,10 +42,9 @@ from jasna.segments import SegmentRange, job_models, job_restoration, resolve_re
 from jasna.session_config import RestorationModelName, SessionConfig
 from jasna.session_factory import (
     build_frame_upscaler,
-    changes_whole_video,
     ensure_frame_upscale_engines,
     frame_upscale_size,
-    nothing_to_do,
+    nothing_to_upscale,
 )
 from jasna.settings_tag import job_settings
 from jasna.smart_render import run_smart_render, smart_render_steps
@@ -575,8 +574,8 @@ class Pipeline:
 
     def _run_restorations(self) -> None:
         metadata = self._restoration_metadata()
-        if self.config.restoration_model_name == "none" and not changes_whole_video(self.config, metadata):
-            raise UnsupportedVideoError(nothing_to_do(self.config, metadata))
+        if self.config.restoration_model_name == "none" and (reason := nothing_to_upscale(self.config, metadata)):
+            raise UnsupportedVideoError(reason)
         self.prepare(metadata)
         output = self._encoder_metadata(metadata)
         require_encodable_size(self._encoder_vendor, self.config.codec, output.video_width, output.video_height)

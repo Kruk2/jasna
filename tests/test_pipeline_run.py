@@ -1,5 +1,4 @@
 import logging
-import re
 import sys
 import threading
 import weakref
@@ -26,7 +25,7 @@ from jasna.pipeline import NoFramesWrittenError, Pipeline
 from jasna.pipeline_items import ClipRestoreItem, FrameMeta, SENTINEL
 from jasna.pipeline_threads import earliest_blocking_seqs, run_async_secondary, starvation_action
 from jasna.restorer.restoration_pipeline import RestorationPipeline
-from jasna.session_factory import NOTHING_TO_DO, RestorationSession
+from jasna.session_factory import RestorationSession
 from jasna.tracking.clip_tracker import TrackedClip
 
 
@@ -525,9 +524,14 @@ def test_a_job_without_ltx_work_stops_the_ltx_worker_the_previous_job_left():
     assert pipeline.completed and worker.stopped and session.ltx_worker is None
 
 
-def test_a_job_without_a_restoration_model_and_nothing_to_change_is_refused():
-    with pytest.raises(UnsupportedVideoError, match=re.escape(NOTHING_TO_DO)):
-        _run(_pipeline_without_restoration_model(deinterlace="off"))
+def test_a_job_without_a_restoration_model_and_nothing_to_change_encodes_the_video_again():
+    frames = torch.arange(2 * 3 * 8 * 8).reshape(2, 3, 8, 8).to(torch.uint8)
+    pipeline = _pipeline_without_restoration_model(deinterlace="off")
+
+    _, _, encoder = _run(pipeline, frames=frames)
+
+    assert torch.equal(torch.stack([call.args[0] for call in encoder.encode.call_args_list]), frames)
+    assert pipeline.detection_model is None and pipeline.completed
 
 
 def test_a_job_without_a_restoration_model_that_would_upscale_to_a_smaller_height_says_so():

@@ -203,9 +203,13 @@ doesn't look for mosaics or restore them, so it loads no restoration model.
 jasna --input input.mp4 --output output.mkv --restoration-model-name none --frame-generation 2x
 ```
 
-Deinterlacing an interlaced video and 60 → 30 FPS count too. Turn on at least
-one of those, or the job stops with "Nothing to do". Ranges and
-streaming need a restoration model.
+Deinterlacing an interlaced video and 60 → 30 FPS count too. With none of
+those on, Jasna only encodes the video again with your output settings: a quick
+way to compare codecs and quality values. Ranges and streaming need a
+restoration model.
+
+A job that only upscales stops with "Nothing to do" when the video is already
+as tall as the upscale height.
 
 ## Secondary restoration
 
