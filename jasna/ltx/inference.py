@@ -50,12 +50,24 @@ class BrokenResultError(RuntimeError):
 
 
 LICENSE_CHECK_FAILED = "the license check did not pass"
+MODEL_READ_FAILED_AUTHENTICATION = "decryption failed authentication"
+
+
+def model_read_failed_authentication(error: BaseException) -> bool:
+    """Whether the worker read model bytes that failed authentication. A read can go wrong once
+    and pass in a fresh worker that reads the file again."""
+    return MODEL_READ_FAILED_AUTHENTICATION in str(error)
 
 
 def restarts_after(error: BaseException, restarts: int) -> bool:
     """Whether a job's LTX gets a fresh worker and one more try after ``error``: only a broken
-    result or a failed license check, and only once per job."""
-    return restarts == 0 and (isinstance(error, BrokenResultError) or LICENSE_CHECK_FAILED in str(error))
+    result, a failed license check or a model load whose read failed authentication, and only
+    once per job. Only model loads (``ModelRuntime._retried``) pass it other errors than a broken result."""
+    return restarts == 0 and (
+        isinstance(error, BrokenResultError)
+        or LICENSE_CHECK_FAILED in str(error)
+        or model_read_failed_authentication(error)
+    )
 
 
 def vae_pixels(pixels: torch.Tensor, device: torch.device) -> torch.Tensor:

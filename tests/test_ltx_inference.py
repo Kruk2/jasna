@@ -311,6 +311,10 @@ def test_a_job_whose_worker_failed_to_start_ahead_leaves_none(monkeypatch):
 
 
 LICENSE_CHECK_REFUSAL = "LTX inference failed: the license check did not pass"
+MODEL_READ_FAILED_AUTHENTICATION = (
+    "LTX inference failed: decryption failed authentication — the model file may be corrupt or "
+    "incompletely downloaded; download it again."
+)
 
 
 @pytest.mark.parametrize("error,restarts,expected", [
@@ -318,12 +322,17 @@ LICENSE_CHECK_REFUSAL = "LTX inference failed: the license check did not pass"
     (inference.BrokenResultError(), 1, False),
     (RuntimeError(LICENSE_CHECK_REFUSAL), 0, True),
     (RuntimeError(LICENSE_CHECK_REFUSAL), 1, False),
+    (RuntimeError(MODEL_READ_FAILED_AUTHENTICATION), 0, True),
+    (RuntimeError(MODEL_READ_FAILED_AUTHENTICATION), 1, False),
+    (RuntimeError("LTX inference failed: could not read the model file"), 0, False),
     (RuntimeError("LTX could not verify the license on this computer."), 0, False),
     (RuntimeError("LTX inference worker stopped during load_transformer (signal 9)."), 0, False),
     (torch.OutOfMemoryError("CUDA out of memory"), 0, False),
     (inference.Cancelled(), 0, False),
 ])
-def test_only_a_broken_result_or_a_failed_license_check_restarts_ltx_and_only_once(error, restarts, expected):
+def test_only_a_broken_result_failed_license_check_or_model_read_restarts_ltx_and_only_once(
+    error, restarts, expected
+):
     assert inference.restarts_after(error, restarts) is expected
 
 
