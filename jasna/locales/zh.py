@@ -470,6 +470,8 @@ ZH = {
         "tip_frame_generation": "2x 把帧率翻倍，让画面更流畅：NVIDIA RTX Video Frame Generation 在每两帧之间生成一帧。音频和时长不变。\n需要 NVIDIA RTX 40 系列或更新的显卡。\n会处理整个视频：不能与选定区间一起使用。",
         "fmp4": "处理过程中即可播放（fMP4）",
         "tip_fmp4": "MP4 和 MOV 输出在生成过程中即可播放，任务中断后仍可播放。\n视频每隔几秒增长一段，完成前播放器可能显示错误的时长。\n选定区间时不使用。",
+        "split_encode": "分割编码",
+        "tip_split_encode": "把每一帧分给部分 NVIDIA 显卡上的 2 或 3 个视频编码器同时编码（例如 RTX 4090 和 5090），而不是只用一个。\n在 8K 等超高分辨率下快很多，但同样文件大小下画质略低。\n仅用于有多个编码器的 NVIDIA 显卡，且编解码器为 HEVC 或 AV1。",
 
         # Secondary Restoration
         "supporter_title": "激活 Jasna",

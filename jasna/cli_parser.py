@@ -521,6 +521,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=CLI_HELP["encoder_settings"],
     )
     encoding.add_argument(
+        "--split-encode",
+        action="store_true",
+        help=CLI_HELP["split_encode"],
+    )
+    encoding.add_argument(
         "--lut",
         type=str,
         default="",

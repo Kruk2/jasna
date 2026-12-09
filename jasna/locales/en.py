@@ -470,6 +470,8 @@ EN = {
         "tip_frame_generation": "2x doubles the frame rate for smoother motion: NVIDIA RTX Video Frame Generation adds a new frame between every two. Audio and length stay the same.\nNeeds an NVIDIA RTX 40-series or newer GPU.\nThe whole video is restored: not available with selected ranges.",
         "fmp4": "Playable While Processing (fMP4)",
         "tip_fmp4": "Play MP4 and MOV output while it is still being made, and keep it playable if a job is interrupted.\nThe video grows in steps of a few seconds, and players may show the wrong length until the job ends.\nNot used with selected ranges.",
+        "split_encode": "Split Encoding",
+        "tip_split_encode": "Encodes each frame on the 2 or 3 video encoders that some NVIDIA cards have (for example RTX 4090 and 5090), instead of one.\nMuch faster at 8K and other very high resolutions, at slightly lower quality for the same file size.\nOnly for NVIDIA cards with more than one encoder, with HEVC or AV1.",
         
         # Secondary Restoration
         "supporter_title": "Activate Jasna",

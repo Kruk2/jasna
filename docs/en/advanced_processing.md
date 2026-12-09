@@ -179,6 +179,21 @@ for example bitrate limits or keyframe interval. CQ can't be set there in the
 GUI; use the CQ control. All keys, ranges and defaults are in the
 [CLI reference](cli.md#encoding).
 
+## Split encoding
+
+Some NVIDIA cards have 2 or 3 video encoders (for example RTX 4090 and 5090).
+**Split Encoding** (**Expert** view, `--split-encode`) makes them share every
+frame, so 8K and other very large videos are written much faster. The quality
+is slightly lower for the same file size.
+
+```bash
+jasna --input in.mp4 --output out.mkv --codec hevc --split-encode
+```
+
+Only for NVIDIA with HEVC or AV1; H.264, AMD and the CPU encoder ignore it.
+Cards with one encoder gain nothing. `split_encode_mode` in Custom Args
+replaces it.
+
 ## Settings saved in the video
 
 Jasna writes the settings it used into the output's **Comment** tag: the

@@ -163,6 +163,7 @@ def video_session_config(
         codec=codec,
         encoder_vendor=encoder_vendor,
         encoder_settings=dict(encoder_settings),
+        split_encode=bool(settings.split_encode),
         lut_path=(settings.lut_path or "").strip() or None,
         sharpen_strength=float(settings.sharpen_strength),
         retarget_high_fps=settings.retarget_high_fps,

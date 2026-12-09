@@ -146,6 +146,12 @@ CLI_HELP: dict[str, str] = {
         "With cpu, --segments re-encodes the whole video. (default: %(default)s)"
     ),
     "encoder_settings": 'Advanced encoder settings, as a JSON object or comma-separated key=value pairs (e.g. {"rc-lookahead":32} or rc-lookahead=32,bf=4)',
+    "split_encode": (
+        "Split each frame over the 2 or 3 video encoders of graphics cards that have more than one "
+        "(for example RTX 4090 and 5090). Encodes 8K and other very large videos much faster, at slightly "
+        "lower quality for the same file size. Only for NVIDIA with HEVC or AV1; other encoders ignore it. "
+        "split_encode_mode in --encoder-settings overrides it."
+    ),
     "post_export_action": (
         "What to do after all videos finish: none; shutdown powers off the PC right away "
         "(no countdown); command runs --post-export-command. (default: %(default)s)"

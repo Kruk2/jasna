@@ -170,6 +170,8 @@ class SessionConfig:
     codec: CodecName
     encoder_vendor: EncoderVendorName
     encoder_settings: Mapping[str, object]
+    split_encode: bool
+    """Split each frame over the card's video encoders where the encoder can (NVENC HEVC and AV1)."""
     lut_path: str | None
     retarget_high_fps: RetargetHighFpsName
     frame_generation: FrameGenerationName

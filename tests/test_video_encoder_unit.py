@@ -745,6 +745,32 @@ class TestResolveEncoderOptions:
         assert "cq" not in options
         assert "maxrate" not in options
 
+    @pytest.mark.parametrize(
+        ("vendor", "codec", "split_encode", "settings", "mode"),
+        [
+            ("nvidia", "hevc", True, {}, "forced"),
+            ("nvidia", "av1", True, {}, "forced"),
+            ("nvidia", "hevc", True, {"split_encode_mode": 2}, "2"),
+            ("nvidia", "av1", True, {"split_encode_mode": "disabled"}, "disabled"),
+            ("nvidia", "hevc", False, {}, None),
+            ("nvidia", "h264", True, {}, None),
+            ("amd", "hevc", True, {}, None),
+            ("cpu", "hevc", True, {}, None),
+        ],
+    )
+    def test_split_encoding_reaches_only_nvenc_hevc_and_av1_unless_the_user_set_a_mode(
+        self, vendor, codec, split_encode, settings, mode
+    ):
+        from jasna.accelerator import AcceleratorVendor
+        from jasna.media.encoder_options import resolve_encoder_options
+
+        _, options = resolve_encoder_options(
+            AcceleratorVendor(vendor), codec, _fake_metadata(), settings, smart_fragment=False,
+            split_encode=split_encode,
+        )
+
+        assert options.get("split_encode_mode") == mode
+
 
 def _nvenc_options(codec="hevc", settings=None, *, width, height):
     from jasna.accelerator import AcceleratorVendor

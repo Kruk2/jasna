@@ -224,6 +224,7 @@ def test_video_to_stdout_skips_the_gpu_encoder(tmp_path):
         ("--video-encoder", ["--video-encoder", "cpu"]),
         ("--cq", ["--cq", "20"]),
         ("--encoder-settings", ["--encoder-settings", "bf=2"]),
+        ("--split-encode", ["--split-encode"]),
         ("--post-export-video-command", ["--post-export-video-command", "echo {output}"]),
     ],
 )

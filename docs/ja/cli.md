@@ -167,6 +167,7 @@ Ctrl+C、エラー、アプリ終了後は、同じコマンドを実行する�
 | `--video-encoder` | `gpu` | `gpu` はグラフィックカードでエンコードし、カードがそのコーデックをエンコードできない場合は CPU を使います。`cpu` は常に CPU を使います（遅いですが、どの PC でも動きます）。[ビデオエンコーダー](advanced_processing.md#ビデオエンコーダー)を参照。 |
 | `--cq` | GPU/コーデック別 | 動画の品質。低いほど高品質でファイルは大きくなります。NVIDIA のデフォルト: H.264 25、HEVC 28、AV1 35。AMD: H.264 24、HEVC 25、AV1 16。CPU エンコーダー: H.264 20、HEVC 22、AV1 30。 |
 | `--encoder-settings` | — | 高度な設定を JSON オブジェクトまたはカンマ区切りの `key=value` で指定。例: `{"rc-lookahead":32}` または `rc-lookahead=32,bf=4`。下記参照。 |
+| `--split-encode` | オフ | ビデオエンコーダーを 2〜3 個持つ NVIDIA カード（例：RTX 4090、5090）で、各フレームを分けてエンコードします。8K などの非常に大きな動画が大幅に速くなりますが、同じファイルサイズでは画質が少し下がります。NVIDIA の HEVC / AV1 のみ。ほかのエンコーダーでは無視されます。アプリでは**出力**タブの**分割エンコード**（**エキスパート**表示）でも設定できます。詳しくは[分割エンコード](advanced_processing.md#分割エンコード)。 |
 | `--lut` | — | 動画の書き出し時に適用される `.cube` カラー LUT（1D または 3D）。アプリでは**出力**タブの**カラー LUT (.cube)** でも設定できます。 |
 | `--sharpen` | `0` | エンコード前に映像をシャープにします。`0`（無効）〜`1`（最強）。ffmpeg の `cas` フィルターと同じ結果になるため、再エンコードは不要です。詳しくは[高度な処理](advanced_processing.md)。 |
 | `--deinterlace` | `off` | `fast` はインターレース動画の櫛状の線を読み込み時に取り除きます。`double` はさらに各フィールドを1フレームにします（動きが滑らか、フレーム数2倍、時間も約2倍）。`off` では残ります。変更されるのはインターレース動画だけです。インターレース動画は `--segments` で一部だけ復元することはできません。詳しくは[高度な処理](advanced_processing.md#インターレース動画)。 |
@@ -258,9 +259,11 @@ jasna --input in.mp4 --output out.mkv --cq 22 --encoder-settings "rc-lookahead=3
 
 | コーデック | 追加キー |
 | ----- | ---------- |
-| `hevc` | `profile`（デフォルト `main10`。`main` は古いプレーヤーや機器向けの 8-bit 映像）、`tier` |
+| `hevc` | `profile`（デフォルト `main10`。`main` は古いプレーヤーや機器向けの 8-bit 映像）、`tier`、`split_encode_mode` |
 | `h264` | `profile`（`baseline`、`main`、`high` — デフォルト `high`）、`coder`（`cabac`/`cavlc`） |
-| `av1` | `tier`、`tile-rows`、`tile-columns`（大きなフレームのデコードを並列化） |
+| `av1` | `tier`、`tile-rows`、`tile-columns`（大きなフレームのデコードを並列化）、`split_encode_mode` |
+
+`split_encode_mode`（`disabled`、`auto`、`forced`、`2`、`3`）は各フレームをカードのビデオエンコーダーに分けます。`--split-encode` は `forced` を設定します。
 
 </details>
 
@@ -353,7 +356,7 @@ jasna --input in.mp4 --output - | ffmpeg -i - -i in.mp4 -map 0:v -map 1:a? -c:v 
 
 制限：固定フレームレートの動画のみ、入力は動画ファイル 1 つ、`--segments`、
 `--stream`、`--fmp4`、`--codec`、`--video-encoder`、`--cq`、
-`--encoder-settings`、`--post-export-video-command` は使えません。
+`--encoder-settings`、`--split-encode`、`--post-export-video-command` は使えません。
 LTX の保存済みの作業は入力動画の名前で、現在のフォルダー、または `--working-directory` に置かれます。
 
 ## ストリーミング

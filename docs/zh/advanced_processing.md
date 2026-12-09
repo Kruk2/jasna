@@ -145,6 +145,18 @@ jasna --input in.mp4 --output out.mkv --cq 22
 在 GUI 中不能在这里设置 CQ，请使用 CQ 控件。所有参数、范围和默认值见
 [CLI 参考](cli.md#编码)。
 
+## 分割编码
+
+部分 NVIDIA 显卡有 2 或 3 个视频编码器（例如 RTX 4090 和 5090）。**分割编码**（**专家**视图，
+`--split-encode`）让它们分担每一帧，8K 等超大视频的写入会快很多。同样文件大小下画质略低。
+
+```bash
+jasna --input in.mp4 --output out.mkv --codec hevc --split-encode
+```
+
+仅用于 NVIDIA 的 HEVC 或 AV1；H.264、AMD 和 CPU 编码器会忽略它。只有一个编码器的显卡不会变快。
+自定义参数中的 `split_encode_mode` 优先于此设置。
+
 ## 视频中保存的设置
 
 Jasna 会把所用的设置写入输出文件的 **Comment** 标签：模型、LTX 种子、检测和编码器设置等。

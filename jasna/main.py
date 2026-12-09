@@ -110,6 +110,7 @@ def _session_config_from_args(
         codec=codec,
         encoder_vendor=encoder_vendor,
         encoder_settings=encoder_settings,
+        split_encode=bool(args.split_encode),
         lut_path=lut_path,
         sharpen_strength=float(args.sharpen),
         retarget_high_fps=args.retarget_high_fps,
@@ -468,14 +469,15 @@ def _reject_given_options(
 
 
 _NEEDS_A_FILE_OUTPUT = (
-    "stream", "segments", "fmp4", "codec", "video_encoder", "cq", "encoder_settings",
+    "stream", "segments", "fmp4", "codec", "video_encoder", "cq", "encoder_settings", "split_encode",
     "post_export_video_command",
 )
 """Options that need a video file; Y4M to stdout is raw video without a container."""
 
 _RESTORES_VIDEO = (
     "stream", "segments", "ltx_auto_split", "restoration_model_name", "upscale", "frame_generation", "codec",
-    "video_encoder", "cq", "encoder_settings", "lut", "sharpen", "fmp4", "post_export_video_command",
+    "video_encoder", "cq", "encoder_settings", "split_encode", "lut", "sharpen", "fmp4",
+    "post_export_video_command",
 )
 """Options of a restoration, which ``--scan-output`` does not run."""
 

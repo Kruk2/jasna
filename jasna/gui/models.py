@@ -258,6 +258,7 @@ class AppSettings:
     video_encoder: str = "gpu"  # gpu, cpu
     encoder_cq: int | None = None
     encoder_custom_args: str = ""
+    split_encode: bool = False
     sharpen_strength: float = 0.0
     lut_path: str = ""
     retarget_high_fps: str = DEFAULT_RETARGET_HIGH_FPS  # auto, on, off

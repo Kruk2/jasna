@@ -161,6 +161,7 @@ jasna --input video.mp4 --scan-output video.scan.json
 | `--video-encoder` | `gpu` | `gpu` 用显卡编码，显卡无法编码该编解码器时改用 CPU。`cpu` 始终用 CPU：较慢，但任何电脑都能用。见[视频编码器](advanced_processing.md#视频编码器)。 |
 | `--cq` | 根据 GPU/编解码器 | 视频质量。越低质量越好、文件越大。NVIDIA 默认值：H.264 25、HEVC 28、AV1 35；AMD 默认值：H.264 24、HEVC 25、AV1 16；CPU 编码器：H.264 20、HEVC 22、AV1 30。 |
 | `--encoder-settings` | — | JSON 对象或逗号分隔的高级 `key=value` 设置，例如 `{"rc-lookahead":32}` 或 `rc-lookahead=32,bf=4`。见下文。 |
+| `--split-encode` | 关闭 | 在有 2 或 3 个视频编码器的 NVIDIA 显卡上（例如 RTX 4090 和 5090），把每一帧分给它们同时编码。8K 等超大视频快很多，但同样文件大小下画质略低。仅用于 NVIDIA 的 HEVC 或 AV1，其他编码器会忽略它。也可在应用的**输出**标签页中设置**分割编码**（**专家**视图）。见[分割编码](advanced_processing.md#分割编码)。 |
 | `--lut` | — | `.cube` 色彩 LUT（1D 或 3D），在写入视频时应用。也可在应用的**输出**标签页中设置**色彩 LUT (.cube)**。 |
 | `--sharpen` | `0` | 编码前锐化画面，取值 `0`（关闭）到 `1`（最强）。与 ffmpeg 的 `cas` 滤镜一致，无需二次转码。见[高级处理](advanced_processing.md)。 |
 | `--deinterlace` | `off` | `fast` 在读取时去掉隔行视频的梳状条纹；`double` 还会把每一场变成一帧（动作更流畅，帧数翻倍，耗时约为两倍）；`off` 保留条纹。只处理隔行视频。隔行视频不能用 `--segments` 只修复部分区间。见[高级处理](advanced_processing.md#隔行视频)。 |
@@ -246,9 +247,11 @@ jasna --input in.mp4 --output out.mkv --cq 22 --encoder-settings "rc-lookahead=3
 
 | 编解码器 | 额外参数 |
 | ----- | ---------- |
-| `hevc` | `profile`（默认 `main10`；`main` 输出 8-bit 视频，适合老播放器和设备）、`tier` |
+| `hevc` | `profile`（默认 `main10`；`main` 输出 8-bit 视频，适合老播放器和设备）、`tier`、`split_encode_mode` |
 | `h264` | `profile`（`baseline`、`main`、`high` — 默认 `high`）、`coder`（`cabac`/`cavlc`） |
-| `av1` | `tier`、`tile-rows`、`tile-columns`（并行解码大分辨率画面） |
+| `av1` | `tier`、`tile-rows`、`tile-columns`（并行解码大分辨率画面）、`split_encode_mode` |
+
+`split_encode_mode`（`disabled`、`auto`、`forced`、`2`、`3`）把每一帧分给显卡的多个视频编码器；`--split-encode` 会设置为 `forced`。
 
 </details>
 
@@ -336,7 +339,7 @@ jasna --input in.mp4 --output - | ffmpeg -i - -i in.mp4 -map 0:v -map 1:a? -c:v 
 
 限制：只支持恒定帧率的视频，输入只能是一个视频文件，不能使用 `--segments`、
 `--stream`、`--fmp4`、`--codec`、`--video-encoder`、`--cq`、
-`--encoder-settings` 或 `--post-export-video-command`。LTX 的已保存进度以输入视频命名，放在当前文件夹，
+`--encoder-settings`、`--split-encode` 或 `--post-export-video-command`。LTX 的已保存进度以输入视频命名，放在当前文件夹，
 或 `--working-directory` 中。
 
 ## 流媒体

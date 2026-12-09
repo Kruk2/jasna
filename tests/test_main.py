@@ -157,6 +157,7 @@ def test_cli_warns_only_when_the_chosen_detection_model_is_missing(tmp_path, cap
         (["--codec", "AV1"], {"codec": "av1", "encoder_settings": {"cq": 35}}),
         (["--upscale", "span", "--upscale-height", "1200"], {"upscale_model": "span", "upscale_height": 1200}),
         (["--output", "-"], {"encoder_vendor": "cpu", "encoder_settings": {}}),
+        (["--split-encode"], {"split_encode": True}),
         (["--restoration-model-name", "ltx"], {"restoration_model_name": "ltx"}),
         (["--restoration-model-name", "ltx", "--ltx-auto-split", "0"],
          {"restoration_model_name": "ltx", "ltx_auto_split_percent": None}),
@@ -167,8 +168,8 @@ def test_cli_warns_only_when_the_chosen_detection_model_is_missing(tmp_path, cap
          {"restoration_model_name": "ltx", "ltx_auto_split_percent": 10.0, "fmp4": True,
           "secondary_restoration": "rtx-super-res", "denoise_strength": "low", "compile_basicvsrpp": False}),
     ],
-    ids=["denoise", "no-compile", "codec-any-case", "upscale-height", "stdout", "ltx", "ltx-auto-split-off",
-         "ltx-secondary", "ltx-auto-split"],
+    ids=["denoise", "no-compile", "codec-any-case", "upscale-height", "stdout", "split-encode", "ltx",
+         "ltx-auto-split-off", "ltx-secondary", "ltx-auto-split"],
 )
 def test_options_change_only_their_own_settings_of_the_job(tmp_path, args, changed):
     default, job = _config(tmp_path), _config(tmp_path, *args)

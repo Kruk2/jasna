@@ -117,6 +117,8 @@ def test_every_supported_key_and_the_common_settings_are_accepted(codec):
         ({"spatial-aq": 1}, "av1"),
         ({"tile-rows": 2, "tile-columns": 2}, "av1"),
         ({"coder": "cabac"}, "h264"),
+        ({"split_encode_mode": 3}, "hevc"),
+        ({"split_encode_mode": "forced"}, "av1"),
         ({}, "hevc"),
     ],
 )
@@ -133,6 +135,7 @@ def test_codec_specific_settings_are_accepted_for_their_codec(settings, codec):
         ({"tile-rows": 2}, "hevc", "for codec hevc"),
         ({"coder": "cabac"}, "hevc", "for codec hevc"),
         ({"tier": "high"}, "h264", r"for codec h264.*tier.*Supported for h264"),
+        ({"split_encode_mode": 2}, "h264", "for codec h264: split_encode_mode"),
         ({"spatial_aq": 1, "spatial-aq": 1}, "hevc", "Conflicting encoder settings.*spatial"),
         ({}, "vp9", "Unsupported codec: vp9"),
     ],
@@ -140,6 +143,12 @@ def test_codec_specific_settings_are_accepted_for_their_codec(settings, codec):
 def test_settings_outside_the_codec_are_rejected_by_name(settings, codec, error):
     with pytest.raises(ValueError, match=error):
         _validate(settings, codec)
+
+
+@pytest.mark.parametrize("vendor", [AcceleratorVendor.AMD, AcceleratorVendor.CPU])
+def test_split_encode_mode_is_rejected_outside_nvenc(vendor):
+    with pytest.raises(ValueError, match="for codec hevc: split_encode_mode"):
+        validate_encoder_settings({"split_encode_mode": "forced"}, codec="hevc", vendor=vendor)
 
 
 @pytest.mark.parametrize(

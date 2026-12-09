@@ -99,6 +99,7 @@ def session_config(**overrides) -> SessionConfig:
         codec="hevc",
         encoder_vendor="nvidia",
         encoder_settings={"cq": 25},
+        split_encode=False,
         lut_path=None,
         retarget_high_fps="off",
         frame_generation="none",

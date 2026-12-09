@@ -167,6 +167,7 @@ continue an LTX job or a job with `--segments` from saved work. See [Pause and c
 | `--video-encoder` | `gpu` | `gpu` encodes on the graphics card, or on the CPU when the card can't encode the codec. `cpu` always uses the CPU: slower, works on every PC. See [Video encoder](advanced_processing.md#video-encoder). |
 | `--cq` | GPU/codec-specific | Video quality. Lower is better quality and a larger file. NVIDIA defaults: H.264 25, HEVC 28, AV1 35. AMD defaults: H.264 24, HEVC 25, AV1 16. CPU encoder: H.264 20, HEVC 22, AV1 30. |
 | `--encoder-settings` | — | Advanced settings as a JSON object or comma-separated `key=value` pairs, e.g. `{"rc-lookahead":32}` or `rc-lookahead=32,bf=4`. See below. |
+| `--split-encode` | off | Split each frame over the 2 or 3 video encoders of NVIDIA cards that have more than one (for example RTX 4090 and 5090). Much faster at 8K and other very large videos, slightly lower quality for the same file size. Only NVIDIA with HEVC or AV1; other encoders ignore it. Also in the app: **Split Encoding** in the **Output** tab (**Expert** view). See [Split encoding](advanced_processing.md#split-encoding). |
 | `--lut` | — | `.cube` color LUT (1D or 3D) applied as the video is written. Also in the app: **Color LUT** in the **Output** tab. |
 | `--sharpen` | `0` | Sharpen the picture before encoding, from `0` (off) to `1` (strongest). Matches ffmpeg's `cas` filter, so no second pass is needed. See [Advanced processing](advanced_processing.md). |
 | `--deinterlace` | `off` | `fast` removes the comb lines of interlaced video while reading it; `double` also makes a frame of each field (smoother motion, twice the frames, about twice as long); `off` keeps them. Only interlaced videos are changed. Interlaced videos can't be restored in parts with `--segments`. See [Advanced processing](advanced_processing.md#interlaced-video). |
@@ -256,9 +257,11 @@ Per-codec extras:
 
 | Codec | Extra keys |
 | ----- | ---------- |
-| `hevc` | `profile` (`main10` — default; `main` gives 8-bit video for older players and devices), `tier` |
+| `hevc` | `profile` (`main10` — default; `main` gives 8-bit video for older players and devices), `tier`, `split_encode_mode` |
 | `h264` | `profile` (`baseline`, `main`, `high` — default `high`), `coder` (`cabac`/`cavlc`) |
-| `av1` | `tier`, `tile-rows`, `tile-columns` (parallelize decode of large frames) |
+| `av1` | `tier`, `tile-rows`, `tile-columns` (parallelize decode of large frames), `split_encode_mode` |
+
+`split_encode_mode` (`disabled`, `auto`, `forced`, `2`, `3`) splits each frame over the card's video encoders; `--split-encode` sets `forced`.
 
 </details>
 
@@ -351,7 +354,7 @@ jasna --input in.mp4 --output - | ffmpeg -i - -i in.mp4 -map 0:v -map 1:a? -c:v 
 
 Limits: constant frame rate videos only, one video file as input, and no
 `--segments`, `--stream`, `--fmp4`, `--codec`,
-`--video-encoder`, `--cq`, `--encoder-settings` or `--post-export-video-command`.
+`--video-encoder`, `--cq`, `--encoder-settings`, `--split-encode` or `--post-export-video-command`.
 LTX keeps its saved work in the current folder, or in `--working-directory`,
 named after the input video.
 

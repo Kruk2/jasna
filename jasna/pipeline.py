@@ -372,6 +372,7 @@ class Pipeline:
             self._resolved_encoder = resolve_encoder_options(
                 self._encoder_vendor, self.config.codec, self._encoder_metadata(metadata), self.config.encoder_settings,
                 smart_fragment=False, frame_generation=self.config.frame_generation != "none",
+                split_encode=self.config.split_encode,
             )
         return self._resolved_encoder
 

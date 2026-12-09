@@ -159,7 +159,9 @@ def resolve_fragment_encoder(
     settings = resolve_smart_encoder_settings(
         config.codec, metadata, index, config.encoder_settings, vendor=vendor
     )
-    return settings, resolve_encoder_options(vendor, config.codec, metadata, settings, smart_fragment=True)
+    return settings, resolve_encoder_options(
+        vendor, config.codec, metadata, settings, smart_fragment=True, split_encode=config.split_encode
+    )
 
 
 def run_smart_render(

@@ -8,7 +8,14 @@ from types import MappingProxyType
 from typing import Mapping
 
 from jasna.accelerator import AcceleratorVendor
-from jasna.media.encoder_settings import FIXED_QUALITY_CODECS, cq_controls, encoder_cq_spec, validate_encoder_settings
+from jasna.media.encoder_settings import (
+    FIXED_QUALITY_CODECS,
+    SPLIT_ENCODE_MODE,
+    SUPPORTED_ENCODER_SETTINGS_BY_CODEC,
+    cq_controls,
+    encoder_cq_spec,
+    validate_encoder_settings,
+)
 from jasna.media.probe import VideoMetadata
 
 logger = logging.getLogger(__name__)
@@ -318,8 +325,11 @@ def resolve_encoder_options(
     *,
     smart_fragment: bool,
     frame_generation: bool = False,
+    split_encode: bool = False,
 ) -> tuple[EncoderSpec, dict[str, str]]:
-    """Pick the encoder spec and the final FFmpeg options for one output."""
+    """Pick the encoder spec and the final FFmpeg options for one output. ``split_encode`` splits
+    each frame over the card's video encoders where the encoder can (NVENC HEVC and AV1), unless
+    ``encoder_settings`` set its own ``split_encode_mode``."""
     specs = SPECS_BY_ENCODER_VENDOR[vendor]
     if codec not in specs:
         raise ValueError(f"Unsupported codec: {codec}")
@@ -361,6 +371,12 @@ def resolve_encoder_options(
             source_bitrate_cap_options(metadata, output_codec=codec, vendor=vendor, frame_generation=frame_generation)
         )
     encoder_options.update(overrides)
+    if split_encode and SPLIT_ENCODE_MODE not in overrides:
+        if vendor is AcceleratorVendor.NVIDIA and SPLIT_ENCODE_MODE in SUPPORTED_ENCODER_SETTINGS_BY_CODEC[codec]:
+            # forced: the driver picks 2 or 3 strips by the card's encoders, for any preset and frame size.
+            encoder_options[SPLIT_ENCODE_MODE] = "forced"
+        else:
+            logger.info("Split encoding works only on NVIDIA HEVC and AV1; %s encodes without it", spec.encoder_name)
     if (
         vendor is AcceleratorVendor.NVIDIA
         and metadata.video_width * metadata.video_height > LARGE_FRAME_PIXELS

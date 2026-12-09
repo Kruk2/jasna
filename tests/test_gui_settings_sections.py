@@ -93,6 +93,7 @@ _NON_DEFAULT_SETTINGS = AppSettings(
     codec="av1",
     encoder_cq=40,
     encoder_custom_args="preset=p5",
+    split_encode=True,
     sharpen_strength=0.35,
     lut_path="/luts/a.cube",
     retarget_high_fps="on",

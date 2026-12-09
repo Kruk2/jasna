@@ -199,11 +199,14 @@ _COMMON_ENCODER_SETTINGS: frozenset[str] = frozenset(
     }
 )
 
+SPLIT_ENCODE_MODE = "split_encode_mode"
+"""NVENC split frame encoding: each frame in strips over the card's encoders. h264_nvenc has none."""
+
 # hevc_nvenc/h264_nvenc accept both AQ spellings; av1_nvenc only the hyphen one.
 SUPPORTED_ENCODER_SETTINGS_BY_CODEC: dict[str, frozenset[str]] = {
-    "hevc": _COMMON_ENCODER_SETTINGS | {"profile", "tier", "spatial_aq", "spatial-aq"},
+    "hevc": _COMMON_ENCODER_SETTINGS | {"profile", "tier", "spatial_aq", "spatial-aq", SPLIT_ENCODE_MODE},
     "h264": _COMMON_ENCODER_SETTINGS | {"profile", "coder", "spatial_aq", "spatial-aq"},
-    "av1": _COMMON_ENCODER_SETTINGS | {"tier", "spatial-aq", "tile-rows", "tile-columns"},
+    "av1": _COMMON_ENCODER_SETTINGS | {"tier", "spatial-aq", "tile-rows", "tile-columns", SPLIT_ENCODE_MODE},
 }
 
 # User-facing AMF settings. ``cq`` is kept as a portable Jasna option; the

@@ -164,6 +164,17 @@ def test_the_ltx_vram_estimate_gets_the_options_the_fragment_encoders_run_with(t
     assert (options["bf"], options["g"]) == ("3", "60")
 
 
+@pytest.mark.parametrize(("codec", "mode"), [("hevc", "forced"), ("h264", None)])
+def test_split_encoding_reaches_the_nvenc_fragment_encoders_that_have_it(tmp_path, codec, mode) -> None:
+    pipeline = _smart_pipeline(tmp_path, (SegmentRange(2.5, 3.0),), ONE_RENDER, codec=codec, split_encode=True)
+
+    with _smart_run() as mocks:
+        _render(pipeline, mocks)
+
+    _, options = mocks["encoder"].call_args.kwargs["resolved"]
+    assert options.get("split_encode_mode") == mode
+
+
 def test_smart_run_uses_working_dir_for_temp_files(tmp_path) -> None:
     pipeline = _smart_pipeline(
         tmp_path, (SegmentRange(2.5, 3.0),), ONE_RENDER,

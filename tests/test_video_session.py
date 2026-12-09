@@ -28,6 +28,7 @@ pytestmark = pytest.mark.usefixtures("nvidia_vendor")
         ({"ltx_vae_decoder": "half"}, False),
         ({"decode_backend": "pyav-sw"}, True),
         ({"frame_generation": "2x"}, True),
+        ({"split_encode": True}, True),
     ],
 )
 def test_video_session_key_tracks_only_session_fields(changes, same_session) -> None:
