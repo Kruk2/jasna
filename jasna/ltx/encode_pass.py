@@ -29,8 +29,10 @@ from jasna.models.ltx_vae.loader import encoder_has_a_graph_per_window_length
 from jasna.vr_projection import RegionProjector
 
 ENCODE_AHEAD = 2
-"""Filled windows an encode pass keeps encoding or queued while its frame loop fills the next
+"""Filled LTX windows an encode pass keeps encoding or queued while its frame loop fills the next
 ones; each keeps its pixels (~95 MB at 512 px) until it is encoded."""
+RESTORE_AHEAD = 8
+"""Filled BasicVSR++ windows an encode pass keeps restoring or queued the same way (~24 MB each)."""
 
 
 ENCODE_GPU_RESERVE_BYTES = 10 << 30
@@ -144,7 +146,7 @@ def _copy_canvas(window_pixels: torch.Tensor, position: int, real_frames: int, c
 
 class _WindowEncodes:
     """Encodes filled windows on a thread of its own (on CUDA on a stream of its own), so the frame
-    loop decodes and crops the next windows while the encoder runs; once ``ENCODE_AHEAD`` windows
+    loop decodes and crops the next windows while the encoder runs; once ``ENCODE_AHEAD`` LTX windows
     wait, ``submit`` first finishes the oldest. Pixels on the GPU are read once the frame loop's
     stream has cropped them. A window whose buffer is longer than the window (``encoded_frames``)
     keeps the latent frames of its own length. A window's buffer goes back once its latent is in
@@ -152,7 +154,8 @@ class _WindowEncodes:
     (each write ends with an fsync, ~30 ms on a hard disk). The worker's encoder gets each window's
     host copy from the encode thread while its latent comes back on a thread of its own, so the
     next window crosses the pipe while the worker encodes the last one. A BasicVSR++ window is
-    restored by ``basicvsrpp`` on the encode thread and its uint8 frames stored instead."""
+    restored by ``basicvsrpp`` and its uint8 frames stored instead, on a thread, stream and queue
+    (``RESTORE_AHEAD``) of their own: restores and encodes run side by side, neither waits for the other."""
 
     def __init__(
         self,
@@ -168,53 +171,59 @@ class _WindowEncodes:
         self._device = device
         self._bar = bar
         self._thread = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxEncode")
+        self._restores = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxRestore")
         self._receives = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxEncodeReceive")
         self._writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxLatentWrite")
         self._stream = torch.cuda.Stream(device) if device.type == "cuda" else None
-        self._queued: list[tuple[Future[None], Window, torch.Tensor, bool]] = []
+        self._restore_stream = torch.cuda.Stream(device) if device.type == "cuda" else None
+        self._encoding: list[tuple[Future[None], Window, torch.Tensor]] = []
+        self._restoring: list[tuple[Future[None], Window, torch.Tensor]] = []
         self._writes: list[Future[None]] = []
 
     def submit(self, store: LatentStore, window: Window, window_pixels: torch.Tensor, *, basicvsrpp: bool) -> None:
-        while len(self._queued) >= ENCODE_AHEAD:
-            self._finish_oldest()
+        queued, ahead = (self._restoring, RESTORE_AHEAD) if basicvsrpp else (self._encoding, ENCODE_AHEAD)
+        while len(queued) >= ahead:
+            self._finish_oldest(queued)
         cropped = None
         if window_pixels.is_cuda:
             cropped = torch.cuda.Event()
             cropped.record()
         if basicvsrpp:
-            encode = self._thread.submit(self._restore, store, window, window_pixels, cropped)
+            encode = self._restores.submit(self._restore, store, window, window_pixels, cropped)
         elif isinstance(self._encoder, WorkerEncoder):
             sent = self._thread.submit(self._send, window_pixels, cropped)
             encode = self._receives.submit(self._receive, sent, store, window, window_pixels.shape[1])
         else:
             encode = self._thread.submit(self._encode, store, window, window_pixels, cropped)
-        self._queued.append((encode, window, window_pixels, basicvsrpp))
+        queued.append((encode, window, window_pixels))
 
-    def _cropped_pixels(self, window_pixels: torch.Tensor, cropped: torch.cuda.Event | None) -> torch.Tensor:
+    def _cropped_pixels(
+        self, window_pixels: torch.Tensor, cropped: torch.cuda.Event | None, stream: torch.cuda.Stream | None
+    ) -> torch.Tensor:
         if cropped is not None:
-            self._stream.wait_event(cropped)
-            window_pixels.record_stream(self._stream)
+            stream.wait_event(cropped)
+            window_pixels.record_stream(stream)
         return window_pixels
 
     def _encode(
         self, store: LatentStore, window: Window, window_pixels: torch.Tensor, cropped: torch.cuda.Event | None
     ) -> None:
         with torch.cuda.stream(self._stream), self._bar.window(window.canvas, window_pixels.shape[1]), torch.inference_mode():
-            pixels = vae_pixels(self._cropped_pixels(window_pixels, cropped), self._device).unsqueeze(0)
+            pixels = vae_pixels(self._cropped_pixels(window_pixels, cropped, self._stream), self._device).unsqueeze(0)
             latent = _own_latent_frames(self._encoder(pixels), window, window_pixels.shape[1]).cpu()
         self._writes.append(self._writer.submit(store.put, window.index, latent))
 
     def _restore(
         self, store: LatentStore, window: Window, window_pixels: torch.Tensor, cropped: torch.cuda.Event | None
     ) -> None:
-        with torch.cuda.stream(self._stream), torch.inference_mode():
-            crops = self._cropped_pixels(window_pixels, cropped)[:, : window.real_frames].to(self._device)
+        with torch.cuda.stream(self._restore_stream), torch.inference_mode():
+            crops = self._cropped_pixels(window_pixels, cropped, self._restore_stream)[:, : window.real_frames].to(self._device)
             restored = self._basicvsrpp(crops.permute(1, 0, 2, 3)).cpu()
         self._writes.append(self._writer.submit(store.put, window.index, restored))
 
     def _send(self, window_pixels: torch.Tensor, cropped: torch.cuda.Event | None) -> PendingReply:
         with torch.cuda.stream(self._stream):
-            pixels = self._cropped_pixels(window_pixels, cropped).unsqueeze(0).cpu()
+            pixels = self._cropped_pixels(window_pixels, cropped, self._stream).unsqueeze(0).cpu()
         return self._encoder.send(pixels)
 
     def _receive(self, sent: Future[PendingReply], store: LatentStore, window: Window, encoded: int) -> None:
@@ -223,21 +232,23 @@ class _WindowEncodes:
             (latent,) = reply.tensors()
         self._writes.append(self._writer.submit(store.put, window.index, _own_latent_frames(latent, window, encoded)))
 
-    def _finish_oldest(self) -> None:
-        future, window, window_pixels, basicvsrpp = self._queued.pop(0)
+    def _finish_oldest(self, queued: list[tuple[Future[None], Window, torch.Tensor]]) -> None:
+        future, window, window_pixels = queued.pop(0)
         future.result()
-        if not basicvsrpp:
+        if queued is self._encoding:
             self._bar.windows_done(window.canvas, window.work)
         self._buffers.give_back(window_pixels)
 
     def finish(self) -> None:
-        while self._queued:
-            self._finish_oldest()
+        for queued in (self._encoding, self._restoring):
+            while queued:
+                self._finish_oldest(queued)
         for write in self._writes:
             write.result()
 
     def close(self) -> None:
         self._thread.shutdown(cancel_futures=True)
+        self._restores.shutdown(cancel_futures=True)
         # every window sent to the worker is read to its end: the replies behind it wait for that
         self._receives.shutdown()
         self._writer.shutdown()

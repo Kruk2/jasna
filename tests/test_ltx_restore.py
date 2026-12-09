@@ -1210,6 +1210,32 @@ def _two_window_encoder(encode, directory):
     return encode_pass._SegmentEncoder([plan], store, buffers, encodes, None, _own_lengths(plan.windows)), encodes, store
 
 
+def test_a_basicvsrpp_window_is_restored_while_an_ltx_window_encodes(tmp_path):
+    restoring = threading.Event()
+    encoded_beside_the_restore = []
+
+    def encode(pixels):
+        encoded_beside_the_restore.append(restoring.wait(timeout=5))
+        return pixels
+
+    def restore(crops):
+        restoring.set()
+        return crops
+
+    crop = CropFrame(crop_box=(0, 0, 8, 8), resize_hw=(8, 8), pad=(0, 0, 0, 0))
+    store = resume_files.LatentStore(tmp_path, "reference")
+    buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
+    encodes = encode_pass._WindowEncodes(encode, restore, buffers, torch.device("cpu"), NullProgressBar())
+    try:
+        encodes.submit(store, Window(0, 0, 0, 2, (crop,) * 2), buffers.take(2, 8).zero_(), basicvsrpp=False)
+        encodes.submit(store, Window(1, 1, 0, 2, (crop,) * 2), buffers.take(2, 8).zero_(), basicvsrpp=True)
+        encodes.finish()
+    finally:
+        encodes.close()
+    assert encoded_beside_the_restore == [True]
+    assert [store.has(index) for index in (0, 1)] == [True, True]
+
+
 def test_the_frame_loop_fills_the_next_window_while_a_window_encodes(tmp_path):
     next_window_filled = threading.Event()
     waited = []
