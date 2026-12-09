@@ -259,9 +259,10 @@ def cli_args(tmp_path: Path, *extra: str, missing: tuple[str, ...] = ()) -> list
 
 
 @contextmanager
-def cli_environment(pipeline=None):
-    """Passing system checks (a working GPU encoder too), no GPU context, no engine builds, stdout kept
-    for pytest with ``--output -``, and a mocked ``Pipeline`` class, which it yields. The root log level
+def cli_environment(pipeline=None, *, gpu_encoder_failure: str | None = None):
+    """Passing system checks (a working GPU encoder too, unless ``gpu_encoder_failure`` says why it
+    does not), no GPU context, no engine builds, stdout kept for pytest with ``--output -``, and a
+    mocked ``Pipeline`` class, which it yields. The root log level
     ``main`` sets is restored, so later tests still capture warnings. CUDA starts first, so the
     ``CUDA_VISIBLE_DEVICES`` that ``--device`` sets cannot hide this process's GPUs."""
     pipeline_cls = MagicMock(return_value=MagicMock() if pipeline is None else pipeline)
@@ -274,7 +275,7 @@ def cli_environment(pipeline=None):
         patch("jasna.main.check_required_executables"),
         patch("jasna.main.check_windows_nvidia_sysmem_fallback_policy", return_value=(True, "OK")),
         patch("jasna.main.video_stdout"),
-        patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=None),
+        patch("jasna.media.video_encoder.gpu_encoder_failure", return_value=gpu_encoder_failure),
         patch("jasna.accelerator.device_context", side_effect=lambda _device: nullcontext()),
         patch("jasna.engine_compiler.ensure_engines_compiled", return_value=MagicMock(use_basicvsrpp_tensorrt=False)),
         patch("jasna.pipeline.Pipeline", pipeline_cls),
@@ -286,11 +287,14 @@ def cli_environment(pipeline=None):
             logging.getLogger().setLevel(root_level)
 
 
-def run_cli(argv: list[str], *, pipeline=None) -> MagicMock:
+def run_cli(argv: list[str], *, pipeline=None, gpu_encoder_failure: str | None = None) -> MagicMock:
     """Run ``jasna`` with ``argv`` in ``cli_environment``; returns the mocked ``Pipeline`` class."""
     from jasna.main import main
 
-    with cli_environment(pipeline) as pipeline_cls, patch.object(sys, "argv", ["jasna", *argv]):
+    with (
+        cli_environment(pipeline, gpu_encoder_failure=gpu_encoder_failure) as pipeline_cls,
+        patch.object(sys, "argv", ["jasna", *argv]),
+    ):
         main()
     return pipeline_cls
 

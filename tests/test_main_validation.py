@@ -85,6 +85,14 @@ def test_a_cli_job_warns_once_that_it_encodes_on_the_cpu(tmp_path, caplog):
     assert "Jasna encodes on the CPU instead" in warnings[0]
 
 
+def test_a_cli_job_on_the_cpu_encoder_says_so_at_the_default_log_level(tmp_path, caplog):
+    run_cli(cli_args(tmp_path), gpu_encoder_failure="hevc_nvenc: no device")
+
+    notes = [record for record in caplog.records if record.name == "jasna.media.video_encoder"]
+    assert [record.levelname for record in notes] == ["WARNING"]
+    assert "Jasna encodes on the CPU instead" in notes[0].getMessage()
+
+
 def test_ltx_trial_needs_no_model_files_or_download(tmp_path, capsys):
     with (
         patch("jasna.accelerator.is_nvidia_device", return_value=True),

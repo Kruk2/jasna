@@ -212,6 +212,18 @@ def _configure_logging(level: int) -> None:
     log_ffmpeg_errors()
 
 
+@contextmanager
+def _warnings_shown(args: argparse.Namespace):
+    """Warnings logged inside show at the default --log-level error too, as activation warnings do;
+    --log-level can add more."""
+    level = getattr(logging, args.log_level.upper())
+    _configure_logging(min(level, logging.WARNING))
+    try:
+        yield
+    finally:
+        _configure_logging(level)
+
+
 def _limit_cuda_to_device(device: str) -> str:
     """Show CUDA only ``device`` (NVIDIA builds), so Jasna and every process it starts use it as cuda:0.
     Must run before CUDA starts."""
@@ -786,9 +798,10 @@ def _video_job_config(parser: argparse.ArgumentParser, args: argparse.Namespace,
                 choice=args.video_encoder,
                 device=str(args.device),
             )
-            log_cpu_fallback(
-                str(args.encoder_settings), codec=codec, choice=args.video_encoder, device=str(args.device)
-            )
+            with _warnings_shown(args):
+                log_cpu_fallback(
+                    str(args.encoder_settings), codec=codec, choice=args.video_encoder, device=str(args.device)
+                )
         return _session_config_from_args(
             args,
             codec=codec,
