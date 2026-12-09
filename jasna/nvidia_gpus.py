@@ -105,7 +105,7 @@ def limit_cuda_to(gpu: int | str) -> None:
     if os.environ.get(LIMITED_TO_ENV) == str(gpu):
         return
     visible = os.environ.get("CUDA_VISIBLE_DEVICES")
-    allowed = None if visible is None else [entry.strip() for entry in visible.split(",")]
+    allowed = None if visible is None else ([] if visible == "" else [entry.strip() for entry in visible.split(",")])
     pci_order = os.environ.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID"
     needs_list = isinstance(gpu, str) or pci_order or (allowed is None and gpu > 0)
     listed = read_nvidia_gpus(timeout=5.0) if needs_list else ()
