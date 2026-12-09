@@ -186,11 +186,11 @@ On GB10 this prints
 | PyTorch CUDA | works | native `win_arm64` wheels from [NVIDIA's index](https://pypi.nvidia.com/nvtorch_oot/), `sm_121` |
 | Restoration inference (torch path, e.g. BasicVSR++ checkpoints) | works | model forward passes verified on GB10 hardware |
 | Mosaic detection (RF-DETR / YOLO) | does not work yet | the NVIDIA path builds TensorRT engines; `tensorrt==10.16.1.11` has no `win_arm64` wheel, and engine builds with the 11.x ARM64 wheels fail |
-| Output encoding | does not work yet | PyAV `win_arm64` wheels ship without NVENC (`hevc_nvenc` missing in `av==18.1.0`) and there is no CPU encoder fallback |
+| Output encoding | works on the CPU | PyAV `win_arm64` wheels ship without NVENC (`hevc_nvenc` missing in `av==18.1.0`), so Jasna falls back to the CPU encoder; `--video-encoder cpu`, FFV1 and ProRes verified on GB10 |
 | LTX | not verified | `comfy-kitchen==0.2.38` does ship a `win_arm64` wheel; the Triton kernels have not been exercised on `sm_121` |
 
-The detection and encoder gaps are being worked on as separate small PRs,
-tracked in [#641](https://github.com/Kruk2/jasna/issues/641).
+The detection gap is being worked on as a separate small PR, tracked in
+[#641](https://github.com/Kruk2/jasna/issues/641).
 
 ## Run
 
