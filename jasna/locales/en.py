@@ -249,6 +249,7 @@ EN = {
         "job_completed": "Completed",
         "completed_in": "Completed in",
         "job_error": "Error",
+        "ltx_file_blocked": "Your antivirus may have moved or locked a Jasna file: {path}\nRestore it from the antivirus quarantine, or extract Jasna again into a new, empty folder. Then add that folder as an exception in your antivirus.",
         "job_skipped": "Skipped",
         
         # Settings Panel

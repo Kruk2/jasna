@@ -249,6 +249,7 @@ JA = {
         "job_completed": "完了",
         "completed_in": "完了時間",
         "job_error": "エラー",
+        "ltx_file_blocked": "ウイルス対策ソフトが Jasna のファイルを移動またはロックした可能性があります：{path}\nウイルス対策ソフトの隔離からファイルを復元するか、Jasna を新しい空のフォルダーに展開し直してください。そのあと、そのフォルダーをウイルス対策ソフトの除外に追加してください。",
         "job_skipped": "スキップ",
 
         # Settings Panel

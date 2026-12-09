@@ -249,6 +249,7 @@ ZH = {
         "job_completed": "已完成",
         "completed_in": "完成用时",
         "job_error": "错误",
+        "ltx_file_blocked": "杀毒软件可能移动或锁定了 Jasna 的一个文件：{path}\n请从杀毒软件的隔离区恢复它，或把 Jasna 重新解压到一个新的空文件夹。然后在杀毒软件中把该文件夹添加为例外。",
         "job_skipped": "已跳过",
         
         # Settings Panel

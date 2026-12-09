@@ -249,6 +249,7 @@ KO = {
         "job_completed": "완료",
         "completed_in": "소요 시간",
         "job_error": "오류",
+        "ltx_file_blocked": "백신 프로그램이 Jasna 파일을 옮기거나 잠갔을 수 있습니다: {path}\n백신 프로그램의 격리함에서 파일을 복원하거나, Jasna를 새로운 빈 폴더에 다시 압축 해제하세요. 그런 다음 그 폴더를 백신 프로그램에서 예외로 추가하세요.",
         "job_skipped": "건너뜀",
 
         # Settings Panel

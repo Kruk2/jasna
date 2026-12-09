@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from typing import Callable
 
 from jasna.job_resume import ResumeMismatchError, resume_directories, run_with_resume_prompt
-from jasna.license_api import LicenseCheckStopped
+from jasna.license_api import InstalledFileBlocked, LicenseCheckStopped
 from jasna.gui.job_history import add_to_history, entry_from_job
 from jasna.gui.job_log import JobLog, job_log_path
 from jasna.gui.job_queue import JobQueue
@@ -356,6 +356,11 @@ class Processor:
                 message=t(f"license_problem_{e.code}"),
                 license_problem=e.code,
             )
+
+        except InstalledFileBlocked as e:
+            message = t("ltx_file_blocked", path=e.path)
+            self._log("WARNING", f"{job.filename}: {message}")
+            return ProgressUpdate(job_id=job.id, status=JobStatus.ERROR, message=message)
 
         except UnsupportedVideoError as e:
             e.__traceback__ = None

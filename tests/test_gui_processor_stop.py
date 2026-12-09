@@ -361,6 +361,30 @@ def test_a_failed_license_check_fails_that_job_and_stops_the_queue(tmp_path, fak
     ]
 
 
+def test_a_jasna_file_an_antivirus_blocked_is_named_with_what_to_do(tmp_path, fake_job_pipelines):
+    from jasna.locales import t
+    from jasna.license_api import InstalledFileBlocked
+
+    class BlockedFile(InstalledFileBlocked):
+        path = "C:\\Jasna\\triton\\runtime\\tcc\\libtcc.dll"
+
+    def restore(_pipeline):
+        raise BlockedFile()
+
+    fake_job_pipelines.restore = restore
+    job = JobItem(path=tmp_path / "clip.mp4")
+    updates: list[ProgressUpdate] = []
+    logs: list[tuple[str, str]] = []
+    processor = gui_processor(on_progress=updates.append, on_log=lambda level, message: logs.append((level, message)))
+
+    _run_queue(processor, [job], tmp_path, AppSettings())
+
+    hint = t("ltx_file_blocked", path=BlockedFile.path)
+    assert BlockedFile.path in hint
+    assert job.status is JobStatus.ERROR and updates[-1].message == hint
+    assert ("WARNING", f"clip.mp4: {hint}") in logs
+
+
 def test_a_range_job_that_reencodes_the_whole_video_offers_stop_not_pause(tmp_path, fake_job_pipelines, monkeypatch):
     from unittest.mock import MagicMock
 

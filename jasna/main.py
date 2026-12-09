@@ -20,7 +20,7 @@ from jasna.cli_parser import (
     decode_backend_from_env,
 )
 from jasna.engine_paths import default_restoration_model_path
-from jasna.license_api import LicenseCheckStopped
+from jasna.license_api import InstalledFileBlocked, LicenseCheckStopped
 from jasna.media.probe import UnsupportedVideoError
 from jasna.media.y4m import STDOUT_OUTPUT, VideoPipeClosedError, video_stdout
 from jasna.os_utils import check_amd_amf_runtime, confirm_in_terminal, escape_unencodable_output
@@ -723,6 +723,11 @@ def main() -> None:
         sys.exit(130)
     except (LicenseCheckStopped, VideoPipeClosedError) as exc:
         print(exc, file=sys.stderr)
+        sys.exit(1)
+    except InstalledFileBlocked as exc:
+        from jasna.locales import t
+
+        print(t("ltx_file_blocked", path=exc.path), file=sys.stderr)
         sys.exit(1)
 
 

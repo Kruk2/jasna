@@ -291,6 +291,22 @@ def test_a_model_the_license_lacks_exits_1_with_its_message_and_no_traceback(tmp
     assert capsys.readouterr().err.splitlines()[-1:] == ["Your key does not include 'ltx-2.5-v4'."]
 
 
+def test_a_cli_job_whose_jasna_file_an_antivirus_blocked_names_it_with_what_to_do(tmp_path, capsys):
+    from jasna.license_api import InstalledFileBlocked
+    from jasna.locales import t
+
+    class BlockedFile(InstalledFileBlocked):
+        path = "/opt/jasna/python_extensions/_bisect.so"
+
+    pipeline = MagicMock()
+    pipeline.run.side_effect = BlockedFile()
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(cli_args(tmp_path), pipeline=pipeline)
+
+    assert exit_info.value.code == 1
+    assert t("ltx_file_blocked", path=BlockedFile.path) in capsys.readouterr().err
+
+
 # ---------------------------------------------------------------------------
 # Folder jobs
 # ---------------------------------------------------------------------------

@@ -50,6 +50,13 @@ def typed_license_code(text: str) -> str:
     return "".join(c for c in normalized if not c.isspace() and unicodedata.category(c) != "Cf")
 
 
+class InstalledFileBlocked(Exception):
+    """LTX could not use a Jasna file as it was installed, mostly because an antivirus moved or
+    locked it; ``path`` names it."""
+
+    path: str
+
+
 class LicenseCheckStopped(Exception):
     """A license check that every later paid-model job would also fail; ``code`` names the reason
     (expired, offline, devices_full, token_not_found, already_converted, unofficial_key, no_activation, offline_check,
