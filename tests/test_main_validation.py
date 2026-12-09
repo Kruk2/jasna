@@ -316,6 +316,7 @@ def _system_checks_pass(*, driver: str):
         patch.object(main, "check_gpu_driver_version", return_value=(True, driver)),
         patch.object(main, "install_on_hard_disk", return_value=False),
         patch.object(main, "leftover_install_dll", return_value=None),
+        patch.object(main, "_unused_nvidia_card", return_value=None),
     ):
         yield
 
@@ -349,6 +350,18 @@ def test_cli_warns_when_installed_on_a_hard_disk(capsys, hard_disk):
     ):
         main._check_system(argparse.Namespace(device="cuda:0"))
     assert ("installed on a hard disk drive (HDD)" in capsys.readouterr().out) is hard_disk
+
+
+@pytest.mark.parametrize("card", ["NVIDIA GeForce RTX 4070 Ti", None])
+def test_cli_warns_when_the_amd_version_cannot_use_the_nvidia_card_of_the_pc(capsys, card):
+    with (
+        _system_checks_pass(driver="620"),
+        patch("jasna.accelerator.is_nvidia_device", return_value=False),
+        patch.object(main, "_unused_nvidia_card", return_value=card),
+    ):
+        main._check_system(argparse.Namespace(device="cuda:0"))
+    out = capsys.readouterr().out
+    assert ("NVIDIA GeForce RTX 4070 Ti" in out and "Download the NVIDIA version" in out) is (card is not None)
 
 
 @pytest.mark.parametrize("leftover", ["c10.dll", None])

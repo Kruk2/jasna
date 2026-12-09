@@ -86,7 +86,8 @@ and a command line, and runs on your GPU.
 
 ## Quick start
 
-1. Download the release for your system and GPU.
+1. Download the release for your system and GPU. `nvidia` or `amd` in the file
+   name is your graphics card, not your processor.
 2. Unpack it into a folder with no Chinese, Japanese, accented or other
    non-English characters in the path.
 3. Start the app:

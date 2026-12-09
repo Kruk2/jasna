@@ -117,6 +117,27 @@ def test_startup_warns_when_installed_on_a_hard_disk(jasna_app, monkeypatch, har
     assert _logged_warnings(jasna_app) == ([t("hard_disk_warning")] if hard_disk else [])
 
 
+@pytest.mark.parametrize("card", ["NVIDIA GeForce RTX 4070 Ti", None])
+def test_the_amd_version_warns_of_an_nvidia_card_it_cannot_use_once_the_gpu_is_known(jasna_app, monkeypatch, card):
+    from tkinter import messagebox
+
+    from jasna import system_requirements
+    from jasna.accelerator import AcceleratorVendor
+    from jasna.locales import t
+
+    monkeypatch.setattr(
+        system_requirements, "unused_nvidia_card", lambda *, gpu_runs_ltx: None if gpu_runs_ltx else card
+    )
+    shown = []
+    monkeypatch.setattr(messagebox, "showwarning", lambda title, message, parent: shown.append((title, message)))
+
+    jasna_app._set_gpu_support(AcceleratorVendor.AMD, False, False, False)
+
+    expected = [(t("wrong_build_warning_title"), t("wrong_build_warning_body", gpu=card))] if card else []
+    assert shown == expected
+    assert _logged_warnings(jasna_app) == [message for _title, message in expected]
+
+
 @pytest.mark.parametrize("leftover", ["c10.dll", None])
 def test_startup_warns_when_an_older_version_left_dlls_in_the_folder(jasna_app, monkeypatch, leftover):
     from tkinter import messagebox

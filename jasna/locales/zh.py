@@ -724,6 +724,8 @@ ZH = {
         "hard_disk_warning": "Jasna 安装在机械硬盘（HDD）上，启动和加载模型都很慢。请把 Jasna 文件夹移到固态硬盘（SSD）上。",
         "old_files_warning_title": "Jasna 文件夹里有旧文件",
         "old_files_warning_body": "Jasna 文件夹里还留有旧版本的文件（例如 {file}），LTX 和其他模型可能无法启动。请把 Jasna 解压到一个新的空文件夹，然后把 model_weights 文件夹移过去。",
+        "wrong_build_warning_title": "这台电脑需要另一个 Jasna 版本",
+        "wrong_build_warning_body": "这是 AMD 版 Jasna，无法使用这台电脑的 NVIDIA 显卡（{gpu}）。请下载 NVIDIA 版 Jasna。",
         "engine_first_run_title": "首次运行可能较慢",
         "engine_first_run_body": "Jasna 需要为你的 GPU 准备模型。这只在首次运行时发生，可能需要 15-60 分钟。\n\n请关闭所有其他应用（浏览器、游戏等），期间不要使用电脑。Jasna 可能看起来无响应——请不要关闭。\n\n结果会被保存，之后每次运行都会使用。",
         "engine_first_run_missing": "缺失的引擎：",

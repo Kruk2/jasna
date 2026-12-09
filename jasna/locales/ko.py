@@ -724,6 +724,8 @@ KO = {
         "hard_disk_warning": "Jasna가 하드 디스크(HDD)에 설치되어 있어 시작과 모델 로딩이 느립니다. Jasna 폴더를 SSD로 옮기세요.",
         "old_files_warning_title": "Jasna 폴더에 이전 파일이 있습니다",
         "old_files_warning_body": "Jasna 폴더에 이전 버전의 파일(예: {file})이 남아 있어 LTX와 다른 모델이 시작되지 않을 수 있습니다. Jasna를 비어 있는 새 폴더에 압축 해제한 뒤 model_weights 폴더를 그곳으로 옮기세요.",
+        "wrong_build_warning_title": "이 PC에 맞지 않는 Jasna 버전입니다",
+        "wrong_build_warning_body": "이것은 AMD용 Jasna라서 이 PC의 NVIDIA 그래픽 카드({gpu})를 사용할 수 없습니다. NVIDIA용 Jasna를 다운로드하세요.",
         "engine_first_run_title": "첫 실행은 느릴 수 있습니다",
         "engine_first_run_body": "Jasna가 GPU에 맞게 모델을 준비해야 합니다. 첫 실행 때만 진행되며 15-60분이 걸릴 수 있습니다.\n\n다른 모든 앱(브라우저, 게임 등)을 닫고 그동안 PC를 사용하지 마세요. Jasna가 멈춘 것처럼 보일 수 있지만 닫지 마세요.\n\n결과는 저장되어 이후 모든 실행에 사용됩니다.",
         "engine_first_run_missing": "누락된 엔진:",

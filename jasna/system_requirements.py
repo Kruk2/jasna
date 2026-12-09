@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from jasna._frozen import is_frozen
+from jasna.nvidia_gpus import read_nvidia_gpus
 from jasna.os_utils import (
     DATACENTER_NVIDIA_COMPUTE,
     find_executable,
@@ -18,6 +19,7 @@ from jasna.os_utils import (
     subprocess_no_window_kwargs,
     windows_powershell,
 )
+from jasna.rocm_bootstrap import is_rocm_build
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +77,26 @@ def gpu_check_error(result: str | tuple) -> str:
         return f"Jasna doesn't support data-center GPUs like A100, H100 or B200 (GPU: {result[1]}). Use an RTX GPU."
     _, major, minor = result
     return f"Compute capability 7.5+ required (GPU: {major}.{minor})."
+
+
+def unused_nvidia_card(*, gpu_runs_ltx: bool) -> str | None:
+    """The NVIDIA graphics card of a PC that runs the AMD build of Jasna on a GPU that cannot run
+    LTX (integrated graphics, an older Radeon, or none): the NVIDIA build is the one for that PC.
+    None otherwise; an AMD build on a Radeon that runs LTX is a choice. Only that case asks nvidia-smi."""
+    if gpu_runs_ltx or not is_rocm_build():
+        return None
+    cards = read_nvidia_gpus(timeout=2.0)
+    return cards[0].name if cards else None
+
+
+def nvidia_build_hint(card: str) -> str:
+    """English CLI message for ``unused_nvidia_card``."""
+    return (
+        f"This is the AMD version of Jasna, and it can't use this PC's NVIDIA graphics card ({card}). "
+        "Download the NVIDIA version of Jasna instead."
+    )
+
+
 def parse_ffmpeg_major_version(version_output: str) -> int:
     def parse_major_from_libavutil(out: str) -> int:
         m = re.search(r"(?m)^\s*libavutil\s+(\d+)\.", out)

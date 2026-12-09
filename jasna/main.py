@@ -37,7 +37,9 @@ from jasna.system_requirements import (
     gpu_check_error,
     install_on_hard_disk,
     leftover_install_dll,
+    nvidia_build_hint,
     old_linux_kernel_for_ltx,
+    unused_nvidia_card,
 )
 from jasna.session_config import (
     DEFAULT_CODEC,
@@ -135,6 +137,18 @@ def _usage_errors(parser: argparse.ArgumentParser):
         parser.error(str(exc))
 
 
+def _unused_nvidia_card(device: str) -> str | None:
+    """``unused_nvidia_card`` for the GPU ``device`` the CLI runs on."""
+    from jasna.session_factory import ltx_unavailable_reason
+
+    return unused_nvidia_card(gpu_runs_ltx=ltx_unavailable_reason(device, fast=False) is None)
+
+
+def _warn_of_unused_nvidia_card(card: str | None) -> None:
+    if card is not None:
+        print(f"Warning: {nvidia_build_hint(card)}")
+
+
 def _check_system(args: argparse.Namespace) -> None:
     path_ok, path_info = check_ascii_install_path()
     if not path_ok:
@@ -155,6 +169,7 @@ def _check_system(args: argparse.Namespace) -> None:
         print(f"Error: GPU driver version check failed: {driver_info}")
         if "ROCm" not in driver_info:
             print(f"Please update your NVIDIA driver to version {MIN_DRIVER_VERSION} or newer.")
+        _warn_of_unused_nvidia_card(unused_nvidia_card(gpu_runs_ltx=False))
         sys.exit(1)
     if driver_ok is None:
         print(f"Warning: {driver_info}")
@@ -162,7 +177,9 @@ def _check_system(args: argparse.Namespace) -> None:
     gpu_ok, gpu_result = check_supported_gpu(str(args.device))
     if not gpu_ok:
         print(f"Error: {gpu_check_error(gpu_result)}")
+        _warn_of_unused_nvidia_card(unused_nvidia_card(gpu_runs_ltx=False))
         sys.exit(1)
+    _warn_of_unused_nvidia_card(_unused_nvidia_card(str(args.device)))
 
     from jasna.accelerator import is_amd_device, is_nvidia_device
 

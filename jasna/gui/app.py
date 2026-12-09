@@ -329,6 +329,17 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._gpu_support = GpuSupport(vendor, blackwell, frame_generation)
         self._ltx_models.gpu_runs_ltx = runs_ltx
         self._settings_panel.set_gpu_support(vendor=vendor, blackwell=blackwell, frame_generation=frame_generation)
+        self._warn_if_nvidia_card_unused(runs_ltx)
+
+    def _warn_if_nvidia_card_unused(self, gpu_runs_ltx: bool) -> None:
+        card = system_requirements.unused_nvidia_card(gpu_runs_ltx=gpu_runs_ltx)
+        if card is None:
+            return
+        from tkinter import messagebox
+
+        message = t("wrong_build_warning_body", gpu=card)
+        self._log_panel.warning(message)
+        messagebox.showwarning(t("wrong_build_warning_title"), message, parent=self)
 
     def _presets_for_this_gpu(self) -> dict[str, AppSettings]:
         """Every preset as saved, with what this GPU cannot use set back like the settings panel does."""

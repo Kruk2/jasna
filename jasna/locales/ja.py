@@ -724,6 +724,8 @@ JA = {
         "hard_disk_warning": "Jasna がハードディスク（HDD）にインストールされているため、起動とモデルの読み込みが遅くなります。Jasna フォルダーを SSD に移動してください。",
         "old_files_warning_title": "Jasna フォルダーに古いファイルがあります",
         "old_files_warning_body": "Jasna フォルダーに古いバージョンのファイル（例: {file}）が残っているため、LTX などのモデルが起動できないことがあります。Jasna を新しい空のフォルダーに展開し、model_weights フォルダーをそこへ移動してください。",
+        "wrong_build_warning_title": "この PC には別の Jasna が必要です",
+        "wrong_build_warning_body": "これは AMD 版の Jasna で、この PC の NVIDIA グラフィックカード（{gpu}）を使えません。NVIDIA 版の Jasna をダウンロードしてください。",
         "engine_first_run_title": "初回起動は時間がかかる場合があります",
         "engine_first_run_body": "Jasna がモデルを GPU 向けに準備する必要があります。これは初回だけで、15～60 分かかることがあります。\n\n他のアプリ（ブラウザ、ゲームなど）をすべて閉じ、その間は PC を使わないでください。Jasna が固まったように見えても閉じないでください。\n\n結果は保存され、次回以降に使われます。",
         "engine_first_run_missing": "不足しているエンジン:",
