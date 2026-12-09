@@ -205,6 +205,9 @@ def polygon_patch(
     filled on the host over it, uint8 0 or 255."""
     x1, y1, x2, y2 = polygon_box(polygons, shape, offset)
     patch = np.zeros((y2 - y1, x2 - x1), dtype=np.uint8)
+    if patch.size == 0:
+        # Polygons wholly outside the region: OpenCV refuses to draw on an image without rows.
+        return (x1, y1, x2, y2), patch
     for contour in _contours(polygons, (offset[0] + x1, offset[1] + y1)):
         # One fillPoly call per polygon: a single call uses the even-odd rule and punches holes where polygons overlap.
         cv2.fillPoly(patch, [contour], 255)

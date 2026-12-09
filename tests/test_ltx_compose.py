@@ -146,6 +146,31 @@ def test_zero_weight_and_no_candidates_keep_the_source():
     assert torch.equal(composite_frame(source, [Candidate(restored, crop, 0.0, 0, [polygon], 1.0)], feather=8, projector=None), source)
 
 
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=requires_gpu)])
+@pytest.mark.parametrize(
+    ("crop_box", "polygon"),
+    [
+        ((384, 100, 640, 356), [[640.0, 200.0], [642.0, 200.0], [642.0, 260.0], [640.0, 260.0]]),
+        ((0, 100, 256, 356), [[-3.0, 200.0], [-1.0, 200.0], [-1.0, 260.0], [-3.0, 260.0]]),
+        ((200, 104, 456, 360), [[300.0, 360.0], [360.0, 360.0], [360.0, 362.0], [300.0, 362.0]]),
+        ((200, 100, 456, 356), [[600.0, 200.0], [630.0, 200.0], [630.0, 260.0], [600.0, 260.0]]),
+        ((200, 100, 456, 356), [[300.0, 10.0], [360.0, 10.0], [360.0, 40.0], [300.0, 40.0]]),
+    ],
+    ids=[
+        "past the right frame edge", "past the left frame edge", "past the bottom frame edge", "beside its crop",
+        "above its crop",
+    ],
+)
+def test_a_mosaic_outline_with_no_pixel_in_the_composited_area_keeps_the_source(device, crop_box, polygon):
+    source = _frame(4).to(device)
+    crop = letterbox(crop_box, 256)
+    restored = torch.zeros((3, 256, 256), dtype=torch.uint8, device=device)
+
+    out = composite_frame(source, [Candidate(restored, crop, 1.0, 0, [polygon], 1.0)], feather=8, projector=None)
+
+    assert torch.equal(out, source)
+
+
 def test_two_agreeing_windows_equal_one():
     source = _frame(3)
     crop = letterbox((200, 100, 456, 356), 256)
