@@ -9,6 +9,10 @@ and a pass that can measure what it used logs that against what it was granted::
 
     memory check <name>: granted=<size> measured=<size> ... -> <outcome>
 
+and a job's memory plan (``jasna.memory_plan``) logs each of its passes::
+
+    memory plan <pass>: usable=<size> <holder>=<size> ... -> <outcome>
+
 A value is a size in bytes, logged in whole MiB rounded down (``12288MiB``), ``yes``/``no``, or one word.
 The outcome may be several words. A user's log then says what each decision saw, and its lines can
 be replayed as test cases."""
@@ -18,14 +22,18 @@ from __future__ import annotations
 import functools
 import logging
 import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal
 
+import psutil
 import torch
 
 from jasna import windows_gpu_memory
 from jasna.accelerator import is_amd_device, is_nvidia_device
 from jasna.memory_costs import MIB
+from jasna.os_utils import committable_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +191,7 @@ def allocatable_bytes(device: torch.device, limit: int) -> int:
 Value = bool | int | str
 """``yes``/``no``, a size in bytes, or a word."""
 
-RecordKind = Literal["decision", "check"]
+RecordKind = Literal["decision", "check", "plan"]
 
 
 @dataclass(frozen=True)
@@ -239,6 +247,7 @@ class _MemoryLog:
 
     def __init__(self) -> None:
         self._logged: dict[tuple[RecordKind, str], MemoryRecord] = {}
+        self.plan_check: Callable[[MemoryRecord], MemoryRecord | None] | None = None
 
     def log(self, record: MemoryRecord) -> None:
         key = (record.kind, record.name)
@@ -247,6 +256,10 @@ class _MemoryLog:
             logger.info(format_record(record))
         else:
             logger.debug(format_record(record))
+        if record.kind == "decision" and self.plan_check is not None:
+            checked = self.plan_check(record)
+            if checked is not None:
+                self.log(checked)
 
     def forget(self) -> None:
         self._logged.clear()
@@ -261,6 +274,33 @@ def log_memory_decision(name: str, outcome: Value, **inputs: Value) -> None:
 
 def log_memory_check(name: str, outcome: Value, **inputs: Value) -> None:
     _log.log(MemoryRecord("check", name, tuple(inputs.items()), outcome))
+
+
+def log_memory_plan(name: str, outcome: Value, **inputs: Value) -> None:
+    _log.log(MemoryRecord("plan", name, tuple(inputs.items()), outcome))
+
+
+@contextmanager
+def memory_plan_followed(check: Callable[[MemoryRecord], MemoryRecord | None]) -> Iterator[None]:
+    """While the block runs, each decision is handed to ``check`` too (``MemoryPlan.check``), and the check
+    record it gives back is logged after it."""
+    _log.plan_check = check
+    try:
+        yield
+    finally:
+        _log.plan_check = None
+
+
+@dataclass(frozen=True)
+class RamReading:
+    """The system's RAM, and what this process can still take of it (``os_utils.committable_bytes``)."""
+
+    total: int
+    left: int
+
+
+def read_ram() -> RamReading:
+    return RamReading(psutil.virtual_memory().total, committable_bytes())
 
 
 def start_memory_log() -> None:

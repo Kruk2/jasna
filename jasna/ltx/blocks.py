@@ -19,7 +19,7 @@ import torch
 
 from jasna.gpu_memory import gpu_refused_allocation, log_memory_decision
 from jasna.media.cuda_kernel import host_register, host_unregister
-from jasna.memory_costs import PAGE_LOCK_MARGIN, PAGE_LOCK_RAM_SHARE
+from jasna.memory_costs import PAGE_LOCK_MARGIN, page_lock_budget
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +109,7 @@ def _page_lock_budget() -> int:
     if sys.platform != "win32":
         return sys.maxsize
     ram = psutil.virtual_memory().total
-    budget = max(0, PAGE_LOCK_RAM_SHARE.of(ram) - PAGE_LOCK_MARGIN.bytes)
+    budget = page_lock_budget(ram)
     log_memory_decision("page-lock budget", budget, ram=ram, margin=PAGE_LOCK_MARGIN.bytes)
     return budget
 

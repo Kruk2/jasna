@@ -194,6 +194,12 @@ PAGE_LOCK_MARGIN = Cost(2 * GIB, Provenance(
 """What the page-lock budget of streamed transformer weights stays under ``PAGE_LOCK_RAM_SHARE``:
 once the cap is reached, every later CUDA call fails out of memory."""
 
+
+def page_lock_budget(ram: int) -> int:
+    """Bytes of streamed transformer weights Windows lets LTX page-lock on a PC with ``ram`` bytes of RAM."""
+    return max(0, PAGE_LOCK_RAM_SHARE.of(ram) - PAGE_LOCK_MARGIN.bytes)
+
+
 OFFLOADER_HEADROOM = Cost(750 * MIB, Provenance("assumed", "no measurement behind it"))
 """VRAM under the card's size from which a restoration pass moves its held frames and crops to RAM."""
 

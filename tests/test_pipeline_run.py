@@ -27,6 +27,7 @@ from jasna.pipeline import NoFramesWrittenError, Pipeline
 from jasna.pipeline_items import ClipRestoreItem, FrameMeta, SENTINEL
 from jasna.pipeline_threads import earliest_blocking_seqs, run_async_secondary, starvation_action
 from jasna.restorer.restoration_pipeline import RestorationPipeline
+from jasna.segments import SegmentRange
 from jasna.session_factory import RestorationSession
 from jasna.tracking.clip_tracker import TrackedClip
 
@@ -257,6 +258,20 @@ def test_a_job_logs_the_memory_free_at_its_start_once(memory_readings, monkeypat
     assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("Memory at job start")] == [
         "Memory at job start: 10.2 GB VRAM free (whole card), 21.3 GB RAM available"
     ]
+
+
+def test_a_job_logs_its_memory_plan(memory_records):
+    _run(_pipeline(encoder_vendor="cpu"), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert [(record.kind, record.outcome) for record in memory_records("restore")] == [("plan", "within")]
+
+
+def test_a_segment_job_plans_its_encoder_as_unmeasured_without_resolving_a_whole_video_encoder(caplog):
+    plan = _pipeline(segments=(SegmentRange(0.0, 1.0),))._memory_plan(video_metadata(video_bitrate=0))
+
+    (restore,) = plan.passes
+    assert restore.record_inputs()["video_encoder"] == "unmeasured"
+    assert "No source bitrate" not in caplog.text
 
 
 @requires_nvidia

@@ -15,11 +15,13 @@ import torch
 
 from jasna import startup_timing
 from jasna.accelerator import AcceleratorVendor, cuda_gpu_uuid, device_name, empty_cache, is_nvidia_device
-from jasna.gpu_memory import device_free_bytes, device_used_bytes, start_memory_log
+from jasna.gpu_memory import (
+    device_free_bytes, device_used_bytes, memory_plan_followed, read_gpu_memory, read_ram, start_memory_log,
+)
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
 from jasna.ltx_job import LtxJob, LtxVideo, encoder_vram_bytes
 from jasna.media.container_utils import MOV_SUFFIXES
-from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options
+from jasna.media.encoder_options import EncoderSpec, nvenc_vram_bytes, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
 from jasna.media.probe import UnsupportedVideoError, VideoMetadata, restoration_metadata
 from jasna.media.video_encoder import VideoEncoder, require_output_file_type
@@ -45,6 +47,7 @@ from jasna.session_factory import (
     build_frame_upscaler,
     ensure_frame_upscale_engines,
     frame_upscale_size,
+    job_memory_plan,
     nothing_to_upscale,
 )
 from jasna.settings_tag import job_settings
@@ -55,6 +58,7 @@ from jasna.vr_projection import build_vr_projector
 
 if TYPE_CHECKING:
     from jasna.media.frames import SpanCut
+    from jasna.memory_plan import MemoryPlan
     from jasna.session_factory import RestorationSession
 
 log = logging.getLogger(__name__)
@@ -388,6 +392,28 @@ class Pipeline:
             )
         return self._resolved_encoder
 
+    def _memory_plan(self, metadata) -> MemoryPlan:
+        """The job's memory plan, from the reading LTX's 768 px decision took when the job has LTX work,
+        else from one taken now."""
+        models = job_models(self.config.restoration_model_name, self.segments)
+        return job_memory_plan(
+            self.config, models, source_size=(int(metadata.video_width), int(metadata.video_height)),
+            reading=self._ltx.reading if "ltx" in models else read_gpu_memory(self.device), ram=read_ram(),
+            video_encoder_bytes=self._video_encoder_plan_bytes(metadata),
+        )
+
+    def _video_encoder_plan_bytes(self, metadata) -> int | None:
+        """The output encoder's VRAM as the memory plan counts it: NVENC's formula at the output size; None
+        for AMF, which is not measured, and for a segment job, whose fragment encoder is resolved only when
+        it renders; none for the CPU encoder or a video written to stdout."""
+        if self._encoder_vendor is AcceleratorVendor.CPU or self._video_pipe is not None:
+            return 0
+        if self._encoder_vendor is not AcceleratorVendor.NVIDIA or self.segments:
+            return None
+        spec, options = self._encoder_options(metadata)
+        output = self._encoder_metadata(metadata)
+        return nvenc_vram_bytes(spec, options, width=int(output.video_width), height=int(output.video_height))
+
     def _encoder_vram_bytes(self, metadata) -> int:
         """VRAM LTX keeps for the whole video's encode."""
         return encoder_vram_bytes(
@@ -599,6 +625,8 @@ class Pipeline:
             require_output_file_type(self._encoder_vendor, self.config.codec, self.output_video)
         else:
             require_constant_frame_rate(metadata)
+        plan = self._memory_plan(metadata)
+        plan.log()
         self._prepare_upscale(metadata)
         if (
             self.segments or self.config.restoration_model_name == "ltx"
@@ -606,14 +634,15 @@ class Pipeline:
         ):
             self.resume = ResumeJob(self.config, self.input_video, self._checkpoint_output, metadata, self.splice_plan)
             self.resume.prepare()
-        if self.segments:
-            self._run_smart(metadata)
-        elif self.config.restoration_model_name == "ltx":
-            self._run_ltx(metadata)
-        elif self.config.restoration_model_name == "none":
-            self._run_full(metadata, effect_ranges=())
-        else:
-            self._run_full(metadata)
+        with memory_plan_followed(plan.check):
+            if self.segments:
+                self._run_smart(metadata)
+            elif self.config.restoration_model_name == "ltx":
+                self._run_ltx(metadata)
+            elif self.config.restoration_model_name == "none":
+                self._run_full(metadata, effect_ranges=())
+            else:
+                self._run_full(metadata)
         if self._video_pipe is not None and self._video_pipe.closed:
             raise VideoPipeClosedError("The program reading the video from stdout closed it before the end")
         if self._output_encoder is not None and not self._cancel_event.is_set():

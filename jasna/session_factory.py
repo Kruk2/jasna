@@ -28,11 +28,12 @@ if TYPE_CHECKING:
 
     from jasna.accelerator import AcceleratorVendor
     from jasna.engine_compiler import EngineCompilationRequest
-
+    from jasna.gpu_memory import GpuReading, RamReading
     from jasna.ltx.model_files import LtxModelFiles
     from jasna.ltx.super_res import LtxSuperRes
     from jasna.media.probe import VideoMetadata
     from jasna.media.splice import SplicePlan
+    from jasna.memory_plan import MemoryPlan
     from jasna.mosaic.rfdetr import RfDetrMosaicDetectionModel
     from jasna.mosaic.yolo import YoloMosaicDetectionModel
     from jasna.mosaic_scan import MosaicSamples
@@ -739,3 +740,66 @@ def build_job_pipeline(
         splice_plan=segment_job.splice_plan,
         source_metadata=segment_job.metadata,
     )
+
+
+def job_memory_plan(
+    config: SessionConfig,
+    models: frozenset[RestorationModelName],
+    *,
+    source_size: tuple[int, int],
+    reading: "GpuReading",
+    ram: "RamReading",
+    video_encoder_bytes: int | None,
+) -> "MemoryPlan":
+    """The memory plan of a job that restores with ``models`` a video of ``source_size``, from the GPU
+    ``reading`` and the ``ram`` it starts from: who holds memory in each pass and how much, from the
+    memory cost table. ``video_encoder_bytes`` is the output encoder's VRAM (0 for none on the GPU), None
+    where it is not measured. A segment render is planned from the reading too, though its decisions follow
+    the card's size, so the plan shows where those fixed budgets exceed what the card has free."""
+    from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE, SEGMENT_DECODER_WEIGHTS, page_lock_budget
+    from jasna.memory_plan import Grant, Holder, MemoryPlan, PassPlan
+
+    restores = models - {"none"}
+    on_card = (Holder("detector", None),) if restores else ()
+    video_decoder = () if config.decode_backend == "pyav-sw" else (Holder("video_decoder", None),)
+    writer = (
+        (Holder("video_encoder", video_encoder_bytes),)
+        + ((Holder("frame_generation", None),) if config.frame_generation != "none" else ())
+        + ((Holder(f"upscaler_{config.upscale_model}", None),)
+           if frame_upscale_size(config, *source_size) is not None else ())
+    )
+    usable = reading.usable
+    passes = []
+    grants = {}
+    if "ltx" in models:
+        beside_ltx = (
+            ((Holder("basicvsrpp", None),) if config.ltx_auto_split_percent is not None else ())
+            + ((Holder("super_resolution", None),) if config.secondary_restoration == "rtx-super-res" else ())
+        )
+        denoise = PassPlan("denoise", usable, (*on_card, Holder("activations", DENOISE_ACTIVATION_RESERVE.bytes)),
+                           "resident_blocks")
+        compose = PassPlan(
+            "compose", usable,
+            (*on_card, *video_decoder, *beside_ltx, Holder("decoder", SEGMENT_DECODER_WEIGHTS.bytes), *writer),
+            "decode",
+        )
+        passes += [
+            PassPlan("scan", usable, (*on_card, *video_decoder), None),
+            PassPlan("encode", usable, (*on_card, Holder("encoder", None)), None),
+            denoise,
+            compose,
+        ]
+        beside_writer = Grant("compose", usable - sum(holder.size or 0 for holder in writer))
+        grants |= {
+            "large canvas": beside_writer,
+            "segment large canvas": beside_writer,
+            "resident blocks": Grant("denoise", denoise.left),
+            "decode budget": Grant("compose", compose.left),
+        }
+        if sys.platform == "win32":
+            passes.append(PassPlan("ram", ram.left, (Holder("page_locked_blocks", page_lock_budget(ram.total)),), None))
+    if restores - {"ltx"} or not restores:
+        restorers = tuple(Holder(model, None) for model in sorted(restores - {"ltx"}))
+        passes.append(PassPlan("restore" if restorers else "write", usable,
+                               (*on_card, *video_decoder, *restorers, *writer), None))
+    return MemoryPlan(tuple(passes), grants)

@@ -526,6 +526,7 @@ def cpu_gpu_memory(monkeypatch):
     monkeypatch.setattr("jasna.pipeline.device_used_bytes", lambda _device: 0)
     monkeypatch.setattr("jasna.pipeline.device_free_bytes", lambda _device: 0)
     monkeypatch.setattr("jasna.ltx_job.read_gpu_memory", lambda _device: gpu_reading(0))
+    monkeypatch.setattr("jasna.pipeline.read_gpu_memory", lambda _device: gpu_reading(0))
 
 
 @pytest.fixture

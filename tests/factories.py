@@ -1526,7 +1526,7 @@ def pick(menu, value: str) -> None:
     menu._dropdown_callback(menu._value_to_label[value])
 
 
-_MEMORY_LINE = re.compile(r"memory (?P<kind>decision|check) (?P<name>[^:]+): (?P<inputs>.*?) -> (?P<outcome>.*)$")
+_MEMORY_LINE = re.compile(r"memory (?P<kind>decision|check|plan) (?P<name>[^:]+): (?P<inputs>.*?) -> (?P<outcome>.*)$")
 
 
 def _memory_value(text: str) -> Value:
@@ -1536,7 +1536,7 @@ def _memory_value(text: str) -> Value:
 
 
 def parsed_memory_record(line: str) -> MemoryRecord:
-    """The record a ``memory decision`` or ``memory check`` log line was formatted from (sizes in whole
+    """The record a ``memory decision``, ``check`` or ``plan`` log line was formatted from (sizes in whole
     MiB); the line may carry a prefix, as the LTX worker's lines do in this process's log."""
     match = _MEMORY_LINE.search(line)
     inputs = tuple((key, _memory_value(value)) for key, value in (item.split("=", 1) for item in match["inputs"].split()))

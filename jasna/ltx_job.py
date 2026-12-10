@@ -222,6 +222,12 @@ class LtxJob:
         if starts_with_job:
             self._runtime.start_ahead()
 
+    @property
+    def reading(self) -> GpuReading:
+        """The GPU reading ``open`` took before the job's LTX worker started (a whole video's 768 px
+        canvas follows it)."""
+        return self._reading_before
+
     def _idle_worker_may_stay(self, beside_it: GpuReading, encoder_bytes: Callable[[], int]) -> bool:
         """``idle_worker_may_stay`` for this job: only a whole video's 768 px decision reads
         the free VRAM, less the video encoder's share as ``whole_video_large_canvas`` takes it off."""
