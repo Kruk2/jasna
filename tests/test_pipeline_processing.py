@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from factories import restore_synchronously
+from factories import restore_synchronously, scripted_detections
 from jasna.vr180 import StereoLayout
 from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer, prepare_crops_for_restoration
@@ -307,22 +307,6 @@ def test_clip_split_child_crop_count_matches_frame_count() -> None:
     assert [len(ci.raw_crops) for ci in captured] == [ci.clip.frame_count for ci in captured]
 
 
-def _scripted_detections_fn(script: list[bool]):
-    frames_iter = iter(script)
-
-    def fn(_: torch.Tensor, *, target_hw: tuple[int, int]) -> Detections:
-        if next(frames_iter):
-            boxes = np.array([[2.0, 2.0, 6.0, 6.0]], dtype=np.float32)
-            mask = torch.zeros((1, 8, 8), dtype=torch.bool)
-            mask[0, 0, 0] = True
-        else:
-            boxes = np.zeros((0, 4), dtype=np.float32)
-            mask = torch.zeros((0, 8, 8), dtype=torch.bool)
-        return Detections(boxes_xyxy=[boxes], masks=[mask])
-
-    return fn
-
-
 def _run_scripted(
     script: list[bool],
     *,
@@ -342,7 +326,7 @@ def _run_scripted(
     clip_queue = FrameQueue(max_frames=9999)
     metadata_queue: Queue[FrameMeta | object] = Queue()
     frames = torch.zeros((1, 3, 8, 8), dtype=torch.uint8)
-    detections_fn = _scripted_detections_fn(script)
+    detections_fn = scripted_detections(script)
 
     items: list[ClipRestoreItem] = []
 

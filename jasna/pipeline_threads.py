@@ -16,6 +16,7 @@ from jasna.accelerator import empty_cache, ipc_collect
 from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer
 from jasna.frame_queue import FrameQueue
+from jasna.media.frame_rate import min_duration_in_kept_frames
 from jasna.media.frames import FrameBatches, SpanCut, frames_in_span
 from jasna.media.probe import VideoMetadata
 from jasna.media.video_decoder import VideoReader
@@ -157,6 +158,7 @@ def _detect_batches(
     scene_detector = SceneCutDetector() if pipeline.config.scene_detection else None
     discard_margin = pipeline.config.temporal_overlap
     blend_frames = pipeline.config.temporal_overlap // 3
+    min_detection_duration = min_duration_in_kept_frames(pipeline.config.min_detection_duration, ctx.frame_stride)
     target_hw = (int(ctx.metadata.video_height), int(ctx.metadata.video_width))
     frame_idx = 0 if ctx.seek_ts is None else _estimate_start_frame(ctx.metadata, ctx.seek_ts)
     frame_shape = target_hw
@@ -174,7 +176,7 @@ def _detect_batches(
             frame_shape=frame_shape,
             discard_margin=discard_margin,
             blend_frames=blend_frames,
-            min_detection_duration=pipeline.config.min_detection_duration,
+            min_detection_duration=min_detection_duration,
         )
         if scene_detector is not None:
             scene_detector.reset()
@@ -215,7 +217,7 @@ def _detect_batches(
                     discard_margin=discard_margin,
                     blend_frames=blend_frames,
                     stereo=pipeline.stereo,
-                    min_detection_duration=pipeline.config.min_detection_duration,
+                    min_detection_duration=min_detection_duration,
                     scene_detector=scene_detector,
                     vr_projector=pipeline.vr_projector,
                 )

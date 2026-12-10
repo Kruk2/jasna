@@ -6,8 +6,9 @@ import pytest
 import torch
 
 from factories import video_metadata
-from jasna.media.frame_rate import resolve_frame_rate_retarget
+from jasna.media.frame_rate import min_duration_in_kept_frames, resolve_frame_rate_retarget
 from jasna.media.video_decoder import VideoReader, _shown_frames
+from jasna.tracking.clip_tracker import shorter_than_min_duration
 
 NTSC_60 = Fraction(60_000, 1_001)
 
@@ -63,3 +64,22 @@ def test_reader_keeps_every_second_frame_from_the_first_one_it_decodes(decoded, 
 def test_reader_rejects_invalid_frame_stride():
     with pytest.raises(ValueError, match="frame_stride must be > 0"):
         VideoReader("unused.mp4", batch_size=4, device=torch.device("cpu"), metadata=video_metadata(), frame_stride=0, deinterlace="off")
+
+
+@pytest.mark.parametrize("frame_stride", [1, 2])
+@pytest.mark.parametrize("min_duration", [0, 1, 2, 3, 4, 5, 6])
+def test_a_mosaic_seen_for_the_min_duration_is_kept_whichever_frames_are_dropped(frame_stride, min_duration):
+    kept_min_duration = min_duration_in_kept_frames(min_duration, frame_stride)
+
+    for first_frame in range(frame_stride):
+        seen_in = [frame for frame in range(first_frame, first_frame + min_duration) if frame % frame_stride == 0]
+        assert not shorter_than_min_duration(len(seen_in), kept_min_duration)
+
+
+@pytest.mark.parametrize(
+    ("min_duration", "frame_stride", "kept_frames"),
+    [(2, 1, 1), (3, 1, 2), (4, 2, 1), (6, 2, 2)],
+    ids=["one-frame", "two-frames", "at-most-three-of-60-fps", "at-most-five-of-60-fps"],
+)
+def test_a_mosaic_too_short_for_the_min_duration_is_dropped(min_duration, frame_stride, kept_frames):
+    assert shorter_than_min_duration(kept_frames, min_duration_in_kept_frames(min_duration, frame_stride))

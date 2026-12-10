@@ -14,6 +14,7 @@ import torch
 from jasna._frozen import is_frozen
 from jasna.accelerator import AcceleratorVendor, device_free_bytes
 from jasna.media.encoder_options import EncoderSpec, nvenc_vram_beside_ltx
+from jasna.media.frame_rate import min_duration_in_kept_frames
 from jasna.progressbar import ProgressCallback
 from jasna.segments import SegmentRange, job_models
 from jasna.session_config import SessionConfig
@@ -253,14 +254,15 @@ class LtxJob:
         open_writer: Callable[[], FrameWriter],
         *,
         large_canvas: bool,
+        frame_stride: int,
         output_frames: int,
         writer_adds_frame_work: bool,
         work_dir: Path,
         resume_dir: Path,
         progress_callback: ProgressCallback | None,
     ) -> None:
-        """Restore the whole video: its decoded ``frames`` into the writer ``open_writer``
-        gives when compose starts."""
+        """Restore the whole video: its decoded ``frames``, every ``frame_stride``-th of the
+        source, into the writer ``open_writer`` gives when compose starts."""
         from jasna.ltx.tracks import track_max_gap
         from jasna.ltx.inference import Cancelled
         from jasna.ltx.restore import restore_video
@@ -291,7 +293,7 @@ class LtxJob:
                 ),
                 cancel=self._cancel,
                 max_gap=track_max_gap(config.max_detection_gap),
-                min_duration=config.min_detection_duration,
+                min_duration=min_duration_in_kept_frames(config.min_detection_duration, frame_stride),
                 super_res=video.super_res,
                 vr_projector=video.vr_projector,
                 frame_numbers=FrameNumbers.of_video(metadata),

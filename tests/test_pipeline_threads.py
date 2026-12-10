@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import torch
 
-from factories import RecordingWriter, make_pipeline, pass_context, video_metadata
+from factories import RecordingWriter, make_pipeline, pass_context, scripted_detections, video_metadata
 from jasna.blend_buffer import BlendBuffer
 from jasna.frame_queue import FrameQueue
 from jasna.media.frames import SpanCut
@@ -97,6 +97,32 @@ def test_segment_pass_trims_at_end_and_detects_only_exact_effect_frames():
     assert [call.kwargs["pts_list"] for call in detect.call_args_list] == [[61, 62]]
     assert [meta.pts for meta in metas] == [60, 61, 62, 63]
     assert [meta.apply_effect for meta in metas] == [False, True, True, False]
+
+
+@pytest.mark.parametrize(
+    ("frame_stride", "restored_clips"), [(1, 0), (2, 1)], ids=["every-frame", "60-fps-reduced-to-30"]
+)
+def test_min_detection_duration_counts_source_frames(frame_stride, restored_clips):
+    """A mosaic in one decoded frame lasted one source frame, or two when only every second frame is decoded."""
+    ctx = pass_context(metadata=video_metadata(num_frames=3), frame_stride=frame_stride, batch_size=1)
+    pipeline = make_pipeline(
+        detection_model=scripted_detections([True, False, False]),
+        max_clip_size=10, temporal_overlap=0, max_detection_gap=0, min_detection_duration=2, scene_detection=False,
+    )
+    frame = torch.zeros((1, 3, 8, 8), dtype=torch.uint8)
+    with (
+        patch("jasna.pipeline_threads.VideoReader", return_value=_reader([(frame, [pts]) for pts in range(3)])),
+        patch("jasna.pipeline_threads.torch.cuda.set_device"),
+    ):
+        decode_detect_loop(
+            ctx, pipeline, effect_ranges=None, output_frame_count=None, output_fps=None, progress=None
+        )
+
+    assert ctx.error_holder == []
+    clips = []
+    while (item := ctx.clip_queue.get(timeout=0)) is not SENTINEL:
+        clips.append(item)
+    assert len(clips) == restored_clips
 
 
 def test_decode_starts_frame_numbering_at_the_seek_position():

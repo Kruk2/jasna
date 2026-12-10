@@ -487,6 +487,7 @@ class Pipeline:
                 OfflineFrameWriter(encoder, [time.monotonic()]), metadata, _even_frame_ticks(metadata, frame_rate)
             ),
             large_canvas=large_canvas,
+            frame_stride=frame_rate.frame_stride,
             output_frames=frame_rate.output_frame_count(metadata.num_frames),
             writer_adds_frame_work=self._frame_writer_adds_work(metadata),
             work_dir=self.config.working_dir or self.output_video.parent,

@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import av
+import numpy as np
 import torch
 from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
 
@@ -26,6 +27,7 @@ from jasna.blend_buffer import BlendBuffer
 from jasna.frame_queue import FrameQueue
 from jasna.media.probe import VideoMetadata
 from jasna.media.yuv_to_rgb import YuvToRgbConverter
+from jasna.mosaic.detections import Detections
 from jasna.pipeline import Pipeline
 from jasna.pipeline_debug_logging import PipelineDebugMemoryLogger
 from jasna.pipeline_items import PrimaryRestoreResult, SecondaryRestoreResult
@@ -170,6 +172,23 @@ def yuv_to_rgb(converter: YuvToRgbConverter, y: torch.Tensor, uv: torch.Tensor) 
     out = torch.empty((3, converter.height, converter.width), device=y.device, dtype=torch.uint8)
     converter.convert_into(y, uv, out)
     return out
+
+
+def scripted_detections(script: list[bool]):
+    """A detector for 8x8 single-frame batches that finds one mosaic in each frame whose ``script`` entry is True."""
+    frames_iter = iter(script)
+
+    def detect(_: torch.Tensor, *, target_hw: tuple[int, int]) -> Detections:
+        if next(frames_iter):
+            boxes = np.array([[2.0, 2.0, 6.0, 6.0]], dtype=np.float32)
+            mask = torch.zeros((1, 8, 8), dtype=torch.bool)
+            mask[0, 0, 0] = True
+        else:
+            boxes = np.zeros((0, 4), dtype=np.float32)
+            mask = torch.zeros((0, 8, 8), dtype=torch.bool)
+        return Detections(boxes_xyxy=[boxes], masks=[mask])
+
+    return detect
 
 
 def pass_context(**overrides) -> PassContext:
@@ -327,7 +346,6 @@ def cli_image_models():
 
 
 def write_test_image(path: Path) -> Path:
-    import numpy as np
 
     from jasna.media.image_io import write_image_rgb_chw
 
@@ -1127,7 +1145,6 @@ LTX_TEST_VAES = ("half", "half")
 
 def ltx_test_mosaic():
     """The one mosaic ``ltx_model_fakes`` finds on a marked frame."""
-    import numpy as np
 
     from jasna.ltx.tracks import Region
 

@@ -31,6 +31,13 @@ class FrameRateRetarget:
         return (source_frame_count + self.frame_stride - 1) // self.frame_stride
 
 
+def min_duration_in_kept_frames(min_detection_duration: int, frame_stride: int) -> int:
+    """``--min-detection-duration`` (source frames) counted in the frames a job keeps, every
+    ``frame_stride``-th: the fewest of them a mosaic seen for that many source frames shows up
+    in, so restoring 60 fps at 30 drops no mosaic the setting keeps."""
+    return min_detection_duration // frame_stride
+
+
 def _is_half_rate_source(source_fps: Fraction) -> bool:
     """ffprobe reports r_frame_rate as the smallest rate that ticks every timestamp exactly, so
     a file whose timestamps drift off the 1001/60000 grid arrives as 19001/317 rather than
