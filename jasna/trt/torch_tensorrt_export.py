@@ -8,6 +8,7 @@ from pathlib import Path
 import torch
 
 from jasna.engine_paths import engine_exports_verified
+from jasna.gpu_memory import log_memory_decision, read_gpu_memory
 from jasna.os_utils import commit_file
 from jasna.trt import BUILDER_OPTIMIZATION_LEVEL
 
@@ -33,8 +34,11 @@ def _mute_torch_tensorrt() -> None:
 
 
 def get_workspace_size_bytes() -> int:
-    free, _total = torch.cuda.mem_get_info()
-    return int(free * 0.95)
+    """The TensorRT builder's workspace: nearly all the VRAM free on the whole current GPU."""
+    reading = read_gpu_memory(torch.device("cuda", torch.cuda.current_device()))
+    workspace = int(reading.usable * 0.95)
+    log_memory_decision("tensorrt workspace", workspace, **reading.figures())
+    return workspace
 
 
 def load_torchtrt_export(*, checkpoint_path: str, device: torch.device) -> torch.nn.Module:

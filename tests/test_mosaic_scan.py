@@ -121,15 +121,19 @@ def test_mask_lookup_only_returns_exact_sample():
     assert result.sample_at(5.0, tolerance=0.02) is None
 
 
-def test_scan_collector_recycles_gpu_chunk_when_free_memory_reaches_reserve(monkeypatch):
+def test_scan_collector_recycles_gpu_chunk_when_free_memory_reaches_reserve(monkeypatch, memory_records):
     import torch
 
+    from factories import gpu_reading
+    from jasna import gpu_memory
     from jasna.gui import mosaic_scan
+    from jasna.memory_costs import SCAN_VRAM_RESERVE
 
-    free = [1_000, 100]
-    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (free.pop(0) if len(free) > 1 else free[0], 2_000))
+    free = [SCAN_VRAM_RESERVE.bytes + 1_000, SCAN_VRAM_RESERVE.bytes]
+    monkeypatch.setattr(
+        gpu_memory, "read_gpu_memory", lambda device: gpu_reading(free.pop(0) if len(free) > 1 else free[0])
+    )
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
-    monkeypatch.setattr(mosaic_scan, "SCAN_VRAM_RESERVE_BYTES", 100)
     monkeypatch.setattr(mosaic_scan, "SCAN_SPILL_CHUNK_BYTES", 16)
     spills = []
     collector = _ScanTensorCollector(
@@ -149,6 +153,7 @@ def test_scan_collector_recycles_gpu_chunk_when_free_memory_reaches_reserve(monk
     assert spills == [True]
     assert scores == pytest.approx((0.1, 0.2, 0.3, 0.4))
     assert torch.equal(masks, torch.arange(16, dtype=torch.uint8).reshape(4, 2, 2))
+    assert [record.outcome for record in memory_records("scan masks")] == ["gpu", "host"]
 
 
 def test_add_many_is_single_undo_step():

@@ -11,7 +11,7 @@ from conftest import requires_gpu
 from factories import driver_refused_allocation
 from jasna import gpu_memory, windows_gpu_memory
 from jasna.gpu_memory import GpuReading
-from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE
+from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE, MIB
 
 GIB = 1 << 30
 
@@ -22,6 +22,43 @@ def test_windows_caps_the_process_view_with_the_device_wide_free_vram(monkeypatc
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (30 * GIB, 32 * GIB))
     monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: 12 * GIB)
     assert gpu_memory.device_free_bytes(torch.device("cuda:0")) == 12 * GIB
+
+
+WHOLE_CARD_FREE = 512 * MIB
+
+
+@pytest.fixture
+def windows_nvidia_beside_other_programs(monkeypatch):
+    """Windows NVIDIA with other programs on the card: CUDA sees 20 GiB of 32 free, NVML ``WHOLE_CARD_FREE``
+    on the whole card."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(gpu_memory, "is_nvidia_device", lambda device: True)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device=None: (20 * GIB, 32 * GIB))
+    monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: WHOLE_CARD_FREE)
+
+
+@pytest.mark.usefixtures("windows_nvidia_beside_other_programs")
+def test_the_tensorrt_workspace_stays_within_the_vram_free_on_the_whole_card(monkeypatch, memory_records):
+    from jasna.trt import torch_tensorrt_export
+
+    monkeypatch.setattr(torch.cuda, "current_device", lambda: 0)
+    workspace = torch_tensorrt_export.get_workspace_size_bytes()
+    assert 0 < workspace <= WHOLE_CARD_FREE
+    (record,) = memory_records("tensorrt workspace")
+    assert (dict(record.inputs)["free"], dict(record.inputs)["view"]) == (WHOLE_CARD_FREE, 20 * GIB)
+
+
+@pytest.mark.usefixtures("windows_nvidia_beside_other_programs")
+def test_the_editor_scan_keeps_its_masks_in_ram_when_other_programs_hold_the_vram(memory_records):
+    """CUDA's figure leaves room for the masks; the whole card has less free than the scan leaves on it."""
+    from jasna.gui.mosaic_scan import _ScanTensorCollector
+    from jasna.memory_costs import SCAN_VRAM_RESERVE
+
+    assert WHOLE_CARD_FREE <= SCAN_VRAM_RESERVE.bytes
+    spills = []
+    _ScanTensorCollector(capacity=10, mask_hw=(2, 2), batch_size=2, device="cpu", on_spill=lambda: spills.append(True))
+    assert spills == [True]
+    assert [record.outcome for record in memory_records("scan masks")] == ["host"]
 
 
 def test_linux_reads_cuda_alone(monkeypatch):

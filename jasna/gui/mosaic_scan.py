@@ -23,6 +23,7 @@ from jasna.gui.queues import CommandWorker
 from jasna.gui.models import AppSettings
 from jasna.gui.video_session import GUI_DEVICE, release_session_memory
 from jasna.media.probe import VideoMetadata
+from jasna.memory_costs import SCAN_VRAM_RESERVE
 from jasna.mosaic_scan import (
     SCAN_MASK_HW,
     scan_batch,
@@ -33,7 +34,6 @@ from jasna.mosaic_scan import (
 )
 
 SCAN_SCORE_FLOOR = 0.05
-SCAN_VRAM_RESERVE_BYTES = 750 * 1024**2
 SCAN_SPILL_CHUNK_BYTES = 64 * 1024**2
 
 
@@ -140,7 +140,7 @@ class _ScanTensorCollector:
         device,
         on_spill: Callable[[], None],
     ) -> None:
-        import torch
+        from jasna.gpu_memory import log_memory_decision, read_gpu_memory
 
         self.capacity = int(capacity)
         self.mask_h, self.mask_w = mask_hw
@@ -157,9 +157,11 @@ class _ScanTensorCollector:
 
         sample_bytes = self.mask_h * self.mask_w + 4
         required_bytes = self.capacity * sample_bytes
-        free_bytes, _ = torch.cuda.mem_get_info()
-        projected_free = free_bytes - required_bytes
-        if projected_free <= SCAN_VRAM_RESERVE_BYTES:
+        reading = read_gpu_memory(self.device)
+        spills = reading.usable - required_bytes <= SCAN_VRAM_RESERVE.bytes
+        log_memory_decision("scan masks", "host" if spills else "gpu", **reading.figures(), needs=required_bytes,
+                            reserve=SCAN_VRAM_RESERVE.bytes)
+        if spills:
             self._enable_spill()
         else:
             self._gpu_masks, self._gpu_scores = self._allocate_gpu(self.capacity)
@@ -232,14 +234,16 @@ class _ScanTensorCollector:
     def add(self, scores, masks, *, count: int) -> None:
         import torch
 
+        from jasna.gpu_memory import log_memory_decision, read_gpu_memory
+
         count = int(count)
         if self.count + count > self.capacity:
             raise RuntimeError("Video contains more frames than reported by its metadata")
-        if (
-            not self._spilling
-            and torch.cuda.mem_get_info()[0] <= SCAN_VRAM_RESERVE_BYTES
-        ):
-            self._enable_spill()
+        if not self._spilling:
+            reading = read_gpu_memory(self.device)
+            if reading.usable <= SCAN_VRAM_RESERVE.bytes:
+                log_memory_decision("scan masks", "host", **reading.figures(), reserve=SCAN_VRAM_RESERVE.bytes)
+                self._enable_spill()
 
         source_offset = 0
         while source_offset < count:
