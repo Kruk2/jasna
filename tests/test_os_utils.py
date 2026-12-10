@@ -206,6 +206,36 @@ def test_library_path_keeps_only_folders_outside_the_app(library_path, expected)
     assert child["HOME"] == "/home/me"
 
 
+@pytest.mark.parametrize(
+    ("environment", "child_visible"),
+    [
+        ({}, None),
+        ({"CUDA_VISIBLE_DEVICES": "GPU-4090", "JASNA_CUDA_LIMITED_TO": "GPU-4090"}, None),
+        ({"CUDA_VISIBLE_DEVICES": "1"}, "1"),
+        # The user's "0,1" that Jasna narrowed to its second GPU is not kept anywhere, so the child sees every GPU.
+        ({"CUDA_VISIBLE_DEVICES": "1", "JASNA_CUDA_LIMITED_TO": "1"}, None),
+    ],
+    ids=["neither", "jasna-limit", "user-value", "jasna-limit-inside-user-value"],
+)
+def test_a_started_program_gets_no_gpu_limit_jasna_set_itself(environment, child_visible) -> None:
+    child = os_utils.without_jasna_gpu_limit({"HOME": "/home/me", **environment})
+
+    assert child.get("CUDA_VISIBLE_DEVICES") == child_visible
+    assert "JASNA_CUDA_LIMITED_TO" not in child
+    assert child["HOME"] == "/home/me"
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_jasna_started_again_after_an_update_picks_its_gpu_itself(monkeypatch, platform) -> None:
+    monkeypatch.setattr(os_utils.sys, "platform", platform)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "GPU-4090")
+    monkeypatch.setenv("JASNA_CUDA_LIMITED_TO", "GPU-4090")
+
+    environment = os_utils.host_program_environment()
+
+    assert "CUDA_VISIBLE_DEVICES" not in environment and "JASNA_CUDA_LIMITED_TO" not in environment
+
+
 def test_frozen_linux_host_programs_lose_the_bundle_library_folders(monkeypatch) -> None:
     monkeypatch.setattr(os_utils, "is_frozen", lambda: True)
     monkeypatch.setattr(os_utils.sys, "platform", "linux")

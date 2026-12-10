@@ -264,14 +264,28 @@ def without_app_library_path(environment: Mapping[str, str], app_dir: PurePosixP
     return child
 
 
+def without_jasna_gpu_limit(environment: Mapping[str, str]) -> dict[str, str]:
+    """``environment`` without the GPU limit this Jasna set at its start (``nvidia_gpus.limit_cuda_to``, which marks
+    it with ``LIMITED_TO_ENV``), so the program, or the Jasna an update starts again, picks its card itself. A
+    ``CUDA_VISIBLE_DEVICES`` the user set stays. When Jasna narrowed the user's own list, that list is kept nowhere,
+    so the program sees every GPU."""
+    from jasna.nvidia_gpus import LIMITED_TO_ENV
+
+    child = dict(environment)
+    if child.pop(LIMITED_TO_ENV, None) is not None:
+        child.pop("CUDA_VISIBLE_DEVICES", None)
+    return child
+
+
 def host_program_environment() -> dict[str, str]:
     """Environment for programs of the user's system that Jasna starts (shutdown, the user's own
     commands, the file manager, the update helper and the Jasna it starts again): without Jasna's
-    main-process marker, which makes a Jasna started from it exit at once, without the Tcl folders a
-    release points at its own copy, which no other program may load and a release refuses to start
-    with, and on Linux without the app's library folders."""
+    main-process marker, which makes a Jasna started from it exit at once, without the GPU limit
+    Jasna set itself, without the Tcl folders a release points at its own copy, which no other
+    program may load and a release refuses to start with, and on Linux without the app's library
+    folders."""
     own = {"JASNA_MAIN_PID", *(("TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH") if is_frozen() else ())}
-    environment = {name: value for name, value in os.environ.items() if name not in own}
+    environment = without_jasna_gpu_limit({name: value for name, value in os.environ.items() if name not in own})
     if sys.platform != "linux":
         return environment
     app_dir = PurePosixPath(install_dir()) if is_frozen() else PurePosixPath(sys.prefix)
