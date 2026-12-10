@@ -3,7 +3,7 @@ import pytest
 from safetensors.torch import save_file
 
 from conftest import requires_gpu
-from factories import GPU_REFUSALS, ReadObserver, block_store, illegal_memory_access
+from factories import GPU_REFUSALS, ReadObserver, block_store, gpu_reading, illegal_memory_access
 from jasna.gpu_memory import MIB
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
@@ -41,7 +41,7 @@ def _small_transformer_file(path):
 
 
 def _twenty_gib_free(device):
-    return 20 << 30
+    return gpu_reading(20 << 30)
 
 
 def _without_compiling(monkeypatch):
@@ -175,7 +175,7 @@ class _CachingGpu:
         self.cached = 0
 
     def free(self, device):
-        return self.free_without_cache - self.cached
+        return gpu_reading(self.free_without_cache - self.cached)
 
 
 def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returned(tmp_path, monkeypatch, memory_records):
@@ -205,14 +205,16 @@ def test_window_groups_log_the_free_vram_and_the_cache_they_were_cut_from(tmp_pa
     monkeypatch.setattr(sampler, "denoise_windows", lambda references, *_args, groups, **_kwargs: cut.append(groups) or list(references))
     monkeypatch.setattr(torch.cuda, "memory_reserved", lambda device: 3 << 30)
     monkeypatch.setattr(torch.cuda, "memory_allocated", lambda device: 1 << 30)
-    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), lambda device: 5 << 30)
+    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), lambda device: gpu_reading(5 << 30))
     try:
         transformer.denoise_chain([torch.zeros(1, 8, 2, 2, 2)] * 3, [1, 2, 3], 88, lambda _n: None)
     finally:
         transformer.close()
 
     (record,) = memory_records("window groups")
-    assert dict(record.inputs) == {"free": 5 << 30, "cached": 2 << 30, "stg": False, "windows": "3", "tokens": "16"}
+    assert dict(record.inputs) == {
+        "free": 5 << 30, "view": 5 << 30, "total": 5 << 30, "cached": 2 << 30, "stg": False, "windows": "3", "tokens": "16"
+    }
     assert record.outcome == "+".join(str(len(group)) for group in cut[0])
 
 

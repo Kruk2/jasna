@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 import torch
 
-from jasna.gpu_memory import MIB, MemoryRecord
+from factories import gpu_reading
+from jasna.gpu_memory import MIB, GpuReading, MemoryRecord
 from jasna.ltx import resume_files, vram_budget
 from jasna.ltx import spans as ltx_spans
 from jasna.ltx.camera import CropFrame
@@ -33,21 +34,21 @@ def test_an_8_gb_card_decodes_512_px_windows_within_5_gib():
 def test_an_idle_worker_stays_through_the_canvas_reading_only_when_it_cannot_change_the_canvas(
     memory_records, large_canvas, free, stays
 ):
-    assert vram_budget.idle_worker_may_stay(large_canvas, free + (2 << 30), encoder_bytes=2 << 30) is stays
+    assert vram_budget.idle_worker_may_stay(large_canvas, gpu_reading(free + (2 << 30)), encoder_bytes=2 << 30) is stays
     assert [record.outcome for record in memory_records("idle worker")] == ["stays" if stays else "stops"]
 
 
 def test_free_vram_budget_keeps_one_value_while_free_vram_wanders_within_a_step(monkeypatch):
     mib = 1 << 20
     free = iter((6144 * mib + 1, 6400 * mib, 6655 * mib, 6656 * mib))
-    monkeypatch.setattr(vram_budget, "device_free_bytes", lambda device: next(free))
+    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(next(free)))
     budget = vram_budget.free_vram_budget(torch.device("cuda"))
     assert [budget(512) for _ in range(4)] == [6144 * mib, 6144 * mib, 6144 * mib, 6656 * mib]
 
 
 def test_free_vram_budget_keeps_the_exact_figure_where_rounding_could_drop_a_fitting_tile(monkeypatch):
     mib = 1 << 20
-    monkeypatch.setattr(vram_budget, "device_free_bytes", lambda device: 4000 * mib)
+    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(4000 * mib))
     assert vram_budget.free_vram_budget(torch.device("cuda"))(512) == 4000 * mib
 
 
@@ -58,7 +59,8 @@ CARD_16_GB = SimpleNamespace(total=16 * GIB, free=int(13.7 * GIB))
 
 
 def _whole_video_canvas(requested, card, encoder_bytes, tmp_path):
-    return vram_budget.whole_video_large_canvas(requested, card.free, tmp_path / "saved", encoder_bytes=encoder_bytes)
+    reading = GpuReading(total=card.total, view=card.free)
+    return vram_budget.whole_video_large_canvas(requested, reading, tmp_path / "saved", encoder_bytes=encoder_bytes)
 
 
 def _segment_canvas(requested, card, encoder_bytes, tmp_path):
@@ -98,7 +100,7 @@ def _save_whole_video_768_plan(resume_dir: Path) -> None:
 def test_resume_replays_the_saved_whole_video_canvas_decision(tmp_path, memory_records):
     _save_whole_video_768_plan(tmp_path / "saved")
 
-    assert vram_budget.whole_video_large_canvas(False, 16 << 30, tmp_path / "saved", encoder_bytes=0) is True
+    assert vram_budget.whole_video_large_canvas(False, gpu_reading(16 << 30), tmp_path / "saved", encoder_bytes=0) is True
     assert [(dict(record.inputs)["saved"], record.outcome) for record in memory_records("large canvas")] == [
         ("768px", "768px")
     ]
@@ -108,21 +110,25 @@ def test_resume_replays_the_saved_whole_video_canvas_decision(tmp_path, memory_r
 def test_resume_of_saved_768_px_windows_fails_plainly_when_vram_is_short(tmp_path, memory_records, free_gib, encoder_gib):
     _save_whole_video_768_plan(tmp_path / "saved")
     with pytest.raises(RuntimeError, match="768 px"):
-        vram_budget.whole_video_large_canvas(True, free_gib << 30, tmp_path / "saved", encoder_bytes=encoder_gib << 30)
+        vram_budget.whole_video_large_canvas(
+            True, gpu_reading(free_gib << 30), tmp_path / "saved", encoder_bytes=encoder_gib << 30
+        )
     assert [record.outcome for record in memory_records("large canvas")] == ["refused"]
 
 
 def test_the_canvas_decisions_log_what_they_read(tmp_path, memory_records):
-    """A 12 GB card beside an 8K encode: a whole video reads 12 GiB free, a segment counts a desktop on the card."""
-    whole_video = vram_budget.whole_video_large_canvas(True, 12 * GIB, tmp_path / "saved", encoder_bytes=2 * GIB)
-    segment = vram_budget.segment_large_canvas(True, 12 * GIB, encoder_bytes=2 * GIB)
+    """A 16 GB card on Windows beside an 8K encode: CUDA sees 14 GiB free, NVML 12 GiB, as other programs hold the
+    rest; a segment counts a desktop on the card instead."""
+    reading = GpuReading(total=16 * GIB, view=14 * GIB, device_free=12 * GIB)
+    whole_video = vram_budget.whole_video_large_canvas(True, reading, tmp_path / "saved", encoder_bytes=2 * GIB)
+    segment = vram_budget.segment_large_canvas(True, reading.total, encoder_bytes=2 * GIB)
 
     assert memory_records("large canvas") == [MemoryRecord("decision", "large canvas", (
-        ("requested", True), ("free", 12 * GIB), ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE_BYTES),
-        ("saved", "none"),
+        ("requested", True), ("free", 12 * GIB), ("view", 14 * GIB), ("device_free", 12 * GIB), ("total", 16 * GIB),
+        ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE_BYTES), ("saved", "none"),
     ), "768px" if whole_video else "512px")]
     assert memory_records("segment large canvas") == [MemoryRecord("decision", "segment large canvas", (
-        ("requested", True), ("total", 12 * GIB), ("desktop", vram_budget.SEGMENT_DESKTOP_ALLOWANCE_BYTES),
+        ("requested", True), ("total", 16 * GIB), ("desktop", vram_budget.SEGMENT_DESKTOP_ALLOWANCE_BYTES),
         ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE_BYTES),
     ), "768px" if segment else "512px")]
 

@@ -465,7 +465,9 @@ def ltx_model_fakes(monkeypatch, tmp_path):
     frame gets the number of restored tracks as its first blue value. Every budget's speed profile
     in ``tmp_path / "speed.json"`` has a rate, so no run on it starts with a speed test. Returns
     the VRAM budget of every window decode and the stage bars."""
-    from factories import LTX_TEST_VAES, FakeLtxTransformer, MarkedFrameDetector, NullProgressBar, ltx_test_mosaic
+    from factories import (
+        LTX_TEST_VAES, FakeLtxTransformer, MarkedFrameDetector, NullProgressBar, gpu_reading, ltx_test_mosaic,
+    )
     from jasna.ltx import compose_pass, encode_pass, inference, restore, speed, vram_budget
     from jasna.ltx import progress as ltx_progress
     from jasna.ltx.camera import WINDOW_FRAMES
@@ -504,9 +506,9 @@ def ltx_model_fakes(monkeypatch, tmp_path):
     monkeypatch.setattr(inference, "decode_latent", decode)
     monkeypatch.setattr(compose_pass, "composite_frame", composite)
     monkeypatch.setattr(ltx_progress.Progress, "bar", bar)
-    monkeypatch.setattr(vram_budget, "device_free_bytes", lambda device: (3 << 30) + (123 << 20))
-    monkeypatch.setattr(encode_pass, "device_free_bytes", lambda device: (3 << 30) + (123 << 20))
-    monkeypatch.setattr(inference, "device_free_bytes", lambda device: (3 << 30) + (123 << 20))
+    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading((3 << 30) + (123 << 20)))
+    monkeypatch.setattr(encode_pass, "read_gpu_memory", lambda device: gpu_reading((3 << 30) + (123 << 20)))
+    monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading((3 << 30) + (123 << 20)))
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda device: "Test GPU")
     monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda device: None)
@@ -518,10 +520,12 @@ def ltx_model_fakes(monkeypatch, tmp_path):
 @pytest.fixture
 def cpu_gpu_memory(monkeypatch):
     """A pipeline on the CPU, which has no GPU memory for the job to sample and no GPU name."""
+    from factories import gpu_reading
+
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda _device: "Test GPU")
     monkeypatch.setattr("jasna.pipeline.device_used_bytes", lambda _device: 0)
     monkeypatch.setattr("jasna.pipeline.device_free_bytes", lambda _device: 0)
-    monkeypatch.setattr("jasna.ltx_job.device_free_bytes", lambda _device: 0)
+    monkeypatch.setattr("jasna.ltx_job.read_gpu_memory", lambda _device: gpu_reading(0))
 
 
 @pytest.fixture

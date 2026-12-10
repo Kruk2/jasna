@@ -9,7 +9,7 @@ from pathlib import Path
 
 import torch
 
-from jasna.gpu_memory import device_free_bytes, log_memory_decision
+from jasna.gpu_memory import GpuReading, log_memory_decision, read_gpu_memory
 from jasna.ltx.camera import PLAN_CANVAS
 from jasna.ltx.plan import LARGE_CANVAS
 from jasna.ltx.resume_files import plans_file, pts_key, read_plans
@@ -62,18 +62,29 @@ DECODE_BUDGET_STEP_BYTES = 512 << 20
 DECODE_BUDGET_EXACT_BELOW = 4 << 30
 
 
-def free_vram_budget(device: torch.device) -> DecodeBudget:
+@dataclass(frozen=True)
+class FreeVramBudget:
+    """A decode budget read from the free VRAM at each window."""
+
+    device: torch.device
+
+    def granted(self, canvas: int) -> tuple[int, GpuReading]:
+        """The budget for a ``canvas`` window and the reading it came from."""
+        reading = read_gpu_memory(self.device)
+        free = reading.usable
+        rounded = free // DECODE_BUDGET_STEP_BYTES * DECODE_BUDGET_STEP_BYTES
+        return (rounded if rounded >= DECODE_BUDGET_EXACT_BELOW else free), reading
+
+    def __call__(self, canvas: int) -> int:
+        return self.granted(canvas)[0]
+
+
+def free_vram_budget(device: torch.device) -> FreeVramBudget:
     """Free VRAM rounded down to ``DECODE_BUDGET_STEP_BYTES``: decode tiling follows the budget and
     each tile shape is a compiled graph, so an exact figure that wanders (8 GB cards) runs past
     the compile limit (#690). Under ``DECODE_BUDGET_EXACT_BELOW`` the exact figure stays, so the
     step never drops a decode that the smallest tiles (~1.9 GiB at 512) would fit."""
-
-    def budget(_canvas: int) -> int:
-        free = device_free_bytes(device)
-        rounded = free // DECODE_BUDGET_STEP_BYTES * DECODE_BUDGET_STEP_BYTES
-        return rounded if rounded >= DECODE_BUDGET_EXACT_BELOW else free
-
-    return budget
+    return FreeVramBudget(device)
 
 
 def segment_decode_budget(total_bytes: int, *, encoder_bytes: int) -> FixedDecodeBudget:
@@ -106,27 +117,27 @@ def _canvas_name(large: bool) -> str:
     return f"{LARGE_CANVAS if large else PLAN_CANVAS}px"
 
 
-def idle_worker_may_stay(large_canvas_requested: bool, free_beside_it: int, *, encoder_bytes: int) -> bool:
+def idle_worker_may_stay(large_canvas_requested: bool, beside_it: GpuReading, *, encoder_bytes: int) -> bool:
     """Whether the idle LTX worker the previous job left running may stay while a whole-video
     job reads the free VRAM that decides its 768 px canvas. That figure is read with no worker
     running, and beside an idle one it is short by what the worker holds (~1 GiB): it stays when
-    768 px is not asked for, or the short figure, less the ``encoder_bytes`` the video encoder
-    will hold, fits it anyway."""
-    stays = not large_canvas_requested or large_canvas_fits(True, free_beside_it - encoder_bytes)
+    768 px is not asked for, or the short figure ``beside_it``, less the ``encoder_bytes`` the video
+    encoder will hold, fits it anyway."""
+    stays = not large_canvas_requested or large_canvas_fits(True, beside_it.usable - encoder_bytes)
     log_memory_decision("idle worker", "stays" if stays else "stops", requested=large_canvas_requested,
-                        free=free_beside_it, encoder=encoder_bytes, needs=LTX_LARGE_CANVAS_MIN_FREE_BYTES)
+                        **beside_it.figures(), encoder=encoder_bytes, needs=LTX_LARGE_CANVAS_MIN_FREE_BYTES)
     return stays
 
 
-def whole_video_large_canvas(requested: bool, free: int, resume_dir: Path, *, encoder_bytes: int) -> bool:
+def whole_video_large_canvas(requested: bool, reading: GpuReading, resume_dir: Path, *, encoder_bytes: int) -> bool:
     """The 768 px decision of a whole-video run: saved work keeps the one it was made with,
-    else ``free``, the VRAM free before the job's LTX worker started, decides, less the
+    else the free VRAM of ``reading``, taken before the job's LTX worker started, decides, less the
     ``encoder_bytes`` the video encoder will hold beside LTX (#790)."""
-    beside_encoder = free - encoder_bytes
+    beside_encoder = reading.usable - encoder_bytes
     saved = read_plans(plans_file(pts_key(*WHOLE_VIDEO_PTS), resume_dir))
 
     def decided(outcome: str) -> None:
-        log_memory_decision("large canvas", outcome, requested=requested, free=free, encoder=encoder_bytes,
+        log_memory_decision("large canvas", outcome, requested=requested, **reading.figures(), encoder=encoder_bytes,
                             needs=LTX_LARGE_CANVAS_MIN_FREE_BYTES,
                             saved="none" if saved is None else _canvas_name(saved.large_canvas))
 

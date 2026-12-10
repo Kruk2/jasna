@@ -4,7 +4,7 @@ import pytest
 
 from factories import logged_memory_records, parsed_memory_record
 from jasna import gpu_memory
-from jasna.gpu_memory import MIB, MemoryRecord, format_record, record_changed
+from jasna.gpu_memory import MIB, GpuReading, MemoryRecord, format_record, record_changed
 
 GIB = 1 << 30
 
@@ -18,7 +18,10 @@ def _decode_budget(budget: int, *, emptied: bool = True, canvas: str = "512px") 
     MemoryRecord("decision", "resident blocks", (("free", 11 * GIB + 7 * MIB), ("reserve", 3 * GIB)), "25/48 resident"),
     MemoryRecord("check", "denoise pass", (("granted", 9 * GIB), ("measured", 10 * GIB)), "over"),
     MemoryRecord("decision", "encode windows on gpu", (("free", 3 * GIB), ("reserve", 10 * GIB)), -7 * GIB),
-], ids=["size outcome", "words outcome", "check", "negative size"])
+    MemoryRecord("decision", "resident blocks", (
+        *GpuReading(total=16 * GIB, view=15 * GIB, budget_left=-GIB, hidden=2 * GIB).figures().items(), ("reserve", 3 * GIB)
+    ), "0/48 resident"),
+], ids=["size outcome", "words outcome", "check", "negative size", "reading"])
 def test_a_logged_record_parses_back_to_itself(record):
     assert parsed_memory_record(format_record(record)) == record
 

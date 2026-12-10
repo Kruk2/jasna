@@ -13,7 +13,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import torch
 
-from jasna.gpu_memory import device_free_bytes, log_memory_decision
+from jasna.gpu_memory import log_memory_decision, read_gpu_memory
 from jasna.ltx.compose import crop_to_canvas
 from jasna.ltx.inference import (
     PendingReply,
@@ -109,9 +109,9 @@ def encode_gpu_window_bytes(device: torch.device) -> int:
     ``ENCODE_GPU_RESERVE_BYTES``, none on the CPU."""
     if device.type != "cuda":
         return 0
-    free = device_free_bytes(device)
-    held = max(0, free - ENCODE_GPU_RESERVE_BYTES)
-    log_memory_decision("encode windows on gpu", held, free=free, reserve=ENCODE_GPU_RESERVE_BYTES)
+    reading = read_gpu_memory(device)
+    held = max(0, reading.usable - ENCODE_GPU_RESERVE_BYTES)
+    log_memory_decision("encode windows on gpu", held, **reading.figures(), reserve=ENCODE_GPU_RESERVE_BYTES)
     return held
 
 

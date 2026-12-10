@@ -13,9 +13,9 @@ import torch
 from conftest import requires_gpu
 from factories import (
     LTX_TEST_VAES as VAES, AnsweredReply, FakeLtxTransformer as _Transformer, FakeSavingLtxWorker,
-    MarkedFrameDetector as _Detector, NullProgressBar, answered_at_once, track_plan, video_metadata,
+    MarkedFrameDetector as _Detector, NullProgressBar, answered_at_once, gpu_reading, track_plan, video_metadata,
 )
-from jasna.gpu_memory import MIB
+from jasna.gpu_memory import MIB, GpuReading
 from jasna.ltx import compose_pass, encode_pass, inference, restore, resume_files, speed, vram_budget
 from jasna.ltx import progress as ltx_progress
 from jasna.ltx import spans as ltx_spans
@@ -570,6 +570,20 @@ def test_a_segment_window_decode_keeps_cached_memory_as_its_fixed_budget_cannot_
     assert [(dict(record.inputs)["kind"], dict(record.inputs)["emptied"]) for record in memory_records("decode budget")] == [
         ("fixed", False)
     ]
+
+
+def test_a_free_vram_decode_budget_logs_the_reading_it_was_rounded_from(monkeypatch, memory_records):
+    """CUDA sees 14.3 GiB free of a 16 GB card, NVML more: the window decodes with 14 GiB, a whole budget step."""
+    reading = GpuReading(total=16 << 30, view=(14 << 30) + 300 * MIB, device_free=21 << 30)
+    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: reading)
+
+    budget = compose_pass._decode_free_bytes(vram_budget.free_vram_budget(torch.device("cuda")), 512, lambda: None)
+
+    (record,) = memory_records("decode budget")
+    assert (budget, record.outcome) == (14 << 30, 14 << 30)
+    assert {key: dict(record.inputs)[key] for key in ("free", "view", "device_free", "total")} == {
+        "free": (14 << 30) + 300 * MIB, "view": (14 << 30) + 300 * MIB, "device_free": 21 << 30, "total": 16 << 30
+    }
 
 
 @pytest.mark.parametrize(("budget", "place"), [
@@ -1422,7 +1436,7 @@ def test_consecutive_jobs_hold_no_more_gpu_memory_than_the_first(ltx_model_fakes
 
 @pytest.mark.parametrize(("device", "free_gib", "expected_gib"), [("cuda", 32, 22), ("cuda", 8, 0), ("cpu", 32, 0)])
 def test_encode_keeps_window_pixels_on_the_gpu_beyond_a_reserve(monkeypatch, memory_records, device, free_gib, expected_gib):
-    monkeypatch.setattr(encode_pass, "device_free_bytes", lambda device: free_gib << 30)
+    monkeypatch.setattr(encode_pass, "read_gpu_memory", lambda device: gpu_reading(free_gib << 30))
     assert encode_pass.encode_gpu_window_bytes(torch.device(device)) == expected_gib << 30
     assert [(dict(record.inputs)["free"], record.outcome) for record in memory_records("encode windows on gpu")] == (
         [(free_gib << 30, expected_gib << 30)] if device == "cuda" else []

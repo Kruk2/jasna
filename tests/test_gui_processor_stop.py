@@ -7,7 +7,7 @@ import pytest
 from jasna.gui.job_history import load_history
 from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, AppSettings, JobItem, JobStatus
 from jasna.gui.processor import ProgressUpdate
-from factories import gui_processor, job_queue, video_metadata
+from factories import gpu_reading, gui_processor, job_queue, video_metadata
 
 pytestmark = pytest.mark.usefixtures("no_gpu_cleanup", "user_config_dir")
 
@@ -165,7 +165,7 @@ def test_saved_progress_wins_over_file_conflict(tmp_path, monkeypatch, file_conf
         "jasna.pipeline.require_encodable_size": lambda *_a: None,
         "jasna.pipeline.device_used_bytes": lambda _device: 0,
         "jasna.pipeline.device_free_bytes": lambda _device: 0,
-        "jasna.ltx_job.device_free_bytes": lambda _device: 0,
+        "jasna.ltx_job.read_gpu_memory": lambda _device: gpu_reading(0),
     }.items():
         module, name = target.rsplit(".", 1)
         monkeypatch.setattr(importlib.import_module(module), name, value)

@@ -13,7 +13,7 @@ import torch
 
 from jasna._frozen import is_frozen
 from jasna.accelerator import AcceleratorVendor
-from jasna.gpu_memory import device_free_bytes
+from jasna.gpu_memory import GpuReading, read_gpu_memory
 from jasna.media.encoder_options import EncoderSpec, nvenc_vram_beside_ltx
 from jasna.media.frame_rate import min_duration_in_kept_frames
 from jasna.progressbar import ProgressCallback
@@ -186,7 +186,7 @@ class LtxJob:
         self._segments = segments
         self.video: LtxVideo | None = None
         self._runtime: ModelRuntime | None = None
-        self._free_bytes_before = 0
+        self._reading_before = GpuReading(total=0, view=0)
 
     def open(self, *, resuming: Callable[[], bool], encoder_bytes: Callable[[], int]) -> None:
         """Open the LTX models of a job with LTX work. Their worker starts now, beside the job's
@@ -209,27 +209,27 @@ class LtxJob:
         device = self._session.device
         self._runtime = ModelRuntime(self._session.ltx_files, device, self._cancel)
         starts_with_job = worker_starts_with_job(models, protected=self._runtime.protected, resuming=resuming())
-        free_bytes = device_free_bytes(device)
+        reading = read_gpu_memory(device)
         if self._session.ltx_worker is not None and not (
-            starts_with_job and self._idle_worker_may_stay(free_bytes, encoder_bytes)
+            starts_with_job and self._idle_worker_may_stay(reading, encoder_bytes)
         ):
             self._session.stop_ltx_worker()
-            free_bytes = device_free_bytes(device)
-        self._free_bytes_before = free_bytes
+            reading = read_gpu_memory(device)
+        self._reading_before = reading
         worker = self._session.take_ltx_worker()
         if worker is not None:
             self._runtime.adopt_worker(worker)
         if starts_with_job:
             self._runtime.start_ahead()
 
-    def _idle_worker_may_stay(self, free_beside_it: int, encoder_bytes: Callable[[], int]) -> bool:
+    def _idle_worker_may_stay(self, beside_it: GpuReading, encoder_bytes: Callable[[], int]) -> bool:
         """``idle_worker_may_stay`` for this job: only a whole video's 768 px decision reads
         the free VRAM, less the video encoder's share as ``whole_video_large_canvas`` takes it off."""
         from jasna.ltx.vram_budget import idle_worker_may_stay
 
         if self._segments or not self._config.ltx_large_canvas:
             return True
-        return idle_worker_may_stay(True, free_beside_it, encoder_bytes=encoder_bytes())
+        return idle_worker_may_stay(True, beside_it, encoder_bytes=encoder_bytes())
 
     def close(self, *, keeps_worker: Callable[[], bool]) -> None:
         """End the job's LTX work; ``keeps_worker`` (asked only when a worker may be running)
@@ -245,7 +245,7 @@ class LtxJob:
         from jasna.ltx.vram_budget import whole_video_large_canvas
 
         return whole_video_large_canvas(
-            self._config.ltx_large_canvas, self._free_bytes_before, resume_dir, encoder_bytes=encoder_bytes
+            self._config.ltx_large_canvas, self._reading_before, resume_dir, encoder_bytes=encoder_bytes
         )
 
     def restore_video(

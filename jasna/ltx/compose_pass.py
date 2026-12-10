@@ -26,7 +26,7 @@ from jasna.ltx.progress import StageBar
 from jasna.ltx.resume_files import LatentStore
 from jasna.ltx.spans import LtxSpan, check_cancel, segment_batches
 from jasna.ltx.super_res import LtxSuperRes, enlarged_windows, upscaled_crop
-from jasna.ltx.vram_budget import DecodeBudget, FixedDecodeBudget
+from jasna.ltx.vram_budget import DecodeBudget, FixedDecodeBudget, FreeVramBudget
 from jasna.vr_projection import RegionProjector
 
 DECODE_AHEAD = 2
@@ -46,14 +46,23 @@ def _decode_free_bytes(budget: DecodeBudget, canvas: int, empty_caches: Callable
     never reads the free VRAM (segments), freeing them (which waits for the whole GPU) would
     change neither the tile layout nor where the window waits, so they stay cached."""
     fixed = isinstance(budget, FixedDecodeBudget)
-    free = read = budget(canvas)
+    free, figures = _granted(budget, canvas)
+    read = free
     emptied = free < GPU_WINDOWS_MIN_FREE_BYTES and not fixed
     if emptied:
         empty_caches()
-        free = budget(canvas)
+        free, figures = _granted(budget, canvas)
     log_memory_decision("decode budget", free, canvas=f"{canvas}px", kind="fixed" if fixed else "free", read=read,
-                        emptied=emptied)
+                        emptied=emptied, **figures)
     return free
+
+
+def _granted(budget: DecodeBudget, canvas: int) -> tuple[int, dict[str, int]]:
+    """``budget`` for a ``canvas`` window, with the figures of the reading a free-VRAM budget took."""
+    if isinstance(budget, FreeVramBudget):
+        granted, reading = budget.granted(canvas)
+        return granted, reading.figures()
+    return budget(canvas), {}
 
 
 def _held_device(device: torch.device, free: int) -> torch.device:

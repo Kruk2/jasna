@@ -98,7 +98,7 @@ def test_worker_free_vram_on_amd_windows_is_capped_by_its_own_budget(monkeypatch
     amd_windows({_DGPU_LUID: (13 * GIB, 3 * GIB)})
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (15 * GIB, 16 * GIB))
     free_vram = inference.free_vram_beside_parent(torch.device("cuda:0"), 12 * GIB)
-    assert free_vram(torch.device("cuda:0")) == 10 * GIB
+    assert free_vram(torch.device("cuda:0")).usable == 10 * GIB
 
 
 @pytest.mark.parametrize(("usage", "over"), [(16 * GIB, True), (14 * GIB, False)])

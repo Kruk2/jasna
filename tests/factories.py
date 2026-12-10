@@ -25,7 +25,7 @@ from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvCol
 
 from jasna.blend_buffer import BlendBuffer
 from jasna.frame_queue import FrameQueue
-from jasna.gpu_memory import MIB, MemoryRecord, Value
+from jasna.gpu_memory import MIB, GpuReading, MemoryRecord, Value
 from jasna.media.probe import VideoMetadata
 from jasna.media.yuv_to_rgb import YuvToRgbConverter
 from jasna.mosaic.detections import Detections
@@ -1137,6 +1137,11 @@ class AnsweredReply:
 def answered_at_once(request):
     """``ModelRuntime.send`` for a fake ``request(runtime, op, params, tensors)``: its reply is in at once."""
     return lambda runtime, op, params, tensors: AnsweredReply(request(runtime, op, params, tensors)[1])
+
+
+def gpu_reading(free: int) -> GpuReading:
+    """A reading of a GPU with ``free`` bytes free, as Linux reads one: the driver's figure alone."""
+    return GpuReading(total=free, view=free)
 
 
 def driver_error(code: int, message: str) -> torch.AcceleratorError:

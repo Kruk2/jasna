@@ -18,7 +18,8 @@ import torch
 from jasna._frozen import is_frozen
 from jasna.accelerator import cuda_gpu_uuid, is_nvidia_device, load_gpu_libraries_ahead, release_blas_workspaces
 from jasna.gpu_memory import (
-    MIB, amd_windows_budget_cap, device_free_bytes, log_memory_check, log_memory_decision, start_memory_log,
+    MIB, GpuReading, log_memory_check, log_memory_decision, read_gpu_memory, read_gpu_memory_beside,
+    start_memory_log,
 )
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
@@ -349,17 +350,17 @@ class ModelRuntime:
                 else:
                     source, self._transformer_source = self._transformer_source, None
                     self._transformer = LtxTransformer(source or TransformerSource(self.files.transformer),
-                                                       self.device, device_free_bytes)
+                                                       self.device, read_gpu_memory)
         return self._transformer
 
     def _free_bytes_for_worker(self) -> int:
         """Device-wide free VRAM once this process's allocator has handed back its cached blocks
         (an encode pass's window pixels): only this process could reuse them, not the worker."""
-        with_cache = device_free_bytes(self.device)
+        with_cache = read_gpu_memory(self.device).usable
         torch.cuda.empty_cache()
-        free = device_free_bytes(self.device)
-        log_memory_decision("block sizing figure", free, with_cache=with_cache)
-        return free
+        reading = read_gpu_memory(self.device)
+        log_memory_decision("block sizing figure", reading.usable, with_cache=with_cache, **reading.figures())
+        return reading.usable
 
     def unload_transformer(self) -> None:
         if self._transformer is not None:
@@ -471,13 +472,13 @@ def worker_gpu(device: torch.device) -> tuple[str, str | None]:
     return "cuda:0", cuda_gpu_uuid(device)
 
 
-def free_vram_beside_parent(device: torch.device, parent_free_bytes: int) -> Callable[[torch.device], int]:
+def free_vram_beside_parent(device: torch.device, parent_free_bytes: int) -> Callable[[torch.device], GpuReading]:
     """Device-wide free VRAM inside the worker, from the parent's device-wide figure taken just
     before loading: on Windows the worker's CUDA view misses every other process's memory (the
     parent's included), so that gap is subtracted from it from then on. On Windows AMD the worker's
-    own Windows budget caps it too (``gpu_memory.amd_windows_budget_cap``)."""
+    own Windows budget caps it too (``gpu_memory.read_gpu_memory_beside``)."""
     hidden = max(0, torch.cuda.mem_get_info(device)[0] - parent_free_bytes)
-    return lambda current: amd_windows_budget_cap(current, max(0, torch.cuda.mem_get_info(current)[0] - hidden))
+    return lambda current: read_gpu_memory_beside(current, hidden)
 
 
 def operation_peak_vram_bytes(torch_peak: int, torch_end: int, native_before: int, native_after: int) -> int:

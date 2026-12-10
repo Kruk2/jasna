@@ -34,7 +34,7 @@ import torch
 from bench_common import git_commit
 from jasna._suppress_noise import install as install_noise_filters
 from jasna.engine_paths import configure_torch_compile_cache
-from jasna.gpu_memory import device_free_bytes
+from jasna.gpu_memory import read_gpu_memory
 from jasna.ltx import transformer as T
 from jasna.ltx.model_files import LTX_MODELS, LtxModelFiles
 from jasna.ltx.windows import LATENT_FRAMES, WINDOW_HOP
@@ -130,7 +130,7 @@ def main() -> None:
     set_inductor_flags(args.inductor)
     device = torch.device("cuda")
     weights = args.transformer or LtxModelFiles.placeholder(args.model, fast=args.fast).transformer
-    transformer = LtxTransformer(TransformerSource(weights), device, device_free_bytes)
+    transformer = LtxTransformer(TransformerSource(weights), device, read_gpu_memory)
     refs = references(args.windows, args.canvas, device)
     steps = len(transformer.conditions)
     stg = bool(transformer.stg_scale)

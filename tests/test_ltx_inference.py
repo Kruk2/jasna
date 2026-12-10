@@ -10,7 +10,7 @@ import pytest
 import torch
 
 from conftest import requires_gpu, requires_nvidia
-from factories import AnsweredReply, FakeLtxWorker, install_ltx_worker
+from factories import AnsweredReply, FakeLtxWorker, gpu_reading, install_ltx_worker
 from jasna import gpu_memory, nvidia_gpus, windows_gpu_memory
 from jasna.gpu_memory import MemoryRecord
 from jasna.ltx import compose_pass, inference
@@ -105,7 +105,7 @@ def test_protected_runtime_never_loads_models_in_parent(monkeypatch, allocator, 
     monkeypatch.setattr(inference, "TransformerSource", in_worker_only(lambda path: path))
     monkeypatch.setattr(inference, "LtxTransformer", in_worker_only(_Transformer))
     monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator: torch.ones(1, 3, 121, 2, 2))
-    monkeypatch.setattr(inference, "device_free_bytes", lambda device: 9 << 30)
+    monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading(9 << 30))
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (9 << 30, 32 << 30))
     monkeypatch.setattr(torch.cuda, "synchronize", lambda device: None)
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
@@ -119,8 +119,8 @@ def test_protected_runtime_never_loads_models_in_parent(monkeypatch, allocator, 
     assert runtime.load_encoder() is encoder
     runtime.unload_encoder()
     transformer = runtime.load_transformer()
-    assert [(record.inputs, record.outcome) for record in memory_records("block sizing figure")] == [
-        ((("with_cache", 9 << 30),), 9 << 30)
+    assert [(dict(record.inputs)["with_cache"], record.outcome) for record in memory_records("block sizing figure")] == [
+        (9 << 30, 9 << 30)
     ]
     steps = []
     (denoised,) = transformer.denoise_chain([latent], [43], 104, steps.append)
@@ -163,7 +163,7 @@ def test_a_licensed_runtime_times_each_model_load_in_the_parent(monkeypatch, cap
         clock.now += seconds.get(op, 0.0)
         return ({"steps": 8, "resident": 40, "count": 48} if op == "load_transformer" else {}), []
 
-    monkeypatch.setattr(inference, "device_free_bytes", lambda device: 9 << 30)
+    monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading(9 << 30))
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
     monkeypatch.setattr(runtime, "request", request)
@@ -360,7 +360,7 @@ def test_a_load_the_license_check_refuses_gets_one_fresh_worker_per_job(monkeypa
         pass
 
     install_ltx_worker(monkeypatch, RefusingFirstWorker, cancelled=WorkerCancelled)
-    monkeypatch.setattr(inference, "device_free_bytes", lambda device: 9 << 30)
+    monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading(9 << 30))
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
     with caplog.at_level("WARNING", logger=inference.logger.name):
@@ -655,7 +655,7 @@ def test_windows_the_worker_denoised_into_non_finite_numbers_raise_with_their_pl
 
     monkeypatch.setattr(inference, "TransformerSource", lambda path: path)
     monkeypatch.setattr(inference, "LtxTransformer", BrokenSecond)
-    monkeypatch.setattr(inference, "device_free_bytes", lambda device: 9 << 30)
+    monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading(9 << 30))
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (9 << 30, 32 << 30))
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
     install_ltx_worker(monkeypatch, Worker)
@@ -715,7 +715,7 @@ def test_worker_sizes_the_transformer_from_the_parents_device_wide_free_vram(mon
     backend = _backend()
     backend.dispatch("load_transformer", {"free_bytes": 14 * gib}, [], lambda _n: None)
     worker_view["free"] = 25 * gib
-    assert readers[0](torch.device("cpu")) == 9 * gib
+    assert readers[0](torch.device("cpu")).usable == 9 * gib
 
 
 def test_local_transformer_reads_device_wide_free_vram(monkeypatch):
@@ -729,7 +729,7 @@ def test_local_transformer_reads_device_wide_free_vram(monkeypatch):
     monkeypatch.setattr(inference, "LtxTransformer", lambda path, device, free_vram: received.append(free_vram))
     runtime = inference.ModelRuntime(LtxModelFiles.placeholder("distilled", fast=False), torch.device("cpu"), threading.Event())
     runtime.load_transformer()
-    assert received[0](torch.device("cpu")) == 5 << 30
+    assert received[0](torch.device("cpu")).usable == 5 << 30
 
 
 class _TwoProcessGpu:
@@ -917,7 +917,7 @@ def test_unused_transformer_file_opened_ahead_closes_with_the_worker_even_after_
 def test_runtime_asks_the_worker_to_open_the_transformer_only_while_none_is_loaded(monkeypatch):
     requests = []
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
-    monkeypatch.setattr(inference, "device_free_bytes", lambda device: 9 << 30)
+    monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading(9 << 30))
 
     def request(op, params, tensors, advance=None):
         requests.append(op)

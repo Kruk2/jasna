@@ -42,18 +42,29 @@ class GpuReading:
     Windows counts only this process's VRAM (WDDM hides every other process's). ``device_free`` is NVML's
     device-wide figure (Windows NVIDIA; on a unified-memory GPU the host's available RAM). ``budget_left`` is
     what this process's Windows budget has left (Windows AMD): past it Windows quietly moves VRAM to system
-    RAM and kernels wait on PCIe (#823)."""
+    RAM and kernels wait on PCIe (#823). ``hidden`` is VRAM another process holds that ``view`` misses: the
+    LTX worker's parent's, as the worker measured it once at load."""
 
     total: int
     view: int
     device_free: int | None = None
     budget_left: int | None = None
+    hidden: int | None = None
 
     @property
     def usable(self) -> int:
         """VRAM free on the whole GPU for this process: the smallest of its figures."""
         free = self.view if self.device_free is None else min(self.view, self.device_free)
+        if self.hidden is not None:
+            free = max(0, free - self.hidden)
         return budget_capped_free_bytes(free, self.budget_left)
+
+    def figures(self) -> dict[str, int]:
+        """This reading as a memory record's inputs: ``free`` is what the decisions take, the rest what it came
+        from."""
+        read = {"free": self.usable, "view": self.view, "device_free": self.device_free,
+                "budget_left": self.budget_left, "hidden": self.hidden, "total": self.total}
+        return {key: value for key, value in read.items() if value is not None}
 
     @property
     def used(self) -> int:
@@ -107,17 +118,19 @@ def read_gpu_memory(device: torch.device) -> GpuReading:
     return GpuReading(total, view, budget_left=_windows_budget_left(device))
 
 
+def read_gpu_memory_beside(device: torch.device, hidden: int) -> GpuReading:
+    """``device``'s memory as a process reads it beside another that holds ``hidden`` bytes its own view misses:
+    CUDA's or HIP's figure, and this process's Windows budget on Windows AMD."""
+    view, total = torch.cuda.mem_get_info(device)
+    return GpuReading(total, view, budget_left=_windows_budget_left(device), hidden=hidden)
+
+
 def device_free_bytes(device: torch.device) -> int:
     return read_gpu_memory(device).usable
 
 
 def device_used_bytes(device: torch.device) -> int:
     return read_gpu_memory(device).used
-
-
-def amd_windows_budget_cap(device: torch.device, free: int) -> int:
-    """``free`` capped by this process's Windows budget on Windows AMD; elsewhere ``free`` unchanged."""
-    return budget_capped_free_bytes(free, _windows_budget_left(device))
 
 
 def warn_over_windows_budget(device: torch.device) -> bool:
