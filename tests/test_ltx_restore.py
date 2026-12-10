@@ -230,7 +230,7 @@ def test_restore_spans_seeds_segments_and_leaves_other_frames_untouched(ltx_mode
     _run_spans(tmp_path, [ltx_spans.LtxSpan(_source(video), segments, lambda: writer)])
 
     assert _Transformer.seeds == [[100], [7]]
-    assert budgets == [(6 << 30) - vram_budget.SEGMENT_DECODER_WEIGHTS_BYTES] * 2
+    assert budgets == [vram_budget.segment_decode_budget(12 << 30, encoder_bytes=0)(512)] * 2
     assert bars[2].total == bars[2].n == 16
     inside = {pts for pts in range(50, 150, 10)} | {pts for pts in range(200, 260, 10)}
     assert [pts for pts, _ in writer.frames] == list(range(0, 300, 10))

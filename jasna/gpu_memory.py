@@ -25,10 +25,9 @@ import torch
 
 from jasna import windows_gpu_memory
 from jasna.accelerator import is_amd_device, is_nvidia_device
+from jasna.memory_costs import MIB
 
 logger = logging.getLogger(__name__)
-
-MIB = 1 << 20
 
 
 def budget_capped_free_bytes(free: int, budget_left: int | None) -> int:

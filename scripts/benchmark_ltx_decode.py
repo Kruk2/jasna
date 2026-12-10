@@ -14,7 +14,7 @@ stage-5 attention slab and MLP chunk compiled):
     autotune  them compiled with ``max-autotune-no-cudagraphs``
 
 ``--budget-gib`` sets the tile budget: the default is this GPU's segment budget
-(``restore.SEGMENT_DECODE_BUDGETS``); 24 is roughly a whole-video run on a 32 GB card.
+(``memory_costs.SEGMENT_DECODE_BUDGETS``); 24 is roughly a whole-video run on a 32 GB card.
 ``--split`` adds a synchronized per-stage time split (slower, for the first variant).
 The default weights are the trial's random ones; ``--model-dir`` loads the real files,
 which the pixel difference needs to be meaningful.

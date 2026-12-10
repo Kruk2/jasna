@@ -14,8 +14,8 @@ from jasna.image_restore import SD15_MAX_STRENGTH
 from jasna.ltx.super_res import SUPER_RES_SCALE
 from jasna.ltx.tracks import MAX_GAP as LTX_MAX_GAP
 from jasna.media.encoder_settings import encoder_cq_spec
+from jasna.memory_costs import LTX_LARGE_CANVAS_MIN_FREE
 from jasna.post_export_action import SHUTDOWN_COUNTDOWN_SECONDS
-from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
 from jasna.upscale.dlss5 import DLSS5_RELEASE_SIZE
 
 _LTX_MODELS = get_args(sc.LtxModelName)
@@ -78,7 +78,7 @@ def test_large_canvas_tooltip_quotes_the_vram_limit_of_the_768_px_canvas(lang: s
     gui_language(lang)
 
     assert set(re.findall(r"\d+(?= GB)", get_tooltip("ltx_large_canvas"))) == {
-        str(LTX_LARGE_CANVAS_MIN_FREE_BYTES >> 30), "12"
+        str(LTX_LARGE_CANVAS_MIN_FREE.bytes >> 30), "12"
     }
 
 
@@ -162,7 +162,7 @@ def test_ltx_cli_help_quotes_the_speed_table(model: str) -> None:
 
 
 def test_large_canvas_cli_help_quotes_the_vram_limit_of_the_768_px_canvas() -> None:
-    assert f"needs {LTX_LARGE_CANVAS_MIN_FREE_BYTES >> 30} GB of free VRAM" in CLI_HELP["ltx_large_canvas"]
+    assert f"needs {LTX_LARGE_CANVAS_MIN_FREE.bytes >> 30} GB of free VRAM" in CLI_HELP["ltx_large_canvas"]
 
 
 def test_first_run_language_follows_system_locale(monkeypatch, tmp_path) -> None:

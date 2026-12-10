@@ -158,9 +158,9 @@ def test_an_ltx_job_that_fails_stops_its_worker_even_when_another_job_follows(mo
 
 
 def test_the_idle_worker_stops_before_a_free_vram_reading_that_could_cost_the_768_px_canvas(monkeypatch, tmp_path):
-    from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
+    from jasna.memory_costs import LTX_LARGE_CANVAS_MIN_FREE
 
-    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE_BYTES - 1)
+    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE.bytes - 1)
     queue.run("a", keeps_ltx_worker=True)
     (kept,) = queue.workers
 
@@ -170,9 +170,9 @@ def test_the_idle_worker_stops_before_a_free_vram_reading_that_could_cost_the_76
 
 
 def test_the_idle_worker_stops_when_the_video_encoder_s_share_could_cost_the_768_px_canvas(monkeypatch, tmp_path):
-    from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
+    from jasna.memory_costs import LTX_LARGE_CANVAS_MIN_FREE
 
-    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE_BYTES)
+    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE.bytes)
     queue.run("a", keeps_ltx_worker=True, ltx_large_canvas=True)
     (kept,) = queue.workers
 
@@ -185,9 +185,9 @@ def test_the_idle_worker_stops_when_the_video_encoder_s_share_could_cost_the_768
 
 
 def test_a_segment_job_keeps_the_idle_worker_as_its_768_px_canvas_reads_no_free_vram(monkeypatch, tmp_path):
-    from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
+    from jasna.memory_costs import LTX_LARGE_CANVAS_MIN_FREE
 
-    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE_BYTES - 1)
+    queue = _LtxQueue(monkeypatch, tmp_path, free_bytes=LTX_LARGE_CANVAS_MIN_FREE.bytes - 1)
     queue.run("a", keeps_ltx_worker=True, ltx_large_canvas=False)
     (kept,) = queue.workers
 

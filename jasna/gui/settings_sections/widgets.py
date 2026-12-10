@@ -14,6 +14,7 @@ from jasna.gui.theme import Colors, Fonts
 from jasna.image_restore import SD15_MAX_STRENGTH
 from jasna.ltx.super_res import SUPER_RES_SCALE
 from jasna.ltx.tracks import MAX_GAP as LTX_MAX_GAP
+from jasna.memory_costs import LTX_LARGE_CANVAS_MIN_FREE
 from jasna.post_export_action import SHUTDOWN_COUNTDOWN_SECONDS
 from jasna.session_config import (
     DEFAULT_DETECTION_MODEL_NAME,
@@ -24,7 +25,6 @@ from jasna.session_config import (
     DEFAULT_UPSCALE_HEIGHT,
     DEFAULT_UPSCALE_STRENGTH,
     LTX_DEFAULT_OVERLAP,
-    LTX_LARGE_CANVAS_MIN_FREE_BYTES,
     RTX_DEFAULT_SCALE,
     SD15_DEFAULT_STEPS,
     SD15_DEFAULT_STRENGTH,
@@ -39,7 +39,7 @@ from jasna.session_config import (
 from jasna.upscale.dlss5 import DLSS5_RELEASE_SIZE
 
 TOOLTIP_VALUES = {
-    "ltx_large_canvas": {"gb": LTX_LARGE_CANVAS_MIN_FREE_BYTES >> 30},
+    "ltx_large_canvas": {"gb": LTX_LARGE_CANVAS_MIN_FREE.bytes >> 30},
     "image_restore_steps": {"default": SD15_DEFAULT_STEPS},
     "image_restore_strength": {"default": f"{SD15_DEFAULT_STRENGTH:.2f}", "max": f"{SD15_MAX_STRENGTH:.2f}"},
     "max_clip_size": {"default": DEFAULT_MAX_CLIP_SIZE},

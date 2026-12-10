@@ -1,5 +1,4 @@
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,7 +10,10 @@ from jasna.ltx import resume_files, vram_budget
 from jasna.ltx import spans as ltx_spans
 from jasna.ltx.camera import CropFrame
 from jasna.ltx.windows import Window
-from jasna.session_config import LTX_LARGE_CANVAS_MIN_FREE_BYTES
+from jasna.memory_costs import (
+    DECODE_BUDGET_EXACT_BELOW, DECODE_BUDGET_STEP, GIB, LTX_LARGE_CANVAS_MIN_FREE, SEGMENT_DECODER_WEIGHTS,
+    SEGMENT_DESKTOP_ALLOWANCE,
+)
 
 
 def test_segment_decode_budget_never_shrinks_as_the_gpu_grows():
@@ -21,15 +23,24 @@ def test_segment_decode_budget_never_shrinks_as_the_gpu_grows():
         assert sizes == sorted(sizes)
 
 
-def test_an_8_gb_card_decodes_512_px_windows_within_5_gib():
-    """An 8 GB card's whole job must stay under 7 GiB beside BasicVSR++ and NVENC (#697)."""
-    assert vram_budget.segment_decode_budget(int(7.8 * (1 << 30)), encoder_bytes=0)(512) <= 5 << 30
+@pytest.mark.parametrize("card_gb", [
+    pytest.param(6, marks=pytest.mark.xfail(strict=True, reason="the 6 GB tier was set without the allowance")),
+    8, 10, 11, 12, 16, 20, 24, 32, 48,
+])
+def test_a_segment_decode_fits_on_the_card_beside_the_desktop_allowance(card_gb):
+    """A segment's fixed decode budget at the canvas it picks, the decoder's weights included, fits on the card
+    beside what segments count as held by the desktop and other programs. On an 8 GB card a budget past that
+    left no room for BasicVSR++ and NVENC (#697)."""
+    total = card_gb * GIB - 256 * MIB
+    canvas = 768 if vram_budget.segment_large_canvas(True, total, encoder_bytes=0) else 512
+    budget = vram_budget.segment_decode_budget(total, encoder_bytes=0)(canvas)
+    assert budget + SEGMENT_DECODER_WEIGHTS.bytes + SEGMENT_DESKTOP_ALLOWANCE.bytes <= total
 
 
 @pytest.mark.parametrize("large_canvas,free,stays", [
     (False, 2 << 30, True),
-    (True, LTX_LARGE_CANVAS_MIN_FREE_BYTES, True),
-    (True, LTX_LARGE_CANVAS_MIN_FREE_BYTES - 1, False),
+    (True, LTX_LARGE_CANVAS_MIN_FREE.bytes, True),
+    (True, LTX_LARGE_CANVAS_MIN_FREE.bytes - 1, False),
 ])
 def test_an_idle_worker_stays_through_the_canvas_reading_only_when_it_cannot_change_the_canvas(
     memory_records, large_canvas, free, stays
@@ -38,51 +49,55 @@ def test_an_idle_worker_stays_through_the_canvas_reading_only_when_it_cannot_cha
     assert [record.outcome for record in memory_records("idle worker")] == ["stays" if stays else "stops"]
 
 
-def test_free_vram_budget_keeps_one_value_while_free_vram_wanders_within_a_step(monkeypatch):
-    mib = 1 << 20
-    free = iter((6144 * mib + 1, 6400 * mib, 6655 * mib, 6656 * mib))
-    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(next(free)))
+def test_a_free_vram_budget_holds_still_within_a_step_and_stays_exact_where_rounding_could_drop_a_tile(monkeypatch):
+    """Each tile shape is a compiled decoder graph, so free VRAM wandering within one step keeps one budget (#690);
+    a small figure stays exact, so the step never drops a decode the smallest tiles would fit."""
+    free = {"now": 0}
+    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(free["now"]))
     budget = vram_budget.free_vram_budget(torch.device("cuda"))
-    assert [budget(512) for _ in range(4)] == [6144 * mib, 6144 * mib, 6144 * mib, 6656 * mib]
+
+    def budget_at(reading):
+        free["now"] = reading
+        return budget(512)
+
+    budgets = {reading: budget_at(reading) for reading in range(0, 24 * GIB, 37 * MIB + 1)}
+    step, exact_below = DECODE_BUDGET_STEP.bytes, DECODE_BUDGET_EXACT_BELOW.bytes
+
+    assert all(budget == reading for reading, budget in budgets.items() if reading < exact_below)
+    rounded = {reading: budget for reading, budget in budgets.items() if reading >= exact_below}
+    assert all(exact_below <= budget <= reading < budget + step for reading, budget in rounded.items())
+    assert all(len({budget for reading, budget in rounded.items() if reading // step == one}) == 1
+               for one in {reading // step for reading in rounded})
 
 
-def test_free_vram_budget_keeps_the_exact_figure_where_rounding_could_drop_a_fitting_tile(monkeypatch):
-    mib = 1 << 20
-    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(4000 * mib))
-    assert vram_budget.free_vram_budget(torch.device("cuda"))(512) == 4000 * mib
-
-
-GIB = 1 << 30
-CARD_11_GB = SimpleNamespace(total=11 * GIB, free=int(8.7 * GIB))
-CARD_12_GB = SimpleNamespace(total=int(11.99 * GIB), free=int(9.7 * GIB))
-CARD_16_GB = SimpleNamespace(total=16 * GIB, free=int(13.7 * GIB))
-
-
-def _whole_video_canvas(requested, card, encoder_bytes, tmp_path):
-    reading = GpuReading(total=card.total, view=card.free)
+def _whole_video_canvas(requested, total, encoder_bytes, tmp_path):
+    reading = GpuReading(total=total, view=total - SEGMENT_DESKTOP_ALLOWANCE.bytes)
     return vram_budget.whole_video_large_canvas(requested, reading, tmp_path / "saved", encoder_bytes=encoder_bytes)
 
 
-def _segment_canvas(requested, card, encoder_bytes, tmp_path):
-    return vram_budget.segment_large_canvas(requested, card.total, encoder_bytes=encoder_bytes)
+def _segment_canvas(requested, total, encoder_bytes, tmp_path):
+    return vram_budget.segment_large_canvas(requested, total, encoder_bytes=encoder_bytes)
 
 
-@pytest.mark.parametrize("canvas", [_whole_video_canvas, _segment_canvas], ids=["whole video", "segments"])
-@pytest.mark.parametrize(
-    ("requested", "card", "encoder_gib", "large"),
-    [
-        (True, CARD_12_GB, 0, True),
-        (True, CARD_12_GB, 2, False),
-        (True, CARD_16_GB, 2, True),
-        (True, CARD_11_GB, 0, False),
-        (False, CARD_16_GB, 0, False),
-    ],
-    ids=["12 GB card", "12 GB card beside an 8K encode", "16 GB card beside an 8K encode", "11 GB card", "not asked for"],
-)
+@pytest.mark.parametrize("requested", [True, False])
+@pytest.mark.parametrize("encoder_bytes", [0, 1900 * MIB, 3800 * MIB], ids=["up to 4K", "8-bit 8K", "8K beside LTX"])
 def test_a_whole_video_and_a_segment_get_the_same_canvas_on_a_card_with_a_desktop_on_it(
-    tmp_path, canvas, requested, card, encoder_gib, large
+    tmp_path, requested, encoder_bytes
 ):
-    assert canvas(requested, card, encoder_gib * GIB, tmp_path) is large
+    """A whole video reads what the card has free beside a desktop; a segment counts the desktop allowance off the
+    card's size: on every card they pick the same canvas."""
+    needs = LTX_LARGE_CANVAS_MIN_FREE.bytes + SEGMENT_DESKTOP_ALLOWANCE.bytes + encoder_bytes
+    totals = [*range(6 * GIB, 33 * GIB, 256 * MIB), needs - 1, needs]
+    whole_video = [_whole_video_canvas(requested, total, encoder_bytes, tmp_path) for total in totals]
+    assert whole_video == [_segment_canvas(requested, total, encoder_bytes, tmp_path) for total in totals]
+    assert set(whole_video) == ({True, False} if requested else {False})
+
+
+def test_a_12_gb_card_with_a_desktop_on_it_gets_the_768_px_canvas(tmp_path):
+    """The 12 GB card the 768 px threshold was measured on had ~9.7 GiB free beside its desktop (#489)."""
+    total, free = int(11.99 * GIB), int(9.7 * GIB)
+    whole_video = vram_budget.whole_video_large_canvas(True, GpuReading(total, free), tmp_path / "saved", encoder_bytes=0)
+    assert (whole_video, vram_budget.segment_large_canvas(True, total, encoder_bytes=0)) == (True, True)
 
 
 def _save_whole_video_768_plan(resume_dir: Path) -> None:
@@ -125,11 +140,11 @@ def test_the_canvas_decisions_log_what_they_read(tmp_path, memory_records):
 
     assert memory_records("large canvas") == [MemoryRecord("decision", "large canvas", (
         ("requested", True), ("free", 12 * GIB), ("view", 14 * GIB), ("device_free", 12 * GIB), ("total", 16 * GIB),
-        ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE_BYTES), ("saved", "none"),
+        ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE.bytes), ("saved", "none"),
     ), "768px" if whole_video else "512px")]
     assert memory_records("segment large canvas") == [MemoryRecord("decision", "segment large canvas", (
-        ("requested", True), ("total", 16 * GIB), ("desktop", vram_budget.SEGMENT_DESKTOP_ALLOWANCE_BYTES),
-        ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE_BYTES),
+        ("requested", True), ("total", 16 * GIB), ("desktop", SEGMENT_DESKTOP_ALLOWANCE.bytes),
+        ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE.bytes),
     ), "768px" if segment else "512px")]
 
 
