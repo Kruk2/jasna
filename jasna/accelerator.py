@@ -260,6 +260,12 @@ def cuda_arch_name(device: torch.device | str) -> str:
     return f"sm{major}{minor}"
 
 
+def cuda_gpu_uuid(device: torch.device | str) -> str:
+    """nvidia-smi's UUID of the NVIDIA GPU torch calls ``device``. Unlike a GPU number, it names the same card
+    in every process, whatever their ``CUDA_DEVICE_ORDER`` and ``CUDA_VISIBLE_DEVICES``."""
+    return f"GPU-{torch.cuda.get_device_properties(device).uuid}"
+
+
 def amd_gpu_architecture(device: torch.device | str) -> str:
     """The AMD GPU's architecture without target features, e.g. ``gfx1201``."""
     return torch.cuda.get_device_properties(device).gcnArchName.split(":")[0]

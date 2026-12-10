@@ -12,10 +12,12 @@ import psutil
 import pytest
 import torch
 
+from conftest import requires_nvidia
 from factories import (
     FakeFrameGeneration, FakeLtxWorker, RecordingWriter, make_pipeline, pass_context,
     primary_result, session_config, video_metadata,
 )
+from jasna import nvidia_gpus
 from jasna import pipeline as pipeline_module
 from jasna import pipeline_threads
 from jasna.crop_buffer import RawCrop
@@ -255,6 +257,19 @@ def test_a_job_logs_the_memory_free_at_its_start_once(memory_readings, monkeypat
     assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("Memory at job start")] == [
         "Memory at job start: 10.2 GB VRAM free (whole card), 21.3 GB RAM available"
     ]
+
+
+@requires_nvidia
+def test_a_job_log_names_its_card_as_the_gpu_menu_does(caplog):
+    """With several cards, the log tells which one ran the job: its name and, as the GPU menu shows for two cards
+    of one model, the end of its UUID."""
+    with caplog.at_level(logging.INFO, logger="jasna.pipeline"):
+        pipeline_module._log_gpu_at_job_start(torch.device("cuda:0"))
+
+    [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("GPU: ")]
+    name, _, uuid_end = line.removeprefix("GPU: ").removesuffix(")").rpartition(" (")
+    assert name == torch.cuda.get_device_name(0) and len(uuid_end) == 6
+    assert any(gpu.uuid.endswith(uuid_end) for gpu in nvidia_gpus.read_nvidia_gpus(timeout=5.0))
 
 
 def _unreadable() -> int:

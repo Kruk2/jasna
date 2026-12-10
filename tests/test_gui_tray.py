@@ -38,12 +38,12 @@ def fake_tray(monkeypatch):
 
 
 def test_options_dialog_saves_switches_and_shows_them_again(tk_root, user_config_dir):
-    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, ())
+    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, (), None)
     dialog.switches["minimize_to_tray"]._toggle()
     dialog.destroy()
 
     assert read_settings() == {"minimize_to_tray": True}
-    reopened = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, ())
+    reopened = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, (), None)
     assert reopened.switches["minimize_to_tray"].get() == 1
     assert reopened.switches["close_to_tray"].get() == 0
     reopened.destroy()
@@ -58,7 +58,7 @@ def test_options_dialog_saves_switches_and_shows_them_again(tk_root, user_config
     ],
 )
 def test_options_dialog_disables_what_the_desktop_cannot_do(tk_root, user_config_dir, support, minimize_state, close_state):
-    dialog = OptionsDialog(tk_root, support, lambda enabled: None, ())
+    dialog = OptionsDialog(tk_root, support, lambda enabled: None, (), None)
 
     assert dialog.switches["minimize_to_tray"].cget("state") == minimize_state
     assert dialog.switches["close_to_tray"].cget("state") == close_state
@@ -72,15 +72,29 @@ TWO_GPUS = (
 
 
 def test_options_dialog_saves_the_picked_gpu_and_shows_it_again(tk_root, user_config_dir):
-    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS)
+    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS, None)
     assert dialog.gpu_menu.get() == t("option_gpu_automatic")
     pick(dialog.gpu_menu, "GPU-4090")
     dialog.destroy()
 
     assert read_settings() == {"gpu": "GPU-4090"}
-    reopened = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS)
+    reopened = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS, None)
     assert reopened.gpu_menu.get_value() == "GPU-4090"
     reopened.destroy()
+
+
+@pytest.mark.parametrize("this_window", ["GPU-5090", None], ids=["cuda-started", "before-cuda"])
+def test_picking_another_gpu_keeps_naming_the_card_this_window_uses(tk_root, user_config_dir, this_window):
+    """Every window reads the one saved pick at its start, so a pick made in any window shows in all of them;
+    the card a window already works on stays, and its dialog names it once CUDA runs."""
+    dialog = OptionsDialog(
+        tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, TWO_GPUS, this_window
+    )
+    pick(dialog.gpu_menu, "GPU-4090")
+
+    shown = t("option_gpu_this_window", gpu=gpu_labels(TWO_GPUS)["GPU-5090"])
+    assert (shown in label_texts(dialog)) is (this_window is not None)
+    dialog.destroy()
 
 
 def test_the_gpu_menu_shows_vram_and_tells_identical_cards_apart_by_their_uuid():
@@ -101,7 +115,7 @@ def test_the_gpu_menu_shows_vram_and_tells_identical_cards_apart_by_their_uuid()
 
 @pytest.mark.parametrize(("gpus", "offered"), [(TWO_GPUS[:1], False), (TWO_GPUS, True)])
 def test_options_dialog_offers_a_gpu_choice_only_with_two_gpus(tk_root, user_config_dir, gpus, offered):
-    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, gpus)
+    dialog = OptionsDialog(tk_root, TraySupport(available=True, has_menu=True), lambda enabled: None, gpus, None)
 
     assert (t("option_gpu") in label_texts(dialog)) is offered
     dialog.destroy()

@@ -150,8 +150,10 @@ fail, install the driver and AMF from [Quick start](../../README.md#quick-start)
   Windows only.
 - **GPU**: on a PC with two or more NVIDIA cards, click the gear in the header,
   pick the card under **GPU** and restart Jasna. **Automatic** lets the system
-  choose, usually the fastest card. DLSS 5 and Topaz Video may still use the
-  first card.
+  choose, usually the fastest card. A window keeps its card until you close it,
+  and the gear shows which card it uses. For two videos on two cards at once:
+  pick the first card and open Jasna, then pick the second card and open Jasna
+  again. DLSS 5 and Topaz Video may still use the first card.
 
 ## Updates
 

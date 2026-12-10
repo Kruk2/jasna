@@ -408,7 +408,10 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         return True
 
     def _show_options(self):
-        OptionsDialog(self, tray.tray_support(), self._on_update_check_changed, self._nvidia_gpus)
+        OptionsDialog(
+            self, tray.tray_support(), self._on_update_check_changed, self._nvidia_gpus,
+            system_stats.working_gpu_uuid(),
+        )
 
     def _start_update_check(self):
         activation_worker.start_update_check(

@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from conftest import requires_gpu
+from conftest import requires_gpu, requires_nvidia
 from factories import AnsweredReply, FakeLtxWorker, install_ltx_worker
-from jasna import accelerator, windows_gpu_memory
+from jasna import accelerator, nvidia_gpus, windows_gpu_memory
 from jasna.ltx import compose_pass, inference
 from jasna.ltx.model_files import LtxModelFiles
 
@@ -438,6 +438,28 @@ def test_backend_module_unload_wipes_parameters(monkeypatch, allocator):
     backend.dispatch("unload_encoder", {}, [], lambda _n: None)
     assert backend.encoder is None
     assert all(torch.count_nonzero(parameter).item() == 0 for parameter in parameters)
+
+
+@requires_nvidia
+def test_the_worker_runs_on_the_card_of_this_process_named_by_its_uuid(monkeypatch):
+    """The worker never gets ``CUDA_DEVICE_ORDER``, so a GPU number, or no choice at all, can mean another card
+    there than here; the card's nvidia-smi UUID means the same card in both."""
+    configs = []
+
+    class Client:
+        def __init__(self, config, cancel):
+            configs.append(config)
+
+        def request(self, op, params, tensors, advance=None):
+            return {}, []
+
+    install_ltx_worker(monkeypatch, Client)
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cuda:0"), threading.Event())
+    runtime.request("load_encoder", {}, [])
+
+    names = {gpu.uuid: gpu.name for gpu in nvidia_gpus.read_nvidia_gpus(timeout=5.0)}
+    assert names[configs[0]["cuda_visible_devices"]] == torch.cuda.get_device_name(0)
+    assert configs[0]["device"] == "cuda:0"
 
 
 def test_runtime_reuses_transport_updates_cancel_and_translates_cancellation(monkeypatch):

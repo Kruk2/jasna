@@ -688,10 +688,12 @@ def gpu_labels(nvidia_gpus) -> dict[str, str]:
 
 class OptionsDialog(_Dialog):
     """Minimize/close-to-tray and update-check switches, and with 2+ ``nvidia_gpus`` the graphics card
-    Jasna starts on (a UUID, or ``AUTOMATIC_GPU``), saved in settings.json as soon as they change.
+    Jasna starts on (a UUID, or ``AUTOMATIC_GPU``), saved in settings.json as soon as they change. Every
+    window reads that pick only at its start, so the dialog also names ``this_window_gpu``, the UUID of the
+    card this window works on (None before CUDA starts).
     ``on_update_check_changed(enabled)`` runs after the update-check switch is saved."""
 
-    def __init__(self, master, support, on_update_check_changed, nvidia_gpus):
+    def __init__(self, master, support, on_update_check_changed, nvidia_gpus, this_window_gpu: str | None):
         super().__init__(master, t("dialog_options_title"))
         grab_modal(self)
         self._on_update_check_changed = on_update_check_changed
@@ -715,7 +717,7 @@ class OptionsDialog(_Dialog):
             t("option_check_for_updates_hint"), self._save_update_check,
         )
         if len(nvidia_gpus) >= 2:
-            self._add_gpu_menu(content, nvidia_gpus, saved.get(GPU_SETTING, AUTOMATIC_GPU))
+            self._add_gpu_menu(content, nvidia_gpus, saved.get(GPU_SETTING, AUTOMATIC_GPU), this_window_gpu)
 
         ctk.CTkButton(
             content,
@@ -758,7 +760,7 @@ class OptionsDialog(_Dialog):
             wraplength=300,
         ).pack(fill="x", padx=12, pady=(2, 10))
 
-    def _add_gpu_menu(self, content, nvidia_gpus, chosen: str) -> None:
+    def _add_gpu_menu(self, content, nvidia_gpus, chosen: str, this_window_gpu: str | None) -> None:
         from jasna.gui.settings_sections.widgets import option_menu
 
         row = ctk.CTkFrame(content, fg_color=Colors.BG_CARD, corner_radius=Sizing.BORDER_RADIUS)
@@ -770,13 +772,23 @@ class OptionsDialog(_Dialog):
             text_color=Colors.TEXT_PRIMARY,
             anchor="w",
         ).pack(fill="x", padx=12, pady=(10, 0))
-        options = {AUTOMATIC_GPU: t("option_gpu_automatic")}
-        options.update(gpu_labels(nvidia_gpus))
+        labels = gpu_labels(nvidia_gpus)
+        options = {AUTOMATIC_GPU: t("option_gpu_automatic"), **labels}
         self.gpu_menu = option_menu(
             row, options, lambda uuid: update_settings(**{GPU_SETTING: uuid}), width=300, background=Colors.BG_MAIN
         )
         self.gpu_menu.set_value(chosen)
         self.gpu_menu.pack(anchor="w", padx=12, pady=(6, 0))
+        if this_window_gpu in labels:
+            ctk.CTkLabel(
+                row,
+                text=t("option_gpu_this_window", gpu=labels[this_window_gpu]),
+                font=(Fonts.FAMILY, Fonts.SIZE_SMALL),
+                text_color=Colors.TEXT_PRIMARY,
+                anchor="w",
+                justify="left",
+                wraplength=300,
+            ).pack(fill="x", padx=12, pady=(6, 0))
         ctk.CTkLabel(
             row,
             text=t("option_gpu_hint"),

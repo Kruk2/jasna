@@ -45,19 +45,21 @@ def _read_amd_sysfs() -> tuple[int | None, int | None]:
     return None, None
 
 
-def _cuda_gpu_uuid() -> str | None:
-    """nvidia-smi's UUID of cuda:0, the GPU Jasna works on, once CUDA has started."""
+def working_gpu_uuid() -> str | None:
+    """nvidia-smi's UUID of cuda:0, the GPU this Jasna works on, once CUDA has started."""
     import torch
 
     if not torch.cuda.is_initialized():
         return None
-    return f"GPU-{torch.cuda.get_device_properties(0).uuid}"
+    from jasna.accelerator import cuda_gpu_uuid
+
+    return cuda_gpu_uuid(0)
 
 
 def read_gpu_vram(nvidia_gpus: tuple[NvidiaGpu, ...]) -> tuple[int | None, int | None]:
     if not nvidia_gpus:
         return _read_amd_sysfs()
-    gpu = working_gpu(nvidia_gpus, _cuda_gpu_uuid())
+    gpu = working_gpu(nvidia_gpus, working_gpu_uuid())
     return gpu.gpu_util, gpu.vram_util
 
 

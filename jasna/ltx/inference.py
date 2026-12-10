@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable, Collection, Iterator, Sequence
@@ -16,7 +17,8 @@ import torch
 
 from jasna._frozen import is_frozen
 from jasna.accelerator import (
-    amd_windows_budget_cap, device_free_bytes, load_gpu_libraries_ahead, release_blas_workspaces,
+    amd_windows_budget_cap, cuda_gpu_uuid, device_free_bytes, is_nvidia_device, load_gpu_libraries_ahead,
+    release_blas_workspaces,
 )
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
@@ -254,10 +256,12 @@ class ModelRuntime:
             require_protection()
             from jasna.protection.ltx_worker import WorkerClient
 
+            device, cuda_visible_devices = worker_gpu(self.device)
             self._client = WorkerClient(
                 {"transformer": str(self.files.transformer.resolve()), "vae": str(self.files.vae.resolve()),
                  "tuned_decoder": str(self.files.tuned_decoder.resolve()),
-                 "encoder": str(self.files.video_encoder.resolve()), "device": str(self.device)}, self.cancel
+                 "encoder": str(self.files.video_encoder.resolve()), "device": device,
+                 "cuda_visible_devices": cuda_visible_devices}, self.cancel
             )
         self._client.cancel = self.cancel
         return self._client
@@ -434,6 +438,15 @@ class ModelRuntime:
             stats, _ = self.request("stats", {}, [])
             return parent_peak, stats["peak_vram_bytes"]
         return parent_peak, None
+
+
+def worker_gpu(device: torch.device) -> tuple[str, str | None]:
+    """The worker's device and ``CUDA_VISIBLE_DEVICES``, so it runs on this process's ``device``. The worker gets
+    no ``CUDA_DEVICE_ORDER``, so an NVIDIA worker sees only this card, named by its UUID; an AMD worker keeps the
+    app's own selection, as ``HIP_VISIBLE_DEVICES`` does."""
+    if not is_nvidia_device(device):
+        return str(device), os.environ.get("CUDA_VISIBLE_DEVICES")
+    return "cuda:0", cuda_gpu_uuid(device)
 
 
 def free_vram_beside_parent(device: torch.device, parent_free_bytes: int) -> Callable[[torch.device], int]:

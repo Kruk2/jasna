@@ -14,7 +14,10 @@ import psutil
 import torch
 
 from jasna import startup_timing
-from jasna.accelerator import AcceleratorVendor, device_free_bytes, device_used_bytes, empty_cache
+from jasna.accelerator import (
+    AcceleratorVendor, cuda_gpu_uuid, device_free_bytes, device_name, device_used_bytes, empty_cache,
+    is_nvidia_device,
+)
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
 from jasna.ltx_job import LtxJob, LtxVideo, encoder_vram_bytes
 from jasna.media.container_utils import MOV_SUFFIXES
@@ -76,6 +79,17 @@ def _log_peak_gpu_memory(sampler: PeakSampler) -> None:
         log.warning("Could not read the GPU memory in use", exc_info=True)
         return
     log.info("Peak GPU memory (whole card, incl. other apps) — %.1f MiB", peak / (1024 ** 2))
+
+
+def _log_gpu_at_job_start(device: torch.device) -> None:
+    """Diagnostics only: the card the job runs on, so a log from a PC with several cards tells which one ran it. On
+    NVIDIA the end of its UUID follows, as the GPU menu tells two cards of one model apart."""
+    if device.type != "cuda":
+        return
+    card = device_name(device)
+    if is_nvidia_device(device):
+        card = f"{card} ({cuda_gpu_uuid(device)[-6:]})"
+    log.info("GPU: %s", card)
 
 
 def _log_memory_at_job_start(device: torch.device) -> None:
@@ -548,6 +562,7 @@ class Pipeline:
         own peaks it counts CUDA/HIP contexts, allocator caches, native allocations and other
         programs on that GPU, so it tells whether the settings fit on a card."""
         startup_timing.log_first_job()
+        _log_gpu_at_job_start(self.device)
         _log_memory_at_job_start(self.device)
         gpu_memory = PeakSampler(lambda: device_used_bytes(self.device), GPU_MEMORY_SAMPLE_SECONDS)
         gpu_memory.start()
