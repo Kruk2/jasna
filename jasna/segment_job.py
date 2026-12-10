@@ -89,6 +89,12 @@ class SegmentJob:
         )
 
 
+def changes_every_frame(config: SessionConfig, metadata: "VideoMetadata") -> bool:
+    """A color LUT, sharpening or deinterlacing changes every frame of ``metadata``'s video, so a
+    range job encodes the parts without ranges again instead of copying them."""
+    return config.lut_path is not None or config.sharpen_strength > 0 or config.deinterlace_for(metadata) != "off"
+
+
 def _require_ltx_cuts(config: SessionConfig, spliced: SpliceSource) -> None:
     """LTX restores ranges only as cut-out parts, which the CPU encoder cannot make and the GPU
     encoder cannot match past its B-frame cap."""
@@ -117,7 +123,7 @@ def plan_segment_job(
     if "ltx" in job_models(config.restoration_model_name, segments):
         _require_ltx_cuts(config, spliced)
     plan = build_splice_plan(segments, spliced.index, duration=spliced.metadata.duration)
-    if config.lut_path is not None or config.sharpen_strength > 0 or config.deinterlace_for(spliced.metadata) != "off":
+    if changes_every_frame(config, spliced.metadata):
         logger.info(
             "%s: a color LUT, sharpening or deinterlacing applies, so the parts without ranges are encoded again",
             source.name,
@@ -140,3 +146,71 @@ def plan_segment_job(
         )
         job_config = replace(job_config, fmp4=False)
     return SegmentJob(job_config, plan, spliced.metadata)
+
+
+@dataclass(frozen=True)
+class WholeVideo:
+    """A job that restores only the scenes with mosaics, restored whole instead: ``reason`` says
+    why its parts cannot be cut out or would gain nothing."""
+
+    reason: str
+
+
+@dataclass(frozen=True)
+class NoMosaics:
+    """A job that restores only the scenes with mosaics, whose scan found none."""
+
+
+def restored_whole(source: Path, reason: str) -> WholeVideo:
+    logger.warning("%s: restoring the whole video: %s", source.name, reason)
+    return WholeVideo(reason)
+
+
+def whole_video_reason(config: SessionConfig, spliced: SpliceSource) -> str | None:
+    """Why restoring only the scenes with mosaics of ``spliced`` gains nothing, known before its
+    scan: with the CPU encoder, or past the GPU encoder's H.264 B-frame cap, restored parts cannot
+    sit between copied ones, and when every frame changes nothing is copied, so the whole video
+    would be encoded again."""
+    from jasna.accelerator import AcceleratorVendor
+    from jasna.media.splice import h264_b_frames_over_cap
+
+    vendor = AcceleratorVendor(config.encoder_vendor)
+    if vendor is AcceleratorVendor.CPU:
+        return "the CPU video encoder cannot make parts that fit between copied ones"
+    if h264_b_frames_over_cap(spliced.codec, spliced.index, vendor):
+        return (
+            f"this H.264 video uses {spliced.index.max_b_frames} consecutive B-frames, "
+            "more than the GPU encoder can match"
+        )
+    if changes_every_frame(config, spliced.metadata):
+        return "a color LUT, sharpening or deinterlacing changes every frame, so nothing can be copied"
+    return None
+
+
+_SCENES_NEED_WHOLE_REENCODE = "the scenes with mosaics cannot be cut out without encoding the whole video again"
+
+
+def plan_found_segments(
+    config: SessionConfig, source: Path, spliced: SpliceSource, segments: "tuple[SegmentRange, ...]"
+) -> SegmentJob | WholeVideo:
+    """The job restoring the scenes with mosaics a scan found in ``source``, or the whole video
+    when they cannot be cut out of it."""
+    from jasna.media.splice import SmartRenderCompatibilityError
+    from jasna.segments import format_timestamp
+
+    try:
+        job = plan_segment_job(config, source, spliced, segments)
+    except SmartRenderCompatibilityError as exc:
+        return restored_whole(source, _SCENES_NEED_WHOLE_REENCODE if exc.reason == "whole_video_reencode" else str(exc))
+    duration = spliced.metadata.duration
+    covered = sum(segment.duration for segment in segments)
+    logger.info(
+        "%s: restoring %d scene(s) with mosaics, %.1f s of %.1f s (%.0f%%): %s",
+        source.name,
+        len(segments),
+        covered,
+        duration,
+        covered / duration * 100,
+        ", ".join(f"{format_timestamp(segment.start)}-{format_timestamp(segment.end)}" for segment in segments),
+    )
+    return job

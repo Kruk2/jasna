@@ -249,12 +249,12 @@ def nothing_to_upscale(config: SessionConfig, metadata: "VideoMetadata") -> str 
 def changes_whole_video(config: SessionConfig, metadata: "VideoMetadata") -> bool:
     """Whether the job changes the video of ``metadata`` beyond restoring mosaics: frame
     generation, an upscale, a LUT, sharpening, deinterlacing or a frame-rate retarget."""
+    from jasna.segment_job import changes_every_frame
+
     return (
         config.frame_generation != "none"
         or frame_upscale_size(config, int(metadata.video_width), int(metadata.video_height)) is not None
-        or config.lut_path is not None
-        or config.sharpen_strength > 0
-        or config.deinterlace_for(metadata) != "off"
+        or changes_every_frame(config, metadata)
         or config.frame_rate(metadata, keeps_source_rate=False).active
     )
 
