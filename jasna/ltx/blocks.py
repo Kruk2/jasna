@@ -17,8 +17,7 @@ from dataclasses import dataclass
 import psutil
 import torch
 
-from jasna.accelerator import gpu_refused_allocation
-from jasna.gpu_memory import log_memory_decision
+from jasna.gpu_memory import gpu_refused_allocation, log_memory_decision
 from jasna.media.cuda_kernel import host_register, host_unregister
 
 logger = logging.getLogger(__name__)

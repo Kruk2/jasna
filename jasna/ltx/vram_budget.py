@@ -9,8 +9,7 @@ from pathlib import Path
 
 import torch
 
-from jasna.accelerator import device_free_bytes
-from jasna.gpu_memory import log_memory_decision
+from jasna.gpu_memory import device_free_bytes, log_memory_decision
 from jasna.ltx.camera import PLAN_CANVAS
 from jasna.ltx.plan import LARGE_CANVAS
 from jasna.ltx.resume_files import plans_file, pts_key, read_plans

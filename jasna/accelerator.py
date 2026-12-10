@@ -17,7 +17,6 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 
-from jasna import windows_gpu_memory
 from jasna._frozen import is_frozen
 from jasna.rocm_bootstrap import TRITON_HIP_ARCHITECTURES
 
@@ -368,113 +367,6 @@ def ipc_collect(device: torch.device | str) -> None:
     module = device_module(torch.device(device))
     if hasattr(module, "ipc_collect"):
         module.ipc_collect()
-
-
-@functools.cache
-def _warn_without_windows_budget(reason: str) -> None:
-    log.warning("VRAM: no Windows budget for this GPU (%s); sizing from the GPU's own free figure, which misses "
-                "other programs' VRAM", reason)
-
-
-def reads_windows_budget(device: torch.device) -> bool:
-    """Whether the free and used figures of ``device`` ask Windows for this process's VRAM budget (Windows
-    AMD). A caller that polls reads it about once a second."""
-    return sys.platform == "win32" and is_amd_device(device)
-
-
-def _amd_windows_video_memory(device: torch.device) -> tuple[int, int] | None:
-    """This process's Windows budget and use of ``device``'s VRAM, on Windows AMD only: HIP's free figure
-    there counts only this process's VRAM and there is no NVML. ``None`` elsewhere or when DXGI lists no
-    adapter with the device's LUID or DXGI fails (unverified inside the restricted LTX worker; the cap is then
-    lost, never the job)."""
-    if not reads_windows_budget(device):
-        return None
-    index = torch.device(device).index
-    luid = windows_gpu_memory.hip_device_luid(index if index is not None else torch.cuda.current_device())
-    try:
-        memory = windows_gpu_memory.process_video_memory(luid)
-    except OSError as error:
-        _warn_without_windows_budget(str(error))
-        return None
-    if memory is None:
-        _warn_without_windows_budget(f"Windows lists no display adapter with LUID {luid.hex()}")
-    return memory
-
-
-def budget_capped_free_bytes(free: int, budget: int, usage: int) -> int:
-    """``free`` VRAM capped at what this process's Windows budget has left."""
-    return max(0, min(free, budget - usage))
-
-
-def amd_windows_budget_cap(device: torch.device, free: int) -> int:
-    """``free`` capped by this process's Windows budget on Windows AMD: past the budget Windows quietly moves
-    VRAM to system RAM and kernels wait on PCIe (#823). Elsewhere ``free`` unchanged."""
-    memory = _amd_windows_video_memory(device)
-    return free if memory is None else budget_capped_free_bytes(free, *memory)
-
-
-def warn_over_windows_budget(device: torch.device) -> bool:
-    """Warns, and returns True, when this process holds more of ``device``'s VRAM than its Windows budget
-    (Windows AMD only)."""
-    memory = _amd_windows_video_memory(device)
-    if memory is None or memory[1] <= memory[0]:
-        return False
-    log.warning("VRAM: this process uses %d MiB, more than the %d MiB Windows lets it keep on the GPU; Windows "
-                "moved the rest to system RAM, so the GPU runs slower. Closing other programs that use the GPU helps",
-                memory[1] >> 20, memory[0] >> 20)
-    return True
-
-
-def device_free_bytes(device: torch.device) -> int:
-    """VRAM free on the whole GPU. On Windows, CUDA and HIP count only this process's memory (WDDM
-    hides every other process's), so NVML's device-wide figure caps it on NVIDIA there and the
-    process's Windows budget on AMD."""
-    free = torch.cuda.mem_get_info(device)[0]
-    if sys.platform == "win32" and is_nvidia_device(device):
-        return min(free, windows_gpu_memory.nvml_free_bytes(device))
-    return amd_windows_budget_cap(device, free)
-
-
-def device_used_bytes(device: torch.device) -> int:
-    """VRAM in use on the whole GPU, by every program on it: CUDA/HIP contexts, allocator
-    caches and native allocations included."""
-    return torch.cuda.mem_get_info(device)[1] - device_free_bytes(device)
-
-
-_ALLOCATION_PROBE_CHUNK_BYTES = 64 << 20
-_DRIVER_OUT_OF_MEMORY = 2
-"""``cudaErrorMemoryAllocation`` and ``hipErrorOutOfMemory``."""
-
-
-def gpu_refused_allocation(error: BaseException) -> bool:
-    """Whether ``error`` is the GPU refusing an allocation: PyTorch's caching allocator raises
-    ``OutOfMemoryError``, but with its cache off (``PYTORCH_NO_CUDA_MEMORY_CACHING=1``, used to debug
-    GPU faults) the driver's out-of-memory error comes through as an ``AcceleratorError`` (#847)."""
-    return isinstance(error, torch.OutOfMemoryError) or (
-        isinstance(error, torch.AcceleratorError) and error.error_code == _DRIVER_OUT_OF_MEMORY
-    )
-
-
-def allocatable_bytes(device: torch.device, limit: int) -> int:
-    """How much of ``limit`` this process can really allocate on ``device`` now, found by
-    allocating it in chunks and freeing them again. Windows can allow less than the free figure
-    says, and without sysmem fallback the extra fails instead of spilling to RAM (#678)."""
-    torch.cuda.empty_cache()
-    chunks = []
-    allocated = 0
-    while allocated < limit:
-        size = min(_ALLOCATION_PROBE_CHUNK_BYTES, limit - allocated)
-        try:
-            chunks.append(torch.empty(size, dtype=torch.uint8, device=device))
-        except (torch.OutOfMemoryError, torch.AcceleratorError) as error:
-            if not gpu_refused_allocation(error):
-                raise
-            log.info("VRAM: %d of %d MiB free can be allocated", allocated >> 20, limit >> 20)
-            break
-        allocated += size
-    chunks.clear()
-    torch.cuda.empty_cache()
-    return allocated
 
 
 def device_name(device: torch.device | str) -> str:

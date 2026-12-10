@@ -19,8 +19,8 @@ from pathlib import Path
 
 import torch
 
-from jasna.accelerator import device_free_bytes, release_blas_workspaces
-from jasna.gpu_memory import log_memory_decision
+from jasna.accelerator import release_blas_workspaces
+from jasna.gpu_memory import device_free_bytes, log_memory_decision
 from jasna.gui.models import AppSettings
 from jasna.gui.preview_frames import preview_image
 from jasna.gui.queues import CommandWorker, drain

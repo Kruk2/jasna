@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING
 import torch
 
 from jasna._frozen import is_frozen
-from jasna.accelerator import AcceleratorVendor, device_free_bytes
+from jasna.accelerator import AcceleratorVendor
+from jasna.gpu_memory import device_free_bytes
 from jasna.media.encoder_options import EncoderSpec, nvenc_vram_beside_ltx
 from jasna.media.frame_rate import min_duration_in_kept_frames
 from jasna.progressbar import ProgressCallback

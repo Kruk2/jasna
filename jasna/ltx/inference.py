@@ -16,11 +16,10 @@ from typing import TypeVar
 import torch
 
 from jasna._frozen import is_frozen
-from jasna.accelerator import (
-    amd_windows_budget_cap, cuda_gpu_uuid, device_free_bytes, is_nvidia_device, load_gpu_libraries_ahead,
-    release_blas_workspaces,
+from jasna.accelerator import cuda_gpu_uuid, is_nvidia_device, load_gpu_libraries_ahead, release_blas_workspaces
+from jasna.gpu_memory import (
+    MIB, amd_windows_budget_cap, device_free_bytes, log_memory_check, log_memory_decision, start_memory_log,
 )
-from jasna.gpu_memory import MIB, log_memory_check, log_memory_decision, start_memory_log
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
 from jasna.ltx.sampler import LtxTransformer, TransformerSource
@@ -476,7 +475,7 @@ def free_vram_beside_parent(device: torch.device, parent_free_bytes: int) -> Cal
     """Device-wide free VRAM inside the worker, from the parent's device-wide figure taken just
     before loading: on Windows the worker's CUDA view misses every other process's memory (the
     parent's included), so that gap is subtracted from it from then on. On Windows AMD the worker's
-    own Windows budget caps it too (``accelerator.amd_windows_budget_cap``)."""
+    own Windows budget caps it too (``gpu_memory.amd_windows_budget_cap``)."""
     hidden = max(0, torch.cuda.mem_get_info(device)[0] - parent_free_bytes)
     return lambda current: amd_windows_budget_cap(current, max(0, torch.cuda.mem_get_info(current)[0] - hidden))
 

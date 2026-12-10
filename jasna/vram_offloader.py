@@ -10,10 +10,10 @@ from queue import Queue
 
 import torch
 
-from jasna.accelerator import device_free_bytes, device_used_bytes, reads_windows_budget
 from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer, RawCrop
 from jasna.frame_queue import FrameQueue
+from jasna.gpu_memory import device_free_bytes, device_used_bytes, reads_windows_budget
 from jasna.pipeline_items import SecondaryRestoreResult
 from jasna.thread_stacks import thread_stack_lines
 

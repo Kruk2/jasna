@@ -11,7 +11,7 @@ import torch
 
 from conftest import requires_gpu, requires_nvidia
 from factories import AnsweredReply, FakeLtxWorker, install_ltx_worker
-from jasna import accelerator, nvidia_gpus, windows_gpu_memory
+from jasna import gpu_memory, nvidia_gpus, windows_gpu_memory
 from jasna.gpu_memory import MemoryRecord
 from jasna.ltx import compose_pass, inference
 from jasna.ltx.model_files import LtxModelFiles
@@ -722,7 +722,7 @@ def test_local_transformer_reads_device_wide_free_vram(monkeypatch):
     """On Windows CUDA's free figure misses every other process's VRAM; NVML's covers the device."""
     received = []
     monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setattr(accelerator, "is_nvidia_device", lambda device: True)
+    monkeypatch.setattr(gpu_memory, "is_nvidia_device", lambda device: True)
     monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: 5 << 30)
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (20 << 30, 32 << 30))
     monkeypatch.setattr(inference, "TransformerSource", lambda path: path)

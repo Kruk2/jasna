@@ -9,7 +9,8 @@ import torch
 
 from conftest import requires_gpu
 from factories import driver_refused_allocation
-from jasna import accelerator, windows_gpu_memory
+from jasna import gpu_memory, windows_gpu_memory
+from jasna.gpu_memory import GpuReading
 
 GIB = 1 << 30
 
@@ -19,14 +20,14 @@ def test_windows_caps_the_process_view_with_the_device_wide_free_vram(monkeypatc
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (30 * GIB, 32 * GIB))
     monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: 12 * GIB)
-    assert accelerator.device_free_bytes(torch.device("cuda:0")) == 12 * GIB
+    assert gpu_memory.device_free_bytes(torch.device("cuda:0")) == 12 * GIB
 
 
 def test_linux_reads_cuda_alone(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (11 * GIB, 32 * GIB))
     monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: pytest.fail("NVML read on Linux"))
-    assert accelerator.device_free_bytes(torch.device("cuda:0")) == 11 * GIB
+    assert gpu_memory.device_free_bytes(torch.device("cuda:0")) == 11 * GIB
 
 
 _DGPU_LUID = bytes.fromhex("8f6a010000000000")
@@ -58,7 +59,21 @@ def amd_windows(monkeypatch):
     [(20 * GIB, 15 * GIB, 3 * GIB, 12 * GIB), (10 * GIB, 15 * GIB, 3 * GIB, 10 * GIB), (20 * GIB, 15 * GIB, 16 * GIB, 0)],
 )
 def test_free_vram_is_capped_at_what_the_windows_budget_has_left(free, budget, usage, expected):
-    assert accelerator.budget_capped_free_bytes(free, budget, usage) == expected
+    assert gpu_memory.budget_capped_free_bytes(free, budget - usage) == expected
+
+
+@pytest.mark.parametrize(("reading", "usable"), [
+    # Linux: the driver's figure is device-wide already
+    (GpuReading(total=32 * GIB, view=11 * GIB), 11 * GIB),
+    # Windows NVIDIA: CUDA counts only this process, NVML the whole GPU, so the smaller one is what is free
+    (GpuReading(total=32 * GIB, view=30 * GIB, device_free=12 * GIB), 12 * GIB),
+    (GpuReading(total=32 * GIB, view=10 * GIB, device_free=12 * GIB), 10 * GIB),
+    # Windows AMD: HIP's figure capped at what this process's Windows budget has left, never below none
+    (GpuReading(total=16 * GIB, view=14 * GIB, budget_left=9 * GIB), 9 * GIB),
+    (GpuReading(total=16 * GIB, view=14 * GIB, budget_left=-GIB), 0),
+], ids=["linux", "nvml-smaller", "cuda-smaller", "amd-budget", "amd-over-budget"])
+def test_a_reading_keeps_its_figures_apart_and_uses_the_smallest(reading, usable):
+    assert reading.usable == usable
 
 
 @pytest.mark.parametrize(
@@ -74,7 +89,7 @@ def test_free_vram_is_capped_at_what_the_windows_budget_has_left(free, budget, u
 def test_amd_windows_caps_hip_with_the_gpus_windows_budget(monkeypatch, amd_windows, adapters, expected):
     amd_windows(adapters)
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (20 * GIB, 32 * GIB))
-    assert accelerator.device_free_bytes(torch.device("cuda:0")) == expected
+    assert gpu_memory.device_free_bytes(torch.device("cuda:0")) == expected
 
 
 def test_worker_free_vram_on_amd_windows_is_capped_by_its_own_budget(monkeypatch, amd_windows):
@@ -89,8 +104,8 @@ def test_worker_free_vram_on_amd_windows_is_capped_by_its_own_budget(monkeypatch
 @pytest.mark.parametrize(("usage", "over"), [(16 * GIB, True), (14 * GIB, False)])
 def test_amd_windows_warns_when_windows_moved_vram_to_system_ram(caplog, amd_windows, usage, over):
     amd_windows({_DGPU_LUID: (15 * GIB, usage)})
-    with caplog.at_level("WARNING", logger=accelerator.log.name):
-        assert accelerator.warn_over_windows_budget(torch.device("cuda:0")) is over
+    with caplog.at_level("WARNING", logger=gpu_memory.logger.name):
+        assert gpu_memory.warn_over_windows_budget(torch.device("cuda:0")) is over
     assert bool(caplog.records) is over
 
 
@@ -129,7 +144,7 @@ def test_windows_soc_gpu_caps_the_process_view_at_the_host_available_ram(monkeyp
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (92_648_583_168, 93_066_629_120))
     monkeypatch.setattr(windows_gpu_memory, "_nvml_device", lambda uuid: (_fake_nvml(67_108_864_000, 475_320_320), None))
     monkeypatch.setattr(windows_gpu_memory.psutil, "virtual_memory", lambda: SimpleNamespace(available=14_832_648_192))
-    assert accelerator.device_free_bytes(torch.device("cuda:0")) == 14_832_648_192
+    assert gpu_memory.device_free_bytes(torch.device("cuda:0")) == 14_832_648_192
 
 
 def test_nvml_total_within_wddm_reserve_keeps_nvml_figure(monkeypatch):
@@ -160,13 +175,13 @@ def test_vram_held_by_another_process_is_not_free():
         props, memory = windows_gpu_memory._nvml_memory(device)
         if windows_gpu_memory._nvml_total_disagrees_with_cuda(memory.total, props.total_memory):
             pytest.skip("SoC GPU (NVML/CUDA total mismatch): the NVML clamp is replaced by the host available bound")
-    before = accelerator.device_free_bytes(device)
+    before = gpu_memory.device_free_bytes(device)
     holder = subprocess.Popen(
         [sys.executable, "-c", _HOLD_VRAM, str(2 * GIB)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
     )
     try:
         assert holder.stdout.readline().strip() == "held"
-        assert accelerator.device_free_bytes(device) <= before - int(1.5 * GIB)
+        assert gpu_memory.device_free_bytes(device) <= before - int(1.5 * GIB)
     finally:
         holder.communicate("")
 
@@ -179,7 +194,7 @@ def test_allocatable_vram_stops_where_allocations_fail_and_frees_the_probe():
     reserved = torch.cuda.memory_reserved(device)
     torch.cuda.set_per_process_memory_fraction((reserved + GIB) / total, device)
     try:
-        allocatable = accelerator.allocatable_bytes(device, total)
+        allocatable = gpu_memory.allocatable_bytes(device, total)
     finally:
         torch.cuda.set_per_process_memory_fraction(1.0, device)
     assert GIB // 2 < allocatable <= GIB
@@ -191,7 +206,7 @@ _IMPOSSIBLE_ALLOCATION_BYTES = 1 << 50
 
 _REFUSE_WITHOUT_ALLOCATOR_CACHE = f"""
 import torch
-from jasna.accelerator import gpu_refused_allocation
+from jasna.gpu_memory import gpu_refused_allocation
 try:
     torch.empty({_IMPOSSIBLE_ALLOCATION_BYTES}, dtype=torch.uint8, device="cuda")
 except RuntimeError as error:
@@ -205,8 +220,8 @@ def test_an_allocation_the_gpu_refuses_counts_as_refused_and_other_gpu_errors_do
         torch.empty(_IMPOSSIBLE_ALLOCATION_BYTES, dtype=torch.uint8, device="cuda:0")
     with pytest.raises(torch.AcceleratorError) as invalid_device:
         torch.cuda.set_device(torch.cuda.device_count())
-    assert accelerator.gpu_refused_allocation(refused.value)
-    assert not accelerator.gpu_refused_allocation(invalid_device.value)
+    assert gpu_memory.gpu_refused_allocation(refused.value)
+    assert not gpu_memory.gpu_refused_allocation(invalid_device.value)
 
 
 @requires_gpu
@@ -236,4 +251,4 @@ def test_used_vram_is_what_the_whole_gpu_does_not_have_free(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (30 * GIB, 32 * GIB))
     monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: 12 * GIB)
-    assert accelerator.device_used_bytes(torch.device("cuda:0")) == 20 * GIB
+    assert gpu_memory.device_used_bytes(torch.device("cuda:0")) == 20 * GIB

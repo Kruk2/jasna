@@ -33,8 +33,8 @@ import torch
 
 from bench_common import git_commit
 from jasna._suppress_noise import install as install_noise_filters
-from jasna.accelerator import device_free_bytes
 from jasna.engine_paths import configure_torch_compile_cache
+from jasna.gpu_memory import device_free_bytes
 from jasna.ltx import transformer as T
 from jasna.ltx.model_files import LTX_MODELS, LtxModelFiles
 from jasna.ltx.windows import LATENT_FRAMES, WINDOW_HOP

@@ -20,8 +20,7 @@ from pathlib import Path
 import torch
 
 from jasna._frozen import is_frozen
-from jasna.accelerator import allocatable_bytes, warn_over_windows_budget
-from jasna.gpu_memory import log_memory_decision
+from jasna.gpu_memory import allocatable_bytes, log_memory_decision, warn_over_windows_budget
 from jasna.ltx import transformer as T
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_blocks
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors

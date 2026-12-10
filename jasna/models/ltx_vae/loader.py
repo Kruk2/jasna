@@ -15,7 +15,8 @@ import torch.nn.functional as F
 from torch import nn
 from torch.overrides import TorchFunctionMode
 
-from jasna.accelerator import KernelBackend, gpu_refused_allocation, has_fast_fp16, is_geforce_rtx_20, kernel_backend
+from jasna.accelerator import KernelBackend, has_fast_fp16, is_geforce_rtx_20, kernel_backend
+from jasna.gpu_memory import gpu_refused_allocation
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.kernel_policy import gpu_architecture
 from jasna.ltx.model_files import open_tensors

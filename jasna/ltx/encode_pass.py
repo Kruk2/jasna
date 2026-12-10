@@ -13,8 +13,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import torch
 
-from jasna.accelerator import device_free_bytes
-from jasna.gpu_memory import log_memory_decision
+from jasna.gpu_memory import device_free_bytes, log_memory_decision
 from jasna.ltx.compose import crop_to_canvas
 from jasna.ltx.inference import (
     PendingReply,
