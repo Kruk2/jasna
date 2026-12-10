@@ -832,8 +832,10 @@ def test_worker_decode_returns_its_vram_before_the_parent_reads_the_next_budget(
 @requires_gpu
 def test_parent_returns_its_cached_vram_before_the_worker_sizes_the_resident_blocks(monkeypatch, memory_records):
     """The worker cannot use the blocks this process's allocator keeps cached (an encode pass's
-    window pixels), so they must not shrink the free VRAM the resident blocks are sized from."""
+    window pixels), so they must not shrink the free VRAM the resident blocks are sized from. The card
+    holds nothing but this process: the whole card's free VRAM is CUDA's."""
     device = torch.device("cuda")
+    monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: torch.cuda.mem_get_info(device)[0])
     reserved_at_load = []
 
     class Client:
