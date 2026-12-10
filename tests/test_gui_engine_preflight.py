@@ -15,6 +15,8 @@ from jasna.gui.models import AppSettings
 def _nvidia_preflight_in_an_empty_model_folder(monkeypatch, tmp_path, cuda_capability):
     import torch
 
+    import jasna.accelerator as accelerator
+    monkeypatch.setattr(accelerator, "tensorrt_supported", lambda: True)
     cuda_capability((8, 9))
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.chdir(tmp_path)
@@ -42,6 +44,20 @@ def test_preflight_detects_missing_engines() -> None:
     assert "rfdetr" in keys
     assert "basicvsrpp" in keys
     assert {r.key for r in res.missing} == {"rfdetr", "basicvsrpp"}
+
+
+def test_preflight_skips_the_rfdetr_engine_without_tensorrt(monkeypatch) -> None:
+    """Devices that cannot build TensorRT engines (e.g. Windows ARM64) run
+    RF-DETR from its torch checkpoint — nothing to precompile."""
+    import jasna.accelerator as accelerator
+
+    monkeypatch.setattr(accelerator, "tensorrt_supported", lambda: False)
+
+    res = run_engine_preflight(AppSettings())
+
+    keys = {r.key for r in res.requirements}
+    assert "rfdetr" not in keys
+    assert {r.key for r in res.missing} == {"basicvsrpp"}
 
 
 def test_preflight_no_warning_when_all_expected_engines_exist() -> None:

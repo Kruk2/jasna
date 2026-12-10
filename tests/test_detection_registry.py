@@ -92,7 +92,9 @@ def test_coerce_rejects_an_unknown_name(name, message) -> None:
         coerce_detection_model_name(name)
 
 
-def test_dynamic_rfdetr_weights_path() -> None:
+def test_dynamic_rfdetr_weights_path(monkeypatch) -> None:
+    monkeypatch.setattr(registry, "is_amd_device", lambda _device=None: False)
+    monkeypatch.setattr(registry, "tensorrt_supported", lambda: True)
     assert detection_model_weights_path("rfdetr-v99") == Path("model_weights/rfdetr-v99.onnx")
 
 
@@ -124,6 +126,7 @@ def test_discover_nonexistent_dir(tmp_path: Path) -> None:
 )
 def test_discover_lists_the_models_whose_weights_are_present(monkeypatch, tmp_path, files, amd, expected) -> None:
     monkeypatch.setattr(registry, "is_amd_device", lambda _device=None: amd)
+    monkeypatch.setattr(registry, "tensorrt_supported", lambda: True)
     for name in files:
         (tmp_path / name).touch()
 
@@ -161,8 +164,14 @@ def test_rfdetr_weights_suffix_is_vendor_specific(monkeypatch) -> None:
     assert registry.detection_model_spec("rfdetr-v6").filename == "rfdetr-v6.pt"
 
     monkeypatch.setattr(registry, "is_amd_device", lambda: False)
+    monkeypatch.setattr(registry, "tensorrt_supported", lambda: True)
     assert registry.rfdetr_weights_suffix() == ".onnx"
     assert registry.detection_model_spec("rfdetr-v6").filename == "rfdetr-v6.onnx"
+
+    # NVIDIA without usable TensorRT (e.g. Windows ARM64) runs the torch checkpoint.
+    monkeypatch.setattr(registry, "tensorrt_supported", lambda: False)
+    assert registry.rfdetr_weights_suffix() == ".pt"
+    assert registry.detection_model_spec("rfdetr-v6").filename == "rfdetr-v6.pt"
 
 
 def test_resolve_detection_model_uses_explicit_path_and_recommended_threshold(tmp_path) -> None:

@@ -11,6 +11,7 @@ import itertools
 import logging
 import ntpath
 import os
+import platform
 import re
 from pathlib import Path
 import sys
@@ -145,6 +146,20 @@ def is_nvidia_device(device: torch.device | str | None = None) -> bool:
 
 def is_amd_device(device: torch.device | str | None = None) -> bool:
     return vendor_for_device(device) is AcceleratorVendor.AMD
+
+
+@functools.cache
+def tensorrt_supported() -> bool:
+    """Whether TensorRT engines can be built and used on this machine.
+
+    Windows ARM64 has no working engine builder (NVIDIA/TensorRT#4904) even when
+    the ``tensorrt`` wheel imports, so detections fall back to running the torch
+    checkpoint (``RfDetrTorchRunner``) there. Elsewhere, no installed tensorrt
+    package means nothing can be built either.
+    """
+    if sys.platform == "win32" and platform.machine().lower() in ("arm64", "aarch64"):
+        return False
+    return importlib.util.find_spec("tensorrt") is not None
 
 
 @functools.cache

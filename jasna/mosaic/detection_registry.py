@@ -6,7 +6,7 @@ from pathlib import Path
 
 import torch
 
-from jasna.accelerator import is_amd_device, is_nvidia_device
+from jasna.accelerator import is_amd_device, is_nvidia_device, tensorrt_supported
 from jasna.engine_paths import get_onnx_tensorrt_engine_path, get_yolo_tensorrt_engine_path, model_weights_dir
 from jasna.session_config import DEFAULT_DETECTION_MODEL_NAME
 
@@ -99,8 +99,16 @@ _RFDETR_PATTERN = re.compile(r"^rfdetr-.+$")
 def rfdetr_weights_suffix() -> str:
     """AMD runs RF-DETR from the trained torch checkpoint (``.pt``); NVIDIA
     compiles the ONNX export to TensorRT (``.onnx``). Resolved from the active
-    accelerator vendor — release binaries are vendor-specific."""
-    return ".pt" if is_amd_device() else ".onnx"
+    accelerator vendor — release binaries are vendor-specific.
+
+    NVIDIA devices without usable TensorRT (e.g. Windows ARM64,
+    NVIDIA/TensorRT#4904) also run the torch checkpoint, so they select ``.pt``
+    too — ``RfDetrTorchRunner`` rejects the ONNX export."""
+    return ".pt" if _rfdetr_runs_torch() else ".onnx"
+
+
+def _rfdetr_runs_torch() -> bool:
+    return is_amd_device() or not tensorrt_supported()
 
 
 def is_rfdetr_model(name: str) -> bool:
@@ -259,6 +267,10 @@ def precompile_detection_engine(
     if not is_nvidia_device(device):
         return
     det_name = coerce_detection_model_name(detection_model_name)
+    if is_rfdetr_model(det_name) and not tensorrt_supported():
+        # RF-DETR runs from its torch checkpoint where TensorRT is unusable
+        # (e.g. Windows ARM64, NVIDIA/TensorRT#4904): there is no engine to build.
+        return
     if is_rfdetr_model(det_name):
         from jasna.mosaic.rfdetr import compile_rfdetr_engine
 
