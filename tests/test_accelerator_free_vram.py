@@ -1,4 +1,5 @@
 import ctypes
+import os
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -182,6 +183,40 @@ def test_allocatable_vram_stops_where_allocations_fail_and_frees_the_probe():
         torch.cuda.set_per_process_memory_fraction(1.0, device)
     assert GIB // 2 < allocatable <= GIB
     assert torch.cuda.memory_reserved(device) == reserved
+
+
+_IMPOSSIBLE_ALLOCATION_BYTES = 1 << 50
+"""More than any GPU and its system-memory fallback: the driver refuses it at once, allocating nothing."""
+
+_REFUSE_WITHOUT_ALLOCATOR_CACHE = f"""
+import torch
+from jasna.accelerator import gpu_refused_allocation
+try:
+    torch.empty({_IMPOSSIBLE_ALLOCATION_BYTES}, dtype=torch.uint8, device="cuda")
+except RuntimeError as error:
+    print(type(error).__name__, gpu_refused_allocation(error))
+"""
+
+
+@requires_gpu
+def test_an_allocation_the_gpu_refuses_counts_as_refused_and_other_gpu_errors_do_not():
+    with pytest.raises(torch.OutOfMemoryError) as refused:
+        torch.empty(_IMPOSSIBLE_ALLOCATION_BYTES, dtype=torch.uint8, device="cuda:0")
+    with pytest.raises(torch.AcceleratorError) as invalid_device:
+        torch.cuda.set_device(torch.cuda.device_count())
+    assert accelerator.gpu_refused_allocation(refused.value)
+    assert not accelerator.gpu_refused_allocation(invalid_device.value)
+
+
+@requires_gpu
+def test_with_the_allocator_cache_off_a_refused_allocation_still_counts_as_refused():
+    """The cache switch is read once per process, so the allocation runs in a child (#847)."""
+    child = subprocess.run(
+        [sys.executable, "-c", _REFUSE_WITHOUT_ALLOCATOR_CACHE],
+        env={**os.environ, "PYTORCH_NO_CUDA_MEMORY_CACHING": "1", "PYTORCH_NO_HIP_MEMORY_CACHING": "1"},
+        capture_output=True, text=True, check=True,
+    )
+    assert child.stdout.split() == ["AcceleratorError", "True"]
 
 
 @pytest.mark.parametrize(("free", "resident"), [(40 * GIB, 4), (3 * GIB + 3 * GIB + GIB, 2)])

@@ -442,6 +442,17 @@ def device_used_bytes(device: torch.device) -> int:
 
 
 _ALLOCATION_PROBE_CHUNK_BYTES = 64 << 20
+_DRIVER_OUT_OF_MEMORY = 2
+"""``cudaErrorMemoryAllocation`` and ``hipErrorOutOfMemory``."""
+
+
+def gpu_refused_allocation(error: RuntimeError) -> bool:
+    """Whether ``error`` is the GPU refusing an allocation: PyTorch's caching allocator raises
+    ``OutOfMemoryError``, but with its cache off (``PYTORCH_NO_CUDA_MEMORY_CACHING=1``, used to debug
+    GPU faults) the driver's out-of-memory error comes through as an ``AcceleratorError`` (#847)."""
+    return isinstance(error, torch.OutOfMemoryError) or (
+        isinstance(error, torch.AcceleratorError) and error.error_code == _DRIVER_OUT_OF_MEMORY
+    )
 
 
 def allocatable_bytes(device: torch.device, limit: int) -> int:
@@ -455,7 +466,9 @@ def allocatable_bytes(device: torch.device, limit: int) -> int:
         size = min(_ALLOCATION_PROBE_CHUNK_BYTES, limit - allocated)
         try:
             chunks.append(torch.empty(size, dtype=torch.uint8, device=device))
-        except torch.OutOfMemoryError:
+        except (torch.OutOfMemoryError, torch.AcceleratorError) as error:
+            if not gpu_refused_allocation(error):
+                raise
             log.info("VRAM: %d of %d MiB free can be allocated", allocated >> 20, limit >> 20)
             break
         allocated += size
