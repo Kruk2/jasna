@@ -24,20 +24,13 @@ from jasna.gpu_memory import (
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
 from jasna.ltx.sampler import LtxTransformer, TransformerSource
+from jasna.memory_costs import GPU_WINDOWS_MIN_FREE
 from jasna.models.ltx_vae import decode_latent, load_video_decoder, load_video_encoder
 from jasna.pixels import to_uint8
 from jasna.tensor_utils import half_dtype
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
-
-GPU_WINDOWS_MIN_FREE_BYTES = 18 << 30
-"""Decode budget from which decoded windows stay on the GPU: a window only stays there while the
-budget it was decoded with reaches this, so the ones held (~95 MB each at 512 px, ~210 MB at
-768) still leave every later decode the 9.2 GiB that decodes a 768 px window in one tile, so
-no tile layout changes, and each frame skips uploading its canvases. From it on, an allocator's
-cached blocks stay cached between decodes: freeing them could change neither."""
-
 
 class Cancelled(Exception):
     """The job was cancelled during an LTX pass."""
@@ -153,8 +146,8 @@ class WorkerDecoder:
 
     def send_window(self, latent: torch.Tensor, seed: int, free_bytes: int) -> PendingReply:
         """Send one window to the worker's decoder; its uint8 ``[F, 3, S, S]`` frames come through the reply.
-        After a decode with a budget of ``GPU_WINDOWS_MIN_FREE_BYTES`` the worker keeps its allocator's cache."""
-        self._worker_keeps_cache = free_bytes >= GPU_WINDOWS_MIN_FREE_BYTES
+        After a decode with a budget of ``GPU_WINDOWS_MIN_FREE`` the worker keeps its allocator's cache."""
+        self._worker_keeps_cache = free_bytes >= GPU_WINDOWS_MIN_FREE.bytes
         return self._runtime.send("decode", {"seed": seed, "free_bytes": free_bytes}, [latent])
 
     def release_cache(self) -> None:
@@ -627,7 +620,7 @@ class WorkerBackend:
             if self.decoder is None:
                 raise RuntimeError("LTX decoder is not loaded")
             frames = decoded_frames(self.decoder, tensors[0], params["seed"], params["free_bytes"], self.device).to("cpu")
-            if params["free_bytes"] < GPU_WINDOWS_MIN_FREE_BYTES:
+            if params["free_bytes"] < GPU_WINDOWS_MIN_FREE.bytes:
                 # the parent's next budget reading counts this cache as used
                 torch.cuda.empty_cache()
             return {}, [frames]

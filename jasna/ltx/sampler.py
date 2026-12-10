@@ -26,7 +26,9 @@ from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.model_files import PlaceholderHandle, PlaceholderTensors, open_tensors
 from jasna.ltx.windows import SharedLatents, shared_latents
-from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE, denoise_window_state, denoise_window_workspace
+from jasna.memory_costs import (
+    DENOISE_ACTIVATION_RESERVE, REFUSAL_RETRY_SHARE, denoise_window_state, denoise_window_workspace,
+)
 from jasna.os_utils import committable_bytes
 from jasna.tensor_utils import compile_static
 
@@ -63,8 +65,8 @@ def fewest_resident_blocks(sizes: list[int], host_bytes: int) -> int:
 
 def resident_after_refusal(refused: int, fits_now: int) -> int:
     """Resident blocks to try after the GPU refused ``refused`` of them: what a fresh VRAM check
-    says fits, but at least a quarter fewer, since that check already overstated it once."""
-    return min(fits_now, refused * 3 // 4)
+    says fits, but at most ``REFUSAL_RETRY_SHARE`` of them, since that check already overstated it once."""
+    return min(fits_now, REFUSAL_RETRY_SHARE.of(refused))
 
 
 def patchify(latent: torch.Tensor) -> torch.Tensor:

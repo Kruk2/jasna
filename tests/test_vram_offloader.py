@@ -9,10 +9,10 @@ import torch
 from conftest import requires_gpu
 from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer, RawCrop
+from jasna.memory_costs import OFFLOADER_HEADROOM
 from jasna.pipeline_items import SecondaryRestoreResult
 from jasna.vram_offloader import (
     STALL_WARN_SECONDS,
-    VRAM_SAFETYNET,
     VramOffloader,
     VramStats,
     plan_offload,
@@ -143,7 +143,7 @@ class TestOffloadPlan:
 def _run_until_offloaded(monkeypatch, used_bytes) -> VramOffloader:
     """Run an offloader holding one restored clip on a card whose own CUDA view shows nothing in use,
     with ``used_bytes`` as the whole-card reading, until it has offloaded."""
-    total = VRAM_SAFETYNET + 4000
+    total = OFFLOADER_HEADROOM.bytes + 4000
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda _device: (total, total))
     monkeypatch.setattr("jasna.vram_offloader.device_used_bytes", used_bytes)
     emptied = threading.Event()
@@ -169,17 +169,17 @@ def _run_until_offloaded(monkeypatch, used_bytes) -> VramOffloader:
 
 class TestVramOffloaderLoop:
     def test_other_programs_filling_the_card_offload_and_empty_the_cache(self, monkeypatch):
-        offloader = _run_until_offloaded(monkeypatch, lambda _device: VRAM_SAFETYNET + 5000)
+        offloader = _run_until_offloaded(monkeypatch, lambda _device: OFFLOADER_HEADROOM.bytes + 5000)
 
         assert offloader.stats.offload_count >= 1
         assert offloader.stats.total_offloaded_bytes > 0
-        assert offloader.stats.max_bytes == VRAM_SAFETYNET + 5000
+        assert offloader.stats.max_bytes == OFFLOADER_HEADROOM.bytes + 5000
 
     def test_a_failed_reading_is_logged_once_and_the_next_one_still_offloads(self, monkeypatch, caplog):
         readings = iter([RuntimeError("NVML: Unknown Error"), RuntimeError("NVML: Unknown Error")])
 
         def used_bytes(_device):
-            reading = next(readings, VRAM_SAFETYNET + 5000)
+            reading = next(readings, OFFLOADER_HEADROOM.bytes + 5000)
             if isinstance(reading, Exception):
                 raise reading
             return reading

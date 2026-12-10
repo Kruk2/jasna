@@ -24,6 +24,7 @@ from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import plan_video
 from jasna.ltx.tracks import MAX_GAP
 from jasna.ltx.windows import WINDOW_HOP, Window, latent_frames, window_hop
+from jasna.memory_costs import ENCODE_GPU_RESERVE, GPU_WINDOWS_MIN_FREE
 from jasna.os_utils import atomic_write
 from jasna.tensor_utils import half_dtype
 
@@ -523,8 +524,8 @@ def test_compose_frees_each_basicvsrpp_window_on_the_thread_that_read_it(tmp_pat
     ("free_before", "decoded_with", "cached_after"),
     [
         (5 << 30, 6 << 30, 0),
-        (inference.GPU_WINDOWS_MIN_FREE_BYTES - 1, inference.GPU_WINDOWS_MIN_FREE_BYTES - 1 + (1 << 30), 0),
-        (inference.GPU_WINDOWS_MIN_FREE_BYTES, inference.GPU_WINDOWS_MIN_FREE_BYTES, 1 << 30),
+        (GPU_WINDOWS_MIN_FREE.bytes - 1, GPU_WINDOWS_MIN_FREE.bytes - 1 + (1 << 30), 0),
+        (GPU_WINDOWS_MIN_FREE.bytes, GPU_WINDOWS_MIN_FREE.bytes, 1 << 30),
     ],
     ids=["tight budget", "just under the roomy budget", "roomy budget"],
 )
@@ -565,7 +566,7 @@ def test_a_segment_window_decode_keeps_cached_memory_as_its_fixed_budget_cannot_
         lambda decoder, latent, free_bytes, generator: budgets.append(free_bytes) or torch.zeros(1, 3, 2, 4, 4),
     )
     compose_pass._decode_window(object(), torch.zeros(1), 7, 512, budget, torch.device("cpu"))
-    assert budgets == [budget(512)] and budget(512) < inference.GPU_WINDOWS_MIN_FREE_BYTES
+    assert budgets == [budget(512)] and budget(512) < GPU_WINDOWS_MIN_FREE.bytes
     assert memory["cached"] == 1 << 30
     assert [(dict(record.inputs)["kind"], dict(record.inputs)["emptied"]) for record in memory_records("decode budget")] == [
         ("fixed", False)
@@ -587,7 +588,7 @@ def test_a_free_vram_decode_budget_logs_the_reading_it_was_rounded_from(monkeypa
 
 
 @pytest.mark.parametrize(("budget", "place"), [
-    (inference.GPU_WINDOWS_MIN_FREE_BYTES - MIB, "host"), (inference.GPU_WINDOWS_MIN_FREE_BYTES, "gpu"),
+    (GPU_WINDOWS_MIN_FREE.bytes - MIB, "host"), (GPU_WINDOWS_MIN_FREE.bytes, "gpu"),
 ])
 def test_a_decoded_window_waits_on_the_gpu_only_from_the_roomy_budget_on(memory_records, budget, place):
     held = compose_pass._held_device(torch.device("cuda"), budget)
@@ -1434,13 +1435,25 @@ def test_consecutive_jobs_hold_no_more_gpu_memory_than_the_first(ltx_model_fakes
     assert allocated[2] == allocated[1] == allocated[0]
 
 
-@pytest.mark.parametrize(("device", "free_gib", "expected_gib"), [("cuda", 32, 22), ("cuda", 8, 0), ("cpu", 32, 0)])
-def test_encode_keeps_window_pixels_on_the_gpu_beyond_a_reserve(monkeypatch, memory_records, device, free_gib, expected_gib):
-    monkeypatch.setattr(encode_pass, "read_gpu_memory", lambda device: gpu_reading(free_gib << 30))
-    assert encode_pass.encode_gpu_window_bytes(torch.device(device)) == expected_gib << 30
-    assert [(dict(record.inputs)["free"], record.outcome) for record in memory_records("encode windows on gpu")] == (
-        [(free_gib << 30, expected_gib << 30)] if device == "cuda" else []
-    )
+def test_encode_keeps_window_pixels_on_the_gpu_beyond_a_reserve(monkeypatch, memory_records):
+    """Every byte beyond what the encoder's activations need may hold window pixels on the GPU; the reserve stays
+    free, and the CPU holds none."""
+    free = {"now": 0}
+    monkeypatch.setattr(encode_pass, "read_gpu_memory", lambda device: gpu_reading(free["now"]))
+
+    def held_with(reading):
+        free["now"] = reading
+        return encode_pass.encode_gpu_window_bytes(torch.device("cuda"))
+
+    readings = range(0, 48 << 30, 333 * MIB + 1)
+    held = [held_with(reading) for reading in readings]
+    assert all(0 <= kept <= max(0, reading - ENCODE_GPU_RESERVE.bytes) for kept, reading in zip(held, readings))
+    assert all(kept + ENCODE_GPU_RESERVE.bytes >= reading for kept, reading in zip(held, readings) if kept)
+    assert held == sorted(held) and held[0] == 0 < held[-1]
+    assert [(dict(record.inputs)["free"], record.outcome) for record in memory_records("encode windows on gpu")] == [
+        (reading // MIB * MIB, kept // MIB * MIB) for reading, kept in zip(readings, held)
+    ]
+    assert encode_pass.encode_gpu_window_bytes(torch.device("cpu")) == 0
 
 
 @requires_gpu

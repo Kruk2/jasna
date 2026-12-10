@@ -13,6 +13,7 @@ from typing import List, Literal, Sequence, Tuple
 import torch
 
 from jasna.gpu_memory import log_memory_decision
+from jasna.memory_costs import DECODE_TILE_SAFETY
 from jasna.models.ltx_vae.tiling import (
     VIDEO_SCALE_FACTORS,
     DimensionInterval,
@@ -35,7 +36,6 @@ ResizeAxisMode = Literal["repeat_last", "symmetric"]
 # tokens x channels x bf16, so 3 keeps a margin; 5 made 8 GB cards tile every full window (+22-46 %).
 _STAGE5_MEM_COEF: float = 3
 _ELEMENT_SIZE: int = 2
-_BUDGET_SAFETY_BYTES: int = 1 << 30
 
 
 def stage4_feature_bytes(
@@ -141,12 +141,12 @@ def recommended_decode_tiling_config(
                     scored.append((waste, -tile_t * tile_h * tile_w, n_t * n_h * n_w, tile_t, tile_h, tile_w))
         return scored
 
-    usable = max(0, free_bytes - _BUDGET_SAFETY_BYTES - s4_feat_bytes)
+    usable = max(0, free_bytes - DECODE_TILE_SAFETY.bytes - s4_feat_bytes)
     scored = tiles_fitting(usable)
 
     def decided(outcome: str) -> None:
         log_memory_decision("decode tiles", outcome, window=f"{num_frames}x{height}x{width}", budget=free_bytes,
-                            safety=_BUDGET_SAFETY_BYTES, stage4=s4_feat_bytes)
+                            safety=DECODE_TILE_SAFETY.bytes, stage4=s4_feat_bytes)
 
     if not scored:
         decided("none fits")

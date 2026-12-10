@@ -15,6 +15,7 @@ from jasna import gpu_memory, nvidia_gpus, windows_gpu_memory
 from jasna.gpu_memory import MemoryRecord
 from jasna.ltx import compose_pass, inference
 from jasna.ltx.model_files import LtxModelFiles
+from jasna.memory_costs import GPU_WINDOWS_MIN_FREE
 
 
 def _files(suffix: str = "") -> LtxModelFiles:
@@ -776,7 +777,7 @@ class _WorkerOnGpu:
 def test_worker_decodes_pick_the_layouts_of_local_decodes_while_the_worker_keeps_a_roomy_cache(
         monkeypatch, allocator):
     """After a roomy decode the worker keeps its allocator cache; a later reading under
-    ``GPU_WINDOWS_MIN_FREE_BYTES`` has it released before reading again, as a local decode
+    ``GPU_WINDOWS_MIN_FREE`` has it released before reading again, as a local decode
     empties this process's cache. From that budget on every layout is the one of unlimited
     memory, so budgets are compared up to it."""
     gib = 1 << 30
@@ -804,7 +805,7 @@ def test_worker_decodes_pick_the_layouts_of_local_decodes_while_the_worker_keeps
         compose_pass._decode_window(object(), latent, 1, 512, local_gpu.free_bytes, torch.device("cpu"))
 
     def up_to_roomy(budgets):
-        return [min(free, inference.GPU_WINDOWS_MIN_FREE_BYTES) for free in budgets]
+        return [min(free, GPU_WINDOWS_MIN_FREE.bytes) for free in budgets]
 
     assert worker_caches == [1 << 30, 1 << 30, 0, 0, 1 << 30]
     assert up_to_roomy(worker_gpu.decoded_with) == up_to_roomy(local_gpu.decoded_with)

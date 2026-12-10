@@ -9,7 +9,7 @@ from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
 from jasna.ltx import sampler, trial_shapes, transformer as T
 from jasna.ltx import blocks as blocks_module
-from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE
+from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE, REFUSAL_RETRY_SHARE
 from jasna.models.ltx_vae import loader as vae_loader
 
 
@@ -286,9 +286,17 @@ def test_fewest_resident_blocks_keeps_the_streamed_rest_within_the_ram_left(size
     assert sampler.fewest_resident_blocks(sizes, host_bytes) == fewest
 
 
-@pytest.mark.parametrize(("refused", "fits_now", "next_try"), [(26, 26, 19), (26, 10, 10), (1, 1, 0)])
-def test_a_refused_load_retries_with_what_fits_now_and_at_least_a_quarter_fewer(refused, fits_now, next_try):
-    assert sampler.resident_after_refusal(refused, fits_now) == next_try
+def test_a_refused_load_retries_with_what_fits_now_and_at_least_a_quarter_fewer():
+    """A fresh check that says the refused count fits again already overstated it once: a retry asks for strictly
+    fewer blocks, at least the retry share fewer, never more than fit now, and more room never gives fewer."""
+    counts = range(0, 49)
+    tries = {(refused, fits_now): sampler.resident_after_refusal(refused, fits_now)
+             for refused in counts[1:] for fits_now in counts}
+    assert all(0 <= next_try <= fits_now and next_try < refused for (refused, fits_now), next_try in tries.items())
+    assert all(next_try <= REFUSAL_RETRY_SHARE.of(refused) for (refused, _), next_try in tries.items())
+    assert all(tries[refused, fits_now] <= tries[refused, fits_now + 1] for refused, fits_now in tries if fits_now < 48)
+    assert all(tries[refused, fits_now] <= tries[refused + 1, fits_now] for refused, fits_now in tries if refused < 48)
+    assert all(tries[refused, refused] > 0 for refused in counts[2:])
 
 
 def test_a_block_load_failure_other_than_gpu_memory_still_fails_the_load(tmp_path, monkeypatch):

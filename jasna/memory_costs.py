@@ -32,6 +32,22 @@ class Cost:
 
 
 @dataclass(frozen=True)
+class Share:
+    """A fraction of a memory figure and where it comes from."""
+
+    numerator: int
+    denominator: int
+    provenance: Provenance
+
+    def of(self, size: int) -> int:
+        return size * self.numerator // self.denominator
+
+    @property
+    def fraction(self) -> float:
+        return self.numerator / self.denominator
+
+
+@dataclass(frozen=True)
 class SegmentDecodeTier:
     """A segment render's window decode budget per canvas on a card of at least ``least_total``
     bytes, the decoder's weights included."""
@@ -133,3 +149,50 @@ def denoise_window_workspace(tokens: int, *, feed_forward_chunk_rows: int) -> Co
         2 * tokens * _TRANSFORMER_WIDTH * 2 * 10 + feed_forward_chunk_rows * _FEED_FORWARD_WIDTH * 4 * 3,
         _DENOISE_WINDOW_WORKSPACE,
     )
+
+DECODE_TILE_SAFETY = Cost(GIB, Provenance(
+    "assumed", "set with the first LTX release; no decode peak beyond the tile estimate was measured",
+))
+"""VRAM the decode tile chooser keeps out of a budget beside its own estimate of a tile's peak."""
+
+GPU_WINDOWS_MIN_FREE = Cost(18 * GIB, Provenance(
+    "not retuned",
+    "RTX 5090 on Windows, 2026-11-09: set so the windows held on the GPU still left the 14.75 GiB that "
+    "decoded a 768 px window in one tile; since the decoder rework of 2026-12-07 that takes 9.2 GiB",
+))
+"""Decode budget from which decoded windows stay on the GPU: a window only stays there while the
+budget it was decoded with reaches this, so the ones held (~95 MB each at 512 px, ~210 MB at 768)
+still leave every later decode one tile, no tile layout changes, and each frame skips uploading its
+canvases. From it on, an allocator's cached blocks stay cached between decodes: freeing them could
+change neither."""
+
+SEED_PREVIEW_DECODE_HEADROOM = Cost(2 * GIB, Provenance("assumed", "no measurement behind it"))
+"""VRAM a seed preview wants free beyond its decode budget to keep the transformer loaded."""
+
+ENCODE_GPU_RESERVE = Cost(10 * GIB, Provenance(
+    "measured",
+    "RTX 5090, 2026-11-13: the encoder's activations reach ~5.7 GiB for a bf16 768 px window; an eager AMD "
+    "encoder reserves up to ~8.3 GiB (card not recorded)",
+))
+"""VRAM an encode pass leaves free beside the window pixels it keeps on the GPU: the encoder's
+activations."""
+
+REFUSAL_RETRY_SHARE = Share(3, 4, Provenance(
+    "assumed", "a quarter less each time the GPU refuses part of what it reported free (#839, #878)",
+))
+"""What a decode budget or a count of resident transformer blocks keeps on a retry after the GPU
+refused an allocation."""
+
+PAGE_LOCK_RAM_SHARE = Share(1, 2, Provenance(
+    "assumed", "Windows refuses to page-lock much more than about half the RAM (#495); the cap was not measured",
+))
+"""The share of the RAM Windows lets one process page-lock."""
+
+PAGE_LOCK_MARGIN = Cost(2 * GIB, Provenance(
+    "assumed", "keeps the CUDA driver locked memory for its own work under the Windows cap; not measured",
+))
+"""What the page-lock budget of streamed transformer weights stays under ``PAGE_LOCK_RAM_SHARE``:
+once the cap is reached, every later CUDA call fails out of memory."""
+
+OFFLOADER_HEADROOM = Cost(750 * MIB, Provenance("assumed", "no measurement behind it"))
+"""VRAM under the card's size from which a restoration pass moves its held frames and crops to RAM."""

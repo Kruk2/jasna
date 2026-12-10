@@ -14,7 +14,6 @@ import torch
 from jasna.gpu_memory import log_memory_decision
 from jasna.ltx.compose import Candidate, composite_frame
 from jasna.ltx.inference import (
-    GPU_WINDOWS_MIN_FREE_BYTES,
     PendingReply,
     WorkerDecoder,
     decoded_frames,
@@ -27,6 +26,7 @@ from jasna.ltx.resume_files import LatentStore
 from jasna.ltx.spans import LtxSpan, check_cancel, segment_batches
 from jasna.ltx.super_res import LtxSuperRes, enlarged_windows, upscaled_crop
 from jasna.ltx.vram_budget import DecodeBudget, FixedDecodeBudget, FreeVramBudget
+from jasna.memory_costs import GPU_WINDOWS_MIN_FREE
 from jasna.vr_projection import RegionProjector
 
 DECODE_AHEAD = 2
@@ -36,19 +36,19 @@ memory (~95 MB each at 512 px)."""
 
 GPU_DECODE_AHEAD = 16
 """Windows kept decoding or decoded ahead while they wait on the GPU (from
-``GPU_WINDOWS_MIN_FREE_BYTES`` of budget on): enough for the decoder to work through stretches
+``GPU_WINDOWS_MIN_FREE`` of budget on): enough for the decoder to work through stretches
 with few windows, where the frames run at video decode and encode speed, instead of waiting."""
 
 
 def _decode_free_bytes(budget: DecodeBudget, canvas: int, empty_caches: Callable[[], None]) -> int:
-    """The budget a window decodes with. Under ``GPU_WINDOWS_MIN_FREE_BYTES`` the allocators' cached
+    """The budget a window decodes with. Under ``GPU_WINDOWS_MIN_FREE`` the allocators' cached
     blocks go back to the driver first, so they count as free; from it on, and for a budget that
     never reads the free VRAM (segments), freeing them (which waits for the whole GPU) would
     change neither the tile layout nor where the window waits, so they stay cached."""
     fixed = isinstance(budget, FixedDecodeBudget)
     free, figures = _granted(budget, canvas)
     read = free
-    emptied = free < GPU_WINDOWS_MIN_FREE_BYTES and not fixed
+    emptied = free < GPU_WINDOWS_MIN_FREE.bytes and not fixed
     if emptied:
         empty_caches()
         free, figures = _granted(budget, canvas)
@@ -67,11 +67,11 @@ def _granted(budget: DecodeBudget, canvas: int) -> tuple[int, dict[str, int]]:
 
 def _held_device(device: torch.device, free: int) -> torch.device:
     """Where a decoded window waits: in host memory while its budget is under
-    ``GPU_WINDOWS_MIN_FREE_BYTES``, since a frame can need every open window of its tracks and
+    ``GPU_WINDOWS_MIN_FREE``, since a frame can need every open window of its tracks and
     holding them on the GPU would shrink the next decode's budget; from there on on the GPU."""
-    held = device if device.type == "cuda" and free >= GPU_WINDOWS_MIN_FREE_BYTES else torch.device("cpu")
+    held = device if device.type == "cuda" and free >= GPU_WINDOWS_MIN_FREE.bytes else torch.device("cpu")
     log_memory_decision("decoded window place", "gpu" if held.type == "cuda" else "host", budget=free,
-                        needs=GPU_WINDOWS_MIN_FREE_BYTES)
+                        needs=GPU_WINDOWS_MIN_FREE.bytes)
     return held
 
 
@@ -90,7 +90,7 @@ def _send_window_decode(
     """Send one window to the worker's decoder and return, with its budget, once its result
     header is in: the worker has finished it, so the next window's budget is read while no
     decode runs there, as in this process, and goes out while this window's frames still cross
-    the pipe. A budget under ``GPU_WINDOWS_MIN_FREE_BYTES`` is read again once both processes'
+    the pipe. A budget under ``GPU_WINDOWS_MIN_FREE`` is read again once both processes'
     allocators have handed their caches back, as in this process."""
 
     def empty_caches() -> None:

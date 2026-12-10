@@ -12,6 +12,7 @@ from factories import NullProgressBar, track_plan
 from jasna.ltx.compose import masked_median
 from jasna.ltx.resume_files import LatentStore
 from jasna.media.cuda_kernel import has_precompiled_kernels
+from jasna.memory_costs import GPU_WINDOWS_MIN_FREE
 
 pytestmark = requires_gpu
 
@@ -100,8 +101,8 @@ def test_decoded_windows_stay_on_the_gpu_from_a_roomy_decode_budget_on(monkeypat
     def decoded(free_bytes):
         return compose_pass._decode_window(None, torch.zeros(1, 128, 1, 1, 1), 0, 512, lambda canvas: free_bytes, device)
 
-    assert decoded(inference.GPU_WINDOWS_MIN_FREE_BYTES).is_cuda
-    assert decoded(inference.GPU_WINDOWS_MIN_FREE_BYTES - 1).is_cpu
+    assert decoded(GPU_WINDOWS_MIN_FREE.bytes).is_cuda
+    assert decoded(GPU_WINDOWS_MIN_FREE.bytes - 1).is_cpu
 
 
 @pytest.mark.parametrize("roomy", [False, True], ids=["host-memory windows", "gpu windows"])
@@ -114,7 +115,7 @@ def test_frames_take_decoded_windows_without_waiting_for_the_gpu(monkeypatch, tm
     monkeypatch.setattr(
         inference, "decode_latent", lambda decoder, latent, free_bytes, generator: torch.zeros(1, 3, 6, 4, 4, device=device)
     )
-    budget = inference.GPU_WINDOWS_MIN_FREE_BYTES if roomy else 1
+    budget = GPU_WINDOWS_MIN_FREE.bytes if roomy else 1
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
     plan = track_plan([Window(0, 0, 0, 6, (crop,) * 6)])
     canvases = []

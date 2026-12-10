@@ -19,11 +19,11 @@ import torch
 
 from jasna.gpu_memory import gpu_refused_allocation, log_memory_decision
 from jasna.media.cuda_kernel import host_register, host_unregister
+from jasna.memory_costs import PAGE_LOCK_MARGIN, PAGE_LOCK_RAM_SHARE
 
 logger = logging.getLogger(__name__)
 
 _ALIGN = 256
-_PAGE_LOCK_MARGIN_BYTES = 2 << 30
 _NATIVE_RESIDENT_OUT_OF_MEMORY = "resident blocks on the GPU: CUDA error: out of memory"
 
 
@@ -109,8 +109,8 @@ def _page_lock_budget() -> int:
     if sys.platform != "win32":
         return sys.maxsize
     ram = psutil.virtual_memory().total
-    budget = max(0, ram // 2 - _PAGE_LOCK_MARGIN_BYTES)
-    log_memory_decision("page-lock budget", budget, ram=ram, margin=_PAGE_LOCK_MARGIN_BYTES)
+    budget = max(0, PAGE_LOCK_RAM_SHARE.of(ram) - PAGE_LOCK_MARGIN.bytes)
+    log_memory_decision("page-lock budget", budget, ram=ram, margin=PAGE_LOCK_MARGIN.bytes)
     return budget
 
 

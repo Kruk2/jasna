@@ -35,12 +35,12 @@ from jasna.job_resume import plan_settings
 from jasna.ltx_job import ltx_segment_render, ltx_span
 from jasna.media.probe import VideoMetadata
 from jasna.media.splice import KeyframeIndex, segment_render_span
+from jasna.memory_costs import SEED_PREVIEW_DECODE_HEADROOM
 from jasna.os_utils import make_scratch_folder
 from jasna.segments import SegmentRange, SegmentRestoration
 from jasna.session_config import SessionConfig
 from jasna.smart_render import resolve_fragment_encoder, span_frames
 
-DECODE_HEADROOM_BYTES = 2 << 30
 JPEG_QUALITY = 95
 
 
@@ -197,9 +197,9 @@ class SeedRenderer:
             denoise_spans([prepared], finals, self._transformer, keep_references=True, progress=progress, cancel=cancel)
             budget = render.budget(prepared.largest_canvas)
             reading = read_gpu_memory(render.device)
-            drops = reading.usable < budget + DECODE_HEADROOM_BYTES
+            drops = reading.usable < budget + SEED_PREVIEW_DECODE_HEADROOM.bytes
             log_memory_decision("seed preview transformer", "dropped" if drops else "kept", **reading.figures(),
-                                budget=budget, headroom=DECODE_HEADROOM_BYTES)
+                                budget=budget, headroom=SEED_PREVIEW_DECODE_HEADROOM.bytes)
             if drops:
                 self._drop_transformer()
             progress.begin("compose")

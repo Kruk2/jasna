@@ -14,12 +14,11 @@ from jasna.blend_buffer import BlendBuffer
 from jasna.crop_buffer import CropBuffer, RawCrop
 from jasna.frame_queue import FrameQueue
 from jasna.gpu_memory import device_free_bytes, device_used_bytes, reads_windows_budget
+from jasna.memory_costs import OFFLOADER_HEADROOM
 from jasna.pipeline_items import SecondaryRestoreResult
 from jasna.thread_stacks import thread_stack_lines
 
 _log = logging.getLogger(__name__)
-
-VRAM_SAFETYNET: int = 750 * 1024 * 1024
 
 _POLL_INTERVAL = 0.1
 _WINDOWS_BUDGET_POLL_INTERVAL = 1.0
@@ -151,7 +150,7 @@ class VramOffloader:
         self._crop_buffers = crop_buffers
 
         gpu_total = torch.cuda.mem_get_info(device)[1]
-        self._threshold = max(0, gpu_total - VRAM_SAFETYNET)
+        self._threshold = max(0, gpu_total - OFFLOADER_HEADROOM.bytes)
         self._poll_seconds = vram_poll_seconds(device)
         self._reading_failed = False
 
@@ -168,7 +167,7 @@ class VramOffloader:
             "VramOffloader: threshold=%d MiB (total=%d MiB, safetynet=%d MiB)",
             self._threshold // _MIB,
             gpu_total // _MIB,
-            VRAM_SAFETYNET // _MIB,
+            OFFLOADER_HEADROOM.bytes // _MIB,
         )
 
     def start(self) -> None:

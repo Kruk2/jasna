@@ -20,6 +20,7 @@ from jasna.gpu_memory import gpu_refused_allocation
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.kernel_policy import gpu_architecture
 from jasna.ltx.model_files import open_tensors
+from jasna.memory_costs import REFUSAL_RETRY_SHARE
 from jasna.models.ltx_vae.diffusion_video_decoder import DiffusionVideoDecoder
 from jasna.models.ltx_vae.tiling import TileSizeConfig
 from jasna.models.ltx_vae.transformer import compile_diffusion_blocks, decoder_kernels, use_kernels
@@ -326,8 +327,8 @@ def decode_latent(
         except (torch.OutOfMemoryError, torch.AcceleratorError) as refused:
             if not gpu_refused_allocation(refused):
                 raise
-            free_bytes = free_bytes * 3 // 4
-            decoder.budget_share *= 0.75
+            free_bytes = REFUSAL_RETRY_SHARE.of(free_bytes)
+            decoder.budget_share *= REFUSAL_RETRY_SHARE.fraction
             planned = _decode_tiling(decoder, pixels, free_bytes)
             if planned is None and tiling == decoder.smallest_tiling_config():
                 raise refused from None

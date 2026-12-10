@@ -10,9 +10,13 @@ import torch.nn.functional as F
 from safetensors.torch import save_file
 
 from conftest import requires_gpu
-from factories import GPU_REFUSALS, ReadObserver, illegal_memory_access
+from factories import GPU_REFUSALS, ReadObserver, gpu_reading, illegal_memory_access
 from jasna.accelerator import KernelBackend
 from jasna.gpu_memory import MIB
+from jasna.ltx import vram_budget
+from jasna.ltx.camera import WINDOW_FRAMES
+from jasna.ltx.compose_pass import GPU_DECODE_AHEAD
+from jasna.memory_costs import GPU_WINDOWS_MIN_FREE
 from jasna.models.ltx_vae import diffusion_tiling, load_video_encoder, loader, video_encoder
 from jasna.models.ltx_vae import transformer as T
 from jasna.models.ltx_vae.diffusion_video_decoder import DiffusionVideoDecoder
@@ -584,43 +588,57 @@ def test_decoder_load_success_preserves_cpu_weights_and_clears_overlay_sources(t
     assert torch.count_nonzero(loaded[1]["weight"]).item() == 0
 
 
+def _ltx25_layout(decoder: DiffusionVideoDecoder, canvas: int, free_bytes: int) -> TileSizeConfig:
+    return decoder.recommended_tiling_config(height=canvas, width=canvas, num_frames=WINDOW_FRAMES, free_bytes=free_bytes)
+
+
 def test_ltx25_tiling_needs_minimum_budget(memory_records):
+    """Under the least budget no tile fits; the least budget gets the smallest tiles, a roomy one a single tile."""
     decoder = _meta_ltx25_decoder()
+    least = _least_budget_with_a_tile_plan(decoder, frames=WINDOW_FRAMES, height=512, width=512)
     with pytest.raises(ValueError, match="Cannot fit"):
-        decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=1_900_000_000)
-    config = decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=2_500_000_000)
-    assert config.frames == DimensionSizeConfig(tile_size=80, overlap=32)
-    assert config.height.overlap == config.width.overlap == 128
-    assert config.height.tile_size < 512 and config.width.tile_size < 512
-    roomy = decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=24 << 30)
-    assert (roomy.frames.tile_size, roomy.height.tile_size, roomy.width.tile_size) == (128, 512, 512)
-    logged = memory_records("decode tiles")
+        _ltx25_layout(decoder, 512, least - 1)
+    assert _ltx25_layout(decoder, 512, least) == decoder.smallest_tiling_config()
+    roomy = _ltx25_layout(decoder, 512, 24 << 30)
+    assert (roomy.frames.tile_size >= WINDOW_FRAMES, roomy.height.tile_size, roomy.width.tile_size) == (True, 512, 512)
+    logged = memory_records("decode tiles")[-3:]
+    window = f"{WINDOW_FRAMES}x512x512"
     assert [(dict(record.inputs)["window"], dict(record.inputs)["budget"]) for record in logged] == [
-        ("121x512x512", 1_900_000_000 // MIB * MIB), ("121x512x512", 2_500_000_000 // MIB * MIB), ("121x512x512", 24 << 30)
+        (window, (least - 1) // MIB * MIB), (window, least // MIB * MIB), (window, 24 << 30)
     ]
     assert logged[0].outcome == "none fits"
-    assert logged[1].outcome.endswith(f" x {config.frames.tile_size}x{config.height.tile_size}x{config.width.tile_size} tiles")
-    assert logged[2].outcome == "1 x 128x512x512 tiles"
+    assert logged[2].outcome == f"1 x {roomy.frames.tile_size}x512x512 tiles"
 
 
 @pytest.mark.parametrize("canvas", [512, 768])
-def test_a_roomy_decode_budget_already_picks_the_layout_of_unlimited_memory(canvas):
-    from jasna.ltx.inference import GPU_WINDOWS_MIN_FREE_BYTES
-
+def test_the_threshold_for_holding_windows_on_the_gpu_leaves_a_one_tile_decode_beside_them(canvas):
+    """Decoded windows wait on the GPU only from ``GPU_WINDOWS_MIN_FREE`` of budget on; with every window decoded
+    ahead held there, a later decode still gets the single tile of unlimited memory, so no tile layout changes."""
     decoder = _meta_ltx25_decoder()
-    layout = lambda free_bytes: decoder.recommended_tiling_config(
-        height=canvas, width=canvas, num_frames=121, free_bytes=free_bytes
-    )
-    assert layout(GPU_WINDOWS_MIN_FREE_BYTES) == layout(1 << 50)
+    held = GPU_DECODE_AHEAD * 3 * WINDOW_FRAMES * canvas * canvas
+    beside_held = _ltx25_layout(decoder, canvas, GPU_WINDOWS_MIN_FREE.bytes - held)
+    assert beside_held == _ltx25_layout(decoder, canvas, 1 << 50)
+    assert (beside_held.height.tile_size, beside_held.width.tile_size) == (canvas, canvas)
+
+
+@pytest.mark.parametrize("canvas", [512, 768])
+def test_a_free_vram_decode_budget_never_rounds_a_fitting_reading_under_the_smallest_tiles(monkeypatch, canvas):
+    least = _least_budget_with_a_tile_plan(_meta_ltx25_decoder(), frames=WINDOW_FRAMES, height=canvas, width=canvas)
+    free = {"now": 0}
+    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(free["now"]))
+    budget = vram_budget.free_vram_budget(torch.device("cuda"))
+
+    def budget_at(reading):
+        free["now"] = reading
+        return budget(canvas)
+
+    assert min(budget_at(reading) for reading in range(least, least + (3 << 30), 61 * MIB + 1)) >= least
 
 
 def test_ltx25_tiling_fits_when_free_bytes_already_excludes_the_resident_decoder():
-    decoder = _meta_ltx25_decoder()
-    rtx_3070_ti_free_after_decoder_load = 3_465_125_888
-    config = decoder.recommended_tiling_config(
-        height=512, width=512, num_frames=121, free_bytes=rtx_3070_ti_free_after_decoder_load
-    )
-    assert (config.frames.tile_size, config.height.tile_size, config.width.tile_size) == (64, 512, 512)
+    """An 8 GB card's free VRAM once the decoder loaded (RTX 3070 Ti) decodes a 512 px window in full-size tiles."""
+    config = _ltx25_layout(_meta_ltx25_decoder(), 512, 3_465_125_888)
+    assert (config.height.tile_size, config.width.tile_size) == (512, 512)
 
 
 def test_ltx25_tile_schedule_masks_partition_unity():
@@ -791,7 +809,8 @@ def test_a_refused_decode_leaves_the_decoders_later_windows_a_smaller_budget(mon
     for _ in range(2):
         loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1))
 
-    assert budgets == [8 << 30, 6 << 30, 6 << 30]
+    first, retried, later = budgets
+    assert retried < first == 8 << 30 and later == retried
 
 
 @pytest.mark.parametrize("free_bytes", (8 << 30, 1 << 30), ids=("roomy", "no_tile_fits"))

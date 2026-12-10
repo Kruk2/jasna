@@ -25,6 +25,7 @@ from jasna.ltx.windows import Window, latent_frames, window_work
 from jasna.ltx.progress import StageBar
 from jasna.ltx.resume_files import LatentStore
 from jasna.ltx.spans import FrameSource, LtxSegment, check_cancel, segment_batches
+from jasna.memory_costs import ENCODE_GPU_RESERVE
 from jasna.models.ltx_vae.loader import encoder_has_a_graph_per_window_length
 from jasna.vr_projection import RegionProjector
 
@@ -33,11 +34,6 @@ ENCODE_AHEAD = 2
 ones; each keeps its pixels (~95 MB at 512 px) until it is encoded."""
 RESTORE_AHEAD = 8
 """Filled BasicVSR++ windows an encode pass keeps restoring or queued the same way (~24 MB each)."""
-
-
-ENCODE_GPU_RESERVE_BYTES = 10 << 30
-"""VRAM an encode pass leaves free beside the window pixels it keeps on the GPU: the encoder's
-activations (up to ~5.7 GiB for a bf16 768 px window, an eager AMD one reserves up to ~8.3 GiB)."""
 
 
 ENCODER_GRAPH_SECONDS = 1.0 if sys.platform == "win32" else 0.5
@@ -106,12 +102,12 @@ def graph_sharing_window_seconds(device: torch.device, bar: StageBar) -> Callabl
 
 def encode_gpu_window_bytes(device: torch.device) -> int:
     """Bytes of window pixels an encode pass keeps on ``device``: what the GPU has free beyond
-    ``ENCODE_GPU_RESERVE_BYTES``, none on the CPU."""
+    ``ENCODE_GPU_RESERVE``, none on the CPU."""
     if device.type != "cuda":
         return 0
     reading = read_gpu_memory(device)
-    held = max(0, reading.usable - ENCODE_GPU_RESERVE_BYTES)
-    log_memory_decision("encode windows on gpu", held, **reading.figures(), reserve=ENCODE_GPU_RESERVE_BYTES)
+    held = max(0, reading.usable - ENCODE_GPU_RESERVE.bytes)
+    log_memory_decision("encode windows on gpu", held, **reading.figures(), reserve=ENCODE_GPU_RESERVE.bytes)
     return held
 
 

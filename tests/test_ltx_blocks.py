@@ -3,7 +3,9 @@ import torch
 
 from conftest import requires_gpu
 from factories import ReadObserver, block_store
+from jasna.gpu_memory import MIB
 from jasna.ltx.blocks import BlockStore
+from jasna.memory_costs import PAGE_LOCK_MARGIN
 
 def _blocks(count: int) -> list[dict[str, torch.Tensor]]:
     generator = torch.Generator().manual_seed(0)
@@ -140,22 +142,30 @@ def test_page_locking_stops_at_the_budget_before_the_system_refuses(monkeypatch,
 
 
 def test_windows_page_lock_budget_stays_below_half_the_ram(monkeypatch, memory_records):
+    """Windows refuses to page-lock much more than half the RAM, and once it does every later CUDA call fails
+    (#495): the budget stays under half of any RAM, by a margin, and grows with it. Linux has no such cap."""
     import sys
     from types import SimpleNamespace
 
     import jasna.ltx.blocks as blocks_module
 
-    gib = 1 << 30
-    monkeypatch.setattr(blocks_module.psutil, "virtual_memory", lambda: SimpleNamespace(total=16 * gib))
+    ram = {"total": 0}
+    monkeypatch.setattr(blocks_module.psutil, "virtual_memory", lambda: SimpleNamespace(total=ram["total"]))
     monkeypatch.setattr(sys, "platform", "win32")
-    assert blocks_module._page_lock_budget() == 6 * gib
-    monkeypatch.setattr(blocks_module.psutil, "virtual_memory", lambda: SimpleNamespace(total=2 * gib))
-    assert blocks_module._page_lock_budget() == 0
+
+    def budget_with(total):
+        ram["total"] = total
+        return blocks_module._page_lock_budget()
+
+    sizes = range(1 << 30, 257 << 30, 768 * MIB + 1)
+    budgets = [budget_with(total) for total in sizes]
+    assert all(budget == 0 or budget + PAGE_LOCK_MARGIN.bytes <= total // 2 for budget, total in zip(budgets, sizes))
+    assert budgets == sorted(budgets) and budgets[0] == 0 < budgets[-1]
+    assert [(dict(record.inputs)["ram"], record.outcome) for record in memory_records("page-lock budget")] == [
+        (total // MIB * MIB, budget // MIB * MIB) for total, budget in zip(sizes, budgets)
+    ]
     monkeypatch.setattr(sys, "platform", "linux")
     assert blocks_module._page_lock_budget() == sys.maxsize
-    assert [(dict(record.inputs)["ram"], record.outcome) for record in memory_records("page-lock budget")] == [
-        (16 * gib, 6 * gib), (2 * gib, 0)
-    ]
 
 
 @requires_gpu
