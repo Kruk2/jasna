@@ -5,7 +5,7 @@ import threading
 from collections import deque
 from fractions import Fraction
 from queue import Full, Queue
-from typing import Callable, Iterator, Literal, TypeVar, get_args
+from typing import Callable, Iterator, Literal, NamedTuple, TypeVar, get_args
 
 import av
 import torch
@@ -209,6 +209,37 @@ def _device_plane(ptr: int, rows: int, columns: int, pitch: int, dtype: torch.dt
         "version": 3,
     }
     return torch.as_tensor(plane, device=device)
+
+
+class _FrameLayout(NamedTuple):
+    width: int
+    height: int
+    pixel_format: str
+
+    def __str__(self) -> str:
+        return f"{self.width}x{self.height} {self.pixel_format}"
+
+
+def _hardware_frame_problem(
+    opened: _FrameLayout, first: _FrameLayout, frame: _FrameLayout, row_pitch: int
+) -> str | None:
+    """Why the planes of a hardware frame laid out as ``frame``, rows ``row_pitch`` bytes apart,
+    cannot be read as the ``opened`` video's; None when they can. A frame smaller than ``opened``
+    would be read past its end; one unlike the ``first`` frame means the picture changes midway
+    (joined recordings). Frames all larger than ``opened`` are read from their top-left corner."""
+    if frame != first:
+        return f"the picture changes from {first} to {frame} here, but Jasna needs one size and format for the whole video"
+    if frame.pixel_format != opened.pixel_format:
+        return f"its frames are {frame.pixel_format}, but the file reports {opened.pixel_format}"
+    if frame.width < opened.width or frame.height < opened.height:
+        return (
+            f"its frames are {frame.width}x{frame.height}, smaller than the "
+            f"{opened.width}x{opened.height} the file reports"
+        )
+    row_bytes = opened.width * (2 if opened.pixel_format == "p010le" else 1)
+    if row_pitch < row_bytes:
+        return f"its {frame} frame rows are {row_pitch} bytes apart, less than the {row_bytes} bytes of a row"
+    return None
 
 
 def _write_planes(slot: torch.Tensor, height: int, y: torch.Tensor, uv: torch.Tensor) -> None:
@@ -798,13 +829,26 @@ class _PyAvFrameSource:
             self._raw_stream, self.stream = _create_blocking_cuda_stream(self.device)
         stream = self.stream
         height, width = self.height, self.width
+        opened = _FrameLayout(width, height, "p010le" if ten_bit else "nv12")
 
         def planes() -> Iterator[FramePlanes]:
             # A released NVDEC frame goes back to FFmpeg's pool for a later frame, so each one is
             # held until the reads queued on its planes have run.
             held: deque = deque()
+            first = None
             for frame in decoded:
-                y_plane, uv_plane = frame.planes
+                frame_planes = frame.planes
+                pixel_format = frame.format if frame.sw_format is None else frame.sw_format
+                layout = _FrameLayout(frame.width, frame.height, pixel_format.name)
+                if first is None:
+                    first = layout
+                problem = _hardware_frame_problem(
+                    opened, first, layout, min(plane.line_size for plane in frame_planes)
+                )
+                if problem is not None:
+                    position = _position_in_file(frame.pts, self.start_pts, self.video_stream.time_base)
+                    raise VideoDecodeError(f"Failed to decode {self.file}{position}: {problem}")
+                y_plane, uv_plane = frame_planes
                 yield (
                     _device_plane(y_plane.buffer_ptr, height, width, y_plane.line_size, dtype, self.device),
                     _device_plane(uv_plane.buffer_ptr, height // 2, width, uv_plane.line_size, dtype, self.device),

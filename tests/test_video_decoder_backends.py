@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 from contextlib import closing
 from fractions import Fraction
@@ -14,12 +15,13 @@ import torch
 from av.codec.context import ThreadType
 
 import jasna.media.video_decoder as module
-from conftest import requires_gpu
+from conftest import requires_gpu, requires_nvidia
 from jasna.accelerator import AcceleratorVendor
 from factories import (
     video_metadata,
     write_dated_source,
     write_deeper_reorder_after_sps_change_h264_source,
+    write_picture_size_change_h264_source,
     write_unbounded_reorder_h264_source,
 )
 
@@ -134,6 +136,55 @@ def test_pyav_source_skips_frames_without_planes(monkeypatch, tmp_path) -> None:
     frames = list(source._decoded_frames(None))
     source.close(error_in_flight=False)
     assert frames and all(frame is picture for frame in frames)
+
+
+@pytest.mark.parametrize(
+    ("opened", "first", "frame"),
+    [
+        ((352, 288, "nv12"), (352, 288, "nv12"), (352, 288, "nv12")),
+        ((352, 288, "nv12"), (368, 288, "nv12"), (368, 288, "nv12")),
+    ],
+    ids=["opened-size", "larger-than-opened-throughout"],
+)
+def test_hardware_frame_that_fits_the_opened_video_is_read(opened, first, frame) -> None:
+    layouts = (module._FrameLayout(*layout) for layout in (opened, first, frame))
+    assert module._hardware_frame_problem(*layouts, 512) is None
+
+
+@pytest.mark.parametrize(
+    ("opened", "first", "frame", "row_pitch", "named"),
+    [
+        ((352, 288, "nv12"), (352, 288, "nv12"), (176, 144, "nv12"), 256, "from 352x288 nv12 to 176x144 nv12"),
+        ((352, 288, "nv12"), (352, 288, "nv12"), (704, 576, "nv12"), 768, "from 352x288 nv12 to 704x576 nv12"),
+        ((352, 288, "nv12"), (176, 144, "nv12"), (176, 144, "nv12"), 256, "176x144, smaller than the 352x288"),
+        ((352, 288, "p010le"), (352, 288, "nv12"), (352, 288, "nv12"), 512, "nv12, but the file reports p010le"),
+        # The CUDA hwaccel allows FFmpeg's software fallback, which hands over CPU frames.
+        ((352, 288, "nv12"), (352, 288, "nv12"), (352, 288, "yuv420p"), 352, "from 352x288 nv12 to 352x288 yuv420p"),
+        ((352, 288, "p010le"), (352, 288, "p010le"), (352, 288, "p010le"), 512, "512 bytes apart, less than the 704"),
+    ],
+    ids=["smaller-midway", "larger-midway", "smaller-than-opened", "other-bit-depth", "cpu-frame-midway", "short-rows"],
+)
+def test_hardware_frame_that_does_not_fit_the_opened_video_is_refused(opened, first, frame, row_pitch, named) -> None:
+    layouts = (module._FrameLayout(*layout) for layout in (opened, first, frame))
+    assert named in module._hardware_frame_problem(*layouts, row_pitch)
+
+
+@requires_nvidia
+def test_pyav_hw_refuses_a_picture_size_change_midway(tmp_path) -> None:
+    from jasna.media.probe import get_video_meta_data
+
+    path = str(write_picture_size_change_h264_source(tmp_path / "source.mp4"))
+    shown_pts = []
+    with module.VideoReader(
+        path, batch_size=1, device=torch.device("cuda", 0), metadata=get_video_meta_data(path),
+        decode_backend="pyav-hw", deinterlace="off",
+    ) as reader:
+        with pytest.raises(
+            module.VideoDecodeError, match=f"{re.escape(path)} near .*from 352x288 nv12 to 176x144 nv12"
+        ):
+            for _batch, pts in reader.frames():
+                shown_pts.extend(pts)
+    assert len(shown_pts) == 15
 
 
 def test_frames_before_the_stream_start_are_dropped_before_the_stride() -> None:

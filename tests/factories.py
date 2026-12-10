@@ -779,6 +779,28 @@ def write_deeper_reorder_after_sps_change_h264_source(path: Path) -> Path:
     return path
 
 
+def write_picture_size_change_h264_source(path: Path) -> Path:
+    """H.264 MP4 of 15 frames at 352x288 and then 15 at 176x144, as in recordings joined from parts."""
+    ffmpeg = resolve_executable("ffmpeg")
+    joined = path.with_name(f"{path.stem}-joined.h264")
+    with joined.open("wb") as out:
+        for size in ("352x288", "176x144"):
+            out.write(subprocess.run(
+                [
+                    ffmpeg, "-loglevel", "error",
+                    "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=30:duration=0.5",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-f", "h264", "-",
+                ],
+                capture_output=True, check=True,
+            ).stdout)
+    subprocess.run(
+        [ffmpeg, "-y", "-loglevel", "error", "-r", "30", "-i", str(joined), "-c", "copy", str(path)],
+        check=True,
+    )
+    joined.unlink()
+    return path
+
+
 def ltx_models(root, directory: Path, *, installed: bool, on_change=lambda: None):
     """A real ``LtxModels`` over ``directory``; ``installed`` puts every model file there."""
     from jasna.gui.ltx_models import LtxModels
