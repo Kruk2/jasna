@@ -439,6 +439,8 @@ def test_h264_probe_resolves_source_compatible_smart_settings(tmp_path: Path) ->
     ("codec", "encoder", "source_options", "render_options"),
     [
         ("h264", "libx264", ["-g", "12", "-keyint_min", "12", "-sc_threshold", "0"], ["-g", "12", "-bf", "3", "-flags", "+cgop"]),
+        # A restored part without B-frames between copied ones that have them, as from a GPU that cannot make them.
+        ("h264", "libx264", ["-g", "12", "-keyint_min", "12", "-sc_threshold", "0"], ["-g", "12", "-bf", "0", "-flags", "+cgop"]),
         ("hevc", "libx265", ["-x265-params", "keyint=12:min-keyint=12:scenecut=0:open-gop=0"], ["-x265-params", "keyint=12:bframes=4:open-gop=0:ref=5"]),
         ("av1", "libsvtav1", ["-preset", "10", "-g", "12", "-svtav1-params", "scd=0"], ["-preset", "10", "-g", "12"]),
     ],

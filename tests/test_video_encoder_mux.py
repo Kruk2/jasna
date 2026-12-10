@@ -23,11 +23,13 @@ from conftest import requires_gpu
 from jasna.accelerator import AcceleratorVendor, is_nvidia_device, vendor_for_device
 from jasna.media.probe import get_video_meta_data
 from jasna.media.audio_utils import needs_audio_reencode
+from jasna.media.encoder_options import resolve_encoder_options
 from jasna.media.splice import probe_keyframes
 from jasna.media.video_decoder import VideoReader
 from jasna.media import video_encoder as video_encoder_module
 from jasna.media.video_encoder import VideoEncoder
 from jasna.os_utils import resolve_executable
+from jasna.smart_render import fragment_encoder_that_opens
 
 from factories import (
     creation_times,
@@ -811,6 +813,32 @@ def test_b_frame_h264_encode_of_a_mid_gop_cut_keeps_only_the_shown_frames(tmp_pa
     assert decoded_pts == shown_pts
     with av.open(str(dst)) as container:
         assert sum(1 for _ in container.decode(video=0)) == len(shown_pts)
+
+
+def test_a_fragment_encoder_asked_for_b_frames_the_gpu_cannot_make_encodes_without_them(tmp_path):
+    # #975: AMF on a Radeon refused the source's B-frames only when the encoder opened, after hours of LTX.
+    src = _make_source(tmp_path, "src.mp4", acodec=None)
+    metadata = get_video_meta_data(str(src))
+    vendor = vendor_for_device(DEVICE)
+    spec, options = resolve_encoder_options(vendor, "h264", metadata, {}, smart_fragment=True)
+    # More consecutive B-frames than any GPU H.264 encoder makes (NVENC at most 7, AMF 3).
+    spec, options = fragment_encoder_that_opens(DEVICE, vendor, metadata, (spec, {**options, "bf": "16"}))
+    dst = tmp_path / "fragment.nut"
+
+    with (
+        VideoReader(str(src), batch_size=4, device=DEVICE, metadata=metadata, deinterlace="off") as reader,
+        VideoEncoder(
+            str(dst), device=DEVICE, encoder_vendor=vendor, metadata=metadata, codec="h264",
+            encoder_settings={}, smart_fragment=True, resolved=(spec, options),
+        ) as encoder,
+    ):
+        for frames, pts_list in reader.frames():
+            for index, pts in enumerate(pts_list):
+                encoder.encode(frames[index], pts)
+
+    assert options["bf"] == "0"
+    with av.open(str(dst)) as container:
+        assert sum(1 for _ in container.decode(video=0)) == metadata.num_frames
 
 
 def test_zero_frame_job_closes_without_writing_an_output(tmp_path):

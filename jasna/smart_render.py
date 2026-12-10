@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -11,7 +12,7 @@ from typing import TYPE_CHECKING
 import torch
 
 from jasna.accelerator import AcceleratorVendor
-from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options
+from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options, without_b_frames
 from jasna.media.frames import FrameWriter, SpanCut
 from jasna.media.lut import CubeLut
 from jasna.media.splice import (
@@ -27,7 +28,7 @@ from jasna.media.splice import (
     require_one_model,
     resolve_smart_encoder_settings,
 )
-from jasna.media.video_encoder import VideoEncoder
+from jasna.media.video_encoder import VideoEncoder, fragment_encode_failure
 from jasna.offline_writer import OfflineFrameWriter, write_decoded_frames
 from jasna.os_utils import commit_file
 from jasna.progressbar import JobProgress, ProgressCallback, Progressbar
@@ -37,6 +38,8 @@ from jasna.settings_tag import settings_comment
 
 if TYPE_CHECKING:
     from jasna.ltx_job import LtxJob
+
+log = logging.getLogger(__name__)
 
 
 def _span_seconds(span: SpliceSpan, index: KeyframeIndex) -> float:
@@ -164,6 +167,41 @@ def resolve_fragment_encoder(
     )
 
 
+def without_rejected_b_frames(
+    options: dict[str, str], failure_of: Callable[[dict[str, str]], str | None]
+) -> dict[str, str]:
+    """``options``, or the same without B-frames when the encoder opens only without them: some
+    GPUs cannot make the source's B-frames (#975), and a part without B-frames still splices
+    between copied ones. ``failure_of(options)`` is why a short encode fails, None when it works."""
+    fewer = without_b_frames(options)
+    if fewer is None:
+        return options
+    failure = failure_of(options)
+    if failure is None or failure_of(fewer) is not None:
+        return options
+    log.warning(
+        "This GPU's video encoder cannot make B-frames like the source video (%s); the restored parts are "
+        "encoded without them, which looks the same and can make them a little larger",
+        failure,
+    )
+    return fewer
+
+
+def fragment_encoder_that_opens(
+    device: torch.device,
+    vendor: AcceleratorVendor,
+    metadata,
+    resolved: tuple[EncoderSpec, dict[str, str]],
+) -> tuple[EncoderSpec, dict[str, str]]:
+    """``resolved`` (the fragment encoder's spec and options), without B-frames when a short
+    encode set up as the fragments opens only without them. Tried once at the start of a job,
+    so an encoder that refuses them never stops a job hours into its LTX work."""
+    spec, options = resolved
+    return spec, without_rejected_b_frames(
+        options, lambda tried: fragment_encode_failure(device, vendor, metadata, spec, tried)
+    )
+
+
 def run_smart_render(
     plan: SplicePlan,
     steps: SmartRenderSteps,
@@ -188,14 +226,15 @@ def run_smart_render(
     into ``output_video``. Standard spans are restored first by ``restore_span`` (a
     restoration pass into the encoder it is given), then every LTX span in one run of
     ``ltx`` (None for a job without LTX ranges), after which ``log_memory_at_end`` is called.
-    Every fragment encoder runs with one resolved spec and options, which ``ltx`` gets for
-    its VRAM estimate.
+    Every fragment encoder runs with one resolved spec and options (``fragment_encoder_that_opens``),
+    which ``ltx`` gets for its VRAM estimate.
     ``job_settings(models, ltx_large_canvas)`` are the settings the output's tag records;
     ``decoded_frames`` opens the input's frames."""
     index = plan.index
     vendor = AcceleratorVendor(config.encoder_vendor)
     segments_of, ltx_spans, standard_spans = steps.segments_of, steps.ltx_spans, steps.standard_spans
     smart_encoder_settings, resolved_encoder = resolve_fragment_encoder(config, metadata, index)
+    resolved_encoder = fragment_encoder_that_opens(device, vendor, metadata, resolved_encoder)
     smart_spec, smart_encoder_options = resolved_encoder
     ltx_render = ltx.segment_render(metadata, resolved_encoder) if ltx_spans else None
     comment = settings_comment(

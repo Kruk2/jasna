@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from contextlib import contextmanager
 from fractions import Fraction
@@ -19,7 +20,7 @@ from jasna.media.frames import SpanCut
 from jasna.media.splice import KeyframeIndex, SmartRenderCompatibilityError, SplicePlan, SpliceSpan
 from jasna.pipeline import Pipeline
 from jasna.segments import SegmentRange, SegmentRestoration, job_restoration
-from jasna.smart_render import _reencode_span, run_smart_render, smart_render_steps
+from jasna.smart_render import _reencode_span, run_smart_render, smart_render_steps, without_rejected_b_frames
 
 LTX = SegmentRestoration("ltx", 42)
 STANDARD = SegmentRestoration("basicvsrpp", None)
@@ -78,6 +79,7 @@ def _smart_run():
     """Patch out decoding, encoding and the restorers; yields their mocks by name."""
     with (
         patch("jasna.smart_render.VideoEncoder") as encoder,
+        patch("jasna.smart_render.fragment_encode_failure", return_value=None),
         patch("jasna.smart_render.Progressbar") as progressbar,
         patch("jasna.smart_render.create_copy_fragment") as copy_fragment,
         patch("jasna.smart_render.normalize_fragment"),
@@ -264,6 +266,49 @@ def test_everything_is_encoded_again_only_when_h264_exceeds_the_encoder_b_frame_
     steps = _steps((SegmentRange(2.5, 3.0),), ONE_RENDER, max_b_frames=max_b_frames, vendor=vendor)
 
     assert steps.full_reencode_ranges == (((75, 90),) if full_reencode else None)
+
+
+def _rejects_b_frames(options: dict[str, str]) -> str | None:
+    """An encoder that opens only without B-frames, like AMF on some Radeons (#975)."""
+    return "encoder->Init() failed with error 4" if options["bf"] != "0" else None
+
+
+@pytest.mark.parametrize(
+    ("options", "without"),
+    [
+        (
+            {"profile": "main", "bf": "3", "b_ref_mode": "middle", "forced-idr": "1"},
+            {"profile": "main", "bf": "0", "b_ref_mode": "disabled", "forced-idr": "1"},
+        ),
+        (
+            {"profile": "main", "bf": "2", "bf_ref": "1", "pa_adaptive_mini_gop": "0", "forced_idr": "1"},
+            {"profile": "main", "bf": "0", "bf_ref": "0", "pa_adaptive_mini_gop": "0", "forced_idr": "1"},
+        ),
+    ],
+    ids=["nvenc", "amf"],
+)
+def test_fragments_drop_the_b_frames_only_they_stop_the_encoder_from_opening(options, without, caplog) -> None:
+    with caplog.at_level(logging.WARNING, logger="jasna.smart_render"):
+        assert without_rejected_b_frames(options, _rejects_b_frames) == without
+
+    assert len(caplog.records) == 1
+
+
+@pytest.mark.parametrize(
+    ("options", "failure_of"),
+    [
+        ({"bf": "2", "bf_ref": "0"}, lambda _options: None),
+        ({"bf": "2", "bf_ref": "0"}, lambda _options: "AMF failed to initialise"),
+        ({"bf": "0", "bf_ref": "0"}, _rejects_b_frames),
+        ({"rc": "cqp"}, _rejects_b_frames),
+    ],
+    ids=["opens", "fails-without-b-frames-too", "no-b-frames", "no-b-frame-option"],
+)
+def test_fragments_keep_their_options_unless_only_b_frames_stop_the_encoder(options, failure_of, caplog) -> None:
+    with caplog.at_level(logging.WARNING, logger="jasna.smart_render"):
+        assert without_rejected_b_frames(options, failure_of) == options
+
+    assert caplog.records == []
 
 
 @pytest.mark.parametrize("codec", ["h264", "hevc", "av1"])

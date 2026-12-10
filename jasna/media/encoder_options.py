@@ -96,6 +96,18 @@ def _amf_default_options(codec: str, **codec_options: str) -> dict[str, str]:
 NVENC_SMART_FRAGMENT_OPTIONS = MappingProxyType({"forced-idr": "1"})
 AMF_SMART_FRAGMENT_OPTIONS = MappingProxyType({"forced_idr": "1"})
 
+# NVENC's and AMF's switch for B-frames used as references, set as for a source without B-frames.
+_B_FRAME_REFERENCES_OFF = MappingProxyType({"b_ref_mode": "disabled", "bf_ref": "0"})
+
+
+def without_b_frames(options: Mapping[str, str]) -> dict[str, str] | None:
+    """``options`` with B-frames and B-frame references off, or None when they make no B-frames."""
+    if int(options.get("bf", "0")) <= 0:
+        return None
+    references = {key: off for key, off in _B_FRAME_REFERENCES_OFF.items() if key in options}
+    return {**options, "bf": "0", **references}
+
+
 _FRAME_FORMATS = {"hevc": "p010le", "h264": "nv12", "av1": "p010le"}
 
 

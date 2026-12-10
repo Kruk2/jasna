@@ -7,6 +7,7 @@ import logging
 import queue
 import threading
 from collections import deque
+from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from fractions import Fraction
@@ -123,7 +124,9 @@ _PROBE_HEIGHT = 360
 _PROBE_FRAMES = 2
 
 
-def _probe_frame(encoder_vendor: AcceleratorVendor, device: torch.device, frame_format: str, keep: list):
+def _probe_frame(
+    encoder_vendor: AcceleratorVendor, device: torch.device, frame_format: str, keep: list, *, width: int, height: int
+):
     ten_bit = frame_format == "p010le"
     if encoder_vendor is AcceleratorVendor.NVIDIA:
         from av.video.frame import CudaContext
@@ -131,24 +134,22 @@ def _probe_frame(encoder_vendor: AcceleratorVendor, device: torch.device, frame_
         # DLPack refuses the legacy default stream, so the frame is made on its own.
         cuda_stream = new_stream(device)
         with stream_context(cuda_stream):
-            packed = nvenc_yuv_frame(_PROBE_HEIGHT, _PROBE_WIDTH, torch.int16 if ten_bit else torch.uint8, device)
+            packed = nvenc_yuv_frame(height, width, torch.int16 if ten_bit else torch.uint8, device)
             packed.zero_()
         if ten_bit:
             packed = packed.view(torch.uint16)
         keep.append((cuda_stream, packed))  # NVENC still reads the frame after encode() returns
         stream = cuda_stream.cuda_stream
         return av.VideoFrame.from_dlpack(
-            [packed[:_PROBE_HEIGHT], packed[_PROBE_HEIGHT:]],
+            [packed[:height], packed[height:]],
             format=frame_format,
             stream=stream,
             cuda_context=CudaContext(
                 device_id=device.index or 0, primary_ctx=False, current_ctx=True, cuda_stream=stream
             ),
         )
-    host = torch.zeros(
-        (_PROBE_HEIGHT + _PROBE_HEIGHT // 2, _PROBE_WIDTH), dtype=torch.uint16 if ten_bit else torch.uint8
-    )
-    return av.VideoFrame.from_dlpack([host[:_PROBE_HEIGHT], host[_PROBE_HEIGHT:]], format=frame_format)
+    host = torch.zeros((height + height // 2, width), dtype=torch.uint16 if ten_bit else torch.uint8)
+    return av.VideoFrame.from_dlpack([host[:height], host[height:]], format=frame_format)
 
 
 _working_gpu_encoders: set[tuple[str, str]] = set()
@@ -190,7 +191,44 @@ def _gpu_encode_failure(device: str, codec: str) -> str | None:
     resolved = torch.device(device)
     vendor = vendor_for_device(resolved)
     spec = SPECS_BY_ENCODER_VENDOR[vendor][codec]
-    set_device(resolved)
+
+    def probe_shape(stream: av.VideoStream) -> None:
+        stream.width = _PROBE_WIDTH
+        stream.height = _PROBE_HEIGHT
+        stream.time_base = Fraction(1, 30)
+        stream.codec_context.pix_fmt = encoder_pix_fmt(vendor, spec)
+
+    return _short_encode_failure(resolved, vendor, spec, spec.default_options, probe_shape)
+
+
+def fragment_encode_failure(
+    device: torch.device,
+    encoder_vendor: AcceleratorVendor,
+    metadata: VideoMetadata,
+    spec: EncoderSpec,
+    options: Mapping[str, str],
+) -> str | None:
+    """Why a short encode fails with ``spec`` and ``options`` set up as for a smart-render fragment
+    of ``metadata``'s video (size, rates, colors, closed GOPs), with FFmpeg's error lines; None when it works."""
+    return _short_encode_failure(
+        device, encoder_vendor, spec, options,
+        lambda stream: _shape_video_stream(
+            stream, metadata, encoder_pix_fmt(encoder_vendor, spec),
+            output_fps=Fraction(metadata.video_fps_exact), time_base=metadata.time_base, closed_gop=True,
+        ),
+    )
+
+
+def _short_encode_failure(
+    device: torch.device,
+    encoder_vendor: AcceleratorVendor,
+    spec: EncoderSpec,
+    options: Mapping[str, str],
+    shape: Callable[[av.VideoStream], None],
+) -> str | None:
+    """Why encoding two black frames with ``spec`` and ``options`` fails on ``device``, with FFmpeg's
+    error lines; None when it works. ``shape(stream)`` sets the stream's size and format."""
+    set_device(device)
     output = av.open(io.BytesIO(), "w", format="nut")
     keep: list = []
     # A failure is an answer here, so FFmpeg's error lines go into the returned reason
@@ -198,14 +236,13 @@ def _gpu_encode_failure(device: str, codec: str) -> str | None:
     try:
         with av.logging.Capture():
             stream = output.add_stream(
-                spec.encoder_name, rate=30, options=dict(spec.default_options), **_hwaccel_kwargs(vendor, resolved)
+                spec.encoder_name, rate=30, options=dict(options), **_hwaccel_kwargs(encoder_vendor, device)
             )
-            stream.width = _PROBE_WIDTH
-            stream.height = _PROBE_HEIGHT
-            stream.time_base = Fraction(1, 30)
-            stream.codec_context.pix_fmt = encoder_pix_fmt(vendor, spec)
+            shape(stream)
             for pts in range(_PROBE_FRAMES):
-                frame = _probe_frame(vendor, resolved, spec.frame_format, keep)
+                frame = _probe_frame(
+                    encoder_vendor, device, spec.frame_format, keep, width=stream.width, height=stream.height
+                )
                 frame.pts = pts
                 frame.time_base = stream.time_base
                 for packet in stream.encode(frame):
@@ -434,6 +471,32 @@ class _Y4mSink:
         pass
 
 
+def _shape_video_stream(
+    stream: av.VideoStream, metadata: VideoMetadata, pix_fmt: str, *,
+    output_fps: Fraction, time_base: Fraction, closed_gop: bool,
+) -> None:
+    """Gives the encoder ``stream`` the size, aspect ratio and colors of ``metadata``'s video, and its rates
+    and pixel format; closed GOPs when ``closed_gop``."""
+    stream.width = metadata.video_width
+    stream.height = metadata.video_height
+    stream.time_base = time_base
+    ctx = stream.codec_context
+    ctx.time_base = time_base
+    ctx.framerate = output_fps
+    ctx.pix_fmt = pix_fmt
+    if closed_gop:
+        from av.codec.context import Flags
+
+        ctx.flags |= Flags.closed_gop
+    if metadata.sample_aspect_ratio != 1:
+        ctx.sample_aspect_ratio = metadata.sample_aspect_ratio
+    color_space = color_space_of(metadata.color_space)
+    ctx.color_range = int(metadata.color_range)
+    ctx.colorspace = color_space.matrix
+    ctx.color_primaries = _COLOR_PRIMARIES.get(metadata.color_primaries.lower(), color_space.primaries)
+    ctx.color_trc = _COLOR_TRANSFERS.get(metadata.color_transfer.lower(), color_space.transfer)
+
+
 class _ContainerSink:
     """Frames encoded and muxed into a video file, with the source's other streams copied beside
     them. Takes NVENC's device frames (``encode``) and the host frames of AMF and the CPU encoders."""
@@ -496,24 +559,10 @@ class _ContainerSink:
             out_v = self.dst.add_stream(self.encoder_name, **stream_kwargs)
             if self.codec == "hevc" and self.output_path.suffix.lower() in MOV_SUFFIXES:
                 out_v.codec_tag = "hvc1"
-            out_v.width = self.metadata.video_width
-            out_v.height = self.metadata.video_height
-            out_v.time_base = self.time_base
-            ctx = out_v.codec_context
-            ctx.time_base = self.time_base
-            ctx.framerate = self.output_fps
-            ctx.pix_fmt = pix_fmt
-            if self.smart_fragment:
-                from av.codec.context import Flags
-
-                ctx.flags |= Flags.closed_gop
-            if self.metadata.sample_aspect_ratio != 1:
-                ctx.sample_aspect_ratio = self.metadata.sample_aspect_ratio
-            color_space = color_space_of(self.metadata.color_space)
-            ctx.color_range = int(self.metadata.color_range)
-            ctx.colorspace = color_space.matrix
-            ctx.color_primaries = _COLOR_PRIMARIES.get(self.metadata.color_primaries.lower(), color_space.primaries)
-            ctx.color_trc = _COLOR_TRANSFERS.get(self.metadata.color_transfer.lower(), color_space.transfer)
+            _shape_video_stream(
+                out_v, self.metadata, pix_fmt,
+                output_fps=self.output_fps, time_base=self.time_base, closed_gop=self.smart_fragment,
+            )
             creation_time = output_creation_time(datetime.now(timezone.utc))
             out_v.metadata.update(reencoded_stream_tags(in_v.metadata, creation_time))
             out_v.disposition = in_v.disposition
