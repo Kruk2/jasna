@@ -12,8 +12,8 @@ import torch
 
 from conftest import requires_gpu
 from factories import (
-    LTX_TEST_VAES as VAES, AnsweredReply, FakeLtxTransformer as _Transformer, MarkedFrameDetector as _Detector,
-    NullProgressBar, answered_at_once, track_plan, video_metadata,
+    LTX_TEST_VAES as VAES, AnsweredReply, FakeLtxTransformer as _Transformer, FakeSavingLtxWorker,
+    MarkedFrameDetector as _Detector, NullProgressBar, answered_at_once, track_plan, video_metadata,
 )
 from jasna.ltx import compose_pass, encode_pass, inference, restore, resume_files, speed, vram_budget
 from jasna.ltx import progress as ltx_progress
@@ -1736,6 +1736,36 @@ def test_resume_reuses_plans_and_encoded_windows_after_encode_failure(ltx_model_
 
 def test_resume_skips_finished_tracks_and_does_not_load_encoder(ltx_model_fakes, monkeypatch, tmp_path):
     spans = _two_tracks()
+    _first_track_saved(monkeypatch, lambda: _resume_spans(tmp_path, spans))
+    assert _Transformer.seeds == [[7]]
+    monkeypatch.setattr(inference, "load_video_encoder", lambda *_a: pytest.fail("encoder loaded again"))
+    monkeypatch.setattr(restore, "scan_span", lambda *_a, **_k: pytest.fail("scan repeated"))
+    _Transformer.seeds.clear()
+    _resume_spans(tmp_path, spans)
+    assert _Transformer.seeds == [[7]]
+
+
+LICENSED_FILES = LtxModelFiles(Path("t.enc"), Path("v.enc"), Path("d.enc"))
+TWO_TRACKS_RESTORED = set(range(20, 100, 10)) | set(range(300, 380, 10))
+
+
+def _resume_licensed(monkeypatch, tmp_path, spans, worker: FakeSavingLtxWorker) -> None:
+    """``_resume_spans`` with the licensed model files, whose passes ``worker`` runs."""
+
+    def request(runtime, op, params, tensors, advance=None):
+        return worker.request(op, params, tensors, advance)
+
+    monkeypatch.setattr(inference.ModelRuntime, "request", request)
+    monkeypatch.setattr(inference.ModelRuntime, "send", answered_at_once(request))
+    monkeypatch.setattr(encode_pass, "crop_to_canvas", lambda _frame, crop, _projector: torch.zeros(3, crop.canvas, crop.canvas, dtype=torch.uint8))
+    restore.restore_spans(
+        spans, replace(_render(tmp_path), files=LICENSED_FILES), work_dir=tmp_path, resume_dir=tmp_path / "saved",
+        progress=_progress(50), cancel=threading.Event(), runtime=_runtime(LICENSED_FILES),
+    )
+
+
+def _first_track_saved(monkeypatch, run) -> None:
+    """``run`` stops after the first of ``_two_tracks`` is denoised and saved."""
     monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 1)
     denoise = restore.denoise_tracks
 
@@ -1746,14 +1776,60 @@ def test_resume_skips_finished_tracks_and_does_not_load_encoder(ltx_model_fakes,
 
     monkeypatch.setattr(restore, "denoise_tracks", interrupted)
     with pytest.raises(RuntimeError, match="denoise interrupted"):
-        _resume_spans(tmp_path, spans)
-    assert _Transformer.seeds == [[7]]
+        run()
     monkeypatch.setattr(restore, "denoise_tracks", denoise)
-    monkeypatch.setattr(inference, "load_video_encoder", lambda *_a: pytest.fail("encoder loaded again"))
-    monkeypatch.setattr(restore, "scan_span", lambda *_a, **_k: pytest.fail("scan repeated"))
+
+
+def test_a_licensed_resume_reads_the_windows_its_worker_saved_and_denoises_only_the_rest(
+    ltx_model_fakes, monkeypatch, tmp_path
+):
+    spans = _two_tracks()
+    _first_track_saved(monkeypatch, lambda: _resume_licensed(monkeypatch, tmp_path, spans, FakeSavingLtxWorker(1)))
+    first, _ = resume_files.saved_plans(spans[0], tmp_path / "saved").plans[0]
+    (finals,) = resume_files.span_stores(spans[0], tmp_path / "saved", "final")
+    assert finals.get(first.windows[0].index).dtype == torch.uint8
+    worker, writer = FakeSavingLtxWorker(1), _Writer()
+    _resume_licensed(monkeypatch, tmp_path, [replace(span, open_writer=lambda: writer) for span in spans], worker)
+    assert worker.denoised == [1] and "encode" not in worker.requests
+    assert [pts for pts, _ in writer.frames] == list(range(0, 500, 10))
+    assert {pts for pts, marker in writer.frames if marker} == TWO_TRACKS_RESTORED
+
+
+def test_a_licensed_resume_denoises_a_saved_track_its_worker_cannot_read_again_without_a_warning(
+    ltx_model_fakes, monkeypatch, tmp_path, caplog
+):
+    spans = _two_tracks()
+    _first_track_saved(monkeypatch, lambda: _resume_licensed(monkeypatch, tmp_path, spans, FakeSavingLtxWorker(1)))
+    worker, writer = FakeSavingLtxWorker(2), _Writer()
+    with caplog.at_level("WARNING"):
+        _resume_licensed(monkeypatch, tmp_path, [replace(span, open_writer=lambda: writer) for span in spans], worker)
+    assert worker.denoised == [1, 1] and "encode" in worker.requests
+    assert [pts for pts, _ in writer.frames] == list(range(0, 500, 10))
+    assert {pts for pts, marker in writer.frames if marker} == TWO_TRACKS_RESTORED
+    assert _ltx_log(caplog) == []
+
+
+def test_a_licensed_resume_denoises_windows_an_older_version_saved_in_the_clear_again(
+    ltx_model_fakes, monkeypatch, tmp_path
+):
+    spans = _two_tracks()
+    _first_track_saved(monkeypatch, lambda: _resume_spans(tmp_path, spans))
+    worker, writer = FakeSavingLtxWorker(1), _Writer()
+    _resume_licensed(monkeypatch, tmp_path, [replace(span, open_writer=lambda: writer) for span in spans], worker)
+    assert worker.denoised == [1, 1]
+    assert {pts for pts, marker in writer.frames if marker} == TWO_TRACKS_RESTORED
+
+
+def test_a_local_resume_denoises_windows_a_licensed_worker_saved_again(ltx_model_fakes, monkeypatch, tmp_path):
+    spans = _two_tracks()
+    crop_to_canvas = encode_pass.crop_to_canvas
+    _first_track_saved(monkeypatch, lambda: _resume_licensed(monkeypatch, tmp_path, spans, FakeSavingLtxWorker(1)))
+    monkeypatch.setattr(encode_pass, "crop_to_canvas", crop_to_canvas)
     _Transformer.seeds.clear()
-    _resume_spans(tmp_path, spans)
-    assert _Transformer.seeds == [[7]]
+    writer = _Writer()
+    _resume_spans(tmp_path, [replace(span, open_writer=lambda: writer) for span in spans])
+    assert _Transformer.seeds == [[7], [7]]
+    assert {pts for pts, marker in writer.frames if marker} == TWO_TRACKS_RESTORED
 
 
 def _broken_second_track(value: float, loads: int | None = None):

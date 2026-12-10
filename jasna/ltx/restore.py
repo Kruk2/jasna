@@ -37,7 +37,7 @@ from jasna.accelerator import release_blas_workspaces
 from jasna.ltx import speed
 from jasna.ltx.compose_pass import compose_span
 from jasna.ltx.encode_pass import encode_span, encoded_frames, graph_sharing_window_seconds
-from jasna.ltx.inference import BrokenResultError, ModelRuntime
+from jasna.ltx.inference import BrokenResultError, ModelRuntime, broken_positions
 from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import TrackPlan, ltx_plans, plan_summary, plan_video, plan_window_lines
 from jasna.ltx.progress import (
@@ -161,25 +161,29 @@ def denoise_tracks(
     plans: Sequence[TrackPlan], transformer: LtxTransformer, references: LatentStore, *, seed: int,
     advance: Callable[[int], None],
 ) -> list[torch.Tensor]:
-    """The final latents of the windows of ``plans`` (one ``track_batches`` batch), in window order.
-    Latents that are not all finite raise ``BrokenResultError`` before any is stored, so a
-    resume denoises these tracks again."""
+    """The final latents of the windows of ``plans`` (one ``track_batches`` batch), in window order,
+    as the runtime saves them. Latents that are not all finite raise ``BrokenResultError`` before
+    any is stored, so a resume denoises these tracks again."""
     windows = [window for plan in plans for window in plan.windows]
     chain_starts = set(itertools.accumulate((len(plan.windows) for plan in plans[:-1]), initial=0))
-    latents = transformer.denoise_chain(
-        [references.get(w.index) for w in windows],
-        [seed] * len(windows),
-        plans[0].window_hop,
-        advance,
-        chain_starts,
-    )
-    # host tensors (both runtimes return them), so this check waits for no GPU work
-    broken = [window.index for window, latent in zip(windows, latents) if not torch.isfinite(latent).all()]
+    try:
+        latents = transformer.denoise_chain(
+            [references.get(w.index) for w in windows],
+            [seed] * len(windows),
+            plans[0].window_hop,
+            advance,
+            chain_starts,
+        )
+    except BrokenResultError as error:  # the worker checked its windows
+        broken = error.positions
+    else:
+        broken = broken_positions(latents)
     if broken:
         logger.error(
-            "LTX denoise gave non-finite latents: tracks %s, windows %s", [plan.track_id for plan in plans], broken
+            "LTX denoise gave non-finite latents: tracks %s, windows %s",
+            [plan.track_id for plan in plans], [windows[position].index for position in broken],
         )
-        raise BrokenResultError()
+        raise BrokenResultError(broken)
     return latents
 
 
@@ -267,6 +271,7 @@ def prepare_spans(
         _settle(worker_ready)
         raise
     finals = final_stores(prepared, directory)
+    _forget_unreadable_saves(prepared, finals, runtime, worker_ready)
     pending = []
     reused: Counter[int] = Counter()  # full windows per canvas
     for p, span_finals in zip(prepared, finals):
@@ -322,6 +327,38 @@ def prepare_spans(
         if render.device.type == "cuda":
             torch.cuda.empty_cache()
     return prepared
+
+
+SAVED_WINDOWS_PER_CHECK = 32
+"""Saved windows read and checked at once: a long track's whole set could take gigabytes."""
+
+
+def _forget_unreadable_saves(
+    prepared: Sequence[PreparedSpan], finals: Sequence[tuple[LatentStore, ...]], runtime: ModelRuntime,
+    worker_ready: Future | None,
+) -> None:
+    """Deletes every saved track ``runtime`` cannot decode any more (an older version's save, for one), so it is
+    encoded and denoised again as if it had never been saved."""
+    saved = [
+        (plan, store)
+        for p, stores in zip(prepared, finals) for plans, store in zip(p.plans, stores)
+        for plan in ltx_plans(plans) if store.has_track(plan)
+    ]
+    if not saved:
+        return
+    if worker_ready is not None:
+        worker_ready.result()
+    forgotten = 0
+    for plan, store in saved:
+        for windows in itertools.batched(plan.windows, SAVED_WINDOWS_PER_CHECK):
+            latents = [store.get(window.index) for window in windows]
+            if not all(runtime.readable_saves(latents)):
+                store.forget_track(plan)
+                forgotten += 1
+                break
+    if forgotten:
+        logger.debug("LTX resume: %d of %d saved tracks are not readable here and are denoised again",
+                     forgotten, len(saved))
 
 
 def _planned_windows(prepared: PreparedSpan) -> int:

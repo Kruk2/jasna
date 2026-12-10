@@ -318,8 +318,8 @@ MODEL_READ_FAILED_AUTHENTICATION = (
 
 
 @pytest.mark.parametrize("error,restarts,expected", [
-    (inference.BrokenResultError(), 0, True),
-    (inference.BrokenResultError(), 1, False),
+    (inference.BrokenResultError([0]), 0, True),
+    (inference.BrokenResultError([0]), 1, False),
     (RuntimeError(LICENSE_CHECK_REFUSAL), 0, True),
     (RuntimeError(LICENSE_CHECK_REFUSAL), 1, False),
     (RuntimeError(MODEL_READ_FAILED_AUTHENTICATION), 0, True),
@@ -570,6 +570,29 @@ def test_worker_peak_vram_does_not_add_the_freed_load_probe_to_the_blocks(monkey
 ])
 def test_operation_peak_counts_native_bytes_only_while_they_exist(torch_peak, torch_end, native_before, native_after, expected):
     assert inference.operation_peak_vram_bytes(torch_peak, torch_end, native_before, native_after) == expected
+
+
+def test_windows_the_worker_denoised_into_non_finite_numbers_raise_with_their_places(monkeypatch, allocator):
+    backend = _backend()
+
+    class BrokenSecond(_Transformer):
+        def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
+            return [torch.full_like(r, float("nan")) if i == 1 else r for i, r in enumerate(references)]
+
+    class Worker(FakeLtxWorker):
+        def request(self, op, params, tensors, advance=None):
+            return backend.dispatch(op, params, tensors, advance or (lambda _n: None))
+
+    monkeypatch.setattr(inference, "TransformerSource", lambda path: path)
+    monkeypatch.setattr(inference, "LtxTransformer", BrokenSecond)
+    monkeypatch.setattr(inference, "device_free_bytes", lambda device: 9 << 30)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (9 << 30, 32 << 30))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    install_ltx_worker(monkeypatch, Worker)
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+    with pytest.raises(inference.BrokenResultError) as broken:
+        runtime.load_transformer().denoise_chain([torch.zeros(1)] * 3, [1] * 3, 88, lambda _n: None)
+    assert broken.value.positions == [1]
 
 
 def test_worker_reports_denoise_progress_after_gpu_completion(monkeypatch, allocator):

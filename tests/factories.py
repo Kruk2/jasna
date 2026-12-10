@@ -1030,6 +1030,40 @@ class FakeLtxWorker:
         self.stopped = True
 
 
+class FakeSavingLtxWorker:
+    """Stands in for a release LTX worker's model passes: its denoised windows leave it as uint8 windows that carry
+    its ``mark``, and it reads and decodes only windows with that mark, so a worker with another mark reads none of
+    them. Records every request and the window count of every denoise."""
+
+    def __init__(self, mark: int) -> None:
+        self.mark = mark
+        self.requests: list[str] = []
+        self.denoised: list[int] = []
+
+    def opens(self, window: torch.Tensor) -> bool:
+        return window.dtype == torch.uint8 and int(window[0]) == self.mark
+
+    def request(self, op, params, tensors, advance=None):
+        from jasna.ltx.camera import WINDOW_FRAMES
+
+        self.requests.append(op)
+        if op == "load_transformer":
+            return {"steps": 8, "resident": 40, "count": 48}, []
+        if op == "encode":
+            return {}, [torch.zeros(1)]
+        if op == "denoise_chain":
+            advance(8 * len(tensors))
+            self.denoised.append(len(tensors))
+            return {}, [torch.tensor([self.mark], dtype=torch.uint8) for _ in tensors]
+        if op == "saved_windows":
+            return {"readable": [self.opens(window) for window in tensors]}, []
+        if op == "decode":
+            if not self.opens(tensors[0]):
+                raise RuntimeError("LTX received an invalid inference request.")
+            return {}, [torch.zeros(WINDOW_FRAMES, 3, 2, 2, dtype=torch.uint8)]
+        return {}, []
+
+
 class AnsweredReply:
     """A worker reply that is already in, as ``ModelRuntime.send`` returns it."""
 

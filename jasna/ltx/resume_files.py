@@ -50,6 +50,12 @@ class LatentStore:
     def commit_track(self, plan: TrackPlan) -> None:
         write_json(self._path(plan.track_id).with_suffix(".done"), [w.index for w in plan.windows])
 
+    def forget_track(self, plan: TrackPlan) -> None:
+        """Deletes a committed track's windows and mark, so it counts as never saved."""
+        self._path(plan.track_id).with_suffix(".done").unlink()
+        for window in plan.windows:
+            self._path(window.index).unlink(missing_ok=True)
+
     def get(self, index: int) -> torch.Tensor:
         return torch.load(self._path(index), weights_only=True)
 

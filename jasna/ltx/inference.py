@@ -43,12 +43,19 @@ class Cancelled(Exception):
 
 
 class BrokenResultError(RuntimeError):
-    """The transformer gave latents that are not finite numbers."""
+    """The transformer gave latents that are not finite numbers: ``positions`` are those windows' places in the
+    denoise request."""
 
-    def __init__(self) -> None:
+    def __init__(self, positions: Sequence[int]) -> None:
         super().__init__(
             "LTX produced a broken result. Resume the job to try again; if it keeps happening, post the log."
         )
+        self.positions = list(positions)
+
+
+def broken_positions(latents: Sequence[torch.Tensor]) -> list[int]:
+    """The places of the latents that are not all finite (host tensors, so this waits for no GPU work)."""
+    return [position for position, latent in enumerate(latents) if not torch.isfinite(latent).all()]
 
 
 LICENSE_CHECK_FAILED = "the license check did not pass"
@@ -126,12 +133,15 @@ class WorkerTransformer:
         advance: Callable[[int], None],
         chain_starts: Collection[int] = (0,),
     ) -> list[torch.Tensor]:
-        _, tensors = self._runtime.request(
+        """The windows as the worker saves them; broken ones raise ``BrokenResultError`` from the worker's check."""
+        params, tensors = self._runtime.request(
             "denoise_chain",
             {"seeds": list(seeds), "window_hop": window_hop, "chain_starts": sorted(chain_starts)},
             list(references),
             advance,
         )
+        if "broken" in params:
+            raise BrokenResultError(params["broken"])
         return tensors
 
 
@@ -380,6 +390,15 @@ class ModelRuntime:
             else:
                 torch.cuda.empty_cache()
 
+    def readable_saves(self, windows: list[torch.Tensor]) -> list[bool]:
+        """Which denoised windows an earlier run saved this runtime can still decode. The worker answers for the
+        windows it saves; local models read plain latents."""
+        if not self.protected:
+            return [window.dtype == torch.bfloat16 for window in windows]
+        self._wait_ahead()
+        params, _ = self._retried(lambda: self.request("saved_windows", {}, windows))
+        return params["readable"]
+
     def close(self) -> None:
         """Waits for a start begun by ``start_ahead`` first; its failure is only logged, since
         nothing needs that worker any more."""
@@ -541,9 +560,11 @@ class WorkerBackend:
                 torch.cuda.synchronize(self.device)
                 advance(count)
 
-            return {}, self.transformer.denoise_chain(
+            latents = self.transformer.denoise_chain(
                 tensors, params["seeds"], params["window_hop"], completed, params.get("chain_starts", (0,))
             )
+            broken = broken_positions(latents)
+            return ({"broken": broken}, []) if broken else ({}, latents)
         elif op == "load_decoder":
             if self.decoder is None:
                 self.decoder = load_video_decoder(self.files.vae, self.files.tuned_decoder, self.device)
