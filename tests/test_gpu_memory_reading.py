@@ -11,6 +11,7 @@ from conftest import requires_gpu
 from factories import driver_refused_allocation
 from jasna import gpu_memory, windows_gpu_memory
 from jasna.gpu_memory import GpuReading
+from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE
 
 GIB = 1 << 30
 
@@ -237,13 +238,16 @@ def test_with_the_allocator_cache_off_a_refused_allocation_still_counts_as_refus
     assert child.stdout.split() == [type(stand_in).__name__, str(stand_in.error_code), "True"]
 
 
-@pytest.mark.parametrize(("free", "resident"), [(40 * GIB, 4), (3 * GIB + 3 * GIB + GIB, 2)])
+@pytest.mark.parametrize(("free", "resident"), [
+    (40 * GIB, 4), (DENOISE_ACTIVATION_RESERVE.bytes + 2 * GIB + 2 * GIB, 2),
+], ids=["room for all", "two beside the reserve and both slots"])
 def test_resident_blocks_probe_only_what_all_resident_needs(free, resident):
+    """Four 1 GiB blocks, of which the streamed ones pass through two slots of the largest block's size."""
     from jasna.ltx import sampler
 
     limits = []
     assert sampler.resident_block_count([GIB] * 4, lambda limit: limits.append(limit) or min(free, limit)) == resident
-    assert limits == [4 * GIB + sampler.ACTIVATION_RESERVE_BYTES + 2 * GIB]
+    assert limits == [4 * GIB + DENOISE_ACTIVATION_RESERVE.bytes + 2 * GIB]
 
 
 @pytest.mark.usefixtures("nvidia_vendor")

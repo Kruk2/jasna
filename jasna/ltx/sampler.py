@@ -26,20 +26,20 @@ from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.model_files import PlaceholderHandle, PlaceholderTensors, open_tensors
 from jasna.ltx.windows import SharedLatents, shared_latents
+from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE, denoise_window_state, denoise_window_workspace
 from jasna.os_utils import committable_bytes
 from jasna.tensor_utils import compile_static
 
 logger = logging.getLogger(__name__)
 
 STG_BLOCK = 28
-ACTIVATION_RESERVE_BYTES = 3 << 30
 PINNED_CHUNK_BYTES = 64 << 20
 _ADALN_PREFIXES = ("adaln_single.", "prompt_adaln_single.")
 
 
 def resident_block_count(sizes: list[int], usable_vram: Callable[[int], int]) -> int:
     """How many leading blocks stay in VRAM; ``usable_vram(limit)`` checks at most ``limit`` bytes."""
-    reserve = ACTIVATION_RESERVE_BYTES + 2 * max(sizes)
+    reserve = DENOISE_ACTIVATION_RESERVE.bytes + 2 * max(sizes)
     # Probe only what all-resident needs, so the GUI preview/decoder/encoder keep their VRAM.
     budget = usable_vram(sum(sizes) + reserve) - reserve
     resident, used = 0, 0
@@ -94,16 +94,6 @@ def fuse_overlaps(
 def sampler_settings(metadata: dict[str, str]) -> tuple[torch.Tensor, float]:
     """The model file's sigma schedule and STG scale (0 for a distilled student)."""
     return torch.tensor(json.loads(metadata["sigmas"]), dtype=torch.float32), float(json.loads(metadata["stg_scale"]))
-
-
-def _window_state_bytes(tokens: int, *, stg: bool) -> int:
-    """Hidden states one window keeps between blocks (conditional, plus perturbed with STG)."""
-    return (2 if stg else 1) * 2 * tokens * 4096 * 2
-
-
-def _window_workspace_bytes(tokens: int) -> int:
-    """Transient activations of one window inside one block."""
-    return 2 * tokens * 4096 * 2 * 10 + T.CHUNK_ROWS * 16384 * 4 * 3
 
 
 def _to_device(tensors: dict[str, torch.Tensor], device: torch.device) -> dict[str, torch.Tensor]:
@@ -261,7 +251,7 @@ class LtxTransformer:
 
         resident = resident_block_count(sizes, allocatable)
         log_memory_decision("resident blocks", f"{resident}/{len(sizes)} resident", **reading.figures(),
-                            allocatable=probed[0], reserve=ACTIVATION_RESERVE_BYTES, slots=2 * max(sizes),
+                            allocatable=probed[0], reserve=DENOISE_ACTIVATION_RESERVE.bytes, slots=2 * max(sizes),
                             blocks=sum(sizes))
         return resident
 
@@ -391,10 +381,11 @@ def window_groups(tokens: Sequence[int], free_bytes: int, *, stg: bool) -> list[
     groups = []
     start = 0
     while start < len(tokens):
-        stop, state, largest = start + 1, _window_state_bytes(tokens[start], stg=stg), tokens[start]
+        stop, state, largest = start + 1, denoise_window_state(tokens[start], stg=stg).bytes, tokens[start]
         while stop < len(tokens):
-            grown = state + _window_state_bytes(tokens[stop], stg=stg)
-            if grown + _window_workspace_bytes(max(largest, tokens[stop])) > free_bytes:
+            grown = state + denoise_window_state(tokens[stop], stg=stg).bytes
+            workspace = denoise_window_workspace(max(largest, tokens[stop]), feed_forward_chunk_rows=T.CHUNK_ROWS)
+            if grown + workspace.bytes > free_bytes:
                 break
             stop, state, largest = stop + 1, grown, max(largest, tokens[stop])
         groups.append(range(start, stop))

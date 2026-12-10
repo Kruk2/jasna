@@ -9,6 +9,7 @@ from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
 from jasna.ltx import sampler, trial_shapes, transformer as T
 from jasna.ltx import blocks as blocks_module
+from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE
 from jasna.models.ltx_vae import loader as vae_loader
 
 
@@ -186,7 +187,7 @@ def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returne
     _without_compiling(monkeypatch)
     _native_store_refusing_more_resident_blocks_than(monkeypatch, 4, lambda _resident: torch.OutOfMemoryError())
     block = 2 * 2 * 2
-    gpu = _CachingGpu(sampler.ACTIVATION_RESERVE_BYTES + 2 * block + 4 * block, cached=1 << 30)
+    gpu = _CachingGpu(DENOISE_ACTIVATION_RESERVE.bytes + 2 * block + 4 * block, cached=1 << 30)
     monkeypatch.setattr(torch.cuda, "empty_cache", gpu.empty_cache)
     transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), gpu.free)
     try:

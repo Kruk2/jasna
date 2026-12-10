@@ -102,3 +102,34 @@ DECODE_BUDGET_EXACT_BELOW = Cost(4 * GIB, Provenance(
 ))
 """Free VRAM under which a decode budget stays the exact figure, so the rounding step never drops a
 decode that the smallest tiles would fit."""
+
+DENOISE_ACTIVATION_RESERVE = Cost(3 * GIB, Provenance(
+    "assumed", "set with the first LTX release; no denoise peak was measured",
+))
+"""VRAM the resident transformer blocks leave for the denoise's activations, beside the two slots
+that streamed blocks pass through."""
+
+_TRANSFORMER_WIDTH = 4096
+_FEED_FORWARD_WIDTH = 16384
+
+_DENOISE_WINDOW_STATE = Provenance(
+    "derived", "the transformer's width: two bf16 vectors of 4096 values per token and pass",
+)
+_DENOISE_WINDOW_WORKSPACE = Provenance(
+    "assumed", "ten times one pass's window state plus three fp32 feed-forward chunks; no denoise peak was measured",
+)
+
+
+def denoise_window_state(tokens: int, *, stg: bool) -> Cost:
+    """Hidden states one denoise window keeps between transformer blocks: the conditional pass, plus
+    the perturbed one with STG."""
+    return Cost((2 if stg else 1) * 2 * tokens * _TRANSFORMER_WIDTH * 2, _DENOISE_WINDOW_STATE)
+
+
+def denoise_window_workspace(tokens: int, *, feed_forward_chunk_rows: int) -> Cost:
+    """Transient activations of one denoise window inside one transformer block, whose feed-forward
+    runs ``feed_forward_chunk_rows`` tokens at a time."""
+    return Cost(
+        2 * tokens * _TRANSFORMER_WIDTH * 2 * 10 + feed_forward_chunk_rows * _FEED_FORWARD_WIDTH * 4 * 3,
+        _DENOISE_WINDOW_WORKSPACE,
+    )

@@ -10,7 +10,8 @@ from factories import ltx_block_inputs, ltx_block_weights
 from jasna.ltx import kernel_policy
 from jasna.ltx import transformer as T
 from jasna.ltx.windows import WINDOW_HOP, shared_latents, window_hop
-from jasna.ltx.sampler import _window_state_bytes, _window_workspace_bytes, fuse_overlaps, patchify, unpatchify, window_groups
+from jasna.ltx.sampler import fuse_overlaps, patchify, unpatchify, window_groups
+from jasna.memory_costs import denoise_window_state, denoise_window_workspace
 
 
 def test_rotation_is_its_own_inverse():
@@ -225,9 +226,7 @@ def test_sampler_settings_come_from_the_model_file():
 
 
 def test_window_state_halves_without_stg():
-    from jasna.ltx import sampler
-
-    assert sampler._window_state_bytes(100, stg=True) == 2 * sampler._window_state_bytes(100, stg=False)
+    assert denoise_window_state(100, stg=True).bytes == 2 * denoise_window_state(100, stg=False).bytes
 
 
 def test_an_unwritable_compile_cache_is_a_warning(tmp_path, monkeypatch, caplog):
@@ -345,7 +344,10 @@ def test_amd_runs_ltx_without_triton(monkeypatch):
 
 def test_windows_are_grouped_by_what_fits_in_the_free_memory():
     full, short = 8192, 1024
-    room_for = lambda tokens: sum(_window_state_bytes(t, stg=False) for t in tokens) + _window_workspace_bytes(max(tokens))
+    room_for = lambda tokens: (
+        sum(denoise_window_state(t, stg=False).bytes for t in tokens)
+        + denoise_window_workspace(max(tokens), feed_forward_chunk_rows=T.CHUNK_ROWS).bytes
+    )
     assert window_groups([full] * 5, room_for([full] * 2), stg=False) == [range(0, 2), range(2, 4), range(4, 5)]
     assert window_groups([full, short, short, full], room_for([full, short, short]), stg=False) == [range(0, 3), range(3, 4)]
     assert window_groups([full, full], 0, stg=False) == [range(0, 1), range(1, 2)]
