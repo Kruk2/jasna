@@ -15,7 +15,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch.overrides import TorchFunctionMode
 
-from jasna.accelerator import KernelBackend, has_fast_fp16, is_geforce_rtx_20, kernel_backend
+from jasna.accelerator import KernelBackend, gpu_refused_allocation, has_fast_fp16, is_geforce_rtx_20, kernel_backend
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.kernel_policy import gpu_architecture
 from jasna.ltx.model_files import open_tensors
@@ -322,7 +322,9 @@ def decode_latent(
         try:
             with cublas_fp16_sums(fp16_sums), fp32_math(fp32):
                 return _decode_in_tiles(decoder, latent, pixels, tiling, generator)
-        except torch.OutOfMemoryError as refused:
+        except (torch.OutOfMemoryError, torch.AcceleratorError) as refused:
+            if not gpu_refused_allocation(refused):
+                raise
             free_bytes = free_bytes * 3 // 4
             decoder.budget_share *= 0.75
             planned = _decode_tiling(decoder, pixels, free_bytes)

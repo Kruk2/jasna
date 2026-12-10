@@ -8,6 +8,7 @@ import pytest
 import torch
 
 from conftest import requires_gpu
+from factories import driver_refused_allocation
 from jasna import accelerator, windows_gpu_memory
 
 GIB = 1 << 30
@@ -194,7 +195,7 @@ from jasna.accelerator import gpu_refused_allocation
 try:
     torch.empty({_IMPOSSIBLE_ALLOCATION_BYTES}, dtype=torch.uint8, device="cuda")
 except RuntimeError as error:
-    print(type(error).__name__, gpu_refused_allocation(error))
+    print(type(error).__name__, error.error_code, gpu_refused_allocation(error))
 """
 
 
@@ -210,13 +211,15 @@ def test_an_allocation_the_gpu_refuses_counts_as_refused_and_other_gpu_errors_do
 
 @requires_gpu
 def test_with_the_allocator_cache_off_a_refused_allocation_still_counts_as_refused():
-    """The cache switch is read once per process, so the allocation runs in a child (#847)."""
+    """The cache switch is read once per process, so the allocation runs in a child (#847). The tests' stand-in
+    for that refusal is the error the child gets."""
     child = subprocess.run(
         [sys.executable, "-c", _REFUSE_WITHOUT_ALLOCATOR_CACHE],
         env={**os.environ, "PYTORCH_NO_CUDA_MEMORY_CACHING": "1", "PYTORCH_NO_HIP_MEMORY_CACHING": "1"},
         capture_output=True, text=True, check=True,
     )
-    assert child.stdout.split() == ["AcceleratorError", "True"]
+    stand_in = driver_refused_allocation()
+    assert child.stdout.split() == [type(stand_in).__name__, str(stand_in.error_code), "True"]
 
 
 @pytest.mark.parametrize(("free", "resident"), [(40 * GIB, 4), (3 * GIB + 3 * GIB + GIB, 2)])

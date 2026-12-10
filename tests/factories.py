@@ -1138,6 +1138,31 @@ def answered_at_once(request):
     return lambda runtime, op, params, tensors: AnsweredReply(request(runtime, op, params, tensors)[1])
 
 
+def driver_error(code: int, message: str) -> torch.AcceleratorError:
+    """A GPU driver error as PyTorch raises it: an ``AcceleratorError`` carrying the driver's ``error_code``."""
+    error = torch.AcceleratorError(f"CUDA error: {message}")
+    error.error_code = code
+    return error
+
+
+def driver_refused_allocation() -> torch.AcceleratorError:
+    """The error a refused GPU allocation raises with PyTorch's allocator cache off (#847), where the
+    caching allocator's ``OutOfMemoryError`` never comes."""
+    return driver_error(2, "out of memory")
+
+
+def illegal_memory_access() -> torch.AcceleratorError:
+    """A GPU fault that is not a refused allocation."""
+    return driver_error(700, "an illegal memory access was encountered")
+
+
+GPU_REFUSALS = {
+    "allocator": lambda: torch.OutOfMemoryError("CUDA out of memory"),
+    "driver": driver_refused_allocation,
+}
+"""Each way a GPU refuses an allocation, by who reports it."""
+
+
 def weight_stub(dtype, device: str = "cuda:0") -> SimpleNamespace:
     """A model weight's dtype and device, for kernel checks that look at nothing else."""
     return SimpleNamespace(dtype=dtype, device=torch.device(device))

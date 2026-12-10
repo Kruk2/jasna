@@ -3,7 +3,7 @@ import pytest
 from safetensors.torch import save_file
 
 from conftest import requires_gpu
-from factories import ReadObserver, block_store
+from factories import GPU_REFUSALS, ReadObserver, block_store, illegal_memory_access
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
 from jasna.ltx import sampler, trial_shapes, transformer as T
@@ -194,7 +194,10 @@ def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returne
         transformer.close()
 
 
-@pytest.mark.parametrize("refusal", [_native_resident_out_of_memory, lambda _resident: torch.OutOfMemoryError()])
+@pytest.mark.parametrize("refusal", [
+    _native_resident_out_of_memory,
+    *(lambda _resident, refused=refused: refused() for refused in GPU_REFUSALS.values()),
+], ids=["native", *GPU_REFUSALS])
 def test_blocks_that_the_gpu_refuses_after_sizing_stream_from_ram_instead(tmp_path, monkeypatch, refusal):
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     monkeypatch.setattr(sampler, "is_frozen", lambda: True)
@@ -206,6 +209,16 @@ def test_blocks_that_the_gpu_refuses_after_sizing_stream_from_ram_instead(tmp_pa
         assert (transformer.blocks.resident, transformer.blocks.count) == (1, 4)
     finally:
         transformer.close()
+
+
+def test_a_gpu_fault_while_loading_blocks_is_raised_without_loading_again(tmp_path, monkeypatch):
+    path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
+    monkeypatch.setattr(sampler, "is_frozen", lambda: True)
+    monkeypatch.setattr(sampler.T, "NUM_BLOCKS", 4)
+    _without_compiling(monkeypatch)
+    _native_store_refusing_more_resident_blocks_than(monkeypatch, 1, lambda _resident: illegal_memory_access())
+    with pytest.raises(torch.AcceleratorError, match="illegal memory access"):
+        sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), _twenty_gib_free)
 
 
 def test_blocks_the_gpu_refuses_never_stream_into_more_ram_than_is_left(tmp_path, monkeypatch):

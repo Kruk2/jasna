@@ -10,7 +10,7 @@ import torch.nn.functional as F
 from safetensors.torch import save_file
 
 from conftest import requires_gpu
-from factories import ReadObserver
+from factories import GPU_REFUSALS, ReadObserver, illegal_memory_access
 from jasna.accelerator import KernelBackend
 from jasna.models.ltx_vae import diffusion_tiling, load_video_encoder, loader, video_encoder
 from jasna.models.ltx_vae import transformer as T
@@ -735,8 +735,10 @@ def test_decode_latent_computes_in_the_decoder_dtype_and_returns_the_latent_dtyp
     assert torch.equal(video, reference.bfloat16())
 
 
-def _refuse_tiled_decodes(monkeypatch, decoder: DiffusionVideoDecoder, refusals: int) -> None:
-    """The first ``refusals`` decodes draw noise and then run out of GPU memory, as a real one can mid-way."""
+def _refuse_tiled_decodes(monkeypatch, decoder: DiffusionVideoDecoder, refusals: int,
+                          failure=GPU_REFUSALS["allocator"]) -> None:
+    """The first ``refusals`` decodes draw noise and then fail with ``failure()``, as a GPU that runs out of memory
+    can mid-way."""
     tiled_decode = decoder.tiled_decode
     left = [refusals]
 
@@ -744,21 +746,30 @@ def _refuse_tiled_decodes(monkeypatch, decoder: DiffusionVideoDecoder, refusals:
         if left[0]:
             left[0] -= 1
             torch.randn(4, generator=generator)
-            raise torch.OutOfMemoryError("CUDA out of memory")
+            raise failure()
         return tiled_decode(latent, tiling, generator)
 
     monkeypatch.setattr(decoder, "tiled_decode", refusing)
 
 
-def test_a_decode_the_gpu_refuses_runs_again_with_a_smaller_budget_and_the_same_noise(monkeypatch):
+@pytest.mark.parametrize("refusal", GPU_REFUSALS.values(), ids=GPU_REFUSALS.keys())
+def test_a_decode_the_gpu_refuses_runs_again_with_a_smaller_budget_and_the_same_noise(monkeypatch, refusal):
     decoder = _tiny_decoder()
     latent = torch.randn(1, 8, 3, 3, 4)
     reference = loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1))
-    _refuse_tiled_decodes(monkeypatch, decoder, refusals=1)
+    _refuse_tiled_decodes(monkeypatch, decoder, refusals=1, failure=refusal)
 
     video = loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1))
 
     assert torch.equal(video, reference)
+
+
+def test_a_gpu_fault_during_a_decode_is_raised_without_decoding_again(monkeypatch):
+    decoder = _tiny_decoder()
+    _refuse_tiled_decodes(monkeypatch, decoder, refusals=1, failure=illegal_memory_access)
+
+    with pytest.raises(torch.AcceleratorError, match="illegal memory access"):
+        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 8 << 30, torch.Generator().manual_seed(1))
 
 
 def test_a_refused_decode_leaves_the_decoders_later_windows_a_smaller_budget(monkeypatch):

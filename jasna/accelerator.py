@@ -446,7 +446,7 @@ _DRIVER_OUT_OF_MEMORY = 2
 """``cudaErrorMemoryAllocation`` and ``hipErrorOutOfMemory``."""
 
 
-def gpu_refused_allocation(error: RuntimeError) -> bool:
+def gpu_refused_allocation(error: BaseException) -> bool:
     """Whether ``error`` is the GPU refusing an allocation: PyTorch's caching allocator raises
     ``OutOfMemoryError``, but with its cache off (``PYTORCH_NO_CUDA_MEMORY_CACHING=1``, used to debug
     GPU faults) the driver's out-of-memory error comes through as an ``AcceleratorError`` (#847)."""
