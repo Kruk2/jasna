@@ -18,6 +18,7 @@ import psutil
 import torch
 
 from jasna.accelerator import gpu_refused_allocation
+from jasna.gpu_memory import log_memory_decision
 from jasna.media.cuda_kernel import host_register, host_unregister
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,10 @@ def _page_lock_budget() -> int:
     later CUDA call, unlocking included, fails out of memory), so stay well below that cap."""
     if sys.platform != "win32":
         return sys.maxsize
-    return max(0, psutil.virtual_memory().total // 2 - _PAGE_LOCK_MARGIN_BYTES)
+    ram = psutil.virtual_memory().total
+    budget = max(0, ram // 2 - _PAGE_LOCK_MARGIN_BYTES)
+    log_memory_decision("page-lock budget", budget, ram=ram, margin=_PAGE_LOCK_MARGIN_BYTES)
+    return budget
 
 
 def _pin_while_allowed(buffers: list[torch.Tensor]) -> list[torch.Tensor]:

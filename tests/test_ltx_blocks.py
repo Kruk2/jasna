@@ -139,7 +139,7 @@ def test_page_locking_stops_at_the_budget_before_the_system_refuses(monkeypatch,
     store.close()
 
 
-def test_windows_page_lock_budget_stays_below_half_the_ram(monkeypatch):
+def test_windows_page_lock_budget_stays_below_half_the_ram(monkeypatch, memory_records):
     import sys
     from types import SimpleNamespace
 
@@ -153,6 +153,9 @@ def test_windows_page_lock_budget_stays_below_half_the_ram(monkeypatch):
     assert blocks_module._page_lock_budget() == 0
     monkeypatch.setattr(sys, "platform", "linux")
     assert blocks_module._page_lock_budget() == sys.maxsize
+    assert [(dict(record.inputs)["ram"], record.outcome) for record in memory_records("page-lock budget")] == [
+        (16 * gib, 6 * gib), (2 * gib, 0)
+    ]
 
 
 @requires_gpu

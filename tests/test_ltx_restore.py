@@ -15,6 +15,7 @@ from factories import (
     LTX_TEST_VAES as VAES, AnsweredReply, FakeLtxTransformer as _Transformer, FakeSavingLtxWorker,
     MarkedFrameDetector as _Detector, NullProgressBar, answered_at_once, track_plan, video_metadata,
 )
+from jasna.gpu_memory import MIB
 from jasna.ltx import compose_pass, encode_pass, inference, restore, resume_files, speed, vram_budget
 from jasna.ltx import progress as ltx_progress
 from jasna.ltx import spans as ltx_spans
@@ -528,7 +529,7 @@ def test_compose_frees_each_basicvsrpp_window_on_the_thread_that_read_it(tmp_pat
     ids=["tight budget", "just under the roomy budget", "roomy budget"],
 )
 def test_a_window_decode_returns_cached_memory_only_where_it_could_change_the_decode(
-    monkeypatch, free_before, decoded_with, cached_after
+    monkeypatch, memory_records, free_before, decoded_with, cached_after
 ):
     memory = {"free": free_before, "cached": 1 << 30}
 
@@ -546,9 +547,14 @@ def test_a_window_decode_returns_cached_memory_only_where_it_could_change_the_de
     compose_pass._decode_window(object(), torch.zeros(1), 7, 512, lambda canvas: memory["free"], torch.device("cpu"))
     assert budgets == [decoded_with]
     assert memory["cached"] == cached_after
+    (record,) = memory_records("decode budget")
+    assert (dict(record.inputs), record.outcome) == (
+        {"canvas": "512px", "kind": "free", "read": free_before // MIB * MIB, "emptied": cached_after == 0},
+        decoded_with // MIB * MIB,
+    )
 
 
-def test_a_segment_window_decode_keeps_cached_memory_as_its_fixed_budget_cannot_grow(monkeypatch):
+def test_a_segment_window_decode_keeps_cached_memory_as_its_fixed_budget_cannot_grow(monkeypatch, memory_records):
     memory = {"cached": 1 << 30}
     budget = vram_budget.segment_decode_budget(8 << 30, encoder_bytes=0)
     budgets = []
@@ -561,6 +567,19 @@ def test_a_segment_window_decode_keeps_cached_memory_as_its_fixed_budget_cannot_
     compose_pass._decode_window(object(), torch.zeros(1), 7, 512, budget, torch.device("cpu"))
     assert budgets == [budget(512)] and budget(512) < inference.GPU_WINDOWS_MIN_FREE_BYTES
     assert memory["cached"] == 1 << 30
+    assert [(dict(record.inputs)["kind"], dict(record.inputs)["emptied"]) for record in memory_records("decode budget")] == [
+        ("fixed", False)
+    ]
+
+
+@pytest.mark.parametrize(("budget", "place"), [
+    (inference.GPU_WINDOWS_MIN_FREE_BYTES - MIB, "host"), (inference.GPU_WINDOWS_MIN_FREE_BYTES, "gpu"),
+])
+def test_a_decoded_window_waits_on_the_gpu_only_from_the_roomy_budget_on(memory_records, budget, place):
+    held = compose_pass._held_device(torch.device("cuda"), budget)
+
+    assert held.type == {"gpu": "cuda", "host": "cpu"}[place]
+    assert [record.outcome for record in memory_records("decoded window place")] == [place]
 
 
 class _Clock:
@@ -1402,9 +1421,12 @@ def test_consecutive_jobs_hold_no_more_gpu_memory_than_the_first(ltx_model_fakes
 
 
 @pytest.mark.parametrize(("device", "free_gib", "expected_gib"), [("cuda", 32, 22), ("cuda", 8, 0), ("cpu", 32, 0)])
-def test_encode_keeps_window_pixels_on_the_gpu_beyond_a_reserve(monkeypatch, device, free_gib, expected_gib):
+def test_encode_keeps_window_pixels_on_the_gpu_beyond_a_reserve(monkeypatch, memory_records, device, free_gib, expected_gib):
     monkeypatch.setattr(encode_pass, "device_free_bytes", lambda device: free_gib << 30)
     assert encode_pass.encode_gpu_window_bytes(torch.device(device)) == expected_gib << 30
+    assert [(dict(record.inputs)["free"], record.outcome) for record in memory_records("encode windows on gpu")] == (
+        [(free_gib << 30, expected_gib << 30)] if device == "cuda" else []
+    )
 
 
 @requires_gpu

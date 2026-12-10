@@ -10,6 +10,7 @@ from pathlib import Path
 import torch
 
 from jasna.accelerator import device_free_bytes
+from jasna.gpu_memory import log_memory_decision
 from jasna.ltx.camera import PLAN_CANVAS
 from jasna.ltx.plan import LARGE_CANVAS
 from jasna.ltx.resume_files import plans_file, pts_key, read_plans
@@ -81,8 +82,12 @@ def segment_decode_budget(total_bytes: int, *, encoder_bytes: int) -> FixedDecod
     depend on the VRAM free at that moment, less the ``encoder_bytes`` the fragment encoder
     holds beside the decode: the budgets were set with an encode of 4K or less on the card (#923)."""
     budgets = next(budgets for least, budgets in SEGMENT_DECODE_BUDGETS if total_bytes >= least)
-    return FixedDecodeBudget({canvas: size - encoder_bytes - SEGMENT_DECODER_WEIGHTS_BYTES
-                              for canvas, size in budgets.items()})
+    fixed = FixedDecodeBudget({canvas: size - encoder_bytes - SEGMENT_DECODER_WEIGHTS_BYTES
+                               for canvas, size in budgets.items()})
+    for canvas, size in budgets.items():
+        log_memory_decision("segment decode budget", fixed(canvas), canvas=f"{canvas}px", total=total_bytes,
+                            table=size, encoder=encoder_bytes, weights=SEGMENT_DECODER_WEIGHTS_BYTES)
+    return fixed
 
 
 def large_canvas_fits(requested: bool, available_bytes: int) -> bool:
@@ -98,12 +103,20 @@ def _large_canvas_or_warning(requested: bool, available_bytes: int) -> bool:
     return fits
 
 
-def idle_worker_may_stay(large_canvas_requested: bool, available_beside_it: int) -> bool:
+def _canvas_name(large: bool) -> str:
+    return f"{LARGE_CANVAS if large else PLAN_CANVAS}px"
+
+
+def idle_worker_may_stay(large_canvas_requested: bool, free_beside_it: int, *, encoder_bytes: int) -> bool:
     """Whether the idle LTX worker the previous job left running may stay while a whole-video
     job reads the free VRAM that decides its 768 px canvas. That figure is read with no worker
     running, and beside an idle one it is short by what the worker holds (~1 GiB): it stays when
-    768 px is not asked for, or the short figure fits it anyway."""
-    return not large_canvas_requested or large_canvas_fits(True, available_beside_it)
+    768 px is not asked for, or the short figure, less the ``encoder_bytes`` the video encoder
+    will hold, fits it anyway."""
+    stays = not large_canvas_requested or large_canvas_fits(True, free_beside_it - encoder_bytes)
+    log_memory_decision("idle worker", "stays" if stays else "stops", requested=large_canvas_requested,
+                        free=free_beside_it, encoder=encoder_bytes, needs=LTX_LARGE_CANVAS_MIN_FREE_BYTES)
+    return stays
 
 
 def whole_video_large_canvas(requested: bool, free: int, resume_dir: Path, *, encoder_bytes: int) -> bool:
@@ -112,18 +125,32 @@ def whole_video_large_canvas(requested: bool, free: int, resume_dir: Path, *, en
     ``encoder_bytes`` the video encoder will hold beside LTX (#790)."""
     beside_encoder = free - encoder_bytes
     saved = read_plans(plans_file(pts_key(*WHOLE_VIDEO_PTS), resume_dir))
+
+    def decided(outcome: str) -> None:
+        log_memory_decision("large canvas", outcome, requested=requested, free=free, encoder=encoder_bytes,
+                            needs=LTX_LARGE_CANVAS_MIN_FREE_BYTES,
+                            saved="none" if saved is None else _canvas_name(saved.large_canvas))
+
     if saved is None:
-        return _large_canvas_or_warning(requested, beside_encoder)
+        large = _large_canvas_or_warning(requested, beside_encoder)
+        decided(_canvas_name(large))
+        return large
     if saved.large_canvas and not large_canvas_fits(True, beside_encoder):
+        decided("refused")
         raise RuntimeError(
             f"The saved LTX work for this video uses 768 px windows, which need "
             f"{LTX_LARGE_CANVAS_MIN_FREE_BYTES / 2**30:.0f} GiB of free GPU memory beside the video encoder; "
             f"{beside_encoder / 2**30:.1f} GiB is free. Close other programs that use the GPU and try again."
         )
+    decided(_canvas_name(saved.large_canvas))
     return saved.large_canvas
 
 
 def segment_large_canvas(requested: bool, total_bytes: int, *, encoder_bytes: int) -> bool:
     """The 768 px decision for segments, the same every run: the GPU's size decides, less
     ``SEGMENT_DESKTOP_ALLOWANCE_BYTES`` and the ``encoder_bytes`` the fragment encoder holds."""
-    return _large_canvas_or_warning(requested, total_bytes - SEGMENT_DESKTOP_ALLOWANCE_BYTES - encoder_bytes)
+    large = _large_canvas_or_warning(requested, total_bytes - SEGMENT_DESKTOP_ALLOWANCE_BYTES - encoder_bytes)
+    log_memory_decision("segment large canvas", _canvas_name(large), requested=requested, total=total_bytes,
+                        desktop=SEGMENT_DESKTOP_ALLOWANCE_BYTES, encoder=encoder_bytes,
+                        needs=LTX_LARGE_CANVAS_MIN_FREE_BYTES)
+    return large

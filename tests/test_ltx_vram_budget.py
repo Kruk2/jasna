@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import torch
 
+from jasna.gpu_memory import MIB, MemoryRecord
 from jasna.ltx import resume_files, vram_budget
 from jasna.ltx import spans as ltx_spans
 from jasna.ltx.camera import CropFrame
@@ -29,8 +30,11 @@ def test_an_8_gb_card_decodes_512_px_windows_within_5_gib():
     (True, LTX_LARGE_CANVAS_MIN_FREE_BYTES, True),
     (True, LTX_LARGE_CANVAS_MIN_FREE_BYTES - 1, False),
 ])
-def test_an_idle_worker_stays_through_the_canvas_reading_only_when_it_cannot_change_the_canvas(large_canvas, free, stays):
-    assert vram_budget.idle_worker_may_stay(large_canvas, free) is stays
+def test_an_idle_worker_stays_through_the_canvas_reading_only_when_it_cannot_change_the_canvas(
+    memory_records, large_canvas, free, stays
+):
+    assert vram_budget.idle_worker_may_stay(large_canvas, free + (2 << 30), encoder_bytes=2 << 30) is stays
+    assert [record.outcome for record in memory_records("idle worker")] == ["stays" if stays else "stops"]
 
 
 def test_free_vram_budget_keeps_one_value_while_free_vram_wanders_within_a_step(monkeypatch):
@@ -91,14 +95,41 @@ def _save_whole_video_768_plan(resume_dir: Path) -> None:
     np.savez(whole_video, frames=np.array(12), **plans_to_arrays([[plan]]))
 
 
-def test_resume_replays_the_saved_whole_video_canvas_decision(tmp_path):
+def test_resume_replays_the_saved_whole_video_canvas_decision(tmp_path, memory_records):
     _save_whole_video_768_plan(tmp_path / "saved")
 
     assert vram_budget.whole_video_large_canvas(False, 16 << 30, tmp_path / "saved", encoder_bytes=0) is True
+    assert [(dict(record.inputs)["saved"], record.outcome) for record in memory_records("large canvas")] == [
+        ("768px", "768px")
+    ]
 
 
 @pytest.mark.parametrize(("free_gib", "encoder_gib"), [(8, 0), (10, 2)], ids=["short", "short beside the video encoder"])
-def test_resume_of_saved_768_px_windows_fails_plainly_when_vram_is_short(tmp_path, free_gib, encoder_gib):
+def test_resume_of_saved_768_px_windows_fails_plainly_when_vram_is_short(tmp_path, memory_records, free_gib, encoder_gib):
     _save_whole_video_768_plan(tmp_path / "saved")
     with pytest.raises(RuntimeError, match="768 px"):
         vram_budget.whole_video_large_canvas(True, free_gib << 30, tmp_path / "saved", encoder_bytes=encoder_gib << 30)
+    assert [record.outcome for record in memory_records("large canvas")] == ["refused"]
+
+
+def test_the_canvas_decisions_log_what_they_read(tmp_path, memory_records):
+    """A 12 GB card beside an 8K encode: a whole video reads 12 GiB free, a segment counts a desktop on the card."""
+    whole_video = vram_budget.whole_video_large_canvas(True, 12 * GIB, tmp_path / "saved", encoder_bytes=2 * GIB)
+    segment = vram_budget.segment_large_canvas(True, 12 * GIB, encoder_bytes=2 * GIB)
+
+    assert memory_records("large canvas") == [MemoryRecord("decision", "large canvas", (
+        ("requested", True), ("free", 12 * GIB), ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE_BYTES),
+        ("saved", "none"),
+    ), "768px" if whole_video else "512px")]
+    assert memory_records("segment large canvas") == [MemoryRecord("decision", "segment large canvas", (
+        ("requested", True), ("total", 12 * GIB), ("desktop", vram_budget.SEGMENT_DESKTOP_ALLOWANCE_BYTES),
+        ("encoder", 2 * GIB), ("needs", LTX_LARGE_CANVAS_MIN_FREE_BYTES),
+    ), "768px" if segment else "512px")]
+
+
+def test_a_segment_decode_budget_logs_each_canvas_budget_it_fixed(memory_records):
+    budget = vram_budget.segment_decode_budget(12 * GIB, encoder_bytes=GIB)
+
+    assert [(dict(record.inputs)["canvas"], record.outcome) for record in memory_records("segment decode budget")] == [
+        ("512px", budget(512) // MIB * MIB), ("768px", budget(768) // MIB * MIB)
+    ]

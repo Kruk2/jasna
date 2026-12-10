@@ -12,6 +12,7 @@ import torch
 from conftest import requires_gpu, requires_nvidia
 from factories import AnsweredReply, FakeLtxWorker, install_ltx_worker
 from jasna import accelerator, nvidia_gpus, windows_gpu_memory
+from jasna.gpu_memory import MemoryRecord
 from jasna.ltx import compose_pass, inference
 from jasna.ltx.model_files import LtxModelFiles
 
@@ -61,7 +62,7 @@ class _Transformer:
         pass
 
 
-def test_protected_runtime_never_loads_models_in_parent(monkeypatch, allocator):
+def test_protected_runtime_never_loads_models_in_parent(monkeypatch, allocator, memory_records):
     worker_side = []
 
     class InProcessWorker:
@@ -118,6 +119,9 @@ def test_protected_runtime_never_loads_models_in_parent(monkeypatch, allocator):
     assert runtime.load_encoder() is encoder
     runtime.unload_encoder()
     transformer = runtime.load_transformer()
+    assert [(record.inputs, record.outcome) for record in memory_records("block sizing figure")] == [
+        ((("with_cache", 9 << 30),), 9 << 30)
+    ]
     steps = []
     (denoised,) = transformer.denoise_chain([latent], [43], 104, steps.append)
     assert torch.equal(denoised, latent + 1)
@@ -562,6 +566,72 @@ def test_worker_peak_vram_does_not_add_the_freed_load_probe_to_the_blocks(monkey
     assert stats["peak_vram_bytes"] == 15 * gib
 
 
+def _transformer_peaking_at(allocator, native_bytes: int, torch_peak: int):
+    class Transformer:
+        conditions = [None] * 8
+        blocks = inference.BlockLayout(48, 48)
+
+        def __init__(self, source, device, free_vram):
+            pass
+
+        def native_vram_bytes(self):
+            return native_bytes
+
+        def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
+            allocator["peak"] = torch_peak
+            return references
+
+        def close(self):
+            pass
+
+    return Transformer
+
+
+@pytest.mark.parametrize(("torch_peak_gib", "outcome"), [(3, "within"), (5, "over")])
+def test_the_worker_checks_its_denoise_peak_against_the_free_vram_its_blocks_were_sized_from(
+    monkeypatch, allocator, memory_records, caplog, torch_peak_gib, outcome
+):
+    """With 10 GiB free at load, 6 GiB of blocks and the activations beside them must stay within it."""
+    gib = 1 << 30
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (10 * gib, 24 * gib))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    monkeypatch.setattr(inference, "TransformerSource", lambda path: path)
+    monkeypatch.setattr(inference, "LtxTransformer", _transformer_peaking_at(allocator, 6 * gib, torch_peak_gib * gib))
+    backend = _backend()
+    backend.dispatch("load_transformer", {"free_bytes": 10 * gib}, [], lambda _n: None)
+    backend.dispatch("denoise_chain", {"seeds": [1], "window_hop": 88}, [torch.zeros(1)], lambda _n: None)
+    backend.dispatch("unload_transformer", {}, [], lambda _n: None)
+
+    assert memory_records("denoise pass") == [
+        MemoryRecord("check", "denoise pass", (("granted", 10 * gib), ("measured", (6 + torch_peak_gib) * gib)), outcome)
+    ]
+    warned = [entry for entry in caplog.records if entry.name == inference.logger.name and entry.levelno == logging.WARNING]
+    assert bool(warned) is (outcome == "over")
+
+
+def test_the_worker_checks_each_window_decode_against_its_budget(monkeypatch, allocator, memory_records):
+    """The decoder's weights (1 GiB) are held before each decode; a budget covers what a decode adds."""
+    gib = 1 << 30
+    rises = iter((3 * gib, 5 * gib, 9 * gib // 2))
+
+    def decoded(decoder, latent, seed, free_bytes, device):
+        allocator["peak"] = allocator["allocated"] + next(rises)
+        return torch.zeros(1)
+
+    monkeypatch.setattr(inference, "decoded_frames", decoded)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    allocator["allocated"] = gib
+    backend = _backend()
+    backend.decoder = torch.nn.Linear(1, 1)
+    for _window in range(3):
+        backend.dispatch("decode", {"seed": 1, "free_bytes": 4 * gib}, [torch.zeros(1)], lambda _n: None)
+    backend.dispatch("unload_decoder", {}, [], lambda _n: None)
+
+    assert memory_records("compose pass") == [
+        MemoryRecord("check", "compose pass", (("granted", 4 * gib), ("measured", 5 * gib), ("windows", "3")), "over in 2")
+    ]
+
+
 @pytest.mark.parametrize("torch_peak,torch_end,native_before,native_after,expected", [
     pytest.param(15994, 120, 0, 12831, 15994, id="load-probe-freed-before-the-blocks"),
     pytest.param(8000, 120, 0, 12831, 12951, id="load-blocks-outlast-a-smaller-probe"),
@@ -759,7 +829,7 @@ def test_worker_decode_returns_its_vram_before_the_parent_reads_the_next_budget(
 
 
 @requires_gpu
-def test_parent_returns_its_cached_vram_before_the_worker_sizes_the_resident_blocks(monkeypatch):
+def test_parent_returns_its_cached_vram_before_the_worker_sizes_the_resident_blocks(monkeypatch, memory_records):
     """The worker cannot use the blocks this process's allocator keeps cached (an encode pass's
     window pixels), so they must not shrink the free VRAM the resident blocks are sized from."""
     device = torch.device("cuda")
@@ -783,6 +853,8 @@ def test_parent_returns_its_cached_vram_before_the_worker_sizes_the_resident_blo
     del window_pixels
     runtime.load_transformer()
     assert reserved_at_load == [reserved]
+    (figure,) = memory_records("block sizing figure")
+    assert figure.outcome > dict(figure.inputs)["with_cache"]
 
 
 def test_worker_opens_the_transformer_file_ahead_on_its_own_thread(monkeypatch, allocator):

@@ -20,6 +20,7 @@ from jasna.accelerator import (
     amd_windows_budget_cap, cuda_gpu_uuid, device_free_bytes, is_nvidia_device, load_gpu_libraries_ahead,
     release_blas_workspaces,
 )
+from jasna.gpu_memory import MIB, log_memory_check, log_memory_decision, start_memory_log
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
 from jasna.ltx.sampler import LtxTransformer, TransformerSource
@@ -355,8 +356,11 @@ class ModelRuntime:
     def _free_bytes_for_worker(self) -> int:
         """Device-wide free VRAM once this process's allocator has handed back its cached blocks
         (an encode pass's window pixels): only this process could reuse them, not the worker."""
+        with_cache = device_free_bytes(self.device)
         torch.cuda.empty_cache()
-        return device_free_bytes(self.device)
+        free = device_free_bytes(self.device)
+        log_memory_decision("block sizing figure", free, with_cache=with_cache)
+        return free
 
     def unload_transformer(self) -> None:
         if self._transformer is not None:
@@ -484,6 +488,50 @@ def operation_peak_vram_bytes(torch_peak: int, torch_end: int, native_before: in
     return max(torch_peak + native_before, torch_end + native_after)
 
 
+class PassMemory:
+    """What the worker's passes used against what they were granted, checked when a pass's model unloads: the
+    denoise peak against the free VRAM its blocks were sized from, and each window decode's rise above what the
+    worker held before it against that window's budget."""
+
+    def __init__(self) -> None:
+        self._denoise_granted: int | None = None
+        self._denoise_peak = 0
+        self._decodes: list[tuple[int, int]] = []
+
+    def ran(self, op: str, params: dict, peak: int, rise: int) -> None:
+        if op == "load_transformer":
+            self._denoise_granted, self._denoise_peak = params["free_bytes"], 0
+        elif op == "denoise_chain":
+            self._denoise_peak = max(self._denoise_peak, peak)
+        elif op == "decode":
+            self._decodes.append((params["free_bytes"], rise))
+        elif op == "unload_transformer" and self._denoise_granted is not None and self._denoise_peak:
+            self._check_denoise(self._denoise_granted, self._denoise_peak)
+            self._denoise_granted = None
+        elif op == "unload_decoder" and self._decodes:
+            self._check_decodes(self._decodes)
+            self._decodes = []
+
+    @staticmethod
+    def _check_denoise(granted: int, measured: int) -> None:
+        log_memory_check("denoise pass", "within" if measured <= granted else "over", granted=granted, measured=measured)
+        if measured > granted:
+            logger.warning("LTX needed %d MiB of GPU memory to denoise, more than the %d MiB free when it planned it; "
+                           "on Windows that runs slower. Closing other programs that use the GPU helps",
+                           measured // MIB, granted // MIB)
+
+    @staticmethod
+    def _check_decodes(decodes: list[tuple[int, int]]) -> None:
+        granted, measured = max(decodes, key=lambda decode: decode[1] - decode[0])
+        over = sum(rise > budget for budget, rise in decodes)
+        log_memory_check("compose pass", f"over in {over}" if over else "within", granted=granted, measured=measured,
+                         windows=str(len(decodes)))
+        if over:
+            logger.warning("LTX needed up to %d MiB of GPU memory to decode a window, more than its %d MiB budget, in "
+                           "%d of %d windows; on Windows that runs slower", measured // MIB, granted // MIB, over,
+                           len(decodes))
+
+
 class WorkerBackend:
     """Only the authenticated child owns models; dispatch exposes whole inference operations."""
 
@@ -495,6 +543,7 @@ class WorkerBackend:
         self.transformer = None
         self.decoder = None
         self.peak_vram_bytes = 0
+        self._passes = PassMemory()
         self._preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxTransformerSource")
         self._prepared: Future[TransformerSource] | None = None
 
@@ -513,15 +562,19 @@ class WorkerBackend:
         if op == "end_job":
             self._end_job()
             return {}, []
+        allocated_before = 0
         if torch.cuda.is_initialized():
             torch.cuda.reset_peak_memory_stats(self.device)
+            allocated_before = torch.cuda.memory_allocated(self.device)
         native_before = self._native_vram_bytes()
         result = self._run(op, params, tensors, advance)
         if torch.cuda.is_initialized():
-            self.peak_vram_bytes = max(self.peak_vram_bytes, operation_peak_vram_bytes(
-                torch.cuda.max_memory_allocated(self.device), torch.cuda.memory_allocated(self.device),
-                native_before, self._native_vram_bytes(),
-            ))
+            torch_peak = torch.cuda.max_memory_allocated(self.device)
+            peak = operation_peak_vram_bytes(
+                torch_peak, torch.cuda.memory_allocated(self.device), native_before, self._native_vram_bytes()
+            )
+            self.peak_vram_bytes = max(self.peak_vram_bytes, peak)
+            self._passes.ran(op, params, peak, torch_peak - allocated_before)
         return result
 
     def _native_vram_bytes(self) -> int:
@@ -615,6 +668,8 @@ class WorkerBackend:
         torch.cuda.empty_cache()
         release_blas_workspaces()
         self.peak_vram_bytes = 0
+        self._passes = PassMemory()
+        start_memory_log()
 
     def close(self) -> None:
         self._unload_models()

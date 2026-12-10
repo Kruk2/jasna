@@ -20,6 +20,7 @@ from pathlib import Path
 import torch
 
 from jasna.accelerator import device_free_bytes, release_blas_workspaces
+from jasna.gpu_memory import log_memory_decision
 from jasna.gui.models import AppSettings
 from jasna.gui.preview_frames import preview_image
 from jasna.gui.queues import CommandWorker, drain
@@ -194,8 +195,12 @@ class SeedRenderer:
                 self._transformer = self._runtime.load_transformer()
                 self._transformer_path = render.files.transformer
             denoise_spans([prepared], finals, self._transformer, keep_references=True, progress=progress, cancel=cancel)
-            decode_bytes = render.budget(prepared.largest_canvas) + DECODE_HEADROOM_BYTES
-            if device_free_bytes(render.device) < decode_bytes:
+            budget = render.budget(prepared.largest_canvas)
+            free = device_free_bytes(render.device)
+            drops = free < budget + DECODE_HEADROOM_BYTES
+            log_memory_decision("seed preview transformer", "dropped" if drops else "kept", free=free, budget=budget,
+                                headroom=DECODE_HEADROOM_BYTES)
+            if drops:
                 self._drop_transformer()
             progress.begin("compose")
             decoder = self._runtime.load_decoder()

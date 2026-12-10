@@ -12,6 +12,7 @@ from safetensors.torch import save_file
 from conftest import requires_gpu
 from factories import GPU_REFUSALS, ReadObserver, illegal_memory_access
 from jasna.accelerator import KernelBackend
+from jasna.gpu_memory import MIB
 from jasna.models.ltx_vae import diffusion_tiling, load_video_encoder, loader, video_encoder
 from jasna.models.ltx_vae import transformer as T
 from jasna.models.ltx_vae.diffusion_video_decoder import DiffusionVideoDecoder
@@ -583,7 +584,7 @@ def test_decoder_load_success_preserves_cpu_weights_and_clears_overlay_sources(t
     assert torch.count_nonzero(loaded[1]["weight"]).item() == 0
 
 
-def test_ltx25_tiling_needs_minimum_budget():
+def test_ltx25_tiling_needs_minimum_budget(memory_records):
     decoder = _meta_ltx25_decoder()
     with pytest.raises(ValueError, match="Cannot fit"):
         decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=1_900_000_000)
@@ -593,6 +594,13 @@ def test_ltx25_tiling_needs_minimum_budget():
     assert config.height.tile_size < 512 and config.width.tile_size < 512
     roomy = decoder.recommended_tiling_config(height=512, width=512, num_frames=121, free_bytes=24 << 30)
     assert (roomy.frames.tile_size, roomy.height.tile_size, roomy.width.tile_size) == (128, 512, 512)
+    logged = memory_records("decode tiles")
+    assert [(dict(record.inputs)["window"], dict(record.inputs)["budget"]) for record in logged] == [
+        ("121x512x512", 1_900_000_000 // MIB * MIB), ("121x512x512", 2_500_000_000 // MIB * MIB), ("121x512x512", 24 << 30)
+    ]
+    assert logged[0].outcome == "none fits"
+    assert logged[1].outcome.endswith(f" x {config.frames.tile_size}x{config.height.tile_size}x{config.width.tile_size} tiles")
+    assert logged[2].outcome == "1 x 128x512x512 tiles"
 
 
 @pytest.mark.parametrize("canvas", [512, 768])

@@ -522,3 +522,13 @@ def cpu_gpu_memory(monkeypatch):
     monkeypatch.setattr("jasna.pipeline.device_used_bytes", lambda _device: 0)
     monkeypatch.setattr("jasna.pipeline.device_free_bytes", lambda _device: 0)
     monkeypatch.setattr("jasna.ltx_job.device_free_bytes", lambda _device: 0)
+
+
+@pytest.fixture
+def memory_records(caplog):
+    """The memory records called ``name`` logged during the test, at any level."""
+    from factories import logged_memory_records
+    from jasna.gpu_memory import logger
+
+    caplog.set_level("DEBUG", logger=logger.name)
+    return lambda name: logged_memory_records(caplog, name)

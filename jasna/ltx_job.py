@@ -228,7 +228,7 @@ class LtxJob:
 
         if self._segments or not self._config.ltx_large_canvas:
             return True
-        return idle_worker_may_stay(True, free_beside_it - encoder_bytes())
+        return idle_worker_may_stay(True, free_beside_it, encoder_bytes=encoder_bytes())
 
     def close(self, *, keeps_worker: Callable[[], bool]) -> None:
         """End the job's LTX work; ``keeps_worker`` (asked only when a worker may be running)

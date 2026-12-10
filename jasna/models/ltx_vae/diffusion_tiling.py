@@ -12,6 +12,7 @@ from typing import List, Literal, Sequence, Tuple
 
 import torch
 
+from jasna.gpu_memory import log_memory_decision
 from jasna.models.ltx_vae.tiling import (
     VIDEO_SCALE_FACTORS,
     DimensionInterval,
@@ -142,7 +143,13 @@ def recommended_decode_tiling_config(
 
     usable = max(0, free_bytes - _BUDGET_SAFETY_BYTES - s4_feat_bytes)
     scored = tiles_fitting(usable)
+
+    def decided(outcome: str) -> None:
+        log_memory_decision("decode tiles", outcome, window=f"{num_frames}x{height}x{width}", budget=free_bytes,
+                            safety=_BUDGET_SAFETY_BYTES, stage4=s4_feat_bytes)
+
     if not scored:
+        decided("none fits")
         raise ValueError(
             "Cannot fit a DiffVAE decode tile under the memory budget: "
             f"min tile ~{min_t_px}f x {min_h_px}x{min_w_px}px "
@@ -153,7 +160,8 @@ def recommended_decode_tiling_config(
         )
 
     scored.sort()
-    _waste, _vol, _ntiles, tile_t, tile_h, tile_w = scored[0]
+    _waste, _vol, tiles, tile_t, tile_h, tile_w = scored[0]
+    decided(f"{tiles} x {tile_t}x{tile_h}x{tile_w} tiles")
     return TileSizeConfig(
         frames=DimensionSizeConfig(tile_size=tile_t, overlap=overlap_t),
         height=DimensionSizeConfig(tile_size=tile_h, overlap=overlap_hw),

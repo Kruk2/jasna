@@ -4,6 +4,7 @@ from safetensors.torch import save_file
 
 from conftest import requires_gpu
 from factories import GPU_REFUSALS, ReadObserver, block_store, illegal_memory_access
+from jasna.gpu_memory import MIB
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
 from jasna.ltx import sampler, trial_shapes, transformer as T
@@ -177,7 +178,7 @@ class _CachingGpu:
         return self.free_without_cache - self.cached
 
 
-def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returned(tmp_path, monkeypatch):
+def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returned(tmp_path, monkeypatch, memory_records):
     """The worker's allocator kept ~430 MiB cached at sizing, two fewer blocks on a 12 GB card."""
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     monkeypatch.setattr(sampler, "is_frozen", lambda: True)
@@ -192,6 +193,27 @@ def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returne
         assert (transformer.blocks.resident, transformer.blocks.count) == (4, 4)
     finally:
         transformer.close()
+    assert [(dict(record.inputs)["free"], record.outcome) for record in memory_records("resident blocks")] == [
+        (gpu.free_without_cache // MIB * MIB, "4/4 resident")
+    ]
+
+
+def test_window_groups_log_the_free_vram_and_the_cache_they_were_cut_from(tmp_path, monkeypatch, memory_records):
+    path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
+    _without_compiling(monkeypatch)
+    cut = []
+    monkeypatch.setattr(sampler, "denoise_windows", lambda references, *_args, groups, **_kwargs: cut.append(groups) or list(references))
+    monkeypatch.setattr(torch.cuda, "memory_reserved", lambda device: 3 << 30)
+    monkeypatch.setattr(torch.cuda, "memory_allocated", lambda device: 1 << 30)
+    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), lambda device: 5 << 30)
+    try:
+        transformer.denoise_chain([torch.zeros(1, 8, 2, 2, 2)] * 3, [1, 2, 3], 88, lambda _n: None)
+    finally:
+        transformer.close()
+
+    (record,) = memory_records("window groups")
+    assert dict(record.inputs) == {"free": 5 << 30, "cached": 2 << 30, "stg": False, "windows": "3", "tokens": "16"}
+    assert record.outcome == "+".join(str(len(group)) for group in cut[0])
 
 
 @pytest.mark.parametrize("refusal", [
@@ -233,7 +255,7 @@ def test_blocks_the_gpu_refuses_never_stream_into_more_ram_than_is_left(tmp_path
         sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), _twenty_gib_free)
 
 
-def test_blocks_that_fit_in_the_ram_left_stream_without_spare_ram_on_top(tmp_path, monkeypatch):
+def test_blocks_that_fit_in_the_ram_left_stream_without_spare_ram_on_top(tmp_path, monkeypatch, memory_records):
     """#938, #947: loads were refused when the RAM left held the streamed blocks but not 4 GB more."""
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     monkeypatch.setattr(sampler, "is_frozen", lambda: True)
@@ -246,6 +268,9 @@ def test_blocks_that_fit_in_the_ram_left_stream_without_spare_ram_on_top(tmp_pat
         assert (transformer.blocks.resident, transformer.blocks.count) == (1, 4)
     finally:
         transformer.close()
+    assert [(dict(record.inputs)["ram_left"], record.outcome) for record in memory_records("streamed blocks ram")] == [
+        (1 << 30, "at least 0/4 resident")
+    ]
 
 
 @pytest.mark.parametrize(("sizes", "host_bytes", "fewest"), [

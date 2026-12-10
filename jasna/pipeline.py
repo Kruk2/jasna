@@ -18,6 +18,7 @@ from jasna.accelerator import (
     AcceleratorVendor, cuda_gpu_uuid, device_free_bytes, device_name, device_used_bytes, empty_cache,
     is_nvidia_device,
 )
+from jasna.gpu_memory import start_memory_log
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
 from jasna.ltx_job import LtxJob, LtxVideo, encoder_vram_bytes
 from jasna.media.container_utils import MOV_SUFFIXES
@@ -563,6 +564,7 @@ class Pipeline:
         own peaks it counts CUDA/HIP contexts, allocator caches, native allocations and other
         programs on that GPU, so it tells whether the settings fit on a card."""
         startup_timing.log_first_job()
+        start_memory_log()
         _log_gpu_at_job_start(self.device)
         _log_memory_at_job_start(self.device)
         gpu_memory = PeakSampler(lambda: device_used_bytes(self.device), GPU_MEMORY_SAMPLE_SECONDS)

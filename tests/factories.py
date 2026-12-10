@@ -25,6 +25,7 @@ from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvCol
 
 from jasna.blend_buffer import BlendBuffer
 from jasna.frame_queue import FrameQueue
+from jasna.gpu_memory import MIB, MemoryRecord, Value
 from jasna.media.probe import VideoMetadata
 from jasna.media.yuv_to_rgb import YuvToRgbConverter
 from jasna.mosaic.detections import Detections
@@ -1490,3 +1491,27 @@ def label_texts(widget) -> list[str]:
 def pick(menu, value: str) -> None:
     """Choose ``value`` in a ``ValueOptionMenu`` the way a click in its dropdown does: shown, then passed to its command."""
     menu._dropdown_callback(menu._value_to_label[value])
+
+
+_MEMORY_LINE = re.compile(r"memory (?P<kind>decision|check) (?P<name>[^:]+): (?P<inputs>.*?) -> (?P<outcome>.*)$")
+
+
+def _memory_value(text: str) -> Value:
+    if re.fullmatch(r"-?\d+MiB", text):
+        return int(text.removesuffix("MiB")) * MIB
+    return {"yes": True, "no": False}.get(text, text)
+
+
+def parsed_memory_record(line: str) -> MemoryRecord:
+    """The record a ``memory decision`` or ``memory check`` log line was formatted from (sizes in whole
+    MiB); the line may carry a prefix, as the LTX worker's lines do in this process's log."""
+    match = _MEMORY_LINE.search(line)
+    inputs = tuple((key, _memory_value(value)) for key, value in (item.split("=", 1) for item in match["inputs"].split()))
+    return MemoryRecord(match["kind"], match["name"], inputs, _memory_value(match["outcome"]))
+
+
+def logged_memory_records(caplog, name: str) -> list[MemoryRecord]:
+    """Every memory record called ``name`` that ``caplog`` captured, at any level."""
+    records = [parsed_memory_record(entry.getMessage()) for entry in caplog.records
+               if _MEMORY_LINE.search(entry.getMessage())]
+    return [record for record in records if record.name == name]

@@ -21,6 +21,7 @@ import torch
 
 from jasna._frozen import is_frozen
 from jasna.accelerator import allocatable_bytes, warn_over_windows_budget
+from jasna.gpu_memory import log_memory_decision
 from jasna.ltx import transformer as T
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_blocks
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
@@ -161,7 +162,10 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
     streamed from RAM; fewer on the GPU while it refuses them, but never more in RAM than the
     system can still commit."""
     store = OpaqueBlockStore if _opaque_blocks(reader) else BlockStore
-    fewest = fewest_resident_blocks(sizes, committable_bytes())
+    ram_left = committable_bytes()
+    fewest = fewest_resident_blocks(sizes, ram_left)
+    log_memory_decision("streamed blocks ram", f"at least {fewest}/{len(sizes)} resident", ram_left=ram_left,
+                        blocks=sum(sizes))
     resident = resident_that_fits()
     while True:
         if resident < fewest:
@@ -247,17 +251,15 @@ class LtxTransformer:
         # the free reading counts this process's cached VRAM as used
         torch.cuda.empty_cache()
         free = self._free_vram(self.device)
-        if self.device.type != "cuda":
-            return resident_block_count(sizes, lambda limit: free)
         probed = []
 
         def allocatable(limit: int) -> int:
-            probed.append(allocatable_bytes(self.device, min(free, limit)))
+            probed.append(allocatable_bytes(self.device, min(free, limit)) if self.device.type == "cuda" else free)
             return probed[-1]
 
         resident = resident_block_count(sizes, allocatable)
-        logger.info("LTX VRAM at load: %d MiB free, %d MiB allocatable, %d/%d blocks fit resident",
-                    free >> 20, probed[0] >> 20, resident, len(sizes))
+        log_memory_decision("resident blocks", f"{resident}/{len(sizes)} resident", free=free, allocatable=probed[0],
+                            reserve=ACTIVATION_RESERVE_BYTES, slots=2 * max(sizes), blocks=sum(sizes))
         return resident
 
     def native_vram_bytes(self) -> int:
@@ -291,8 +293,11 @@ class LtxTransformer:
         """The windows (latent plus reference ``tokens`` of each, in order) cut into the runs that
         are denoised on the GPU together: as many as its free memory holds, of any lengths."""
         free = self._free_vram(self.device)
-        free += torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
-        return window_groups(tokens, free, stg=bool(self.stg_scale))
+        cached = torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
+        groups = window_groups(tokens, free + cached, stg=bool(self.stg_scale))
+        log_memory_decision("window groups", "+".join(str(len(group)) for group in groups), free=free, cached=cached,
+                            stg=bool(self.stg_scale), windows=str(len(tokens)), tokens=str(max(tokens)))
+        return groups
 
     @torch.inference_mode()
     def denoise_chain(

@@ -11,6 +11,7 @@ from contextlib import closing
 
 import torch
 
+from jasna.gpu_memory import log_memory_decision
 from jasna.ltx.compose import Candidate, composite_frame
 from jasna.ltx.inference import (
     GPU_WINDOWS_MIN_FREE_BYTES,
@@ -44,10 +45,14 @@ def _decode_free_bytes(budget: DecodeBudget, canvas: int, empty_caches: Callable
     blocks go back to the driver first, so they count as free; from it on, and for a budget that
     never reads the free VRAM (segments), freeing them (which waits for the whole GPU) would
     change neither the tile layout nor where the window waits, so they stay cached."""
-    free = budget(canvas)
-    if free < GPU_WINDOWS_MIN_FREE_BYTES and not isinstance(budget, FixedDecodeBudget):
+    fixed = isinstance(budget, FixedDecodeBudget)
+    free = read = budget(canvas)
+    emptied = free < GPU_WINDOWS_MIN_FREE_BYTES and not fixed
+    if emptied:
         empty_caches()
         free = budget(canvas)
+    log_memory_decision("decode budget", free, canvas=f"{canvas}px", kind="fixed" if fixed else "free", read=read,
+                        emptied=emptied)
     return free
 
 
@@ -55,7 +60,10 @@ def _held_device(device: torch.device, free: int) -> torch.device:
     """Where a decoded window waits: in host memory while its budget is under
     ``GPU_WINDOWS_MIN_FREE_BYTES``, since a frame can need every open window of its tracks and
     holding them on the GPU would shrink the next decode's budget; from there on on the GPU."""
-    return device if device.type == "cuda" and free >= GPU_WINDOWS_MIN_FREE_BYTES else torch.device("cpu")
+    held = device if device.type == "cuda" and free >= GPU_WINDOWS_MIN_FREE_BYTES else torch.device("cpu")
+    log_memory_decision("decoded window place", "gpu" if held.type == "cuda" else "host", budget=free,
+                        needs=GPU_WINDOWS_MIN_FREE_BYTES)
+    return held
 
 
 def _decode_window(
