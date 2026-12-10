@@ -1,6 +1,7 @@
 """Load NVIDIA TensorRT DLLs first when the active environment provides them."""
 import gc
 import hashlib
+import logging
 import os
 import sys
 import time
@@ -76,6 +77,16 @@ def restored_environment():
     ``--device`` or the GUI's GPU choice hides the GPU from later tests' subprocesses."""
     with patch.dict(os.environ):
         yield
+
+
+@pytest.fixture(autouse=True)
+def restored_root_log_level():
+    """Undo the root logger level a test's real CLI entry point sets (``--log-level``, default
+    error): later tests would log no warning for ``caplog`` to see."""
+    root = logging.getLogger()
+    level = root.level
+    yield
+    root.setLevel(level)
 
 
 @pytest.fixture(scope="session", autouse=True)
