@@ -1819,6 +1819,35 @@ def test_a_broken_track_is_denoised_again_with_a_fresh_transformer_and_the_run_f
     assert _ltx_log(caplog) == [(restore.logger.name, "ERROR"), (inference.logger.name, "WARNING")]
 
 
+def test_a_license_refusal_while_denoising_stops_the_run_with_the_first_track_saved(
+    ltx_model_fakes, monkeypatch, tmp_path
+):
+    """Only a model load gets a fresh worker for a license refusal; denoising restarts only for a broken result."""
+    spans = _two_tracks()
+    monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 1)
+    loaded = []
+    refusal = f"LTX inference failed in the protected worker: {inference.LICENSE_CHECK_FAILED} (ref R)"
+
+    class RefusingSecondTrack(_Transformer):
+        def __init__(self, *args):
+            super().__init__(*args)
+            loaded.append(self)
+
+        def denoise_chain(self, references, seeds, window_hop, advance, chain_starts=(0,)):
+            if _Transformer.seeds:
+                raise RuntimeError(refusal)
+            return super().denoise_chain(references, seeds, window_hop, advance, chain_starts)
+
+    monkeypatch.setattr(inference, "LtxTransformer", RefusingSecondTrack)
+    with pytest.raises(RuntimeError) as refused:
+        _resume_spans(tmp_path, spans)
+    assert str(refused.value) == refusal
+    assert len(loaded) == 1 and _Transformer.seeds == [[7]]
+    first, second = resume_files.saved_plans(spans[0], tmp_path / "saved").plans[0]
+    (finals,) = resume_files.span_stores(spans[0], tmp_path / "saved", "final")
+    assert finals.has_track(first) and not finals.has_track(second)
+
+
 def test_resume_after_compose_failure_loads_only_decoder(ltx_model_fakes, monkeypatch, tmp_path):
     spans = _two_tracks()
     compose = restore.compose_spans
