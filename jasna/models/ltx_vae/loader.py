@@ -287,6 +287,9 @@ def load_video_decoder(vae_path: Path, tuned_decoder_path: Path, device: torch.d
 _decoded_layouts: set[tuple[int, int, int, TileSizeConfig]] = set()
 """Tile shapes are static per layout, so only a layout's first decode can compile."""
 
+_over_budget_layouts: set[tuple[int, int, int, TileSizeConfig]] = set()
+"""Layouts already warned about decoding in the smallest tiles over budget."""
+
 
 @torch.inference_mode()
 def decode_latent(
@@ -298,19 +301,20 @@ def decode_latent(
     """Tiled decode of a normalized ``(B, 128, T, h, w)`` latent to ``(B, 3, F, H, W)`` pixels in ~[-1, 1].
 
     The decoder computes in its own dtype; the pixels come back in ``latent``'s. The tile layout
-    is chosen from ``free_bytes`` (activation budget); raises ``ValueError`` when even the
-    minimum tile does not fit. When the GPU still runs out of memory (on Windows it can refuse
+    is chosen from ``free_bytes`` (activation budget); when even the minimum tile does not fit,
+    the window decodes in the smallest tiles anyway (#973: on Windows the driver can lend system
+    memory, slowly). When the GPU still runs out of memory (on Windows it can refuse
     part of what it reports free), the window decodes again with the same noise in the tiles
-    of a quarter less budget, until even the smallest tile does not fit (#839); the decoder's
-    later windows keep that smaller share of their budgets, so a GPU that needs more than the
-    tile estimate pays for it once.
+    of a quarter less budget, until it refused the smallest tiles with no tile fitting (#839); the
+    decoder's later windows keep that smaller share of their budgets, so a GPU that needs more
+    than the tile estimate pays for it once.
     """
     _b, _c, frames, height, width = latent.shape
     scale = decoder.video_downscale_factors
     pixels = (frames - 1) * scale.time + 1, height * scale.height, width * scale.width
     noise = generator.get_state() if generator is not None else None
     free_bytes = int(free_bytes * decoder.budget_share)
-    tiling = _decode_tiling(decoder, pixels, free_bytes)
+    tiling = _decode_tiling(decoder, pixels, free_bytes) or _over_budget_tiling(decoder, pixels)
     fp16_sums = latent.is_cuda and is_geforce_rtx_20(
         torch.cuda.get_device_name(latent.device), torch.cuda.get_device_capability(latent.device))
     fp32 = not has_fast_fp16(latent.device)
@@ -321,10 +325,10 @@ def decode_latent(
         except torch.OutOfMemoryError as refused:
             free_bytes = free_bytes * 3 // 4
             decoder.budget_share *= 0.75
-            try:
-                tiling = _decode_tiling(decoder, pixels, free_bytes)
-            except ValueError:
+            planned = _decode_tiling(decoder, pixels, free_bytes)
+            if planned is None and tiling == decoder.smallest_tiling_config():
                 raise refused from None
+            tiling = planned or _over_budget_tiling(decoder, pixels)
             logger.warning("LTX decode ran out of GPU memory; decoding again in smaller tiles")
         _free_compile_garbage()
         if noise is not None:
@@ -377,9 +381,34 @@ def fp32_math(enabled: bool) -> Iterator[None]:
         yield
 
 
-def _decode_tiling(decoder: DiffusionVideoDecoder, pixels: tuple[int, int, int], free_bytes: int) -> TileSizeConfig:
+def _decode_tiling(
+    decoder: DiffusionVideoDecoder, pixels: tuple[int, int, int], free_bytes: int
+) -> TileSizeConfig | None:
+    """The tile layout that fits ``free_bytes``, or ``None`` when no tile does."""
     frames, height, width = pixels
-    return decoder.recommended_tiling_config(height=height, width=width, num_frames=frames, free_bytes=free_bytes)
+    try:
+        return decoder.recommended_tiling_config(height=height, width=width, num_frames=frames, free_bytes=free_bytes)
+    except ValueError:
+        return None
+
+
+def _over_budget_tiling(decoder: DiffusionVideoDecoder, pixels: tuple[int, int, int]) -> TileSizeConfig:
+    tiling = decoder.smallest_tiling_config()
+    layout = (*pixels, tiling)
+    if layout not in _over_budget_layouts:
+        _over_budget_layouts.add(layout)
+        frames, height, width = pixels
+        logger.warning(
+            "Not enough free GPU memory to decode %d frames x %dx%d px with LTX; decoding in the smallest tiles "
+            "(%d frames x %dx%d px), which can be much slower",
+            frames,
+            height,
+            width,
+            tiling.frames.tile_size,
+            tiling.height.tile_size,
+            tiling.width.tile_size,
+        )
+    return tiling
 
 
 def _decode_in_tiles(

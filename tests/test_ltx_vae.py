@@ -775,12 +775,45 @@ def test_a_refused_decode_leaves_the_decoders_later_windows_a_smaller_budget(mon
     assert budgets == [8 << 30, 6 << 30, 6 << 30]
 
 
-def test_a_decode_refused_down_to_the_smallest_tile_raises_out_of_memory(monkeypatch):
+@pytest.mark.parametrize("free_bytes", (8 << 30, 1 << 30), ids=("roomy", "no_tile_fits"))
+def test_a_decode_refused_down_to_the_smallest_tile_raises_out_of_memory(monkeypatch, free_bytes):
     decoder = _tiny_decoder()
     _refuse_tiled_decodes(monkeypatch, decoder, refusals=100)
 
     with pytest.raises(torch.OutOfMemoryError):
-        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 8 << 30, torch.Generator().manual_seed(1))
+        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), free_bytes, torch.Generator().manual_seed(1))
+
+
+def _least_budget_with_a_tile_plan(decoder: DiffusionVideoDecoder, frames: int, height: int, width: int) -> int:
+    low, high = 0, 8 << 30
+    while high - low > 1:
+        middle = (low + high) // 2
+        try:
+            decoder.recommended_tiling_config(height=height, width=width, num_frames=frames, free_bytes=middle)
+            high = middle
+        except ValueError:
+            low = middle
+    return high
+
+
+def test_a_budget_no_tile_fits_decodes_in_the_smallest_tiles_and_warns_once(monkeypatch, caplog):
+    decoder = _tiny_decoder()
+    monkeypatch.setattr(loader, "_over_budget_layouts", set())
+    latent = torch.randn(1, 8, 3, 3, 4)
+    least_budget = _least_budget_with_a_tile_plan(decoder, frames=17, height=96, width=128)
+    reference = loader.decode_latent(decoder, latent, least_budget, torch.Generator().manual_seed(1))
+
+    with caplog.at_level("WARNING", logger=loader.__name__):
+        videos = [loader.decode_latent(decoder, latent, 1 << 30, torch.Generator().manual_seed(1)) for _ in range(2)]
+
+    assert decoder.recommended_tiling_config(
+        height=96, width=128, num_frames=17, free_bytes=least_budget
+    ) == decoder.smallest_tiling_config()
+    assert all(torch.equal(video, reference) for video in videos)
+    assert [r.getMessage() for r in caplog.records] == [
+        "Not enough free GPU memory to decode 17 frames x 96x128 px with LTX; decoding in the smallest tiles "
+        "(16 frames x 64x64 px), which can be much slower"
+    ]
 
 
 @pytest.mark.parametrize("stage", ("encoder", "decoder"))

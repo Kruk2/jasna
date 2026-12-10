@@ -165,6 +165,14 @@ class DiffusionVideoDecoder(nn.Module):
             out_channels=self.out_channels,
         )
 
+    def smallest_tiling_config(self) -> TileSizeConfig:
+        """Stage-4/5 overlaps + the smallest legal tile sizes, for a budget no tile fits."""
+        return diffusion_tiling.smallest_decode_tiling_config(
+            tile_halos=self.tile_halos,
+            pixel_scale=diffusion_tiling.stage4_to_pixel_scale_factors(tuple(self.upsamples[3].stride), self.patch_size),
+            min_tile_size_s4=self.tile_min_sizes,
+        )
+
     def _run_det_stage(self, x: torch.Tensor, stage_i: int, drop_leading_frame: bool) -> torch.Tensor:
         for block in self.det_stages[stage_i]:
             x = block(x)

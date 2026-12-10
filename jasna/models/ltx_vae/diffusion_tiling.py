@@ -58,6 +58,27 @@ def stage4_feature_bytes(
     return s4_t * s4_h * s4_w * stage4_channels * _ELEMENT_SIZE
 
 
+def smallest_decode_tiling_config(
+    *,
+    tile_halos: Tuple[Tuple[int, int, int], Tuple[int, int, int]],
+    pixel_scale: SpatioTemporalScaleFactors,
+    min_tile_size_s4: Tuple[int, int, int],
+) -> TileSizeConfig:
+    """The legal decode tiling with the smallest tiles, which takes the least memory."""
+    overlap_t, overlap_hw = recommended_pixel_overlaps(tile_halos, pixel_scale)
+    ft, fh, fw = pixel_scale.time, pixel_scale.height, pixel_scale.width
+    step_t, step_h, step_w = _decode_tile_steps(pixel_scale)
+    # ``2 * overlap`` so left+right ramps fit (else masks are not complementary).
+    min_t_px = _round_up(max(2 * ft, 2 * overlap_t, _round_up(min_tile_size_s4[0] * ft, ft), 16), step_t)
+    min_h_px = _round_up(max(2 * fh, 2 * overlap_hw, _round_up(min_tile_size_s4[1] * fh, fh), 64), step_h)
+    min_w_px = _round_up(max(2 * fw, 2 * overlap_hw, _round_up(min_tile_size_s4[2] * fw, fw), 64), step_w)
+    return TileSizeConfig(
+        frames=DimensionSizeConfig(tile_size=min_t_px, overlap=overlap_t),
+        height=DimensionSizeConfig(tile_size=min_h_px, overlap=overlap_hw),
+        width=DimensionSizeConfig(tile_size=min_w_px, overlap=overlap_hw),
+    )
+
+
 def recommended_decode_tiling_config(
     *,
     tile_halos: Tuple[Tuple[int, int, int], Tuple[int, int, int]],
@@ -81,16 +102,12 @@ def recommended_decode_tiling_config(
     (then the largest volume). ``free_bytes`` is what the activations may use: the decoder's
     weights are already loaded when it is read (a fixed segment budget leaves them out itself).
     """
-    overlap_t, overlap_hw = recommended_pixel_overlaps(tile_halos, pixel_scale)
-
-    ft, fh, fw = pixel_scale.time, pixel_scale.height, pixel_scale.width
-    step_t = math.lcm(ft, VIDEO_SCALE_FACTORS.time)
-    step_h = math.lcm(fh, VIDEO_SCALE_FACTORS.height)
-    step_w = math.lcm(fw, VIDEO_SCALE_FACTORS.width)
-    # ``2 * overlap`` so left+right ramps fit (else masks are not complementary).
-    min_t_px = _round_up(max(2 * ft, 2 * overlap_t, _round_up(min_tile_size_s4[0] * ft, ft), 16), step_t)
-    min_h_px = _round_up(max(2 * fh, 2 * overlap_hw, _round_up(min_tile_size_s4[1] * fh, fh), 64), step_h)
-    min_w_px = _round_up(max(2 * fw, 2 * overlap_hw, _round_up(min_tile_size_s4[2] * fw, fw), 64), step_w)
+    smallest = smallest_decode_tiling_config(
+        tile_halos=tile_halos, pixel_scale=pixel_scale, min_tile_size_s4=min_tile_size_s4
+    )
+    overlap_t, overlap_hw = smallest.frames.overlap, smallest.height.overlap
+    min_t_px, min_h_px, min_w_px = smallest.frames.tile_size, smallest.height.tile_size, smallest.width.tile_size
+    step_t, step_h, step_w = _decode_tile_steps(pixel_scale)
 
     s4_feat_bytes = stage4_feature_bytes(
         height=height,
@@ -432,6 +449,15 @@ def all_stages_min_tile_size(
 
 def pixel_tile_shape(full_shape: tuple[int, ...], out_coords: tuple[slice, ...]) -> tuple[int, ...]:
     return tuple(len(range(*coord.indices(size))) for size, coord in zip(full_shape, out_coords, strict=True))
+
+
+def _decode_tile_steps(pixel_scale: SpatioTemporalScaleFactors) -> Tuple[int, int, int]:
+    """Tile size steps that keep tiles on both the stage-4 grid and the latent grid."""
+    return (
+        math.lcm(pixel_scale.time, VIDEO_SCALE_FACTORS.time),
+        math.lcm(pixel_scale.height, VIDEO_SCALE_FACTORS.height),
+        math.lcm(pixel_scale.width, VIDEO_SCALE_FACTORS.width),
+    )
 
 
 def _round_up(value: int, multiple: int) -> int:
