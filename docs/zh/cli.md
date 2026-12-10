@@ -168,7 +168,7 @@ jasna --input video.mp4 --scan-output video.scan.json
 | `--retarget-high-fps` | auto | 每两帧保留一帧，实现 60 → 30 FPS（以及 59.94 → 29.97）。`auto`：仅在使用 LTX 时；`on`：所有模型；`off`：保持原帧率。其他帧率不变；音频保持同步。使用 `--segments` 时，`auto` 保持原帧率，不能用 `on`。不能与 `--stream` 同时使用。 |
 | `--frame-generation` | `none` | `2x` 用 NVIDIA RTX Video Frame Generation 把帧率翻倍，画面更流畅。需要 RTX 40 系列或更新的显卡。音频和时长不变。不能与 `--stream` 或 `--segments` 同时使用。 |
 | `--fmp4` | 关闭 | `.mp4`/`.mov` 输出在生成过程中即可播放，任务中断后仍可播放。不能与 `--stream` 或 `--segments` 同时使用。见[高级处理](advanced_processing.md)。 |
-| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。见[区间](segments.md)。 |
+| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。`auto` 会在每个视频（也支持文件夹）中找出有马赛克的场景，并跳过没有马赛克的视频；使用 `--retarget-high-fps on` 或 `--deinterlace double` 时会修复整个视频。见[只修复有马赛克的场景](segments.md#只修复有马赛克的场景)。 |
 | `--working-directory` | 输出目录 | 临时文件和保存进度的写入位置。见[区间](segments.md)。 |
 
 ### 选择编解码器

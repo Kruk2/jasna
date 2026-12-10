@@ -7,6 +7,25 @@ With a [Color LUT](advanced_processing.md#color-lut) or
 [Sharpening](advanced_processing.md#sharpening), the rest is encoded again
 instead, so they cover the whole video. This takes longer.
 
+## Only the Scenes With Mosaics
+
+Turn on **Restore only scenes with mosaics** (under the restoration model), or
+use `--segments auto`. Jasna first finds the scenes with mosaics in each video,
+then restores only those and copies the rest:
+
+```bash
+jasna --input videos/ --output restored/ --segments auto
+```
+
+- A video without mosaics is skipped. A video with ranges you set yourself
+  keeps them.
+- In the GUI, the found ranges stay with the video in the queue, so you can
+  check them in the editor and the next run uses them again.
+- The limits of ranges below apply. When a video can't be restored in parts,
+  or would be encoded again in full anyway (CPU video encoder, some H.264 files
+  on AMD), Jasna restores the whole video and says why in the log.
+- With LTX, a 60 fps video stays at 60 fps, which takes longer.
+
 ## Segment Editor (GUI)
 
 <img width="822" alt="Segment editor" src="https://github.com/user-attachments/assets/c67939a9-37de-46ae-b722-20c6a0933df7" />
@@ -78,7 +97,8 @@ be cut at some frames.
 Limits:
 
 - Works on NVIDIA and AMD.
-- One video at a time. No folders, images or streaming.
+- One video at a time (`--segments auto` also takes a folder). No images or
+  streaming.
 - Input: H.264, HEVC or AV1. Output: MP4, MOV or MKV.
 - The output codec is always the input codec. `--cq` and `--encoder-settings`
   are used only when `--codec` (default `hevc`) is the input codec.

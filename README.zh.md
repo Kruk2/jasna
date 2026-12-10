@@ -34,7 +34,7 @@ Jasna 修复视频和图片中的马赛克。Jasna 免费，提供简单的应�
 - **快速或细节，任你选。** BasicVSR++ 快速且免费；LTX 较慢但细节更多（支持者专享）。[选择模型](docs/zh/models.md#修复模型)
 - **免费试用 LTX。** 试用模式能看出 LTX 在你的电脑上有多快。[LTX 选项](docs/zh/models.md#ltx-选项)
 - **只在需要的地方用 LTX。** 大马赛克用 LTX，其余用 BasicVSR++。[LTX 选项](docs/zh/models.md#ltx-选项)
-- **只修复部分场景。** 在区间编辑器中边预览边选择区间。[区间编辑器](docs/zh/segments.md#区间编辑器gui)
+- **只修复部分场景。** 在区间编辑器中边预览边选择区间，或让 Jasna 自动找出有马赛克的场景。[区间编辑器](docs/zh/segments.md#区间编辑器gui)、[只修复有马赛克的场景](docs/zh/segments.md#只修复有马赛克的场景)
 - **暂停与继续。** 较长的 LTX 任务会保留进度。[暂停与继续](docs/zh/models.md#暂停与继续)
 - **让修复区域更清晰。** UNet 4x、RTX Super Res 或 Topaz。[二次修复](docs/zh/models.md#二次修复)
 - **放大整个视频**到 1080p、1440p、4K 或任意自选高度。[放大整个视频](docs/zh/advanced_processing.md#放大整个视频)

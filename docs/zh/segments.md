@@ -5,6 +5,23 @@
 设置了[色彩 LUT](advanced_processing.md#色彩-lut) 或[锐化](advanced_processing.md#锐化)
 时，其余部分会重新编码，让它们覆盖整个视频，因此耗时更长。
 
+## 只修复有马赛克的场景
+
+打开修复模型下方的**只修复有马赛克的场景**，或使用 `--segments auto`。Jasna 会先
+找出每个视频中有马赛克的场景，只修复这些场景，并复制其余部分：
+
+```bash
+jasna --input videos/ --output restored/ --segments auto
+```
+
+- 没有马赛克的视频会被跳过。你自己设了区间的视频保留其区间。
+- 在 GUI 中，找到的区间会留在队列中的视频上，你可以在编辑器中查看，下次运行也会
+  再用这些区间。
+- 下面区间的限制同样适用。如果视频无法分段修复，或无论如何都要整体重新编码
+  （CPU 视频编码器、AMD 上的部分 H.264 文件），Jasna 会修复整个视频，并在日志中
+  说明原因。
+- 使用 LTX 时，60 fps 视频保持 60 fps，耗时更长。
+
 ## 区间编辑器（GUI）
 
 <img width="822" alt="Segment editor" src="https://github.com/user-attachments/assets/c67939a9-37de-46ae-b722-20c6a0933df7" />
@@ -64,7 +81,7 @@ Jasna 会修复列出的区间，并复制其余部分。每个区间前后会�
 限制：
 
 - 支持 NVIDIA 和 AMD。
-- 一次一个视频。不支持文件夹、图片或流媒体。
+- 一次一个视频（`--segments auto` 也支持文件夹）。不支持图片或流媒体。
 - 输入：H.264、HEVC 或 AV1。输出：MP4、MOV 或 MKV。
 - 输出编解码器始终与输入相同。只有当 `--codec`（默认 `hevc`）与输入的编解码器
   相同时，才会使用 `--cq` 和 `--encoder-settings`。

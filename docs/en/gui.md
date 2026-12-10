@@ -28,6 +28,10 @@ models slowly, and it warns you at startup.
     skipped item back at the end of the queue.
   - **Cross** removes the item.
 - During processing, each item shows progress, FPS and time left.
+- With **Restore only scenes with mosaics** on (under the restoration model),
+  each video is scanned first (**Finding scenes with mosaics**), then shows the
+  ranges it found. A video without mosaics is skipped. See
+  [Only the scenes with mosaics](segments.md#only-the-scenes-with-mosaics).
 - **▶** (start) continues a paused queue from its pending items. Finished items
   stay finished. After the queue finishes, press ▶ to process everything again
   with your current settings.
@@ -95,7 +99,7 @@ adds a new frame between every two. Audio and length stay the same.
 
 - It needs an NVIDIA RTX 40-series or newer GPU. On other GPUs it is greyed out.
 - The whole video is restored: it doesn't work with ranges from the Segment
-  Editor.
+  Editor or with **Restore only scenes with mosaics**.
 
 ## Video Player
 
