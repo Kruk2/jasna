@@ -117,6 +117,7 @@ _NON_DEFAULT_SETTINGS = AppSettings(
         replace(
             AppSettings(),
             restoration_model="ltx",
+            auto_segments=True,
             ltx_seed=99,
             ltx_large_canvas=True,
             ltx_overlap=33,
@@ -792,6 +793,18 @@ def test_without_a_restoration_model_only_whole_video_settings_show(panel_factor
     assert [type(section) for section in panel._sections if _shown(section.frame)] == [FrameUpscaleSection]
     assert not _shown(_widget(panel, "max_clip_size").master)
     assert _shown(_widget(panel, "deinterlace").master)
+
+
+@pytest.mark.parametrize(("model", "shown"), [("basicvsrpp", True), ("ltx", True), ("none", False)])
+def test_the_switch_for_scenes_with_mosaics_shows_in_the_simple_view_only_with_a_restoration_model(
+    panel_factory, model, shown
+) -> None:
+    panel = panel_factory()
+    panel.set_view("simple")
+
+    panel._model_section._cards[model].radio.invoke()
+
+    assert _shown(_widget(panel, "auto_segments").master) is shown
 
 
 def test_the_settings_view_is_remembered(panel_factory) -> None:

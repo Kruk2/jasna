@@ -241,12 +241,14 @@ def test_control_bar_shows_pause_for_ltx_and_uses_pause_confirmation(tk_root, mo
         ("photo.png", "ltx", (), False),
     ],
 )
-def test_ltx_and_segment_video_jobs_pause_instead_of_stopping(name, model, segments, resumable):
+@pytest.mark.parametrize("auto_segments", [False, True])
+def test_ltx_and_segment_video_jobs_pause_instead_of_stopping(name, model, segments, resumable, auto_segments):
     from jasna.gui.validation import job_is_resumable
     from jasna.segments import SegmentRange
 
     job = JobItem(path=Path(name), segments=tuple(SegmentRange(*times) for times in segments))
-    assert job_is_resumable(job, AppSettings(restoration_model=model)) is resumable
+    settings = AppSettings(restoration_model=model, auto_segments=auto_segments)
+    assert job_is_resumable(job, settings) is (resumable or (auto_segments and name.endswith(".mp4")))
 
 
 @pytest.mark.parametrize("cancel_before_show", [False, True])

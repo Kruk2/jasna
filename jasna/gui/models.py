@@ -160,6 +160,13 @@ class JobItem:
             self.vr_projection = str(vr_projection)
             return True
 
+    def set_found_segments(self, segments: tuple[SegmentRange, ...]) -> None:
+        """Keep the ranges a scan found for the running job, so a later run restores the same ones."""
+        with self._state_lock:
+            if self.status is not JobStatus.PROCESSING:
+                raise RuntimeError(f"{self.filename} is not processing")
+            self.segments = tuple(segments)
+
     def try_set_preset(self, preset: str | None) -> bool:
         """Pin the job to ``preset`` (None: follow the settings panel); a running job keeps its own."""
         with self._state_lock:
@@ -190,6 +197,7 @@ class JobItem:
 class AppSettings:
     # Restoration model
     restoration_model: str = "basicvsrpp"  # basicvsrpp, ltx, none
+    auto_segments: bool = False
     ltx_model: str = LTX_DEFAULT_MODEL  # distilled1, distilled2, distilled4, distilled, undistilled
     ltx_seed: int = LTX_DEFAULT_SEED
     ltx_fast: bool = False

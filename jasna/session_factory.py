@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from jasna.pipeline import Pipeline
     from jasna.restorer.restoration_pipeline import RestorationPipeline
     from jasna.restorer.sd15_inpaint_restorer import Sd15InpaintRestorer
-    from jasna.segment_job import SegmentJob
+    from jasna.segment_job import NoMosaics, SegmentJob, WholeVideo
     from jasna.segments import SegmentRange
     from jasna.upscale import FrameUpscaler, Size
 
@@ -588,6 +588,62 @@ def scan_video(
     )
 
 
+def find_mosaic_segments(
+    config: SessionConfig,
+    session: RestorationSession,
+    source: Path,
+    output: Path,
+    *,
+    on_progress: Callable[[float, float], None],
+) -> "SegmentJob | WholeVideo | NoMosaics":
+    """The job of ``config.auto_segments`` for a video without ranges of its own: every frame of
+    ``source`` is scanned with the job's detector and threshold, and the job restores the scenes with
+    mosaics (``mosaic_segments``) and copies the rest. A video that cannot be restored in parts into
+    ``output``, or would gain nothing from it, is restored whole, decided before the scan where it
+    can be. ``on_progress`` gets the scan's fraction done and seconds left."""
+    from jasna.ltx.tracks import track_max_gap
+    from jasna.media.splice import SmartRenderCompatibilityError
+    from jasna.mosaic_scan import mosaic_segments, scan_frame_scores
+    from jasna.segment_job import NoMosaics, plan_found_segments, restored_whole, splice_source, whole_video_reason
+    from jasna.vr180 import resolve_vr_mode
+
+    try:
+        spliced = splice_source(config, source, output)
+    except SmartRenderCompatibilityError as exc:
+        return restored_whole(source, str(exc))
+    reason = whole_video_reason(config, spliced)
+    if reason is not None:
+        return restored_whole(source, reason)
+    metadata = spliced.metadata
+    times, scores = scan_frame_scores(
+        session.detection_model_for(config),
+        source,
+        metadata,
+        stereo=resolve_vr_mode(config.vr_mode, metadata, source).layout(metadata),
+        batch_size=config.batch_size,
+        device=session.device,
+        decode_backend=config.decode_backend,
+        deinterlace=config.deinterlace,
+        disable_progress=config.disable_progress,
+        on_progress=on_progress,
+    )
+    segments = mosaic_segments(
+        times,
+        scores,
+        threshold=config.detection_score_threshold,
+        duration=metadata.duration,
+        bridged_frames=(
+            track_max_gap(config.max_detection_gap) if config.restoration_model_name == "ltx"
+            else config.max_detection_gap
+        ),
+        min_frames=config.min_detection_duration,
+    )
+    if not segments:
+        logger.info("%s: no mosaics found", source.name)
+        return NoMosaics()
+    return plan_found_segments(config, source, spliced, segments)
+
+
 def find_resume_output(
     config: SessionConfig, source: Path, output: Path, segments: "tuple[SegmentRange, ...]"
 ) -> Path | None:
@@ -663,7 +719,9 @@ def build_job_pipeline(
     with LTX too, so this job's LTX worker stays running for it instead of starting again.
     ``streaming``: the job plays as an HLS stream instead of writing ``output_video``."""
     require_runnable(
-        config if segment_job is None else segment_job.config, has_ranges=segment_job is not None, streaming=streaming
+        config if segment_job is None else segment_job.config,
+        has_ranges=segment_job is not None or config.auto_segments,
+        streaming=streaming,
     )
     if segment_job is None:
         return build_pipeline(

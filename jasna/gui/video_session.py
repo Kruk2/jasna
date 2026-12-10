@@ -129,6 +129,7 @@ def video_session_config(
         max_detection_gap=int(settings.max_detection_gap),
         min_detection_duration=int(settings.min_detection_duration),
         scene_detection=bool(settings.scene_detection),
+        auto_segments=bool(settings.auto_segments) and restores,
         restoration_model_name=settings.restoration_model,
         restoration_model_path=default_restoration_model_path(settings.restoration_model) if restores else None,
         ltx_large_canvas=bool(settings.ltx_large_canvas),

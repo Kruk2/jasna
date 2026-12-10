@@ -120,7 +120,8 @@ def job_inputs(config: SessionConfig, source: Path, output: Path, metadata, spli
 
     stat = source.stat()
     settings = asdict(config)
-    for key in ("disable_progress", "working_dir", "decode_backend", *PLAN_SETTINGS):
+    # A job restoring only the scenes with mosaics is known by the ranges its scan found.
+    for key in ("disable_progress", "working_dir", "decode_backend", "auto_segments", *PLAN_SETTINGS):
         del settings[key]
     ranges = resolve_restorations(
         splice_plan.segments if splice_plan is not None else (),

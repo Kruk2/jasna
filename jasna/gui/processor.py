@@ -34,8 +34,15 @@ from jasna.post_export_action import uses_log_placeholder
 from jasna.progressbar import StageProgress
 from jasna.session_config import SessionConfig
 from jasna.system_report import log_system_summary
-from jasna.segment_job import plan_segment_job, splice_source
-from jasna.session_factory import ImageSession, RestorationSession, build_job_pipeline, find_resume_output
+from jasna.segment_job import NoMosaics, WholeVideo, plan_segment_job, splice_source
+from jasna.segments import SegmentRange
+from jasna.session_factory import (
+    ImageSession,
+    RestorationSession,
+    build_job_pipeline,
+    find_mosaic_segments,
+    find_resume_output,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +76,10 @@ class ProgressGate:
         self._last_time = now
         self._last_stage = name
         return True
+
+
+FIND_SEGMENTS_STAGE = "find_segments"
+"""The stage of a scan for the scenes with mosaics (``ltx_stage_find_segments``)."""
 
 
 class ProcessingStopped(Exception):
@@ -107,11 +118,13 @@ class Processor:
         on_log: Callable[[str, str], None],
         on_complete: Callable[[bool], None],
         on_resume_conflict: Callable[[Path], Future[bool]],
+        on_segments_found: Callable[[JobItem, tuple[SegmentRange, ...]], None],
     ):
         self._on_progress = on_progress
         self._on_log = on_log
         self._on_complete = on_complete
         self._on_resume_conflict = on_resume_conflict
+        self._on_segments_found = on_segments_found
         
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -317,11 +330,9 @@ class Processor:
             if is_image:
                 self._close_video_session()
             else:
-                self._close_image_session()
-            job.unfinished_output = output_path
-            if not is_image:
                 from jasna.media.video_encoder import log_cpu_fallback
 
+                self._close_image_session()
                 if config is None:
                     config = job_config(settings)
                 log_cpu_fallback(
@@ -330,6 +341,13 @@ class Processor:
                     choice=settings.video_encoder,
                     device=GUI_DEVICE,
                 )
+                if config.auto_segments and not segments:
+                    found = self._find_mosaic_segments(job, input_path, output_path, settings, config)
+                    if isinstance(found, NoMosaics):
+                        self._log("INFO", f"Skipped {job.filename}: no mosaics found")
+                        return ProgressUpdate(job_id=job.id, status=JobStatus.SKIPPED, message=t("job_no_mosaics"))
+                    segments = found
+            job.unfinished_output = output_path
             self._run_pipeline(job, input_path, output_path, segments=segments, settings=settings, config=config)
             if not is_image:
                 self._run_post_export_video_command(input_path, output_path, settings.post_export_video_command)
@@ -424,6 +442,37 @@ class Processor:
             return session
 
         return self._video_sessions.get(settings, build)
+
+    def _find_mosaic_segments(
+        self, job: JobItem, input_path: Path, output_path: Path, settings: AppSettings, config: SessionConfig
+    ) -> "tuple[SegmentRange, ...] | NoMosaics":
+        """Scan a video without ranges of its own for its scenes with mosaics and keep them on the
+        job and its row, so a later run restores the same ones; () when the whole video is
+        restored."""
+        from jasna.gui.validation import job_is_resumable
+
+        session = self._ensure_video_session(settings)
+        gate = ProgressGate(0.1)
+
+        def on_progress(fraction: float, seconds_left: float) -> None:
+            if self._stop_event.is_set():
+                raise ProcessingStopped("Processing stopped")
+            stage = StageProgress(FIND_SEGMENTS_STAGE, 1, 1, fraction, seconds_left)
+            if gate.admits(time.monotonic(), stage) or fraction >= 1.0:
+                self._progress(ProgressUpdate(job_id=job.id, status=JobStatus.PROCESSING, stage=stage))
+
+        on_progress(0.0, 0.0)
+        found = find_mosaic_segments(config, session, input_path, output_path, on_progress=on_progress)
+        if isinstance(found, NoMosaics):
+            return found
+        if isinstance(found, WholeVideo):
+            resumable = job_is_resumable(job, replace(settings, auto_segments=False))
+            self._progress(ProgressUpdate(job_id=job.id, status=JobStatus.PROCESSING, resumable=resumable))
+            return ()
+        segments = found.splice_plan.segments
+        job.set_found_segments(segments)
+        self._on_segments_found(job, segments)
+        return segments
 
     def _run_video_job(self, job: JobItem, input_path, output_path, *, segments, settings, config):
         def replaces_outdated_progress(error: ResumeMismatchError) -> bool:

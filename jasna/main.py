@@ -49,7 +49,11 @@ from jasna.session_config import (
 )
 
 if TYPE_CHECKING:
-    from jasna.segment_job import SegmentJob
+    from jasna.segment_job import NoMosaics, SegmentJob
+    from jasna.session_factory import RestorationSession
+
+AUTO_SEGMENTS = "auto"
+"""The --segments value that restores only the scenes a scan finds mosaics in."""
 
 
 def _session_config_from_args(
@@ -76,6 +80,7 @@ def _session_config_from_args(
         max_detection_gap=int(args.max_detection_gap),
         min_detection_duration=int(args.min_detection_duration),
         scene_detection=bool(args.scene_detection),
+        auto_segments=str(args.segments).strip() == AUTO_SEGMENTS,
         restoration_model_name=CLI_RESTORATION_MODELS[args.restoration_model_name][0],
         restoration_model_path=restoration_model_path,
         ltx_large_canvas=bool(args.ltx_large_canvas),
@@ -358,7 +363,7 @@ def _restore_images(args: argparse.Namespace, jobs: list[tuple[Path, Path]], *, 
         session.close()
 
 
-def _run_streaming(args: argparse.Namespace, make_pipeline, input_video: Path | None) -> None:
+def _run_streaming(args: argparse.Namespace, jobs: "_VideoJobs", input_video: Path | None) -> None:
     from jasna.streaming import HlsStreamingServer, reachable_from_other_devices
     from jasna.streaming_pipeline import run_streaming
 
@@ -379,12 +384,12 @@ def _run_streaming(args: argparse.Namespace, make_pipeline, input_video: Path | 
         webbrowser.open(hls_server.page_url)
     try:
         if input_video is not None:
-            run_streaming(make_pipeline(input_video, input_video, False), hls_server)
+            run_streaming(jobs.pipeline(input_video, input_video, None, another_follows=False), hls_server)
             return
         while True:
             video_path = hls_server.wait_for_video()
             try:
-                run_streaming(make_pipeline(video_path, video_path, False), hls_server)
+                run_streaming(jobs.pipeline(video_path, video_path, None, another_follows=False), hls_server)
             except UnsupportedVideoError as e:
                 print(f"Error: {e}")
             hls_server.unload_video()
@@ -396,7 +401,7 @@ def _run_streaming(args: argparse.Namespace, make_pipeline, input_video: Path | 
 
 def _run_videos(
     args: argparse.Namespace,
-    make_pipeline,
+    jobs: "_VideoJobs",
     videos: list[Path],
     output_path_for,
     *,
@@ -408,6 +413,7 @@ def _run_videos(
     from jasna.job_resume import ResumeMismatchError, run_with_resume_prompt
     from jasna.pipeline import NoFramesWrittenError
     from jasna.post_export_action import PostExportVideoCommandError, run_post_export_video_command
+    from jasna.segment_job import NoMosaics
 
     post_export_video_command = str(args.post_export_video_command).strip()
     every_video_succeeded = True
@@ -417,8 +423,13 @@ def _run_videos(
         if in_folder:
             print(f"[{i}/{total}] Processing {vid.name} -> {out_path.name}")
         try:
+            segment_job = jobs.plan(vid, out_path)
+            if isinstance(segment_job, NoMosaics):
+                print(f"Skipped {vid.name}: no mosaics found")
+                continue
             run_with_resume_prompt(
-                lambda: make_pipeline(vid, out_path, another_follows).run(), _ask_to_replace_progress
+                lambda: jobs.pipeline(vid, out_path, segment_job, another_follows=another_follows).run(),
+                _ask_to_replace_progress,
             )
         except ResumeMismatchError as e:
             every_video_succeeded = False
@@ -582,7 +593,10 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     routing = args.ltx_auto_split != 0
     if not 0 <= args.ltx_auto_split <= 100:
         parser.error("--ltx-auto-split must be a percentage from 0 to 100; 0 turns it off")
-    if segments_spec:
+    if segments_spec == AUTO_SEGMENTS:
+        if input_is_image:
+            parser.error("--segments auto needs a video or a folder input, not an image")
+    elif segments_spec:
         if input_is_image:
             parser.error("--segments requires a single video input, not an image")
         if input_is_dir:
@@ -823,22 +837,51 @@ def _video_job_config(parser: argparse.ArgumentParser, args: argparse.Namespace,
 def _plan_video_job(
     parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths
 ) -> tuple[SessionConfig, "SegmentJob | None"]:
-    """The config of the video job of ``args`` and, with --segments, the job of its ranges."""
+    """The config of the video job of ``args`` and, with --segments ranges, the job of its ranges."""
     config = _video_job_config(parser, args, paths)
-    if not str(args.segments).strip():
+    if str(args.segments).strip() in ("", AUTO_SEGMENTS):
         return config, None
     return config, _plan_segments(
         parser, args, config, paths.input, paths.output, codec_was_explicit=args.codec is not None
     )
 
 
+@dataclass(frozen=True)
+class _VideoJobs:
+    """The video jobs of one run, on its loaded models: ``segment_job`` is the job of --segments
+    ranges, None for whole videos and for --segments auto, which plans each video by itself."""
+
+    args: argparse.Namespace
+    config: SessionConfig
+    session: "RestorationSession"
+    segment_job: "SegmentJob | None"
+
+    def plan(self, video: Path, output: Path) -> "SegmentJob | NoMosaics | None":
+        """The ranges job of ``video`` (None: the whole video is restored)."""
+        from jasna.segment_job import WholeVideo
+        from jasna.session_factory import find_mosaic_segments
+
+        if not self.config.auto_segments:
+            return self.segment_job
+        with _warnings_shown(self.args):
+            found = find_mosaic_segments(self.config, self.session, video, output, on_progress=lambda *_progress: None)
+        return None if isinstance(found, WholeVideo) else found
+
+    def pipeline(self, video: Path, output: Path, segment_job: "SegmentJob | None", *, another_follows: bool):
+        from jasna.session_factory import build_job_pipeline
+
+        return build_job_pipeline(
+            self.config, self.session, video, output, segment_job,
+            progress_callback=None, keeps_ltx_worker=lambda: another_follows, streaming=bool(self.args.stream),
+        )
+
+
 @contextmanager
 def _video_pipelines(parser: argparse.ArgumentParser, args: argparse.Namespace, paths: _CliPaths):
-    """Plan the video job of ``args``, download what it needs and load its models once; yields
-    ``make_pipeline(input, output, another_follows)``. A video that cannot be opened ends the run
-    with exit code 1."""
+    """Plan the video job of ``args``, download what it needs and load its models once; yields its
+    ``_VideoJobs``. A video that cannot be opened ends the run with exit code 1."""
     from jasna.accelerator import device_context
-    from jasna.session_factory import build_job_pipeline, build_restoration_session, capability_problems
+    from jasna.session_factory import build_restoration_session, capability_problems
 
     config, segment_job = _plan_video_job(parser, args, paths)
     ensure_ltx_model(config, segment_job.splice_plan.segments if segment_job is not None else None)
@@ -847,15 +890,8 @@ def _video_pipelines(parser: argparse.ArgumentParser, args: argparse.Namespace, 
         parser.error(reason)
     with device_context(config.device):
         session = build_restoration_session(config, log_callback=None)
-
-        def make_pipeline(vid_input: Path, out_path: Path, another_follows: bool):
-            return build_job_pipeline(
-                config, session, vid_input, out_path, segment_job,
-                progress_callback=None, keeps_ltx_worker=lambda: another_follows, streaming=bool(args.stream),
-            )
-
         try:
-            yield make_pipeline
+            yield _VideoJobs(args, config, session, segment_job)
         except UnsupportedVideoError as e:
             print(f"Error: {e}")
             sys.exit(1)
@@ -875,9 +911,9 @@ def _restore_videos(
     total: int,
 ) -> None:
     """Restore ``videos`` with one model load, then run the post-export action; exits 1 when a video failed."""
-    with _video_pipelines(parser, args, paths) as make_pipeline:
+    with _video_pipelines(parser, args, paths) as jobs:
         every_video_succeeded = _run_videos(
-            args, make_pipeline, videos, output_path_for, in_folder=in_folder, first_index=first_index, total=total
+            args, jobs, videos, output_path_for, in_folder=in_folder, first_index=first_index, total=total
         )
         _run_post_export_action(args)
         if not every_video_succeeded:
@@ -932,8 +968,8 @@ def _main() -> None:
         _restore_images(args, [(paths.input, paths.output)], folder_total=None)
         _run_post_export_action(args)
     elif args.stream:
-        with _video_pipelines(parser, args, paths) as make_pipeline:
-            _run_streaming(args, make_pipeline, paths.input)
+        with _video_pipelines(parser, args, paths) as jobs:
+            _run_streaming(args, jobs, paths.input)
     else:
         _restore_videos(
             parser, args, paths, [paths.input], lambda _video: paths.output, in_folder=False, first_index=1, total=1

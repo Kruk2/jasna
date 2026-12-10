@@ -103,6 +103,11 @@ def test_gui_ltx_keeps_only_the_secondary_restoration_it_supports(secondary, rou
     assert gui_session_config(settings).secondary_restoration == expected
 
 
+@pytest.mark.parametrize(("model", "expected"), [("basicvsrpp", True), ("ltx", True), ("none", False)])
+def test_gui_restores_only_scenes_with_mosaics_only_with_a_restoration_model(model, expected) -> None:
+    assert gui_session_config(AppSettings(restoration_model=model, auto_segments=True)).auto_segments is expected
+
+
 def test_gui_image_session_requires_installed_sd15_bundle(monkeypatch) -> None:
     from jasna.locales import t
     from jasna.restorer import sd15_download

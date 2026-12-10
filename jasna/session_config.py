@@ -138,6 +138,9 @@ class SessionConfig:
     max_detection_gap: int
     min_detection_duration: int
     scene_detection: bool
+    auto_segments: bool
+    """A video without ranges of its own is scanned frame by frame and only its scenes with
+    mosaics are restored; the rest is copied."""
     restoration_model_name: RestorationModelName
     restoration_model_path: Path | None
     """None exactly for restoration model "none"."""

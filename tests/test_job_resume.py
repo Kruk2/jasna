@@ -118,6 +118,15 @@ def test_fingerprint_ignores_progress_working_directory_and_decoder(job, tmp_pat
     assert job_fingerprints(config, source, output, metadata, None) == job_fingerprints(changed, source, output, metadata, None)
 
 
+def test_the_switch_for_scenes_with_mosaics_keeps_the_saved_work_of_a_video_with_ranges(job):
+    config, source, output, metadata = job
+    plan = _plan((SegmentRange(1.0, 2.0),))
+
+    assert job_fingerprints(replace(config, auto_segments=True), source, output, metadata, plan) == job_fingerprints(
+        config, source, output, metadata, plan
+    )
+
+
 def test_changed_lut_contents_redo_the_output_even_with_same_size_and_timestamp(job, tmp_path):
     config, source, output, metadata = job
     lut = tmp_path / "colors.cube"

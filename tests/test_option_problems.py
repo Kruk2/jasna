@@ -77,3 +77,39 @@ def test_the_cli_and_the_gui_refuse_the_same_option_combinations(
     assert bool(option_errors(settings, [job])) is any(problem.option not in SETTINGS_LEFT_OUT for problem in problems)
     # Whatever the GUI lets through, the job it makes has no option left that its model cannot use.
     assert gui_session_config(settings).option_problems(has_ranges=False, streaming=False) == []
+
+
+@pytest.mark.parametrize(
+    ("model", "names", "refused"),
+    [
+        ("basicvsrpp", ["in.mp4"], True),
+        ("ltx", ["in.mp4", "photo.png"], True),
+        ("basicvsrpp", ["photo.png"], False),
+        ("none", ["in.mp4"], False),
+    ],
+)
+@pytest.mark.parametrize(
+    ("option", "error"),
+    [
+        ({"upscale_model": "span"}, "error_auto_segments_upscale_model"),
+        ({"frame_generation": "2x"}, "error_auto_segments_frame_generation"),
+    ],
+)
+def test_restoring_only_scenes_with_mosaics_refuses_what_videos_with_ranges_refuse(model, names, refused, option, error):
+    from jasna.locales import t
+
+    settings = AppSettings(restoration_model=model, auto_segments=True, **option)
+
+    assert (t(error) in option_errors(settings, [JobItem(path=Path(name)) for name in names])) is refused
+
+
+def test_hand_set_ranges_and_restoring_only_scenes_with_mosaics_each_name_their_fix() -> None:
+    from jasna.locales import t
+
+    settings = AppSettings(auto_segments=True, upscale_model="span")
+    jobs = [JobItem(path=Path("cut.mp4"), segments=(SegmentRange(1.0, 2.0),)), JobItem(path=Path("whole.mp4"))]
+
+    assert option_errors(settings, jobs) == [
+        t("error_ranges_with_upscale", files="cut.mp4"),
+        t("error_auto_segments_upscale_model"),
+    ]

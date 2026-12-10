@@ -8,6 +8,7 @@ import pytest
 
 from jasna.engine_paths import default_restoration_model_path
 from jasna.segments import SegmentRange, SegmentRestoration
+from conftest import requires_gpu
 from factories import FakeLtxWorker, session_config, video_metadata
 from jasna.session_config import SessionConfig
 from jasna.session_factory import RestorationSession, build_pipeline, build_restoration_session, changes_whole_video
@@ -190,15 +191,19 @@ def test_every_job_is_checked_even_when_it_reuses_a_session() -> None:
 
 
 @pytest.mark.parametrize(
-    ("has_ranges", "streaming", "problem"),
-    [(True, False, "Ranges cannot be combined with upscaling"), (False, True, "Upscaling is only for exported files")],
-    ids=["ranges", "streaming"],
+    ("has_ranges", "auto_segments", "streaming", "problem"),
+    [
+        (True, False, False, "Ranges cannot be combined with upscaling"),
+        (False, True, False, "Ranges cannot be combined with upscaling"),
+        (False, False, True, "Upscaling is only for exported files"),
+    ],
+    ids=["ranges", "scenes with mosaics restored whole", "streaming"],
 )
-def test_a_job_whose_options_cannot_be_combined_does_not_start(has_ranges, streaming, problem) -> None:
+def test_a_job_whose_options_cannot_be_combined_does_not_start(has_ranges, auto_segments, streaming, problem) -> None:
     from jasna.segment_job import SegmentJob
     from jasna.session_factory import build_job_pipeline
 
-    config = session_config(upscale_model="span")
+    config = session_config(upscale_model="span", auto_segments=auto_segments)
     segment_job = SegmentJob(config, MagicMock(), video_metadata()) if has_ranges else None
 
     with pytest.raises(ValueError, match=problem):
@@ -404,3 +409,68 @@ def test_ltx_refuses_amd_gpus_without_its_prebuilt_kernels(monkeypatch, architec
     config = session_config(restoration_model_name="ltx", ltx_trial=True)
     with pytest.raises(ValueError, match=rf"^LTX can't run on this AMD GPU \({architecture}\): .*BasicVSR\+\+"):
         _ltx_model_files(config, torch.device("cuda:0"))
+
+
+def _find_mosaic_segments(tmp_path, scenes, *, output_name="out.mp4", **config_overrides):
+    """``find_mosaic_segments`` of a solid-colour video of ``scenes``, white counting as a mosaic;
+    returns the result and the detector."""
+    import torch
+
+    from factories import BrightnessDetector, FixedDetectorSession, write_scene_source
+    from jasna.session_factory import find_mosaic_segments
+
+    source = write_scene_source(tmp_path / "scenes.mp4", scenes)
+    detector = BrightnessDetector()
+    session = FixedDetectorSession(
+        device=torch.device("cuda:0"), restoration_pipeline=None, log_callback=None, detector=detector
+    )
+    config = session_config(
+        codec="h264", auto_segments=True, detection_score_threshold=0.5, deinterlace="off", **config_overrides
+    )
+    found = find_mosaic_segments(config, session, source, tmp_path / output_name, on_progress=lambda *_progress: None)
+    return found, detector
+
+
+@requires_gpu
+def test_a_scan_restores_only_the_scene_with_mosaics_and_copies_the_rest(tmp_path) -> None:
+    from jasna.segment_job import SegmentJob
+
+    found, _detector = _find_mosaic_segments(tmp_path, [("black", 2), ("white", 2), ("black", 2)])
+
+    assert isinstance(found, SegmentJob)
+    assert [(segment.start, segment.end) for segment in found.splice_plan.segments] == [pytest.approx((2.0, 4.0))]
+    assert [span.kind for span in found.splice_plan.spans] == ["copy", "render", "copy"]
+
+
+@requires_gpu
+def test_a_scan_without_mosaics_finds_nothing_to_restore(tmp_path) -> None:
+    from jasna.segment_job import NoMosaics
+
+    found, detector = _find_mosaic_segments(tmp_path, [("black", 3)])
+
+    assert found == NoMosaics()
+    assert sum(detector.batch_sizes) > 0
+
+
+@requires_gpu
+def test_ltx_with_the_cpu_encoder_restores_the_whole_video_without_a_scan(tmp_path) -> None:
+    from jasna.segment_job import WholeVideo
+
+    found, detector = _find_mosaic_segments(
+        tmp_path, [("black", 2), ("white", 2)], restoration_model_name="ltx", encoder_vendor="cpu"
+    )
+
+    assert isinstance(found, WholeVideo)
+    assert "CPU video encoder" in found.reason
+    assert detector.batch_sizes == []
+
+
+@requires_gpu
+def test_a_video_smart_rendering_refuses_restores_the_whole_video_without_a_scan(tmp_path) -> None:
+    from jasna.segment_job import WholeVideo
+
+    found, detector = _find_mosaic_segments(tmp_path, [("black", 2), ("white", 2)], output_name="out.avi")
+
+    assert isinstance(found, WholeVideo)
+    assert "MP4, MOV, and MKV" in found.reason
+    assert detector.batch_sizes == []

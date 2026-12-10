@@ -1,4 +1,5 @@
-"""Restoration model choice (BasicVSR++, LTX or none) and the LTX options."""
+"""Restoration model choice (BasicVSR++, LTX or none), restoring only the scenes with mosaics,
+and the LTX options."""
 
 import random
 from typing import Callable, get_args
@@ -127,6 +128,12 @@ class RestorationModelSection:
         self._download_label.pack(fill="x")
         self._download_bar = ctk.CTkProgressBar(self._download_row, progress_color=Colors.PRIMARY, fg_color=Colors.BG_CARD)
         self._download_bar.pack(fill="x", pady=(2, 0))
+
+        self._scenes_row = ctk.CTkFrame(inner, fg_color=Colors.BG_CARD, corner_radius=6)
+        add_setting_label(self._scenes_row, "auto_segments", in_card=True)
+        self._widgets["auto_segments"] = CompactSwitch(self._scenes_row, self._on_modified, Colors.BG_CARD)
+        self._widgets["auto_segments"].pack(side="right", padx=12, pady=8)
+        Tooltip(self._widgets["auto_segments"], get_tooltip("auto_segments"))
 
         self._ltx_options = ctk.CTkFrame(inner, fg_color=Colors.BG_CARD, corner_radius=6)
         model_row = ctk.CTkFrame(self._ltx_options, fg_color="transparent")
@@ -329,10 +336,12 @@ class RestorationModelSection:
         self._model.set(value)
         for name, card in self._cards.items():
             card.set_selected(name == value)
+        self._scenes_row.pack_forget()
+        self._ltx_options.pack_forget()
+        if value != "none":
+            self._scenes_row.pack(fill="x", pady=(Sizing.PADDING_SMALL, 0))
         if value == "ltx":
             self._ltx_options.pack(fill="x", pady=(Sizing.PADDING_SMALL, 0))
-        else:
-            self._ltx_options.pack_forget()
         self._on_model_changed(value, self._auto_split())
         self._refresh_widgets()
 
@@ -453,13 +462,17 @@ class RestorationModelSection:
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = enabled
         set_widgets_enabled(
-            (self._widgets[key] for key in ("ltx_seed", "ltx_fast", "ltx_large_canvas", "ltx_auto_split", "ltx_overlap")),
+            (
+                self._widgets[key]
+                for key in ("auto_segments", "ltx_seed", "ltx_fast", "ltx_large_canvas", "ltx_auto_split", "ltx_overlap")
+            ),
             enabled,
         )
         self._lock_auto_split_percent()
         self._refresh_widgets()
 
     def apply(self, preset) -> None:
+        self._widgets["auto_segments"].set(preset.auto_segments)
         self._set_seed(preset.ltx_seed)
         self._set_fast(preset.ltx_fast)
         self._widgets["ltx_previous_models"].set(preset.ltx_previous_models)
@@ -478,6 +491,7 @@ class RestorationModelSection:
     def collect(self) -> dict:
         return {
             "restoration_model": self._model.get(),
+            "auto_segments": self._widgets["auto_segments"].get() == 1,
             "ltx_model": self._widgets["ltx_model"].get_value(),
             "ltx_seed": parse_seed(self._widgets["ltx_seed"].get()),
             "ltx_fast": self._widgets["ltx_fast"].get() == 1,

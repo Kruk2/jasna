@@ -266,6 +266,9 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             on_log=self._on_processor_log,
             on_complete=self._on_processor_complete,
             on_resume_conflict=self._confirm_resume_restart,
+            on_segments_found=lambda job, segments: self._main_thread.post(
+                lambda: self._queue_panel.on_segments_saved(job, segments)
+            ),
         )
 
     def _confirm_resume_restart(self, directory):

@@ -71,6 +71,7 @@ def session_config(**overrides) -> SessionConfig:
         max_detection_gap=2,
         min_detection_duration=2,
         scene_detection=True,
+        auto_segments=False,
         restoration_model_name="basicvsrpp",
         restoration_model_path=Path("restore.pth"),
         ltx_large_canvas=True,
@@ -374,6 +375,7 @@ def gui_processor(**callbacks):
         "on_log": lambda _level, _message: None,
         "on_complete": lambda _queue_finished: None,
         "on_resume_conflict": no_resume_conflict,
+        "on_segments_found": lambda _job, _segments: None,
         **callbacks,
     })
 
@@ -389,8 +391,9 @@ class FakeJobPipeline:
     """A job's pipeline for GUI processor tests: ``run()`` calls its builder's ``restore(pipeline)``
     and, like the real pipeline, counts as completed unless it was cancelled."""
 
-    def __init__(self, builder: "FakeJobPipelines", input_path: Path, output_path: Path, keeps_ltx_worker):
+    def __init__(self, builder: "FakeJobPipelines", input_path: Path, output_path: Path, segment_job, keeps_ltx_worker):
         self.input_path, self.output_path = input_path, output_path
+        self.segment_job = segment_job
         self.keeps_ltx_worker = keeps_ltx_worker
         self.cancel_requested = self.completed = False
         self._builder = builder
@@ -411,9 +414,9 @@ class FakeJobPipelines:
         self.built: list[FakeJobPipeline] = []
 
     def build(
-        self, _config, _session, input_path, output_path, _segment_job, *, progress_callback, keeps_ltx_worker, streaming
+        self, _config, _session, input_path, output_path, segment_job, *, progress_callback, keeps_ltx_worker, streaming
     ) -> FakeJobPipeline:
-        self.built.append(FakeJobPipeline(self, input_path, output_path, keeps_ltx_worker))
+        self.built.append(FakeJobPipeline(self, input_path, output_path, segment_job, keeps_ltx_worker))
         return self.built[-1]
 
 

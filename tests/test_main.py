@@ -11,7 +11,17 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from factories import cli_args, cli_environment, cli_image_models, cli_video_job, run_cli, write_test_image
+from conftest import requires_gpu
+from factories import (
+    BrightnessDetector,
+    cli_args,
+    cli_environment,
+    cli_image_models,
+    cli_video_job,
+    run_cli,
+    write_scene_source,
+    write_test_image,
+)
 from jasna.cli_parser import batch_size_from_args, build_parser
 from jasna.main import _limit_cuda_to_device, stop_on_termination_signals
 from jasna.media.probe import UnsupportedVideoError
@@ -423,6 +433,28 @@ def test_a_video_that_cannot_be_processed_fails_the_folder_after_the_rest(tmp_pa
     assert exit_info.value.code == 1
     restored.run.assert_called_once()
     assert message in capsys.readouterr().out
+
+
+@requires_gpu
+def test_segments_auto_on_a_folder_plans_each_video_and_skips_one_without_mosaics(tmp_path, capsys):
+    folder = tmp_path / "in"
+    folder.mkdir()
+    write_scene_source(folder / "a.mp4", [("black", 2), ("white", 2), ("black", 2)])
+    write_scene_source(folder / "b.mp4", [("white", 1), ("black", 3)])
+    write_scene_source(folder / "c.mp4", [("black", 2)])
+    argv = [
+        "--input", str(folder), "--output", str(tmp_path / "out"), *_model_args(tmp_path),
+        "--segments", "auto", "--detection-score-threshold", "0.5",
+    ]
+    with patch("jasna.session_factory.build_compiled_detection_model", return_value=BrightnessDetector()):
+        pipeline_cls = run_cli(argv)
+
+    planned = {
+        call.kwargs["input_video"].name: [(segment.start, segment.end) for segment in call.kwargs["segments"]]
+        for call in pipeline_cls.call_args_list
+    }
+    assert planned == {"a.mp4": [pytest.approx((2.0, 4.0))], "b.mp4": [pytest.approx((0.0, 1.0))]}
+    assert "Skipped c.mp4: no mosaics found" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------

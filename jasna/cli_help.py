@@ -239,7 +239,9 @@ CLI_HELP: dict[str, str] = {
     ),
     "segments": (
         'Restore only selected ranges and smart-render the rest, for example 10-25,01:10-01:30. Output codec '
-        'must match the H.264, HEVC, or AV1 input.'
+        'must match the H.264, HEVC, or AV1 input. "auto" finds the scenes with mosaics in each video (a '
+        'folder too) and restores only those; a video without mosaics is skipped. With LTX, 60 fps videos '
+        'stay at 60 fps, which takes longer.'
     ),
     "post_export_command": 'Shell command to run when --post-export-action=command.',
     "benchmark_filter": "Only run benchmarks whose name contains this string (e.g. 'basicvsrpp')",

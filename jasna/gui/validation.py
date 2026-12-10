@@ -17,21 +17,40 @@ def any_job_uses_ltx(jobs: list[JobItem], settings: AppSettings) -> bool:
     return any(_uses_ltx(job, settings) for job in jobs)
 
 
+def _finds_own_ranges(job: JobItem, settings: AppSettings) -> bool:
+    """Whether ``job`` is a video without ranges whose scan finds the scenes with mosaics to restore."""
+    return (
+        settings.auto_segments
+        and settings.restoration_model != "none"
+        and not is_image(job.path)
+        and not job.snapshot_segments()
+    )
+
+
 def job_is_resumable(job: JobItem, settings: AppSettings) -> bool:
     """Whether a stopped run keeps the job's finished work: LTX and segment jobs save it,
     whole-video BasicVSR++ jobs and images do not."""
-    return not is_image(job.path) and (bool(job.snapshot_segments()) or _uses_ltx(job, settings))
+    return not is_image(job.path) and (
+        bool(job.snapshot_segments()) or _finds_own_ranges(job, settings) or _uses_ltx(job, settings)
+    )
 
 
 def option_errors(settings: AppSettings, jobs: list[JobItem]) -> list[str]:
     """The options of ``settings`` that ``jobs`` cannot be started with (``option_problems``);
-    one that only videos with ranges cannot use names those videos."""
+    one that only videos with ranges cannot use names those videos, or the switch that restores
+    only the scenes with mosaics."""
     with_ranges = [job.filename for job in jobs if job.snapshot_segments()]
-    return [
-        t(f"error_{problem.key}", files=", ".join(with_ranges))
-        for problem in job_option_problems(settings, has_ranges=bool(with_ranges))
-        if problem.option not in SETTINGS_LEFT_OUT
-    ]
+    finds_ranges = any(_finds_own_ranges(job, settings) for job in jobs)
+    whole_video = {problem.key for problem in job_option_problems(settings, has_ranges=False)}
+    errors = []
+    for problem in job_option_problems(settings, has_ranges=bool(with_ranges) or finds_ranges):
+        if problem.option in SETTINGS_LEFT_OUT:
+            continue
+        if problem.key in whole_video or with_ranges:
+            errors.append(t(f"error_{problem.key}", files=", ".join(with_ranges)))
+        if problem.key not in whole_video and finds_ranges:
+            errors.append(t(f"error_auto_segments_{problem.option}"))
+    return errors
 
 
 def validate_gui_start(settings: AppSettings, jobs: list[JobItem], *, ltx_available: bool) -> list[str]:
