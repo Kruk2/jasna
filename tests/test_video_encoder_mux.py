@@ -33,6 +33,7 @@ from jasna.smart_render import fragment_encoder_that_opens
 
 from factories import (
     creation_times,
+    decoded_audio,
     video_frame_times,
     write_dated_source,
     write_non_utf8_metadata_source,
@@ -500,11 +501,7 @@ def test_count_only_stereo_pcm_copies_to_mp4_with_explicit_layout(tmp_path):
     dst = tmp_path / "out.mp4"
 
     with av.open(str(src)) as container:
-        audio = container.streams.audio[0]
-        assert audio.codec_context.layout.name == "2 channels"
-        source_samples = np.concatenate(
-            [frame.to_ndarray() for frame in container.decode(audio)], axis=1
-        )
+        assert container.streams.audio[0].codec_context.layout.name == "2 channels"
 
     _transcode(src, dst, codec="h264")
 
@@ -512,11 +509,8 @@ def test_count_only_stereo_pcm_copies_to_mp4_with_explicit_layout(tmp_path):
         audio = container.streams.audio[0]
         assert audio.codec_context.name == "pcm_s16le"
         assert audio.codec_context.layout.name == "stereo"
-        output_samples = np.concatenate(
-            [frame.to_ndarray() for frame in container.decode(audio)], axis=1
-        )
 
-    assert np.array_equal(output_samples, source_samples)
+    assert np.array_equal(decoded_audio(dst), decoded_audio(src))
     data = dst.read_bytes()
     assert data.index(b"moov") < data.index(b"mdat")
 

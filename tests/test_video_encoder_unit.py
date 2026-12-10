@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import av
+import numpy as np
 import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
@@ -35,9 +36,11 @@ from jasna.media.video_encoder import (
 )
 
 from factories import (
+    decoded_audio,
     video_metadata,
     write_damaged_wma_source,
     write_double_adts_aac_source,
+    write_split_audio_edits_source,
     write_two_block_wma_source,
 )
 
@@ -555,6 +558,14 @@ class TestSourceStreamPump:
 
         with av.open(str(destination)) as result:
             assert sum(1 for _ in result.decode(audio=0)) > 1
+
+    def test_copy_plays_mov_audio_edits_once(self, tmp_path):
+        source = write_split_audio_edits_source(tmp_path / "edited.mov")
+        destination = tmp_path / "result.mp4"
+        with av.open(str(source)) as src, av.open(str(destination), "w") as dst:
+            _copier(src, dst, output_path=destination).drain()
+
+        assert np.array_equal(decoded_audio(destination), decoded_audio(source))
 
     def test_wma_frames_without_timestamps_transcode_to_mp4(self, tmp_path):
         source = write_two_block_wma_source(tmp_path)

@@ -72,6 +72,7 @@ class SourceStreamCopier:
         self._last_dts: dict[int, tuple[int, Fraction]] = {}
         self._warned_dts: set[int] = set()
         self._next_audio_pts: dict[int, int] = {}
+        self._started_audio_streams: set[int] = set()
         self._damaged_audio_packets: Counter[int] = Counter()
         if self._smart_fragment:
             return
@@ -145,6 +146,8 @@ class SourceStreamCopier:
     def _produce_packets(self, in_packet) -> list:
         kind, out_stream, processor = self._pipes[in_packet.stream.index]
         if kind == "copy":
+            if self._is_later_edit_lead_in(in_packet):
+                return []
             return self._copy_packets(in_packet, out_stream, processor)
         if kind == "subtitle_transcode":
             if in_packet.size == 0:
@@ -202,6 +205,18 @@ class SourceStreamCopier:
         if pts is not None:
             self._next_audio_pts[stream_index] = pts + aframe.samples
         return pts
+
+    def _is_later_edit_lead_in(self, in_packet) -> bool:
+        """FFmpeg reads up to a second of audio before each MOV edit to prime the decoder, marks
+        it discard and stamps it back over the edit before. A copy hides only the lead-in before
+        the stream's first kept packet (the output's start offset); any later one would be heard."""
+        if in_packet.stream.type != "audio":
+            return False
+        stream_index = in_packet.stream.index
+        if not in_packet.is_discard:
+            self._started_audio_streams.add(stream_index)
+            return False
+        return stream_index in self._started_audio_streams
 
     @staticmethod
     def _copy_packets(in_packet, out_stream, bitstream_filter):

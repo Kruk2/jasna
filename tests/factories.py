@@ -535,6 +535,62 @@ def write_double_adts_aac_source(tmp_path: Path) -> Path:
     return source
 
 
+def _mov_box(kind: bytes, payload: bytes) -> bytes:
+    return struct.pack(">I4s", 8 + len(payload), kind) + payload
+
+
+def _mov_child_boxes(data: bytes, start: int, end: int) -> list[tuple[bytes, int, int]]:
+    """(type, offset, size) of every box from ``start`` to ``end``."""
+    boxes = []
+    while start < end:
+        size, kind = struct.unpack_from(">I4s", data, start)
+        boxes.append((kind, start, size))
+        start += size
+    return boxes
+
+
+def write_split_audio_edits_source(path: Path) -> Path:
+    """Two-second H.264 + AAC (44.1 kHz) MOV whose audio edit list splits the track into four
+    back-to-back half-second edits. FFmpeg reads up to a second of audio before every edit but
+    the first to prime the decoder, marks it discard and stamps it back over the edit before (#982)."""
+    subprocess.run(
+        [
+            resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=12:duration=2",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2",
+            # Without noise substitution the decoder has no random state, so decoding the same
+            # packets gives the same samples however often FFmpeg re-reads a lead-in.
+            "-c:v", "libx264", "-c:a", "aac", "-aac_pns", "0", str(path),
+        ],
+        check=True,
+    )
+    aac_encoder_delay = 1024
+    edit_samples = 22_050
+    # Each edit: its length in the movie's 1/1000 s, then where it starts in the audio samples.
+    edits = [(500, aac_encoder_delay + edit * edit_samples) for edit in range(4)]
+    edit_list = struct.pack(">II", 0, len(edits)) + b"".join(
+        struct.pack(">Iihh", duration, media_time, 1, 0) for duration, media_time in edits
+    )
+    data = path.read_bytes()
+    # FFmpeg writes the moov box last and the audio track last in it, so no chunk offset moves.
+    last_box, moov, moov_size = _mov_child_boxes(data, 0, len(data))[-1]
+    assert last_box == b"moov"
+    _, trak, trak_size = [box for box in _mov_child_boxes(data, moov + 8, moov + moov_size) if box[0] == b"trak"][-1]
+    trak_payload = b"".join(
+        _mov_box(b"edts", _mov_box(b"elst", edit_list)) if kind == b"edts" else data[start:start + size]
+        for kind, start, size in _mov_child_boxes(data, trak + 8, trak + trak_size)
+    )
+    moov_payload = data[moov + 8:trak] + _mov_box(b"trak", trak_payload) + data[trak + trak_size:moov + moov_size]
+    path.write_bytes(data[:moov] + _mov_box(b"moov", moov_payload))
+    return path
+
+
+def decoded_audio(path: Path) -> np.ndarray:
+    """The first audio stream of ``path`` as FFmpeg plays it: channels x samples."""
+    with av.open(str(path)) as container:
+        return np.concatenate([frame.to_ndarray() for frame in container.decode(audio=0)], axis=1)
+
+
 def write_two_block_wma_source(tmp_path: Path) -> Path:
     """WMV whose WMA payloads each carry two blocks, so every second decoded frame has no
     timestamp; one payload is stamped a block early, as ASF send times can be."""
