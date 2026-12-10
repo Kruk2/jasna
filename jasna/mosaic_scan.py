@@ -1,4 +1,5 @@
-"""Whole-video mosaic sampling for the segment editor's scan and ``--scan-output``.
+"""Whole-video mosaic sampling for the segment editor's scan, ``--scan-output`` and jobs that
+restore only the scenes with mosaics.
 
 A scan samples one frame every ``stride`` seconds and keeps, per sample, the best
 detection score and a low-res mask of every detection.
@@ -6,7 +7,10 @@ detection score and a low-res mask of every detection.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+import queue
+import threading
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -57,6 +61,122 @@ def scan_batches(detector, reader, *, seek_ts: float | None = None) -> Iterator[
         yield times, scores[: len(times)], masks[: len(times)]
 
 
+SCAN_PARALLEL_DECODERS = 2
+SCAN_PARALLEL_MIN_PIXELS = 3840 * 2160
+SCAN_PARALLEL_MIN_DURATION = 10.0
+
+
+def scan_decoder_count(
+    video_width: int,
+    video_height: int,
+    duration: float,
+    *,
+    amd: bool,
+) -> int:
+    """Parallel decoders for a scan.
+
+    Scans of 4K+ material are NVDEC-bound while the GPU has more than one
+    NVDEC unit (NVDEC decodes every frame regardless of stride), so split the
+    video across decoders. Smaller resolutions are detection- or
+    loop-overhead-bound and AMD decode sessions are not known to be safe to
+    duplicate, so those stay on one decoder.
+    """
+
+    if amd or duration < SCAN_PARALLEL_MIN_DURATION:
+        return 1
+    if video_width * video_height < SCAN_PARALLEL_MIN_PIXELS:
+        return 1
+    return SCAN_PARALLEL_DECODERS
+
+
+def segment_sample_indices(
+    times: list[float], start: float, end: float, *, is_last: bool
+) -> list[int]:
+    """Indices of samples a segment owns: ``start <= t < end`` (last segment
+    keeps everything from ``start``)."""
+
+    return [i for i, t in enumerate(times) if t >= start and (is_last or t < end)]
+
+
+def split_sampled_batches(
+    path: Path,
+    metadata: VideoMetadata,
+    *,
+    decoders: int,
+    batch_size: int,
+    device,
+    frame_stride: int,
+    decode_backend: DecodeBackendName,
+    deinterlace: DeinterlaceName,
+    stop: threading.Event,
+) -> Iterator[tuple[int, object, list[float]]]:
+    """The sampled batches of the video at ``path``, read by ``decoders`` decoder threads that each
+    take an equal time part of it: ``(part, batch, times)`` in arrival order, each batch holding only
+    the frames its part owns (``segment_sample_indices``). Setting ``stop`` ends the decoders after
+    their current batch; an error, or closing the generator, stops and drains them before it leaves."""
+    from jasna.media.video_decoder import VideoReader
+
+    duration = float(metadata.duration)
+    bounds = [duration * index / decoders for index in range(decoders + 1)]
+    batches: queue.Queue = queue.Queue(maxsize=decoders + 1)
+
+    def decode_part(index: int) -> None:
+        start_s, end_s = bounds[index], bounds[index + 1]
+        is_last = index == decoders - 1
+        try:
+            reader = VideoReader(
+                str(path),
+                batch_size,
+                device,
+                metadata,
+                frame_stride=frame_stride,
+                decode_backend=decode_backend,
+                deinterlace=deinterlace,
+            )
+            with reader:
+                for batch, sample_times in sampled_batches(reader, seek_ts=start_s if index else None):
+                    if stop.is_set():
+                        break
+                    keep = segment_sample_indices(sample_times, start_s, end_s, is_last=is_last)
+                    if keep:
+                        if len(keep) < len(sample_times):
+                            batch = batch[keep]
+                        batches.put((index, batch, [sample_times[i] for i in keep]))
+                    if not is_last and sample_times[-1] >= end_s:
+                        break
+        except BaseException as exc:
+            batches.put((index, exc, None))
+            return
+        batches.put((index, None, None))
+
+    threads = [
+        threading.Thread(target=decode_part, args=(index,), name=f"scan-decode-{index}", daemon=True)
+        for index in range(decoders)
+    ]
+    active = decoders
+    try:
+        for thread in threads:
+            thread.start()
+        while active:
+            index, payload, sample_times = batches.get()
+            if payload is None:
+                active -= 1
+                continue
+            if isinstance(payload, BaseException):
+                raise payload
+            yield index, payload, sample_times
+    except BaseException:
+        stop.set()
+        while any(thread.is_alive() for thread in threads):
+            try:
+                batches.get(timeout=0.1)
+            except queue.Empty:
+                pass
+        raise
+    for thread in threads:
+        thread.join()
+
+
 def segments_from_scores(
     times: tuple[float, ...] | list[float],
     scores: tuple[float, ...] | list[float],
@@ -84,6 +204,49 @@ def segments_from_scores(
         if end > start:
             hits.append(SegmentRange(start, end))
     return normalize_segments(hits, duration=duration)
+
+
+SCENE_JOIN_SECONDS = 1.0
+"""Mosaic scenes closer than this become one range: a cut between them would save little."""
+
+
+def mosaic_segments(
+    times: Sequence[float],
+    scores: Sequence[float],
+    *,
+    threshold: float,
+    duration: float,
+    bridged_frames: int,
+    min_frames: int,
+) -> tuple[SegmentRange, ...]:
+    """The ranges a job restores when it restores only the scenes with mosaics, from every frame's
+    start time and best detection score. A frame scoring ``threshold`` or more is a hit. Hits less than
+    ``SCENE_JOIN_SECONDS`` apart, or with no more than ``bridged_frames`` frames between them (the
+    detection gap the job's tracker bridges), are one run; a run spanning fewer than ``min_frames``
+    frames is dropped like the tracker drops so short a mosaic. Each range covers its frames whole."""
+    from jasna.tracking.clip_tracker import shorter_than_min_duration
+
+    def frame_end(index: int) -> float:
+        return float(times[index + 1]) if index + 1 < len(times) else float(duration)
+
+    runs: list[list[int]] = []
+    for index, score in enumerate(scores):
+        if score < threshold:
+            continue
+        if runs:
+            last = runs[-1][1]
+            if index - last - 1 <= bridged_frames or float(times[index]) - frame_end(last) < SCENE_JOIN_SECONDS:
+                runs[-1][1] = index
+                continue
+        runs.append([index, index])
+    segments = []
+    for first, last in runs:
+        if shorter_than_min_duration(last - first + 1, min_frames):
+            continue
+        start, end = max(0.0, float(times[first])), min(float(duration), frame_end(last))
+        if end > start:
+            segments.append(SegmentRange(start, end))
+    return tuple(segments)
 
 
 @dataclass(frozen=True)
@@ -185,6 +348,66 @@ def scan_mosaic_sizes(
             bar.update(len(batch_times))
             on_progress(min(1.0, len(times) / total))
     return MosaicSamples(tuple(times), tuple(scores), tuple(sizes), frame_stride / float(metadata.video_fps))
+
+
+def scan_frame_scores(
+    detector,
+    path: Path,
+    metadata: VideoMetadata,
+    *,
+    stereo: StereoLayout | None,
+    batch_size: int,
+    device,
+    decode_backend: DecodeBackendName,
+    deinterlace: DeinterlaceName,
+    disable_progress: bool,
+    on_progress: Callable[[float, float], None],
+) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    """Every frame's start time and best ``detector`` score (per eye for stereo VR), in time order,
+    for ``mosaic_segments``. Big videos are read by ``scan_decoder_count`` decoders.
+    ``on_progress`` gets the fraction done and the seconds left after each batch."""
+    import time
+
+    import torch
+    from tqdm import tqdm
+
+    from jasna.accelerator import is_amd_device
+    from jasna.vr180 import stereo_detector
+
+    detector = stereo_detector(detector, stereo)
+    decoders = scan_decoder_count(
+        int(metadata.video_width), int(metadata.video_height), float(metadata.duration), amd=is_amd_device(device)
+    )
+    times: list[list[float]] = [[] for _ in range(decoders)]
+    scores: list[list] = [[] for _ in range(decoders)]
+    total = max(1, int(metadata.num_frames))
+    done = 0
+    started = time.monotonic()
+    batches = split_sampled_batches(
+        path,
+        metadata,
+        decoders=decoders,
+        batch_size=batch_size,
+        device=device,
+        frame_stride=1,
+        decode_backend=decode_backend,
+        deinterlace=deinterlace,
+        stop=threading.Event(),
+    )
+    with closing(batches), tqdm(total=total, desc="Finding scenes with mosaics", unit="frame", disable=disable_progress) as bar:
+        for part, batch, batch_times in batches:
+            batch_scores, _masks = scan_batch(detector, batch, batch_size)
+            times[part].extend(batch_times)
+            scores[part].append(batch_scores[: len(batch_times)])
+            done += len(batch_times)
+            bar.update(len(batch_times))
+            fraction = min(1.0, done / total)
+            on_progress(fraction, (time.monotonic() - started) * (1 - fraction) / fraction)
+    frame_scores = [score for part in scores for score in part]
+    return (
+        tuple(t for part in times for t in part),
+        tuple(torch.cat(frame_scores).tolist()) if frame_scores else (),
+    )
 
 
 def scan_report(

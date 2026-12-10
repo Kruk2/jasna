@@ -1153,6 +1153,41 @@ def ltx_test_mosaic():
     )
 
 
+class BrightnessDetector:
+    """A scanning detector that scores each frame by its first pixel (0.0 black to 1.0 white) and
+    masks it with that score; records the size of every batch it is given."""
+
+    def __init__(self):
+        self.batch_sizes: list[int] = []
+
+    def scan_scores_masks(self, frames, *, mask_hw):
+        self.batch_sizes.append(frames.shape[0])
+        scores = frames[:, 0, 0, 0].float() / 255
+        return scores, scores.view(-1, 1, 1).expand(-1, *mask_hw)
+
+    def close(self) -> None:
+        pass
+
+
+def write_scene_source(path: Path, scenes: Sequence[tuple[str, float]], *, fps: int = 10) -> Path:
+    """H.264 MP4 of solid-colour scenes, each ``(ffmpeg colour, seconds)``, with a keyframe every
+    second and no B-frames."""
+    inputs = [
+        arg for colour, seconds in scenes
+        for arg in ("-f", "lavfi", "-i", f"color=c={colour}:size=160x96:rate={fps}:duration={seconds}")
+    ]
+    subprocess.run(
+        [
+            resolve_executable("ffmpeg"), "-y", "-loglevel", "error", *inputs,
+            "-filter_complex", f"concat=n={len(scenes)}:v=1:a=0",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "high", "-bf", "0",
+            "-g", str(fps), "-keyint_min", str(fps), "-sc_threshold", "0", str(path),
+        ],
+        check=True,
+    )
+    return path
+
+
 class MarkedFrameDetector:
     """A detector for test frames that carry their own marks: it hands each batch on as its
     detections (``ltx_model_fakes`` reads the mosaic mark) and records the frame numbers."""

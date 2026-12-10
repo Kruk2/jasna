@@ -3,7 +3,8 @@ from __future__ import annotations
 import pytest
 
 from fractions import Fraction
-from factories import video_metadata
+from conftest import requires_gpu
+from factories import BrightnessDetector, video_metadata, write_scene_source
 
 import numpy as np
 
@@ -54,6 +55,44 @@ def test_threshold_filters_hits():
     assert segments_from_scores(times, scores, threshold=0.7, stride=1.0, duration=5.0) == ()
     low = segments_from_scores(times, scores, threshold=0.2, stride=1.0, duration=5.0)
     assert low == (SegmentRange(0.0, 2.5),)
+
+
+@pytest.mark.parametrize(
+    ("hits", "bridged_frames", "min_frames", "duration", "expected"),
+    [
+        pytest.param((), 2, 2, 10.0, (), id="no hits"),
+        pytest.param((50,), 2, 2, 10.0, (), id="a hit shorter than the minimum"),
+        pytest.param((50, 51), 2, 3, 10.0, (), id="a run shorter than the minimum"),
+        pytest.param((50,), 2, 1, 10.0, ((5.0, 5.1),), id="minimum 1 keeps a single hit"),
+        pytest.param((50,), 2, 0, 10.0, ((5.0, 5.1),), id="minimum 0 keeps a single hit"),
+        pytest.param((10, 14), 2, 5, 10.0, ((1.0, 1.5),), id="a run counts from its first to its last hit"),
+        pytest.param((10, 11, 19, 20), 2, 2, 10.0, ((1.0, 2.1),), id="hits less than a second apart join"),
+        pytest.param((10, 11, 24, 25), 2, 2, 10.0, ((1.0, 1.2), (2.4, 2.6)), id="hits over a second apart split"),
+        pytest.param((10, 11, 24, 25), 12, 2, 10.0, ((1.0, 2.6),), id="a longer detection gap joins wider"),
+        pytest.param((0, 1, 98, 99), 2, 2, 9.95, ((0.0, 0.2), (9.8, 9.95)), id="clamped to the video"),
+        pytest.param(tuple(range(100)), 2, 2, 10.0, ((0.0, 10.0),), id="hits everywhere"),
+    ],
+)
+def test_mosaic_segments_cover_every_scene_a_full_job_restores(hits, bridged_frames, min_frames, duration, expected):
+    from jasna.mosaic_scan import mosaic_segments
+
+    times = tuple(frame / 10 for frame in range(100))
+    scores = tuple(0.9 if frame in hits else 0.2 for frame in range(100))
+
+    segments = mosaic_segments(
+        times, scores, threshold=0.5, duration=duration, bridged_frames=bridged_frames, min_frames=min_frames
+    )
+
+    assert [(segment.start, segment.end) for segment in segments] == [pytest.approx(span) for span in expected]
+    assert all(segment.restoration is None for segment in segments)
+
+
+def test_mosaic_segments_count_a_score_at_the_threshold_as_a_hit():
+    from jasna.mosaic_scan import mosaic_segments
+
+    segments = mosaic_segments((0.0, 0.5), (0.5, 0.49), threshold=0.5, duration=1.0, bridged_frames=2, min_frames=1)
+
+    assert segments == (SegmentRange(0.0, 0.5),)
 
 
 def test_ranges_clamped_to_video():
@@ -131,7 +170,7 @@ def test_add_many_skips_already_covered_ranges():
 
 
 def test_scan_decoder_count_parallel_only_for_4k_on_nvidia():
-    from jasna.gui.mosaic_scan import scan_decoder_count
+    from jasna.mosaic_scan import scan_decoder_count
 
     assert scan_decoder_count(3840, 2160, 120.0, amd=False) == 2
     assert scan_decoder_count(8192, 4096, 15.0, amd=False) == 2
@@ -141,7 +180,7 @@ def test_scan_decoder_count_parallel_only_for_4k_on_nvidia():
 
 
 def test_segment_sample_indices_ownership():
-    from jasna.gui.mosaic_scan import segment_sample_indices
+    from jasna.mosaic_scan import segment_sample_indices
 
     times = [9.8, 9.9, 10.0, 10.1]
     assert segment_sample_indices(times, 0.0, 10.0, is_last=False) == [0, 1]
@@ -201,18 +240,6 @@ class _BatchReader:
         return iter(self._batches)
 
 
-class _BrightnessDetector:
-    """Scores each frame by its first pixel and masks it with that value; records batch sizes."""
-
-    def __init__(self):
-        self.batch_sizes = []
-
-    def scan_scores_masks(self, frames, *, mask_hw):
-        self.batch_sizes.append(frames.shape[0])
-        scores = frames[:, 0, 0, 0].float()
-        return scores, scores.view(-1, 1, 1).expand(-1, *mask_hw)
-
-
 def test_scan_batches_time_each_frame_and_drop_the_padding():
     import torch
 
@@ -225,14 +252,17 @@ def test_scan_batches_time_each_frame_and_drop_the_padding():
         start_pts=100,
         time_base=Fraction(1, 1000),
     )
-    detector = _BrightnessDetector()
+    detector = BrightnessDetector()
 
-    scanned = [(times, scores.tolist(), masks.shape) for times, scores, masks in scan_batches(detector, reader)]
+    scanned = [
+        (times, [round(score * 255) for score in scores.tolist()], masks.shape)
+        for times, scores, masks in scan_batches(detector, reader)
+    ]
 
     assert detector.batch_sizes == [4, 4]
     assert scanned == [
-        ([1.0, 2.0, 3.0], [0.0, 1.0, 2.0], (3, *SCAN_MASK_HW)),
-        ([4.0, 5.0], [3.0, 4.0], (2, *SCAN_MASK_HW)),
+        ([1.0, 2.0, 3.0], [0, 1, 2], (3, *SCAN_MASK_HW)),
+        ([4.0, 5.0], [3, 4], (2, *SCAN_MASK_HW)),
     ]
 
 
@@ -266,3 +296,60 @@ def test_scan_report_keeps_every_sample_and_merges_hits_into_ranges():
         {"start": 0.5, "end": 3.5, "max_size": 0.3},
         {"start": 4.5, "end": 6.5, "max_size": 0.2},
     ]
+
+
+@requires_gpu
+def test_an_every_frame_scan_scores_each_frame_in_time_order(tmp_path):
+    import torch
+
+    from jasna.media.probe import get_video_meta_data
+    from jasna.mosaic_scan import scan_frame_scores
+
+    source = write_scene_source(tmp_path / "scenes.mp4", [("black", 2), ("white", 2), ("black", 2)])
+    progress = []
+
+    times, scores = scan_frame_scores(
+        BrightnessDetector(),
+        source,
+        get_video_meta_data(str(source)),
+        stereo=None,
+        batch_size=4,
+        device=torch.device("cuda:0"),
+        decode_backend="auto",
+        deinterlace="off",
+        disable_progress=True,
+        on_progress=lambda fraction, _seconds_left: progress.append(fraction),
+    )
+
+    assert times == pytest.approx([frame / 10 for frame in range(60)])
+    assert [frame for frame, score in enumerate(scores) if score >= 0.5] == list(range(20, 40))
+    assert progress[-1] == 1.0
+
+
+@requires_gpu
+def test_split_decoders_read_each_frame_once_in_their_own_part(tmp_path):
+    import threading
+
+    import torch
+
+    from jasna.media.probe import get_video_meta_data
+    from jasna.mosaic_scan import split_sampled_batches
+
+    source = write_scene_source(tmp_path / "scenes.mp4", [("gray", 6)])
+
+    batches = list(split_sampled_batches(
+        source,
+        get_video_meta_data(str(source)),
+        decoders=2,
+        batch_size=4,
+        device=torch.device("cuda:0"),
+        frame_stride=1,
+        decode_backend="auto",
+        deinterlace="off",
+        stop=threading.Event(),
+    ))
+
+    times = [[t for part, _batch, part_times in batches if part == index for t in part_times] for index in (0, 1)]
+    assert times[0] + times[1] == pytest.approx([frame / 10 for frame in range(60)])
+    assert max(times[0]) < 3.0 <= min(times[1])
+    assert all(len(batch) == len(part_times) for _part, batch, part_times in batches)
