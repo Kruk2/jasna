@@ -100,6 +100,45 @@ def test_decode_path_for_codec(backend, codec, vendor, expected) -> None:
     assert module._decode_path(backend, codec, vendor) == expected
 
 
+@pytest.mark.parametrize(
+    ("backend", "pixel_format", "vendor", "expected"),
+    [
+        ("auto", "yuv420p", AcceleratorVendor.NVIDIA, "vali"),
+        ("auto", "yuvj420p", AcceleratorVendor.NVIDIA, "vali"),
+        ("auto", "yuv420p10le", AcceleratorVendor.NVIDIA, "vali"),
+        ("auto", "", AcceleratorVendor.NVIDIA, "vali"),
+        ("auto", "not-a-format", AcceleratorVendor.NVIDIA, "vali"),
+        # NVDEC frames are read as NV12/P010: 4:2:2 shows wrong colours, and GB10 rejects
+        # interlaced H.264 4:2:2 on every picture.
+        ("auto", "yuv422p", AcceleratorVendor.NVIDIA, "pyav-sw"),
+        ("auto", "yuv422p10le", AcceleratorVendor.NVIDIA, "pyav-sw"),
+        ("auto", "yuv444p", AcceleratorVendor.NVIDIA, "pyav-sw"),
+        ("auto", "gray", AcceleratorVendor.NVIDIA, "pyav-sw"),
+        ("auto", "yuv422p", AcceleratorVendor.AMD, "pyav-hw"),
+        ("pyav-hw", "yuv422p", AcceleratorVendor.NVIDIA, "pyav-hw"),
+    ],
+)
+def test_decode_path_for_pixel_format(backend, pixel_format, vendor, expected) -> None:
+    assert module._decode_path(backend, "h264", vendor, pixel_format) == expected
+
+
+def test_auto_backend_decodes_422_in_software_on_nvidia(monkeypatch, caplog, tmp_path) -> None:
+    source = write_dated_source(tmp_path / "source.mp4")
+    monkeypatch.setattr(module, "vendor_for_device", lambda _device: AcceleratorVendor.NVIDIA)
+    monkeypatch.setattr(module, "current_stream", lambda _device: None)
+    monkeypatch.setattr(module, "_ValiFrameSource", lambda *a, **k: pytest.fail("VALI must not open a 4:2:2 source"))
+    metadata = _metadata()
+    metadata.pixel_format = "yuv422p"
+    reader = module.VideoReader(str(source), 4, torch.device("cuda:0"), metadata, deinterlace="off")
+
+    with caplog.at_level("WARNING", logger=module.__name__), reader:
+        context = reader._source.video_stream.codec_context
+        decoding = (context.thread_type, context.is_hwaccel)
+
+    assert decoding == (ThreadType.AUTO, False)
+    assert "yuv422p" in caplog.text and "software" in caplog.text
+
+
 def test_pyav_source_skips_frames_without_planes(monkeypatch, tmp_path) -> None:
     # FFmpeg's VC-1 NVDEC hwaccel returns one empty frame when a stream starts
     # with a P frame (a cut that is not keyframe aligned).

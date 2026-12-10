@@ -57,14 +57,30 @@ _CODECS_DECODED_IN_SOFTWARE_ON_NVIDIA = frozenset({"vc1"})
 DecodePath = Literal["vali", "pyav-hw", "pyav-sw"]
 
 
-def _decode_path(backend: DecodeBackendName, codec_name: str, vendor: AcceleratorVendor) -> DecodePath:
+def _is_not_420(pixel_format: str) -> bool:
+    """Whether ``pixel_format`` is known and its chroma is not subsampled 2x2 (4:2:2, 4:4:4,
+    monochrome). NVDEC frames are read as NV12/P010, with half-height chroma: a 4:2:2 picture
+    (NV16) read that way shows the wrong colours without any error, and GB10's NVDEC rejects
+    interlaced H.264 4:2:2 outright (CUDA_ERROR_INVALID_VALUE on every picture)."""
+    if not pixel_format:
+        return False
+    try:
+        components = av.VideoFormat(pixel_format, 2, 2).components
+    except ValueError:
+        return False
+    return len(components) < 3 or (components[1].width, components[1].height) != (1, 1)
+
+
+def _decode_path(
+    backend: DecodeBackendName, codec_name: str, vendor: AcceleratorVendor, pixel_format: str = ""
+) -> DecodePath:
     """The decoder ``VideoReader`` opens first; "pyav-hw" is AMF on AMD, and a
     failing VALI open under "auto" still falls back to "pyav-hw"."""
     if backend != "auto":
         return backend
     if vendor is not AcceleratorVendor.NVIDIA:
         return "pyav-hw"
-    if codec_name in _CODECS_DECODED_IN_SOFTWARE_ON_NVIDIA:
+    if codec_name in _CODECS_DECODED_IN_SOFTWARE_ON_NVIDIA or _is_not_420(pixel_format):
         return "pyav-sw"
     return "vali"
 
@@ -891,7 +907,13 @@ class VideoReader:
     def __enter__(self):
         current_stream(self.device)
         backend = self.decode_backend
-        path = _decode_path(backend, self.metadata.codec_name, self.vendor)
+        path = _decode_path(backend, self.metadata.codec_name, self.vendor, self.metadata.pixel_format)
+        if path == "pyav-sw" and backend == "auto" and _is_not_420(self.metadata.pixel_format):
+            log.warning(
+                "%s is %s; NVDEC frames are read as 4:2:0, so decoding it in software",
+                self.file,
+                self.metadata.pixel_format,
+            )
         if self.field_order is not None:
             log.info("Deinterlacing %s (%s)", self.file, self.field_order)
         if path == "vali":
