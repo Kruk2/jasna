@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from jasna import os_utils
-from jasna.gui.models import AppSettings, PresetManager
+from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, AppSettings, PresetManager
 from jasna.user_settings import get_settings_path
 
 
@@ -120,3 +120,23 @@ def test_settings_keep_non_ascii_preset_names(windows_settings) -> None:
     assert PresetManager().create_preset("Ostrość ゆ", AppSettings())
 
     assert PresetManager().get_preset("Ostrość ゆ") == AppSettings()
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["last_selected", "last_output_folder", "last_output_pattern", "system_check_passed_version", "user_presets"],
+)
+@pytest.mark.parametrize("value", [None, 3], ids=["null", "number"])
+def test_hand_edited_setting_of_the_wrong_type_starts_from_its_default(windows_settings, key, value) -> None:
+    windows_settings.parent.mkdir(parents=True)
+    windows_settings.write_text(json.dumps({key: value}), encoding="utf-8")
+
+    manager = PresetManager()
+
+    assert (
+        manager.get_last_selected(),
+        manager.get_last_output_folder(),
+        manager.get_last_output_pattern(),
+        manager.get_system_check_passed_version(),
+        manager.get_all_preset_names()[1],
+    ) == ("Default", "", DEFAULT_OUTPUT_PATTERN, "", [])

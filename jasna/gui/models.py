@@ -10,7 +10,7 @@ from enum import Enum
 from pathlib import Path
 
 from jasna.ltx.model_files import MODELS_WITH_PREVIOUS_RELEASE
-from jasna.user_settings import read_settings, update_settings
+from jasna.user_settings import read_settings, setting, update_settings
 from jasna.segments import SegmentRange
 from jasna.session_config import (
     DEFAULT_DEINTERLACE,
@@ -380,14 +380,14 @@ class PresetManager:
     def _load(self):
         """Load user presets from settings.json."""
         data = read_settings()
-        self._last_selected = data.get("last_selected", "Default")
-        self._last_output_folder = data.get("last_output_folder", "")
-        self._last_output_pattern = data.get("last_output_pattern", DEFAULT_OUTPUT_PATTERN)
-        self._system_check_passed_version = data.get("system_check_passed_version", "")
+        self._last_selected = setting(data, "last_selected", "Default")
+        self._last_output_folder = setting(data, "last_output_folder", "")
+        self._last_output_pattern = setting(data, "last_output_pattern", DEFAULT_OUTPUT_PATTERN)
+        self._system_check_passed_version = setting(data, "system_check_passed_version", "")
         view = data.get("settings_view")
         self._settings_view = view if view in ("advanced", "expert") else "simple"
 
-        for name, preset_dict in data.get("user_presets", {}).items():
+        for name, preset_dict in setting(data, "user_presets", {}).items():
             try:
                 self._user_presets[name] = AppSettings(**_migrate_preset_dict(preset_dict))
             except (TypeError, ValueError) as e:

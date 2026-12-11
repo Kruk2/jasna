@@ -66,3 +66,11 @@ def test_amd_build_leaves_adapter_choice_to_rocm_bootstrap(two_nvidia_gpus, monk
     limit_cuda_at_launch(["jasna", "--device", "cuda:1"], cli=True)
 
     assert "CUDA_VISIBLE_DEVICES" not in os.environ
+
+
+@pytest.mark.parametrize("value", [None, ["GPU-4090"]], ids=["null", "list"])
+def test_hand_edited_gpu_setting_runs_on_the_automatic_gpu(two_nvidia_gpus, user_config_dir, value):
+    update_settings(gpu=value)
+
+    assert limit_cuda_to_chosen_gpu() is None
+    assert "CUDA_VISIBLE_DEVICES" not in os.environ

@@ -9,7 +9,7 @@ import webbrowser
 from jasna.gui import scaling
 from jasna.gui.branding import create_xianyu_qr_image
 from jasna.gui.icons import CompactSwitch
-from jasna.user_settings import read_settings, update_settings
+from jasna.user_settings import read_settings, setting, update_settings
 from jasna.gpu_choice import AUTOMATIC_GPU, GPU_SETTING
 from jasna.gui.theme import Colors, Fonts, Sizing
 from jasna.locales import t
@@ -711,13 +711,13 @@ class OptionsDialog(_Dialog):
                 hint = t("option_close_to_tray_unavailable")
             else:
                 hint = t(f"option_{key}_hint")
-            self._add_switch(content, key, saved.get(key, False), usable, hint, lambda key=key: self._save(key))
+            self._add_switch(content, key, setting(saved, key, False), usable, hint, lambda key=key: self._save(key))
         self._add_switch(
-            content, update_check.ENABLED_SETTING, saved.get(update_check.ENABLED_SETTING, True), True,
+            content, update_check.ENABLED_SETTING, setting(saved, update_check.ENABLED_SETTING, True), True,
             t("option_check_for_updates_hint"), self._save_update_check,
         )
         if len(nvidia_gpus) >= 2:
-            self._add_gpu_menu(content, nvidia_gpus, saved.get(GPU_SETTING, AUTOMATIC_GPU), this_window_gpu)
+            self._add_gpu_menu(content, nvidia_gpus, setting(saved, GPU_SETTING, AUTOMATIC_GPU), this_window_gpu)
 
         ctk.CTkButton(
             content,

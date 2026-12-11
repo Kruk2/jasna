@@ -31,6 +31,15 @@ def read_settings() -> dict:
     return data
 
 
+def setting(settings: dict, key: str, default):
+    """``settings[key]``; ``default`` when it is missing or of another type than ``default`` (a hand edit, null included)."""
+    value = settings.get(key, default)
+    if isinstance(value, type(default)):
+        return value
+    logger.warning("Ignoring setting %s=%r in %s: it should be a %s", key, value, get_settings_path(), type(default).__name__)
+    return default
+
+
 def update_settings(**values) -> None:
     """Write only the given keys, so keys changed by other writers survive."""
     path = get_settings_path()
@@ -47,7 +56,7 @@ def update_settings(**values) -> None:
 def user_language() -> str:
     """The language chosen in the GUI; before settings.json exists, the system's when Jasna has it, else "en"."""
     if get_settings_path().exists():
-        return read_settings().get("language", "en")
+        return setting(read_settings(), "language", "en")
     try:
         system, _ = locale.getdefaultlocale()
     except Exception:

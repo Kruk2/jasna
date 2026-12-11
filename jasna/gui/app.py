@@ -35,7 +35,7 @@ from jasna.gui.control_bar import ControlBar
 from jasna.gui.log_panel import LogPanel
 from jasna.gui.gui_logging import install_gui_logging
 from jasna.gui.processor import Processor, ProgressUpdate
-from jasna.user_settings import read_settings
+from jasna.user_settings import read_settings, setting
 from jasna.gui.queues import MainThreadCalls
 from jasna.gui import job_history, saved_queue, tray
 from jasna.gui.history_dialog import HistoryDialog
@@ -368,7 +368,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._update_start_button_state()
 
     def _on_close_requested(self):
-        if read_settings().get("close_to_tray", False) and self._hide_to_tray(needs_menu=True):
+        if setting(read_settings(), "close_to_tray", False) and self._hide_to_tray(needs_menu=True):
             return
         self._request_quit()
 
@@ -427,7 +427,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
     def _update_check_ready(self, version, error):
         if error is not None:
             logger.warning("Could not check for a new version: %s", error)
-        self._header_bar.show_update(version if read_settings().get(update_check.ENABLED_SETTING, True) else None)
+        self._header_bar.show_update(version if setting(read_settings(), update_check.ENABLED_SETTING, True) else None)
 
     def _show_update(self, version: str):
         UpdateDialog(
@@ -466,7 +466,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self._header_bar.show_update(None)
 
     def _on_unmap(self, event):
-        if event.widget is self and self.state() == "iconic" and read_settings().get("minimize_to_tray", False):
+        if event.widget is self and self.state() == "iconic" and setting(read_settings(), "minimize_to_tray", False):
             self.after_idle(self._hide_to_tray)
 
     def _hide_to_tray(self, needs_menu: bool = False) -> bool:
