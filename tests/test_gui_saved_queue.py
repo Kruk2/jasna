@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 
 from jasna.gui.models import AppSettings, JobItem, JobStatus
 from jasna.gui.processor import ProgressUpdate
-from jasna.gui.saved_queue import get_queue_path, job_from_dict, job_to_dict, load_queue, save_queue
+from jasna.gui.saved_queue import (
+    claim_saved_queue,
+    get_queue_path,
+    job_from_dict,
+    job_to_dict,
+    load_queue,
+    save_queue,
+)
 from jasna.segments import SegmentRange, SegmentRestoration
 
 
@@ -167,3 +175,32 @@ def test_finished_job_leaves_the_saved_queue_while_the_queue_runs(jasna_app, tmp
     jasna_app._handle_progress(ProgressUpdate(job_id=finished.id, status=ending))
 
     assert [job.path for job in load_queue()] == videos[1:]
+
+
+def test_only_one_running_window_owns_the_saved_queue(user_config_dir) -> None:
+    owner = claim_saved_queue()
+    assert owner is not None
+    assert claim_saved_queue() is None
+
+    os.close(owner)
+
+    next_owner = claim_saved_queue()
+    assert next_owner is not None
+    os.close(next_owner)
+
+
+def test_window_opened_while_another_owns_the_saved_queue_starts_empty_and_leaves_it_alone(
+    make_jasna_app, tmp_path
+) -> None:
+    videos = [_video(tmp_path / name) for name in ("a.mp4", "b.mp4")]
+    save_queue([JobItem(path=videos[0])])
+    other_window = claim_saved_queue()
+
+    app = make_jasna_app()
+    started_with = app._queue_panel.get_jobs()
+    app._queue_panel.add_jobs([JobItem(path=videos[1])])
+    app._on_close()
+    os.close(other_window)
+
+    assert started_with == []
+    assert [job.path for job in load_queue()] == [videos[0]]

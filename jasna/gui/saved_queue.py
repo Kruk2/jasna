@@ -2,6 +2,8 @@
 
 import json
 import logging
+import os
+import sys
 from pathlib import Path
 from typing import Iterable, get_args
 
@@ -17,6 +19,28 @@ QUEUE_FORMAT = 1
 
 def get_queue_path() -> Path:
     return os_utils.get_user_config_dir("jasna") / "queue.json"
+
+
+def claim_saved_queue() -> int | None:
+    """Make this process the one running Jasna that reads and writes queue.json: an open lock file to keep open
+    while it owns the queue, or None when another running Jasna owns it. The OS drops the lock when its owner
+    exits, crashed or not."""
+    path = get_queue_path().with_name("queue.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = os.open(path, os.O_RDWR | os.O_CREAT)
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(lock, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(lock)
+        return None
+    return lock
 
 
 def optional(value, kind: type | tuple[type, ...]):

@@ -114,6 +114,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         self._segment_editor = None
         self._closing_after_player = False
         self._queue_restored = False
+        self._saved_queue_lock = saved_queue.claim_saved_queue()
         self._preset_manager = PresetManager()
         self._staged_update = None
         self._run_settings: AppSettings | None = None
@@ -399,6 +400,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
                 self._processor.join(timeout=5.0)
             self._save_queue()
         finally:
+            if self._saved_queue_lock is not None:
+                os.close(self._saved_queue_lock)
             self._tray.hide()
             self._stop_system_stats_poller()
             self._main_thread.close()
@@ -520,6 +523,9 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _restore_saved_queue(self):
         """Runs once the log panel shows logs, before anything may save over the saved queue."""
+        if self._saved_queue_lock is None:
+            logger.info("Another Jasna window keeps the saved queue; this window starts with an empty queue")
+            return
         self._queue_restored = True
         self._queue_panel.add_jobs(saved_queue.load_queue())
 

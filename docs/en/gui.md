@@ -52,6 +52,7 @@ models slowly, and it warns you at startup.
 - Jasna keeps the queue when you close it or restart the PC. Next time it comes back
   without finished items, with each video's ranges and settings. Paused LTX or range
   jobs continue where they stopped. Files that were moved or deleted are left out.
+  Only the first open Jasna window keeps the queue; a second window starts empty.
 
 ## Output settings
 
