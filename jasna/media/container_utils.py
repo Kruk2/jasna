@@ -182,6 +182,30 @@ def subtitle_transcode_codec(
     return candidate if candidate in supported_codecs else None
 
 
+class EditLeadIn:
+    """Spots the lead-in FFmpeg's MOV reader hands out before every edit of a track but the first:
+    up to a second of audio to prime the decoder, marked discard and stamped back over the edit
+    before. A copy hides only the lead-in before the track's first kept packet (behind the output's
+    start offset); a later one would be heard again (#982). Takes one stream's packets or index
+    entries in order."""
+
+    def __init__(self) -> None:
+        self._started = False
+
+    def is_later(self, packet: av.Packet | av.index.IndexEntry) -> bool:
+        if not packet.is_discard:
+            self._started = True
+            return False
+        return self._started
+
+
+def has_later_edit_lead_in(stream: av.stream.Stream) -> bool:
+    """Whether a copy of ``stream`` would carry a later edit's lead-in. Reads only the index the
+    demuxer built when it opened the file."""
+    lead_in = EditLeadIn()
+    return any(lead_in.is_later(entry) for entry in stream.index_entries)
+
+
 def demux_video(container, stream):
     # ASF video packets carry only a decode timestamp. VC-1 Advanced cannot
     # signal whether it uses B-frames, so FFmpeg assumes a one-frame delay and

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 import av
+from av.stream import Discard
 
 from jasna.accelerator import AcceleratorVendor
 from jasna.media.encoder_settings import CODEC_NAMES, GPU_MAX_SIDE
@@ -23,6 +24,8 @@ from jasna.media.container_utils import (
     CREATION_TIME,
     MOV_SUFFIXES,
     OUTPUT_MUXERS,
+    EditLeadIn,
+    has_later_edit_lead_in,
     keyframe_seek_pts,
     log_stream_plan,
     output_creation_time,
@@ -826,6 +829,29 @@ def mux_final_output(
     """Mux the assembled ``video`` with every stream, tag and chapter of ``source``; ``comment``
     replaces the source's comment tag, which it keeps inside (``settings_tag.with_source_comment``)."""
     temporary = destination.with_name(f".{destination.stem}.smart-render{destination.suffix}")
+    # MOV and MP4 each take audio codecs the other refuses (FLAC, Opus vs. QuickTime ones): keep the source's kind.
+    audio_suffix = ".mov" if source.suffix.lower() == ".mov" else ".mp4"
+    audio_without_lead_in = destination.with_name(f".{destination.stem}.smart-render-audio{audio_suffix}")
+    try:
+        args = _final_mux_args(
+            video, source, destination, codec=codec, comment=comment, audio_without_lead_in=audio_without_lead_in
+        )
+        args.append(str(temporary))
+        _run_ffmpeg(args, purpose=f"mux smart-render output {destination.name}")
+        os.replace(temporary, destination)
+    finally:
+        for leftover in (temporary, audio_without_lead_in):
+            try:
+                leftover.unlink(missing_ok=True)
+            except OSError:
+                log.warning("Could not remove temporary output %s", leftover)
+
+
+def _final_mux_args(
+    video: Path, source: Path, destination: Path, *, codec: str, comment: str, audio_without_lead_in: Path
+) -> list[str]:
+    """``mux_final_output``'s ffmpeg arguments up to the output file. Source audio whose copy
+    would carry a later edit's lead-in is first copied to ``audio_without_lead_in`` without it."""
     output_format = OUTPUT_MUXERS[destination.suffix.lower()]
     with av.open(str(source), metadata_errors="replace") as container:
         comment = with_source_comment(comment, container.metadata)
@@ -837,7 +863,6 @@ def mux_final_output(
             "-itsoffset", _seconds(video_start_delay(container, primary_video)),
             "-i", str(video),
             "-i", str(source),
-            "-map", "0:v:0",
         ]
         plan = source_stream_plan(
             container,
@@ -847,8 +872,25 @@ def mux_final_output(
         )
         log_stream_plan(plan, destination.suffix)
         carried = [action for action in plan if action.kind != "skip"]
+        lead_in_audio = [
+            action.stream.index
+            for action in carried
+            if action.kind in ("copy", "copy_adts_to_asc")
+            and action.stream.type == "audio"
+            and has_later_edit_lead_in(action.stream)
+        ]
+        if lead_in_audio:
+            _copy_audio_without_later_edit_lead_in(source, lead_in_audio, audio_without_lead_in)
+            with av.open(str(audio_without_lead_in)) as copied:
+                # ffmpeg starts this input at its own first audio too: put back where it began in the source.
+                copied_audio_delay = Fraction(copied.start_time - container.start_time, av.time_base)
+            args += ["-itsoffset", _seconds(copied_audio_delay), "-i", str(audio_without_lead_in)]
+        args += ["-map", "0:v:0"]
         for action in carried:
-            args += ["-map", f"1:{action.stream.index}"]
+            if action.stream.index in lead_in_audio:
+                args += ["-map", f"2:{lead_in_audio.index(action.stream.index)}"]
+            else:
+                args += ["-map", f"1:{action.stream.index}"]
 
         creation_time = output_creation_time(datetime.now(timezone.utc))
         args += [
@@ -880,12 +922,26 @@ def mux_final_output(
     if destination.suffix.lower() in MOV_SUFFIXES:
         tag = {"h264": "avc3", "hevc": "hev1", "av1": "av01"}[codec]
         args += ["-tag:v:0", tag, "-movflags", "+faststart"]
-    args.append(str(temporary))
-    try:
-        _run_ffmpeg(args, purpose=f"mux smart-render output {destination.name}")
-        os.replace(temporary, destination)
-    finally:
-        try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            log.warning("Could not remove temporary output %s", temporary)
+    return args
+
+
+def _copy_audio_without_later_edit_lead_in(source: Path, stream_indices: list[int], destination: Path) -> None:
+    """Copy the audio streams at ``stream_indices`` of ``source`` into a MOV or MP4 (by the suffix of
+    ``destination``), leaving out every later edit's lead-in (``EditLeadIn``). The copy keeps each
+    stream's start, so the opening lead-in stays hidden behind it."""
+    with (
+        av.open(str(source), metadata_errors="replace") as src,
+        av.open(str(destination), "w") as dst,
+    ):
+        for stream in src.streams:
+            if stream.index not in stream_indices:
+                stream.discard = Discard.all  # the demuxer then reads only the audio's own bytes
+        copies = {index: dst.add_stream_from_template(src.streams[index], opaque=True) for index in stream_indices}
+        for index, copy in copies.items():
+            # The final mux takes each copied stream's disposition from this file.
+            copy.disposition = src.streams[index].disposition
+        lead_ins = {index: EditLeadIn() for index in stream_indices}
+        for packet in src.demux([src.streams[index] for index in stream_indices]):
+            if packet.size and not lead_ins[packet.stream.index].is_later(packet):
+                packet.stream = copies[packet.stream.index]
+                dst.mux(packet)

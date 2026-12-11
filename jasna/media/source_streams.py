@@ -12,6 +12,7 @@ import av
 from jasna.media.audio_utils import AAC_REENCODE_BIT_RATE
 from jasna.media.container_utils import (
     CREATION_TIME,
+    EditLeadIn,
     log_stream_plan,
     source_stream_plan,
     with_output_creation_time,
@@ -72,7 +73,7 @@ class SourceStreamCopier:
         self._last_dts: dict[int, tuple[int, Fraction]] = {}
         self._warned_dts: set[int] = set()
         self._next_audio_pts: dict[int, int] = {}
-        self._started_audio_streams: set[int] = set()
+        self._audio_edit_lead_ins: dict[int, EditLeadIn] = {}
         self._damaged_audio_packets: Counter[int] = Counter()
         if self._smart_fragment:
             return
@@ -132,6 +133,8 @@ class SourceStreamCopier:
                     else None
                 )
                 kind = "copy"
+                if in_stream.type == "audio":
+                    self._audio_edit_lead_ins[in_stream.index] = EditLeadIn()
 
             out_stream.metadata.update(with_output_creation_time(in_stream.metadata, creation_time))
             out_stream.disposition = in_stream.disposition
@@ -146,7 +149,8 @@ class SourceStreamCopier:
     def _produce_packets(self, in_packet) -> list:
         kind, out_stream, processor = self._pipes[in_packet.stream.index]
         if kind == "copy":
-            if self._is_later_edit_lead_in(in_packet):
+            lead_in = self._audio_edit_lead_ins.get(in_packet.stream.index)
+            if lead_in is not None and lead_in.is_later(in_packet):
                 return []
             return self._copy_packets(in_packet, out_stream, processor)
         if kind == "subtitle_transcode":
@@ -205,18 +209,6 @@ class SourceStreamCopier:
         if pts is not None:
             self._next_audio_pts[stream_index] = pts + aframe.samples
         return pts
-
-    def _is_later_edit_lead_in(self, in_packet) -> bool:
-        """FFmpeg reads up to a second of audio before each MOV edit to prime the decoder, marks
-        it discard and stamps it back over the edit before. A copy hides only the lead-in before
-        the stream's first kept packet (the output's start offset); any later one would be heard."""
-        if in_packet.stream.type != "audio":
-            return False
-        stream_index = in_packet.stream.index
-        if not in_packet.is_discard:
-            self._started_audio_streams.add(stream_index)
-            return False
-        return stream_index in self._started_audio_streams
 
     @staticmethod
     def _copy_packets(in_packet, out_stream, bitstream_filter):

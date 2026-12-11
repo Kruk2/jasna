@@ -19,6 +19,7 @@ from jasna.media.container_utils import output_creation_time
 from jasna.media.frames import frames_in_span
 from jasna.media.probe import get_video_meta_data
 from jasna.media.splice import (
+    SplicePlan,
     SpliceSpan,
     build_splice_plan,
     concatenate_fragments,
@@ -35,12 +36,14 @@ from jasna.smart_render import span_decoding
 
 from factories import (
     creation_times,
+    decoded_audio,
     write_dated_source,
     write_double_adts_aac_source,
     write_hrd_timing_sei_source,
     write_late_video_source,
     write_variable_frame_rate_source,
     write_non_utf8_metadata_source,
+    write_split_audio_edits_source,
     write_unknown_codec_audio_source,
 )
 
@@ -521,6 +524,36 @@ def test_mixed_encoder_splice_decodes_with_exact_duration_and_audio(
         assert np.array_equal(output_frames[12 + frame_index], render_frames[frame_index])
 
 
+def _splice(work: Path, source: Path, plan: SplicePlan, *render_options: str) -> Path:
+    """The assembled H.264 video of ``plan`` in ``work``: copied spans as they are, the others
+    encoded again with ``render_options`` as a restored part."""
+    work.mkdir(exist_ok=True)
+    index = plan.index
+    fragments = []
+    for span_index, span in enumerate(plan.spans):
+        raw = work / f"raw-{span_index}.nut"
+        duration = float((span.end_pts - span.start_pts) * index.time_base)
+        if span.kind == "copy":
+            create_copy_fragment(source, span, index, raw, codec="h264")
+        else:
+            _ffmpeg(
+                "-ss", f"{index.seconds_for_pts(span.start_pts):.6f}",
+                "-i", str(source),
+                "-t", f"{duration:.6f}",
+                "-map", "0:v:0",
+                "-an",
+                "-c:v", "libx264", *render_options,
+                "-f", "nut",
+                str(raw),
+            )
+        normalized = work / f"part-{span_index}.ts"
+        normalize_fragment(raw, normalized, codec="h264")
+        fragments.append((normalized, duration))
+    assembled = work / "assembled.ts"
+    concatenate_fragments(fragments, manifest=work / "parts.ffconcat", destination=assembled, codec="h264")
+    return assembled
+
+
 @pytest.mark.parametrize("write_source", [write_hrd_timing_sei_source, write_variable_frame_rate_source])
 @pytest.mark.parametrize(
     "selections",
@@ -536,31 +569,13 @@ def test_splice_keeps_source_timestamps(tmp_path: Path, selections: list[Segment
     plan = build_splice_plan(selections, index, duration=metadata.duration)
     assert [span.kind for span in plan.spans][:2] == ["copy", "render"]
 
-    fragments = []
-    for span_index, span in enumerate(plan.spans):
-        raw = tmp_path / f"raw-{span_index}.nut"
-        duration = float((span.end_pts - span.start_pts) * index.time_base)
-        if span.kind == "copy":
-            create_copy_fragment(source, span, index, raw, codec="h264")
-        else:
-            _ffmpeg(
-                "-ss", f"{index.seconds_for_pts(span.start_pts):.6f}",
-                "-i", str(source),
-                "-t", f"{duration:.6f}",
-                "-map", "0:v:0",
-                "-an",
-                "-vf", "hue=s=0",
-                "-c:v", "libx264", "-profile:v", "main",
-                "-g", "30", "-bf", "3", "-flags", "+cgop", "-b:v", "500k",
-                "-x264-params", "nal-hrd=vbr:vbv-maxrate=1000:vbv-bufsize=2000",
-                "-f", "nut",
-                str(raw),
-            )
-        normalized = tmp_path / f"part-{span_index}.ts"
-        normalize_fragment(raw, normalized, codec="h264")
-        fragments.append((normalized, duration))
-    assembled = tmp_path / "assembled.ts"
-    concatenate_fragments(fragments, manifest=tmp_path / "parts.ffconcat", destination=assembled, codec="h264")
+    assembled = _splice(
+        tmp_path, source, plan,
+        "-vf", "hue=s=0",
+        "-profile:v", "main",
+        "-g", "30", "-bf", "3", "-flags", "+cgop", "-b:v", "500k",
+        "-x264-params", "nal-hrd=vbr:vbv-maxrate=1000:vbv-bufsize=2000",
+    )
     output = tmp_path / "output.mp4"
     mux_final_output(assembled, source, output, codec="h264", comment=COMMENT)
 
@@ -596,30 +611,9 @@ def test_mid_gop_cut_splices_to_the_shown_frames_and_duration(tmp_path: Path, se
     index = probe_keyframes(source, metadata)
     assert index.pts[0] < index.start_pts
     plan = build_splice_plan([selection], index, duration=metadata.duration)
+    assert all(span.start_pts in index.pts for span in plan.spans if span.kind == "copy")
 
-    fragments = []
-    for span_index, span in enumerate(plan.spans):
-        raw = tmp_path / f"raw-{span_index}.nut"
-        if span.kind == "copy":
-            assert span.start_pts in index.pts
-            create_copy_fragment(source, span, index, raw, codec="h264")
-        else:
-            _ffmpeg(
-                "-ss", f"{index.seconds_for_pts(span.start_pts):.6f}",
-                "-i", str(source),
-                "-t", f"{float((span.end_pts - span.start_pts) * index.time_base):.6f}",
-                "-map", "0:v:0",
-                "-an",
-                "-c:v", "libx264",
-                "-g", "12", "-bf", "3", "-flags", "+cgop",
-                "-f", "nut",
-                str(raw),
-            )
-        normalized = tmp_path / f"part-{span_index}.ts"
-        normalize_fragment(raw, normalized, codec="h264")
-        fragments.append((normalized, float((span.end_pts - span.start_pts) * index.time_base)))
-    assembled = tmp_path / "assembled.ts"
-    concatenate_fragments(fragments, manifest=tmp_path / "parts.ffconcat", destination=assembled, codec="h264")
+    assembled = _splice(tmp_path, source, plan, "-g", "12", "-bf", "3", "-flags", "+cgop")
     output = tmp_path / "output.mp4"
     mux_final_output(assembled, source, output, codec="h264", comment=COMMENT)
 
@@ -633,6 +627,89 @@ def test_mid_gop_cut_splices_to_the_shown_frames_and_duration(tmp_path: Path, se
         assert float(audio.start_time * audio.time_base) == pytest.approx(
             float(video.start_time * video.time_base), abs=0.05
         )
+
+
+def _range_output(work: Path, source: Path, selections: list[SegmentRange], suffix: str) -> Path:
+    metadata = get_video_meta_data(str(source))
+    plan = build_splice_plan(selections, probe_keyframes(source, metadata), duration=metadata.duration)
+    output = work / f"output{suffix}"
+    mux_final_output(_splice(work, source, plan), source, output, codec="h264", comment=COMMENT)
+    return output
+
+
+def _audio_start_seconds(path: Path) -> float:
+    with av.open(str(path)) as container:
+        audio = container.streams.audio[0]
+        return float(audio.start_time * audio.time_base)
+
+
+# MKV is left out: FFmpeg's copy of this AAC into MKV plays one extra frame even from a single edit.
+@pytest.mark.parametrize("suffix", [".mp4", ".mov"])
+@pytest.mark.parametrize(
+    "selections",
+    [
+        [SegmentRange(0.9, 1.4)],
+        [SegmentRange(0.1, 0.4), SegmentRange(1.1, 1.4)],
+        # Starts inside the last of the four audio edits.
+        [SegmentRange(1.6, 1.9)],
+    ],
+)
+def test_range_output_plays_split_mov_audio_once(tmp_path: Path, suffix: str, selections: list[SegmentRange]) -> None:
+    # #982: the audio read ahead of every later edit was copied too and played again.
+    source = write_split_audio_edits_source(tmp_path / "edited.mov")
+    output = _range_output(tmp_path / "out", source, selections, suffix)
+
+    assert np.array_equal(decoded_audio(output), decoded_audio(source))
+    assert [path.name for path in output.parent.iterdir() if path.name.startswith(".")] == []
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_range_output_plays_split_mp4_flac_audio_once(tmp_path: Path, suffix: str) -> None:
+    # FLAC fits MP4 but not MOV.
+    source = write_split_audio_edits_source(tmp_path / "edited.mp4", audio_codec="flac")
+    output = _range_output(tmp_path / "out", source, [SegmentRange(0.9, 1.4)], suffix)
+
+    assert np.array_equal(decoded_audio(output), decoded_audio(source))
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv", ".mov"])
+def test_range_output_of_late_split_mov_audio_matches_a_single_edit(tmp_path: Path, suffix: str) -> None:
+    split, single = (
+        _range_output(
+            tmp_path / f"edits-{edits}",
+            write_split_audio_edits_source(tmp_path / f"edits-{edits}.mov", edits=edits, audio_delay_ms=250),
+            [SegmentRange(0.9, 1.4)],
+            suffix,
+        )
+        for edits in (4, 1)
+    )
+
+    assert np.array_equal(decoded_audio(split), decoded_audio(single))
+    assert _audio_start_seconds(split) == pytest.approx(_audio_start_seconds(single), abs=0.002)
+
+
+def test_range_output_keeps_every_split_mov_audio_track(tmp_path: Path) -> None:
+    source = write_split_audio_edits_source(tmp_path / "edited.mov", audio_streams=2)
+    output = _range_output(tmp_path / "out", source, [SegmentRange(0.9, 1.4)], ".mp4")
+
+    def audio_tracks(path: Path) -> list[tuple[str, av.stream.Disposition]]:
+        with av.open(str(path)) as container:
+            return [(stream.metadata.get("language", "und"), stream.disposition) for stream in container.streams.audio]
+
+    assert audio_tracks(output) == audio_tracks(source)
+    for stream in (0, 1):
+        assert np.array_equal(decoded_audio(output, stream), decoded_audio(source, stream))
+
+
+def test_failed_range_output_of_split_mov_audio_leaves_no_temporary_files(tmp_path: Path) -> None:
+    source = write_split_audio_edits_source(tmp_path / "edited.mov")
+    work = tmp_path / "out"
+    work.mkdir()
+
+    with pytest.raises(RuntimeError, match="mux smart-render output"):
+        mux_final_output(work / "missing.ts", source, work / "output.mp4", codec="h264", comment=COMMENT)
+
+    assert list(work.iterdir()) == []
 
 
 @pytest.mark.parametrize(
