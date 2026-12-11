@@ -10,10 +10,11 @@ import pytest
 @pytest.mark.parametrize('existing', (None, '', 'custom'))
 def test_entry_defaults_precede_frozen_torch_initialization(monkeypatch, platform, existing):
     pytest.importorskip("jasna.protection.runtime")
-    from jasna import _frozen, protection
+    from jasna import _frozen, os_utils, protection
 
     monkeypatch.setattr(sys, 'platform', platform)
     monkeypatch.setattr(_frozen, 'is_frozen', lambda: True)
+    monkeypatch.setattr(os_utils, 'keep_full_speed_without_focus', lambda: False)  # a Windows call the entry makes first
     for name in ('OMP_WAIT_POLICY', 'CUDA_MODULE_LOADING'):
         if existing is None:
             monkeypatch.delenv(name, raising=False)
