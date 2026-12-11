@@ -57,6 +57,7 @@ from jasna.vr180 import resolve_vr_mode, stereo_detector
 from jasna.vr_projection import build_vr_projector
 
 if TYPE_CHECKING:
+    from jasna.gpu_memory import MemoryRecord
     from jasna.media.frames import SpanCut
     from jasna.memory_plan import MemoryPlan
     from jasna.session_factory import RestorationSession
@@ -392,6 +393,17 @@ class Pipeline:
             )
         return self._resolved_encoder
 
+    def _logged_memory_plan_check(self, metadata) -> Callable[[MemoryRecord], MemoryRecord | None] | None:
+        """Log the job's memory plan and give its check. Diagnostics only: a job whose memory cannot
+        be read or planned runs without them."""
+        try:
+            plan = self._memory_plan(metadata)
+        except Exception:
+            log.debug("Could not plan the job's memory", exc_info=True)
+            return None
+        plan.log()
+        return plan.check
+
     def _memory_plan(self, metadata) -> MemoryPlan:
         """The job's memory plan, from the reading LTX's 768 px decision took when the job has LTX work,
         else from one taken now."""
@@ -625,8 +637,7 @@ class Pipeline:
             require_output_file_type(self._encoder_vendor, self.config.codec, self.output_video)
         else:
             require_constant_frame_rate(metadata)
-        plan = self._memory_plan(metadata)
-        plan.log()
+        plan_check = self._logged_memory_plan_check(metadata)
         self._prepare_upscale(metadata)
         if (
             self.segments or self.config.restoration_model_name == "ltx"
@@ -634,7 +645,7 @@ class Pipeline:
         ):
             self.resume = ResumeJob(self.config, self.input_video, self._checkpoint_output, metadata, self.splice_plan)
             self.resume.prepare()
-        with memory_plan_followed(plan.check):
+        with memory_plan_followed(plan_check):
             if self.segments:
                 self._run_smart(metadata)
             elif self.config.restoration_model_name == "ltx":

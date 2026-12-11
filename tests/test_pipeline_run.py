@@ -266,6 +266,18 @@ def test_a_job_logs_its_memory_plan(memory_records):
     assert [(record.kind, record.outcome) for record in memory_records("restore")] == [("plan", "within")]
 
 
+def test_a_job_whose_gpu_memory_cannot_be_read_runs_without_a_memory_plan(monkeypatch, memory_records):
+    def unreadable(_device):
+        raise RuntimeError("NVML: Unknown Error")
+
+    monkeypatch.setattr("jasna.pipeline.read_gpu_memory", unreadable)
+
+    _, _, encoder = _run(_pipeline(encoder_vendor="cpu"), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert encoder.frames_encoded == 2
+    assert memory_records("restore") == []
+
+
 def test_a_segment_job_plans_its_encoder_as_unmeasured_without_resolving_a_whole_video_encoder(caplog):
     plan = _pipeline(segments=(SegmentRange(0.0, 1.0),))._memory_plan(video_metadata(video_bitrate=0))
 

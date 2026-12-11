@@ -281,9 +281,9 @@ def log_memory_plan(name: str, outcome: Value, **inputs: Value) -> None:
 
 
 @contextmanager
-def memory_plan_followed(check: Callable[[MemoryRecord], MemoryRecord | None]) -> Iterator[None]:
+def memory_plan_followed(check: Callable[[MemoryRecord], MemoryRecord | None] | None) -> Iterator[None]:
     """While the block runs, each decision is handed to ``check`` too (``MemoryPlan.check``), and the check
-    record it gives back is logged after it."""
+    record it gives back is logged after it; None for a job without a plan."""
     _log.plan_check = check
     try:
         yield
