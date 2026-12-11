@@ -17,6 +17,12 @@ import torch
 from factories import cli_args, run_cli
 
 
+@pytest.fixture(autouse=True)
+def _frozen_import_finders_removed(monkeypatch):
+    """A frozen start-up adds a metadata finder that makes every later package version lookup slow."""
+    monkeypatch.setattr(sys, "meta_path", list(sys.meta_path))
+
+
 def test_frozen_detection_import_does_not_load_late_runtime_helpers():
     repository = Path(__file__).resolve().parents[1]
     subprocess.run(
