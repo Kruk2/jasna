@@ -647,13 +647,14 @@ def test_inspector_sets_the_model_and_seed_of_the_selected_range(build_editor, t
     assert editor._state.segments[0].restoration == SegmentRestoration("basicvsrpp", None)
 
 
-def test_new_ranges_follow_the_job_model_and_rows_name_it(build_editor, tk_root) -> None:
-    editor = build_editor(settings=AppSettings(restoration_model="ltx", ltx_seed=9))
+@pytest.mark.parametrize("previous", [False, True])
+def test_new_ranges_follow_the_job_model_and_rows_name_it(build_editor, tk_root, previous) -> None:
+    editor = build_editor(settings=AppSettings(restoration_model="ltx", ltx_seed=9, ltx_previous_models=previous))
     editor._ranges.create(1.0, 2.0)
     tk_root.update()
     assert editor._state.segments[0].restoration == SegmentRestoration("ltx", 9)
     texts = [w.cget("text") for w in editor._ranges._segment_action_widgets if isinstance(w, ctk.CTkButton)]
-    assert any(f"{ltx_model_name(LTX_DEFAULT_MODEL)} 9" in text for text in texts)
+    assert any(f"{ltx_model_name(LTX_DEFAULT_MODEL, previous)} 9" in text for text in texts)
 
 
 def test_ltx_is_blocked_with_a_reason_when_it_cannot_run(build_editor, tk_root) -> None:
@@ -891,7 +892,7 @@ def test_seed_controls_have_tooltips_and_name_the_job_ltx_model(build_editor, tk
     _seed_chip(editor, "5").invoke()
     tk_root.update()
 
-    assert editor._inspector._model_radios["ltx"].cget("text") == ltx_model_name("undistilled")
+    assert editor._inspector._model_radios["ltx"].cget("text") == ltx_model_name("undistilled", False)
     expected = {
         "tip_segments_restore_with": editor._inspector._restore_with_label,
         "tip_model_basicvsrpp": editor._inspector._model_radios["basicvsrpp"],
@@ -907,7 +908,7 @@ def test_seed_controls_have_tooltips_and_name_the_job_ltx_model(build_editor, tk
     use = [w for w in editor._seeds._chip_widgets if w.cget("text") == t("segments_seed_use")]
     assert chips and chips[0] in tips[t("tip_segments_seed_chip")]
     assert use and use[0] in tips[t("tip_segments_seed_use")]
-    assert editor._inspector._ltx_radio_tooltip._text == ltx_model_tooltip("undistilled")
+    assert editor._inspector._ltx_radio_tooltip._text == ltx_model_tooltip("undistilled", False)
 
 
 def test_range_controls_fit_their_content_while_the_list_keeps_its_rows() -> None:

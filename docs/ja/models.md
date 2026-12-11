@@ -70,7 +70,7 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   | --- | ---: |
   | 標準画質（デフォルト） | 約 15 GB |
   | 高速モード | 約 9 GB |
-  | 基本画質・良好画質・高画質・最高画質・以前のモデル（追加） | それぞれさらに約 13 GB |
+  | 良好画質・v1 モデル（追加） | それぞれさらに約 13 GB |
 
   Hugging Face に接続できない場合（中国など）は、自動で hf-mirror.com を
   使います。ダウンロードが止まったら、もう一度始めると続きから再開します。
@@ -103,25 +103,25 @@ Jasna を更新した場合は、最初からやり直す前に確認します�
 Jasna でのダウンロードが何度も失敗する場合は、ブラウザで
 [huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)
 （または [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.13.0)）から
-ファイルを取得してください。必要なのは選んだモデルのファイルと、その VAE ファイルです（基本画質は 4 ファイル、
+ファイルを取得してください。必要なのは選んだモデルのファイルと、その VAE ファイルです（基本画質 v1 は 4 ファイル、
 それ以外は 3 ファイル）。
 Jasna 0.12 では `0.12.1` ブランチ、0.11.3 以前では `main` ブランチを使ってください。
 
 | 選んだモデル | ファイル |
 | --- | --- |
-| 基本画質 | `ltx-restore-alpha1-distill1-int8.safetensors.enc` |
-| 基本画質 + 高速モード | `ltx-restore-alpha1-distill1-nvfp4.safetensors.enc` |
 | 標準画質 | `ltx-restore-alpha2-distill2-int8.safetensors.enc` |
 | 標準画質 + 高速モード | `ltx-restore-alpha2-distill2-nvfp4.safetensors.enc` |
 | 良好画質 | `ltx-restore-alpha2-distill4-int8.safetensors.enc` |
 | 良好画質 + 高速モード | `ltx-restore-alpha2-distill4-nvfp4.safetensors.enc` |
-| 標準画質・良好画質 + 以前の LTX モデルを使う | 上の名前の `alpha2` を `alpha1` にしたもの |
-| 高画質 | `ltx-restore-alpha1-distill8-int8.safetensors.enc` |
-| 高画質 + 高速モード | `ltx-restore-alpha1-distill8-nvfp4.safetensors.enc` |
-| 最高画質 | `ltx-restore-alpha1-int8.safetensors.enc` |
-| 最高画質 + 高速モード | `ltx-restore-alpha1-nvfp4.safetensors.enc` |
-| VAE（基本画質） | `vae.safetensors.enc`、`vae-encoder-half.safetensors.enc`、`vae-decoder-max.safetensors.enc` |
-| VAE（標準画質・良好画質・高画質・最高画質） | `vae.safetensors.enc`、`vae-decoder-full.safetensors.enc` |
+| 標準画質 v1・良好画質 v1 | 上の名前の `alpha2` を `alpha1` にしたもの |
+| 基本画質 v1 | `ltx-restore-alpha1-distill1-int8.safetensors.enc` |
+| 基本画質 v1 + 高速モード | `ltx-restore-alpha1-distill1-nvfp4.safetensors.enc` |
+| 高画質 v1 | `ltx-restore-alpha1-distill8-int8.safetensors.enc` |
+| 高画質 v1 + 高速モード | `ltx-restore-alpha1-distill8-nvfp4.safetensors.enc` |
+| 最高画質 v1 | `ltx-restore-alpha1-int8.safetensors.enc` |
+| 最高画質 v1 + 高速モード | `ltx-restore-alpha1-nvfp4.safetensors.enc` |
+| VAE（基本画質 v1） | `vae.safetensors.enc`、`vae-encoder-half.safetensors.enc`、`vae-decoder-max.safetensors.enc` |
+| VAE（それ以外のモデル） | `vae.safetensors.enc`、`vae-decoder-full.safetensors.enc` |
 
 別の **LTX エンコーダー**や **LTX デコーダー**を選んだ場合は、それに合わせて `vae-encoder-half`、`vae-encoder-max`
 （フルは `vae.safetensors.enc`）または `vae-decoder-full`、`vae-decoder-half`、`vae-decoder-max`
@@ -133,17 +133,16 @@ LTX のジョブをもう一度始めると、ダウンロードの確認は出�
 
 ### LTX のオプション
 
-- **モデル**: **基本画質**、**標準画質**（デフォルト、おすすめ）、**良好画質**、**高画質**、**最高画質**。
-  基本画質は標準画質より約 1.7 倍速く、少しやわらかい仕上がりです。良好画質は少し精細で約 1.5 倍遅くなります。高画質は
-  より精細で約 2.5 倍遅くなります。最高画質は高画質より少し良く、約 5 倍遅く、
-  通常は不要です。RTX 5090 では、標準画質は動画の長さの約 1〜2 倍の時間がかかります。
-  基本画質と最高画質は**詳細**表示で選べます。
-  CLI: `--restoration-model-name ltx-basic`（基本）、`ltx`（標準）、`ltx-4step`（良好）、`ltx-8step`（高画質）、`ltx-undistilled`（最高）。
+- **モデル**: **標準画質**（デフォルト、おすすめ）または**良好画質**。良好画質は少し精細で約 1.5 倍遅くなります。
+  RTX 5090 では、標準画質は動画の長さの約 1〜2 倍の時間がかかります。
+  CLI: `--restoration-model-name ltx`（標準）または `ltx-4step`（良好）。
+
+  **v1** は古いモデルです。ほとんどの動画では標準画質と良好画質のほうがきれいです。**基本画質 v1**
+  （**詳細**表示）は標準画質より約 1.7 倍速く、やわらかい仕上がりです。**エキスパート**表示では
+  **標準画質 v1** と**良好画質 v1**（新しいモデルと同じ速さ）、**高画質 v1**（約 2.5 倍遅い）、
+  **最高画質 v1**（約 5 倍遅い）も選べます。CLI: `ltx-basic`、`ltx-v1`、`ltx-4step-v1`、`ltx-8step`、`ltx-undistilled`。
 - **高速モード**（RTX 50 シリーズのみ）: LTX のステップが約 1.4 倍速く（動画全体では約 10 % 速く）、ディテールはわずかに
   減り、ダウンロードも小さくなります。CLI: `--ltx-fast`。
-- **以前の LTX モデルを使う**（**詳細**表示）: 標準画質と良好画質で Jasna 0.12 のモデルを使います。
-  以前の仕上がりが好みならオンにしてください。開始時に Jasna がダウンロードします。
-  CLI: `--ltx-previous-models`。
 - **大きなモザイクをより鮮明に**: 大きなモザイク（クローズアップ、4K）を
   より精細にします。ほとんどの動画に大きなモザイクがあるため、動画全体で最大約 3 倍時間がかかります。空き VRAM が約 9 GB
   必要で、12 GB のカードでも使えます。足りない場合は通常
@@ -161,7 +160,7 @@ LTX のジョブをもう一度始めると、ダウンロードの確認は出�
   大きいとみなします。1080p より縦に大きい動画は 1080p として数えます。初期設定はオンで 9% です。小さなモザイクが多い動画で
   時間を節約できます。CLI: `--ltx-auto-split 9`（`0` でオフ）。
 - **LTX エンコーダー**と **LTX デコーダー**（**エキスパート**表示）: **自動**のままにしてください。
-  **マックス**は速くなりますが、少しやわらかい仕上がりです。基本画質がやわらかすぎる場合は、
+  **マックス**は速くなりますが、少しやわらかい仕上がりです。基本画質 v1 がやわらかすぎる場合は、
   両方を**フル**にします。別の選択肢は、開始を押したときにダウンロードされます。
   CLI: `--ltx-vae-encoder` と `--ltx-vae-decoder`。
 
@@ -181,8 +180,8 @@ BasicVSR++ を使います。
 | RTX 4080 | 約 1 時間 15 分 | 約 1 時間 40 分 | 使えません |
 | RTX 3090 | 約 1 時間 45 分 | 約 2 時間 15 分 | 使えません |
 
-- モザイクが頻繁に出たり消えたりする動画は長くかかります。良好画質は約 1.5 倍、高画質は約 2.5 倍、
-  最高画質は約 5 倍遅くなります。RTX 4090 は RTX 5090 の約 1.5 倍、RTX 2080 Ti は約 10 倍の時間がかかります。
+- モザイクが頻繁に出たり消えたりする動画は長くかかります。良好画質は約 1.5 倍、高画質 v1 は約 2.5 倍、
+  最高画質 v1 は約 5 倍遅くなります。RTX 4090 は RTX 5090 の約 1.5 倍、RTX 2080 Ti は約 10 倍の時間がかかります。
 - 初回の LTX は、Jasna がお使いの GPU 向けに準備するため時間がかかります。
 - 進行状況は 4 つのステップで表示されます。最初のステップが終わると、残り時間が正確になります。
 - 他のアプリが GPU を使うと LTX は遅くなります。ゲームやブラウザーを閉じて

@@ -6,7 +6,7 @@ from tkinter import messagebox
 
 import pytest
 
-from factories import CallsAtOnce, ltx_models, write_sparse_file
+from factories import CallsAtOnce, ltx_models, pick, write_sparse_file
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui import ltx_models as ltx_models_module
 from jasna.locales import t
@@ -14,6 +14,7 @@ from jasna.gui.ltx_models import (
     LtxModels,
     card_unavailable_reason,
     ltx_model_name,
+    ltx_model_option,
     ltx_model_tooltip,
     read_install_state,
     run_unavailable_reason,
@@ -46,6 +47,32 @@ def public_source(monkeypatch):
 @pytest.fixture
 def downloadable(monkeypatch):
     monkeypatch.setattr(ltx_models_module, "protection_available", lambda: True)
+
+
+@pytest.mark.parametrize(
+    ("model", "previous", "v1"),
+    [
+        ("distilled2", False, False),
+        ("distilled4", False, False),
+        ("distilled2", True, True),
+        ("distilled4", True, True),
+        ("distilled1", False, True),
+        ("distilled", False, True),
+        ("undistilled", True, True),
+    ],
+)
+def test_names_and_menu_entries_mark_the_older_v1_models(model, previous, v1, gui_language) -> None:
+    gui_language("en")
+
+    assert ltx_model_name(model, previous).endswith(" v1)") is v1
+    assert (" v1" in ltx_model_option(model, previous)) is v1
+
+
+def test_the_older_standard_model_is_not_offered_as_the_recommended_one(gui_language) -> None:
+    gui_language("en")
+
+    assert t("ltx_model_recommended") in ltx_model_option(LTX_DEFAULT_MODEL, False)
+    assert t("ltx_model_recommended") not in ltx_model_option(LTX_DEFAULT_MODEL, True)
 
 
 def test_availability_without_downloads(tmp_path) -> None:
@@ -157,10 +184,19 @@ def test_ensure_asks_and_downloads_the_missing_files(tmp_path, monkeypatch, down
 
     assert models.ensure(_ltx("undistilled", False), on_ready=lambda: ready.append(True))
 
-    assert asked == [t("ltx_download_confirm", model=ltx_model_name("undistilled"), size="14.9 GB")]
+    assert asked == [t("ltx_download_confirm", model=ltx_model_name("undistilled", False), size="14.9 GB")]
     assert len(downloads) == 1
     assert changes == [0, 40, None]
     assert ready == [True]
+
+
+def test_ensure_names_the_v1_model_it_downloads(tmp_path, monkeypatch, downloadable) -> None:
+    asked = _answer(monkeypatch, yes=False)
+    models = LtxModels(tmp_path, CallsAtOnce(), lambda: None)
+
+    assert not models.ensure(_ltx("distilled4", ltx_previous_models=True), on_ready=lambda: pytest.fail("declined"))
+
+    assert len(asked) == 1 and ltx_model_name("distilled4", True) in asked[0]
 
 
 def test_ensure_downloads_the_files_of_the_vae_choice_it_is_asked_for(tmp_path, monkeypatch, downloadable) -> None:
@@ -255,8 +291,7 @@ def test_the_model_menu_round_trips_the_undistilled_model(tk_root, tmp_path) -> 
 
 
 def _pick_ltx_model(section, model: str) -> None:
-    section._ltx_model.set_value(model)
-    section._on_ltx_choice_changed()
+    pick(section._ltx_model, model)
 
 
 def test_picking_a_missing_variant_never_asks_or_reverts(tk_root, tmp_path, monkeypatch, downloadable) -> None:
@@ -368,7 +403,7 @@ def test_declining_the_download_a_job_needs_does_not_start(downloadable, jasna_a
 
     jasna_app._on_start()
 
-    assert len(asked) == 1 and ltx_model_name("undistilled") in asked[0]
+    assert len(asked) == 1 and ltx_model_name("undistilled", False) in asked[0]
     assert validated == []
     assert not [entry for entry in jasna_app._log_panel._entries if entry[1] == "ERROR"]
 
@@ -385,7 +420,7 @@ def test_start_offers_the_download_a_pinned_preset_needs_with_its_own_vae_choice
 
     jasna_app._on_start()
 
-    assert len(asked) == 1 and ltx_model_name(LTX_DEFAULT_MODEL) in asked[0]
+    assert len(asked) == 1 and ltx_model_name(LTX_DEFAULT_MODEL, False) in asked[0]
     assert validated == []
 
 
@@ -451,7 +486,10 @@ def test_every_model_option_has_a_tooltip(tk_root, tmp_path, monkeypatch) -> Non
 
     for key, card in section._cards.items():
         assert card.radio in tips[t(f"tip_model_{key}")]
-    assert section._ltx_model in tips["\n".join(ltx_model_tooltip(model) for model in model_files.LTX_MODELS)]
+    menu_tip = next(text for text, owners in tips.items() if section._ltx_model in owners)
+    for model in model_files.LTX_MODELS:
+        for previous in (False, True):
+            assert ltx_model_tooltip(model, previous) in menu_tip
     assert section._new_seed_btn in tips[t("tip_ltx_new_seed")]
     for key in ("ltx_seed", "ltx_fast", "ltx_large_canvas", "ltx_overlap", "ltx_trial"):
         assert section._widgets[key] in tips[widgets.get_tooltip(key)]

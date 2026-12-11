@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, fields, asdict
 from enum import Enum
 from pathlib import Path
 
+from jasna.ltx.model_files import MODELS_WITH_PREVIOUS_RELEASE
 from jasna.user_settings import read_settings, update_settings
 from jasna.segments import SegmentRange
 from jasna.session_config import (
@@ -343,6 +344,9 @@ def _migrate_preset_dict(preset_dict: dict) -> dict:
         migrated["retarget_high_fps"] = "on" if migrated["retarget_high_fps"] else DEFAULT_RETARGET_HIGH_FPS
     if preset_dict.get("ltx_less_overlap") is False and "ltx_overlap" not in migrated:
         migrated["ltx_overlap"] = _OLD_FULL_LTX_OVERLAP
+    if migrated.get("ltx_model", LTX_DEFAULT_MODEL) not in MODELS_WITH_PREVIOUS_RELEASE:
+        # The old "previous models" switch did nothing for these models; the model menu shows it off.
+        migrated.pop("ltx_previous_models", None)
     return migrated
 
 

@@ -130,7 +130,9 @@ def test_none_takes_no_restoration_model(tmp_path):
     assert (config.restoration_model_name, config.restoration_model_path) == ("none", None)
 
 
-LTX_NEEDED = "needs --restoration-model-name ltx-basic, ltx, ltx-4step, ltx-8step or ltx-undistilled"
+LTX_NEEDED = (
+    "needs --restoration-model-name ltx-basic, ltx, ltx-v1, ltx-4step, ltx-4step-v1, ltx-8step or ltx-undistilled"
+)
 RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX model"
 
 
@@ -145,7 +147,6 @@ RESTORATION_MODEL_NEEDED = "needs --restoration-model-name basicvsrpp or an LTX 
          "--ltx-auto-split must be a percentage from 0 to 100; 0 turns it off"),
         (["--ltx-trial"], (), f"--ltx-trial {LTX_NEEDED}"),
         (["--ltx-fast"], (), LTX_NEEDED),
-        (["--ltx-previous-models"], (), LTX_NEEDED),
         (["--ltx-large-canvas"], (), LTX_NEEDED),
         (["--ltx-overlap", "33"], (), LTX_NEEDED),
         (["--ltx-vae-encoder", "max"], (), LTX_NEEDED),

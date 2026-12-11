@@ -15,34 +15,56 @@ from jasna import downloads
 from jasna.downloads import DownloadableFile
 from jasna.ltx import model_files
 from jasna.ltx.downloads import ltx_sources
-from jasna.ltx.model_files import LTX_MODELS
+from jasna.ltx.model_files import LTX_MODELS, MODELS_WITH_PREVIOUS_RELEASE
 from jasna.license_api import ltx_driver_mismatch, protection_available
 from jasna.session_config import LTX_DEFAULT_MODEL, LTX_TIME_VS_DEFAULT, LtxModelName, LtxVaeName, ltx_speed_ratio
 
 Variant = tuple[LtxModelName, bool]
 
-
-def ltx_model_name(model: LtxModelName) -> str:
-    """The model as the segment editor and download prompts name it, e.g. "LTX (Basic Quality)"."""
-    return t("model_ltx_variant", name=t(f"ltx_model_{model}"))
+_V1_SUFFIX = "_v1"
+_GOOD_QUALITY_MODEL: LtxModelName = "distilled4"
 
 
-def ltx_model_option(model: LtxModelName) -> str:
-    """The model's menu entry: its name and how fast it is next to the recommended model."""
+def ltx_entry(model: LtxModelName, previous: bool) -> str:
+    """The LTX model menu entry of ``model`` and its release: ``<model>_v1`` for the previous release
+    of a model that has a newer one; a model with only one release is its own entry."""
+    return f"{model}{_V1_SUFFIX}" if previous and model in MODELS_WITH_PREVIOUS_RELEASE else model
+
+
+def ltx_entry_choice(entry: str) -> tuple[LtxModelName, bool]:
+    """(model, previous release) of an LTX model menu entry."""
+    model = entry.removesuffix(_V1_SUFFIX)
+    return model, model != entry
+
+
+def _ltx_display_name(model: LtxModelName, previous: bool) -> str:
+    """The model's name, with "v1" for an older model, e.g. "Basic Quality v1"."""
+    name = t(f"ltx_model_{model}")
+    v1 = previous or model not in MODELS_WITH_PREVIOUS_RELEASE
+    return t("ltx_model_v1", name=name) if v1 else name
+
+
+def ltx_model_name(model: LtxModelName, previous: bool) -> str:
+    """The model as the segment editor and download prompts name it, e.g. "LTX (Basic Quality v1)"."""
+    return t("model_ltx_variant", name=_ltx_display_name(model, previous))
+
+
+def ltx_model_option(model: LtxModelName, previous: bool) -> str:
+    """The model's menu entry: its name and how fast it is next to the recommended model; the older
+    release of the recommended model runs as fast as it and shows its name alone."""
+    name = _ltx_display_name(model, previous)
     if model == LTX_DEFAULT_MODEL:
-        speed = t("ltx_model_recommended")
-    else:
-        direction = "faster" if LTX_TIME_VS_DEFAULT[model] < 1 else "slower"
-        speed = t(f"ltx_speed_{direction}", ratio=ltx_speed_ratio(model))
-    return t("ltx_model_option", name=t(f"ltx_model_{model}"), speed=speed)
+        return name if previous else t("ltx_model_option", name=name, speed=t("ltx_model_recommended"))
+    direction = "faster" if LTX_TIME_VS_DEFAULT[model] < 1 else "slower"
+    return t("ltx_model_option", name=name, speed=t(f"ltx_speed_{direction}", ratio=ltx_speed_ratio(model)))
 
 
-def ltx_model_tooltip(model: LtxModelName) -> str:
+def ltx_model_tooltip(model: LtxModelName, previous: bool) -> str:
     return t(
-        f"tip_model_ltx_{model}",
-        name=t(f"ltx_model_{model}"),
+        f"tip_model_ltx_{ltx_entry(model, previous)}",
+        name=_ltx_display_name(model, previous),
         standard=t(f"ltx_model_{LTX_DEFAULT_MODEL}"),
-        high=t("ltx_model_distilled"),
+        good=t(f"ltx_model_{_GOOD_QUALITY_MODEL}"),
         ratio=ltx_speed_ratio(model),
     )
 
@@ -203,7 +225,7 @@ class LtxModels:
                 "ltx_driver_mismatch", path=mismatch.path, library=mismatch.library_version,
                 driver=mismatch.driver_version))
             return False
-        name = ltx_model_name(model)
+        name = ltx_model_name(model, settings.ltx_previous_models)
         confirm_key = (
             "ltx_update_confirm" if any((self.directory / file.name).is_file() for file in files)
             else "ltx_download_confirm"

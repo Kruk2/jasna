@@ -63,15 +63,17 @@ from jasna.session_config import (
 )
 
 
-# CLI restoration model name -> (restoration backend, LTX model variant).
-CLI_RESTORATION_MODELS: dict[str, tuple[RestorationModelName, LtxModelName]] = {
-    "basicvsrpp": ("basicvsrpp", LTX_DEFAULT_MODEL),
-    "ltx-basic": ("ltx", "distilled1"),
-    "ltx": ("ltx", "distilled2"),
-    "ltx-4step": ("ltx", "distilled4"),
-    "ltx-8step": ("ltx", "distilled"),
-    "ltx-undistilled": ("ltx", "undistilled"),
-    "none": ("none", LTX_DEFAULT_MODEL),
+# CLI restoration model name -> (restoration backend, LTX model variant, its previous release).
+CLI_RESTORATION_MODELS: dict[str, tuple[RestorationModelName, LtxModelName, bool]] = {
+    "basicvsrpp": ("basicvsrpp", LTX_DEFAULT_MODEL, False),
+    "ltx-basic": ("ltx", "distilled1", False),
+    "ltx": ("ltx", "distilled2", False),
+    "ltx-v1": ("ltx", "distilled2", True),
+    "ltx-4step": ("ltx", "distilled4", False),
+    "ltx-4step-v1": ("ltx", "distilled4", True),
+    "ltx-8step": ("ltx", "distilled", False),
+    "ltx-undistilled": ("ltx", "undistilled", False),
+    "none": ("none", LTX_DEFAULT_MODEL, False),
 }
 
 class _ShortErrorParser(argparse.ArgumentParser):
@@ -172,12 +174,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         action=argparse.BooleanOptionalAction,
         help=CLI_HELP["ltx_fast"],
-    )
-    restoration.add_argument(
-        "--ltx-previous-models",
-        default=False,
-        action=argparse.BooleanOptionalAction,
-        help=CLI_HELP["ltx_previous_models"],
     )
     restoration.add_argument(
         "--ltx-trial",
@@ -615,7 +611,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 LTX_ONLY_ARG_DESTS = (
     "ltx_fast", "ltx_large_canvas", "ltx_overlap", "ltx_vae_encoder", "ltx_vae_decoder", "ltx_seed", "ltx_trial",
-    "ltx_auto_split", "ltx_previous_models",
+    "ltx_auto_split",
 )
 
 BASICVSRPP_ONLY_ARG_DESTS = ("compile_basicvsrpp",)

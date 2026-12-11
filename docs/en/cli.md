@@ -54,10 +54,9 @@ $env:TEMP = 'Z:\Temp'
 
 | Option | Default | Notes |
 | ------ | ------- | ----- |
-| `--restoration-model-name` | `basicvsrpp` | Video restoration model: `basicvsrpp` (fast), `ltx-basic` (Basic Quality LTX: about 1.7x faster than `ltx`, slightly softer), `ltx` (Standard Quality LTX: more detail, much slower; recommended), `ltx-4step` (Good Quality: a bit more detail than `ltx`, about 1.5x slower), `ltx-8step` (High Quality: more detail than `ltx`, about 2.5x slower), `ltx-undistilled` (Top Quality: slightly better, about 5x slower than `ltx`) or `none` (no mosaic restoration; only improves the whole video, see [No restoration model](models.md#no-restoration-model)). See [Choosing models](models.md#restoration-model). |
+| `--restoration-model-name` | `basicvsrpp` | Video restoration model: `basicvsrpp` (fast), `ltx` (Standard Quality LTX: more detail, much slower; recommended), `ltx-4step` (Good Quality: a bit more detail than `ltx`, about 1.5x slower) or `none` (no mosaic restoration; only improves the whole video, see [No restoration model](models.md#no-restoration-model)). Older v1 LTX models: `ltx-basic` (Basic Quality v1: about 1.7x faster than `ltx`, softer), `ltx-v1` (Standard Quality v1), `ltx-4step-v1` (Good Quality v1), `ltx-8step` (High Quality v1: about 2.5x slower than `ltx`) and `ltx-undistilled` (Top Quality v1: about 5x slower). `ltx` and `ltx-4step` look better on most videos. See [Choosing models](models.md#restoration-model). |
 | `--restoration-model-path` | `model_weights/lada_mosaic_restoration_model_generic_v1.2.pth`, or `model_weights/ltx-restore` for LTX | Restoration weights (a folder for LTX). |
 | `--ltx-fast` / `--no-ltx-fast` | off | LTX: about 1.4x faster, slightly less detail. RTX 50-series only; other GPUs stop with an error. |
-| `--ltx-previous-models` / `--no-ltx-previous-models` | off | LTX: `ltx` and `ltx-4step` use their models from Jasna 0.12, if you prefer the old look. Other models do not change. |
 | `--ltx-large-canvas` / `--no-ltx-large-canvas` | off | LTX: more detail on large mosaics. Most videos have some, so a whole video can take up to about 3x longer. For the VRAM it needs, see [LTX options](models.md#ltx-options). |
 | `--ltx-overlap` | `17` | LTX: frames shared between the chunks LTX restores: `17`, `25`, `33`, `41` or `49`. Fewer is faster when a mosaic stays on screen for more than 4 seconds; `33` is the older mode with more overlap. |
 | `--ltx-vae-encoder` | `auto` | LTX: how LTX reads the video: `full` (sharpest, slowest), `half` (faster) or `max` (fastest, a little softer). `auto`: `half` for `ltx-basic`, `full` for the others. Same as **LTX Encoder** in the app. |
@@ -70,7 +69,8 @@ $env:TEMP = 'Z:\Temp'
 | `--temporal-overlap` | `8` | Frames shared by neighboring clips, to hide flicker where they meet. `8`–`20` works well; must be less than half of `--max-clip-size`. BasicVSR++ only. |
 | `--denoise` | `none` | Removes noise in restored areas: `low`, `medium`, `high`. |
 
-The `--ltx-*` options need `--restoration-model-name ltx-basic`, `ltx`, `ltx-4step`, `ltx-8step` or `ltx-undistilled`.
+The `--ltx-*` options need an LTX model: `--restoration-model-name ltx-basic`, `ltx`, `ltx-v1`, `ltx-4step`,
+`ltx-4step-v1`, `ltx-8step` or `ltx-undistilled`.
 `--no-compile-basicvsrpp` works only with `basicvsrpp` or `--ltx-auto-split`.
 
 ## Detection

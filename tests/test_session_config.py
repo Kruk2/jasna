@@ -9,6 +9,7 @@ from jasna.engine_paths import default_restoration_model_path
 from jasna.media.probe import field_rate_metadata
 from jasna.gui.models import AppSettings
 from jasna.gui.video_session import build_image_session
+from jasna.ltx.model_files import bundle_names
 from jasna.cli_parser import build_parser
 from jasna.main import _session_config_from_args
 from jasna.mosaic.detection_registry import recommended_score_threshold
@@ -51,6 +52,25 @@ def test_cli_ltx_overlap_defaults_to_17_frames_and_sets_the_window_step() -> Non
     assert _cli_config(["--restoration-model-name", "ltx"]).ltx_window_hop == 104
     more = _cli_config(["--restoration-model-name", "ltx", "--ltx-overlap", "33"])
     assert more.ltx_window_hop == 88
+
+
+@pytest.mark.parametrize(
+    ("name", "transformer"),
+    [
+        ("ltx-basic", "ltx-restore-alpha1-distill1-int8.safetensors"),
+        ("ltx", "ltx-restore-alpha2-distill2-int8.safetensors"),
+        ("ltx-v1", "ltx-restore-alpha1-distill2-int8.safetensors"),
+        ("ltx-4step", "ltx-restore-alpha2-distill4-int8.safetensors"),
+        ("ltx-4step-v1", "ltx-restore-alpha1-distill4-int8.safetensors"),
+        ("ltx-8step", "ltx-restore-alpha1-distill8-int8.safetensors"),
+        ("ltx-undistilled", "ltx-restore-alpha1-int8.safetensors"),
+    ],
+)
+def test_each_cli_ltx_model_name_runs_its_model_file(name, transformer) -> None:
+    config = _cli_config(["--restoration-model-name", name])
+
+    assert config.restoration_model_name == "ltx"
+    assert bundle_names(config.ltx_model, fast=False, previous=config.ltx_previous_models)[0] == transformer
 
 
 def test_gui_defaults_match_cli_defaults() -> None:

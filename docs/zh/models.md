@@ -62,7 +62,7 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   | --- | ---: |
   | 标准画质（默认） | 约 15 GB |
   | 快速模式 | 约 9 GB |
-  | 基础、良好、高画质、顶级画质或旧版模型，额外 | 每个再加约 13 GB |
+  | 良好画质或 v1 模型，额外 | 每个再加约 13 GB |
 
   如果无法访问 Hugging Face（例如在中国），Jasna 会自动使用 hf-mirror.com。
   下载中断后再次开始，会从中断处继续。
@@ -88,24 +88,24 @@ LTX 任务和带区间的任务会边处理边保存进度。用 **Ⅱ** 暂停�
 如果在 Jasna 里下载一直失败，可以用浏览器从
 [hf-mirror.com](https://hf-mirror.com/Kruk2/ltx-restore/tree/0.13.0)
 （或 [huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)）
-下载。需要你所选模型的文件和它的 VAE 文件（基础画质共 4 个文件，其他画质共 3 个）。
+下载。需要你所选模型的文件和它的 VAE 文件（基础画质 v1 共 4 个文件，其他共 3 个）。
 Jasna 0.12 请使用 `0.12.1` 分支，0.11.3 或更早版本请使用 `main` 分支。
 
 | 你选的模型 | 文件 |
 | --- | --- |
-| 基础画质 | `ltx-restore-alpha1-distill1-int8.safetensors.enc` |
-| 基础画质 + 快速模式 | `ltx-restore-alpha1-distill1-nvfp4.safetensors.enc` |
 | 标准画质 | `ltx-restore-alpha2-distill2-int8.safetensors.enc` |
 | 标准画质 + 快速模式 | `ltx-restore-alpha2-distill2-nvfp4.safetensors.enc` |
 | 良好画质 | `ltx-restore-alpha2-distill4-int8.safetensors.enc` |
 | 良好画质 + 快速模式 | `ltx-restore-alpha2-distill4-nvfp4.safetensors.enc` |
-| 标准画质或良好画质 + 使用旧版 LTX 模型 | 把上面文件名里的 `alpha2` 换成 `alpha1` |
-| 高画质 | `ltx-restore-alpha1-distill8-int8.safetensors.enc` |
-| 高画质 + 快速模式 | `ltx-restore-alpha1-distill8-nvfp4.safetensors.enc` |
-| 顶级画质 | `ltx-restore-alpha1-int8.safetensors.enc` |
-| 顶级画质 + 快速模式 | `ltx-restore-alpha1-nvfp4.safetensors.enc` |
-| VAE（基础画质） | `vae.safetensors.enc`、`vae-encoder-half.safetensors.enc` 和 `vae-decoder-max.safetensors.enc` |
-| VAE（标准画质、良好画质、高画质、顶级画质） | `vae.safetensors.enc` 和 `vae-decoder-full.safetensors.enc` |
+| 标准画质 v1 或良好画质 v1 | 把上面文件名里的 `alpha2` 换成 `alpha1` |
+| 基础画质 v1 | `ltx-restore-alpha1-distill1-int8.safetensors.enc` |
+| 基础画质 v1 + 快速模式 | `ltx-restore-alpha1-distill1-nvfp4.safetensors.enc` |
+| 高画质 v1 | `ltx-restore-alpha1-distill8-int8.safetensors.enc` |
+| 高画质 v1 + 快速模式 | `ltx-restore-alpha1-distill8-nvfp4.safetensors.enc` |
+| 顶级画质 v1 | `ltx-restore-alpha1-int8.safetensors.enc` |
+| 顶级画质 v1 + 快速模式 | `ltx-restore-alpha1-nvfp4.safetensors.enc` |
+| VAE（基础画质 v1） | `vae.safetensors.enc`、`vae-encoder-half.safetensors.enc` 和 `vae-decoder-max.safetensors.enc` |
+| VAE（其他模型） | `vae.safetensors.enc` 和 `vae-decoder-full.safetensors.enc` |
 
 选了别的 **LTX 编码器**或 **LTX 解码器**？请下载对应的 `vae-encoder-half`、`vae-encoder-max`
 （完整是 `vae.safetensors.enc`）或 `vae-decoder-full`、`vae-decoder-half`、`vae-decoder-max`
@@ -117,15 +117,15 @@ Jasna 0.12 请使用 `0.12.1` 分支，0.11.3 或更早版本请使用 `main` �
 
 ### LTX 选项
 
-- **模型**：**基础画质**、**标准画质**（默认，推荐）、**良好画质**、**高画质**或**顶级画质**。基础画质比标准画质快约 1.7 倍，画面稍柔和；
-  良好画质细节稍多，慢约 1.5 倍；高画质细节更多，慢约 2.5 倍；
-  顶级画质比高画质稍好，慢约 5 倍，通常不值得。在 RTX 5090 上，标准画质耗时约为视频长度的 1–2 倍。
-  基础画质和顶级画质在**高级**视图中显示。
-  CLI：`--restoration-model-name ltx-basic`（基础）、`ltx`（标准）、`ltx-4step`（良好）、`ltx-8step`（高画质）或 `ltx-undistilled`（顶级）。
+- **模型**：**标准画质**（默认，推荐）或**良好画质**。良好画质细节稍多，慢约 1.5 倍。
+  在 RTX 5090 上，标准画质耗时约为视频长度的 1–2 倍。
+  CLI：`--restoration-model-name ltx`（标准）或 `ltx-4step`（良好）。
+
+  **v1** 是旧模型。大多数视频用标准画质和良好画质效果更好。**基础画质 v1**（**高级**视图）比标准画质快约 1.7 倍，
+  画面更柔和。**专家**视图还有**标准画质 v1** 和**良好画质 v1**（与新模型速度相同）、**高画质 v1**（慢约 2.5 倍）
+  和**顶级画质 v1**（慢约 5 倍）。CLI：`ltx-basic`、`ltx-v1`、`ltx-4step-v1`、`ltx-8step` 和 `ltx-undistilled`。
 - **快速模式**（仅限 RTX 50 系列）：LTX 步骤快约 1.4 倍（整个视频快约 10 %），细节略少，下载更小。
   CLI：`--ltx-fast`。
-- **使用旧版 LTX 模型**（**高级**视图）：标准画质和良好画质改用 Jasna 0.12 的模型。
-  如果更喜欢以前的效果，请打开；开始时 Jasna 会下载它们。CLI：`--ltx-previous-models`。
 - **大马赛克更清晰**：大马赛克（特写、4K）细节更多。大多数视频都有大马赛克，整个视频可能慢到约 3 倍。
   需要约 9 GB 空闲显存，12 GB 显卡也能用；否则 Jasna 会
   按普通方式修复它们。CLI：`--ltx-large-canvas`。
@@ -139,7 +139,7 @@ Jasna 0.12 请使用 `0.12.1` 分支，0.11.3 或更早版本请使用 `main` �
   最长边达到视频高度的这个比例即算大。高于 1080p 的视频按 1080p 计算。默认开启，为 9%。小马赛克多的视频能省时间。
   CLI：`--ltx-auto-split 9`（`0` 为关闭）。
 - **LTX 编码器**和 **LTX 解码器**（**专家**视图）：保持**自动**即可。**极速**更快，但画面稍柔和。
-  如果基础画质看起来太柔和，两个都选**完整**。选了别的选项，点击开始时会下载它。
+  如果基础画质 v1 看起来太柔和，两个都选**完整**。选了别的选项，点击开始时会下载它。
   CLI：`--ltx-vae-encoder`、`--ltx-vae-decoder`。
 
 要预览 LTX，请打开[区间编辑器](segments.md)，选择一个区间，选 LTX，再打开
@@ -156,7 +156,7 @@ Jasna 0.12 请使用 `0.12.1` 分支，0.11.3 或更早版本请使用 `main` �
 | RTX 4080 | 约 1 小时 15 分钟 | 约 1 小时 40 分钟 | 不可用 |
 | RTX 3090 | 约 1 小时 45 分钟 | 约 2 小时 15 分钟 | 不可用 |
 
-- 马赛克频繁出现又消失的视频更慢。良好画质慢约 1.5 倍，高画质约 2.5 倍，顶级画质约 5 倍。
+- 马赛克频繁出现又消失的视频更慢。良好画质慢约 1.5 倍，高画质 v1 约 2.5 倍，顶级画质 v1 约 5 倍。
   RTX 4090 约为 RTX 5090 时间的 1.5 倍，RTX 2080 Ti 约 10 倍。
 - 第一次运行 LTX 时，Jasna 要为你的 GPU 做准备，所以更慢。
 - 进度显示四个步骤。第一步结束后，剩余时间就是准确的。

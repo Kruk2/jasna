@@ -50,10 +50,9 @@ $env:TEMP = 'Z:\Temp'
 
 | 选项 | 默认值 | 说明 |
 | ------ | ------- | ----- |
-| `--restoration-model-name` | `basicvsrpp` | 视频修复模型：`basicvsrpp`（快）、`ltx-basic`（基础画质 LTX：比 `ltx` 快约 1.7 倍，画面稍柔和）、`ltx`（标准画质 LTX：细节更多，慢很多；推荐）、`ltx-4step`（良好画质：细节比 `ltx` 稍多，慢约 1.5 倍）、`ltx-8step`（高画质：细节比 `ltx` 更多，慢约 2.5 倍）、`ltx-undistilled`（顶级画质：稍好，比 `ltx` 慢约 5 倍）或 `none`（不修复马赛克，只改善整个视频，见[不使用修复模型](models.md#不使用修复模型)）。见[选择模型](models.md#修复模型)。 |
+| `--restoration-model-name` | `basicvsrpp` | 视频修复模型：`basicvsrpp`（快）、`ltx`（标准画质 LTX：细节更多，慢很多；推荐）、`ltx-4step`（良好画质：细节比 `ltx` 稍多，慢约 1.5 倍）或 `none`（不修复马赛克，只改善整个视频，见[不使用修复模型](models.md#不使用修复模型)）。旧的 v1 LTX 模型：`ltx-basic`（基础画质 v1：比 `ltx` 快约 1.7 倍，画面更柔和）、`ltx-v1`（标准画质 v1）、`ltx-4step-v1`（良好画质 v1）、`ltx-8step`（高画质 v1：比 `ltx` 慢约 2.5 倍）和 `ltx-undistilled`（顶级画质 v1：慢约 5 倍）。大多数视频用 `ltx` 和 `ltx-4step` 效果更好。见[选择模型](models.md#修复模型)。 |
 | `--restoration-model-path` | `model_weights/lada_mosaic_restoration_model_generic_v1.2.pth`，LTX 为 `model_weights/ltx-restore` | 修复模型权重（LTX 为文件夹）。 |
 | `--ltx-fast` / `--no-ltx-fast` | 关闭 | LTX：快约 1.4 倍，细节略少。仅限 RTX 50 系列；其他 GPU 会报错停止。 |
-| `--ltx-previous-models` / `--no-ltx-previous-models` | 关闭 | LTX：`ltx` 和 `ltx-4step` 改用 Jasna 0.12 的模型，适合更喜欢以前效果的人。其他模型不变。 |
 | `--ltx-large-canvas` / `--no-ltx-large-canvas` | 关闭 | LTX：大马赛克细节更多。大多数视频都有大马赛克，整个视频可能慢到约 3 倍。所需显存见 [LTX 选项](models.md#ltx-选项)。 |
 | `--ltx-overlap` | `17` | LTX：LTX 修复的各段之间共享的帧数（`17`、`25`、`33`、`41` 或 `49`）。马赛克持续超过 4 秒时，越少越快；`33` 是重叠更多的旧模式。 |
 | `--ltx-vae-encoder` | `auto` | LTX：LTX 读取视频的方式：`full`（最清晰、最慢）、`half`（更快）或 `max`（最快，画面稍柔和）。`auto`：`ltx-basic` 用 `half`，其他用 `full`。与应用里的 **LTX 编码器**相同。 |
@@ -66,7 +65,8 @@ $env:TEMP = 'Z:\Temp'
 | `--temporal-overlap` | `8` | 相邻片段共享的帧数，用于隐藏拼接处的闪烁。`8`–`20` 效果好；必须小于 `--max-clip-size` 的一半。仅用于 BasicVSR++。 |
 | `--denoise` | `none` | 去除修复区域中的噪点：`low`、`medium`、`high`。 |
 
-`--ltx-*` 选项需要 `--restoration-model-name ltx-basic`、`ltx`、`ltx-4step`、`ltx-8step` 或 `ltx-undistilled`。
+`--ltx-*` 选项需要 LTX 模型：`--restoration-model-name ltx-basic`、`ltx`、`ltx-v1`、`ltx-4step`、
+`ltx-4step-v1`、`ltx-8step` 或 `ltx-undistilled`。
 `--no-compile-basicvsrpp` 只能与 `basicvsrpp` 或 `--ltx-auto-split` 一起使用。
 
 ## 检测

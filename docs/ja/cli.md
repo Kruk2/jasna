@@ -54,10 +54,9 @@ $env:TEMP = 'Z:\Temp'
 
 | オプション | デフォルト | 説明 |
 | ------ | ------- | ----- |
-| `--restoration-model-name` | `basicvsrpp` | 動画復元モデル：`basicvsrpp`（高速）、`ltx-basic`（基本画質の LTX：`ltx` より約 1.7 倍速く、少しやわらかい）、`ltx`（標準画質の LTX：より精細、かなり遅い。おすすめ）、`ltx-4step`（良好画質：`ltx` より少し精細で約 1.5 倍遅い）、`ltx-8step`（高画質：`ltx` より精細で約 2.5 倍遅い）、`ltx-undistilled`（最高画質：少し良く、`ltx` より約 5 倍遅い）、`none`（モザイクを復元せず、動画全体だけを改善。[復元モデルなし](models.md#復元モデルなし)を参照）。[モデルの選び方](models.md#復元モデル)を参照。 |
+| `--restoration-model-name` | `basicvsrpp` | 動画復元モデル：`basicvsrpp`（高速）、`ltx`（標準画質の LTX：より精細、かなり遅い。おすすめ）、`ltx-4step`（良好画質：`ltx` より少し精細で約 1.5 倍遅い）、`none`（モザイクを復元せず、動画全体だけを改善。[復元モデルなし](models.md#復元モデルなし)を参照）。古い v1 の LTX モデル：`ltx-basic`（基本画質 v1：`ltx` より約 1.7 倍速く、やわらかい）、`ltx-v1`（標準画質 v1）、`ltx-4step-v1`（良好画質 v1）、`ltx-8step`（高画質 v1：`ltx` より約 2.5 倍遅い）、`ltx-undistilled`（最高画質 v1：約 5 倍遅い）。ほとんどの動画では `ltx` と `ltx-4step` のほうがきれいです。[モデルの選び方](models.md#復元モデル)を参照。 |
 | `--restoration-model-path` | `model_weights/lada_mosaic_restoration_model_generic_v1.2.pth`、LTX では `model_weights/ltx-restore` | 復元モデルの重み（LTX はフォルダー）。 |
 | `--ltx-fast` / `--no-ltx-fast` | オフ | LTX：約 1.4 倍高速、ディテールはわずかに減ります。RTX 50 シリーズのみ。他の GPU ではエラーで止まります。 |
-| `--ltx-previous-models` / `--no-ltx-previous-models` | オフ | LTX：`ltx` と `ltx-4step` で Jasna 0.12 のモデルを使います。以前の仕上がりが好みな場合に。ほかのモデルは変わりません。 |
 | `--ltx-large-canvas` / `--no-ltx-large-canvas` | オフ | LTX：大きなモザイクをより精細に。ほとんどの動画に大きなモザイクがあるため、動画全体で最大約 3 倍時間がかかります。必要な VRAM は [LTX のオプション](models.md#ltx-のオプション)を参照。 |
 | `--ltx-overlap` | `17` | LTX：LTX が復元する区間どうしで共有するフレーム数（`17`、`25`、`33`、`41`、`49`）。モザイクが 4 秒以上続く場面では少ないほど速くなります。`33` は重なりの多い従来のモードです。 |
 | `--ltx-vae-encoder` | `auto` | LTX：LTX が動画を読み込む方法。`full`（最もシャープで最も遅い）、`half`（速い）、`max`（最速、少しやわらかい）。`auto`: `ltx-basic` は `half`、それ以外は `full`。アプリの **LTX エンコーダー**と同じです。 |
@@ -70,7 +69,8 @@ $env:TEMP = 'Z:\Temp'
 | `--temporal-overlap` | `8` | 隣り合うクリップが共有するフレーム数で、つなぎ目のちらつきを隠します。`8`～`20` が目安で、`--max-clip-size` の半分未満にしてください。BasicVSR++ のみ。 |
 | `--denoise` | `none` | 復元した部分のノイズを除去します: `low`、`medium`、`high`。 |
 
-`--ltx-*` オプションには `--restoration-model-name ltx-basic`、`ltx`、`ltx-4step`、`ltx-8step` または `ltx-undistilled` が必要です。
+`--ltx-*` オプションには LTX モデルが必要です：`--restoration-model-name ltx-basic`、`ltx`、`ltx-v1`、`ltx-4step`、
+`ltx-4step-v1`、`ltx-8step` または `ltx-undistilled`。
 `--no-compile-basicvsrpp` は `basicvsrpp` または `--ltx-auto-split` でのみ使えます。
 
 ## 検出

@@ -19,15 +19,15 @@ CLI_HELP: dict[str, str] = {
     ),
     "activation_status": "Show whether Jasna is activated and how many of your devices are in use, then exit.",
     "restoration_model_name": (
-        "Restoration model for video: basicvsrpp (fast), ltx-basic (Basic Quality LTX: about "
-        f"{ltx_speed_ratio('distilled1')}x faster than ltx, "
-        "slightly softer), ltx (Standard Quality LTX: more detail, much slower; "
+        "Restoration model for video: basicvsrpp (fast), ltx (Standard Quality LTX: more detail, much slower; "
         "NVIDIA RTX or AMD Radeon RX 7000/9000; recommended), ltx-4step (Good Quality: a bit more detail, about "
-        f"{ltx_speed_ratio('distilled4')}x slower than ltx), "
-        f"ltx-8step (High Quality: more detail, about {ltx_speed_ratio('distilled')}x slower than ltx), "
-        "ltx-undistilled (Top Quality: "
-        f"slightly better, about {ltx_speed_ratio('undistilled')}x slower than ltx) or none (restores no mosaics, only improves the whole video: "
-        "use it with --frame-generation, --upscale, --lut or --sharpen). LTX doesn't "
+        f"{ltx_speed_ratio('distilled4')}x slower than ltx) or none (restores no mosaics, only improves the whole "
+        "video: use it with --frame-generation, --upscale, --lut or --sharpen). "
+        f"Older v1 LTX models: ltx-basic (Basic Quality v1: about {ltx_speed_ratio('distilled1')}x faster than ltx, "
+        "softer), ltx-v1 (Standard Quality v1), ltx-4step-v1 (Good Quality v1), "
+        f"ltx-8step (High Quality v1: about {ltx_speed_ratio('distilled')}x slower than ltx) and "
+        f"ltx-undistilled (Top Quality v1: about {ltx_speed_ratio('undistilled')}x slower than ltx); "
+        "ltx and ltx-4step look better on most videos. LTX doesn't "
         "support streaming; of the secondary restorations it supports only rtx-super-res, and denoise works only "
         "on the small mosaics of --ltx-auto-split. A missing "
         "LTX model is offered for download. (default: %(default)s)"
@@ -75,10 +75,6 @@ CLI_HELP: dict[str, str] = {
     "ltx_fast": (
         "ltx: about 1.4x faster, slightly less detail. RTX 50-series (Blackwell) only; needs the "
         "fast model file. (default: %(default)s)"
-    ),
-    "ltx_previous_models": (
-        "ltx, ltx-4step: use the 2-step and 4-step models from Jasna 0.12 instead of the current ones, "
-        "if you prefer their look. (default: %(default)s)"
     ),
     "ltx_trial": (
         "ltx: test the speed without the model files. Output is not restored. "

@@ -70,6 +70,7 @@ def _session_config_from_args(
 ) -> SessionConfig:
     from jasna.ltx.windows import window_hop
 
+    restoration_backend, ltx_model, ltx_previous = CLI_RESTORATION_MODELS[args.restoration_model_name]
     return SessionConfig(
         device=str(args.device),
         fp16=bool(args.fp16),
@@ -81,14 +82,14 @@ def _session_config_from_args(
         min_detection_duration=int(args.min_detection_duration),
         scene_detection=bool(args.scene_detection),
         auto_segments=str(args.segments).strip() == AUTO_SEGMENTS,
-        restoration_model_name=CLI_RESTORATION_MODELS[args.restoration_model_name][0],
+        restoration_model_name=restoration_backend,
         restoration_model_path=restoration_model_path,
         ltx_large_canvas=bool(args.ltx_large_canvas),
         ltx_window_hop=window_hop(int(args.ltx_overlap)),
         ltx_seed=int(args.ltx_seed),
         ltx_fast=bool(args.ltx_fast),
-        ltx_model=CLI_RESTORATION_MODELS[args.restoration_model_name][1],
-        ltx_previous_models=bool(args.ltx_previous_models),
+        ltx_model=ltx_model,
+        ltx_previous_models=ltx_previous,
         ltx_vae_encoder=str(args.ltx_vae_encoder),
         ltx_vae_decoder=str(args.ltx_vae_decoder),
         ltx_trial=bool(args.ltx_trial),
@@ -464,7 +465,7 @@ def _ask_to_replace_progress(error) -> bool:
 def _reject_options_of_other_restoration_backend(
     parser: argparse.ArgumentParser, args: argparse.Namespace, restoration_backend: str, *, routing: bool
 ) -> None:
-    ltx_names = [name for name, (backend, _model) in CLI_RESTORATION_MODELS.items() if backend == "ltx"]
+    ltx_names = [name for name, (backend, *_ltx) in CLI_RESTORATION_MODELS.items() if backend == "ltx"]
     ltx_only = (LTX_ONLY_ARG_DESTS, f"{', '.join(ltx_names[:-1])} or {ltx_names[-1]}")
     basicvsrpp_only = (BASICVSRPP_ONLY_ARG_DESTS, "basicvsrpp or --ltx-auto-split")
     basicvsrpp_clips = (BASICVSRPP_CLIP_ARG_DESTS, "basicvsrpp")

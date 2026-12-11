@@ -88,3 +88,12 @@ def test_a_saved_routing_choice_is_kept_and_presets_without_one_route(saved, rou
 @pytest.mark.parametrize(("saved", "previous"), [({"ltx_previous_models": True}, True), ({}, False)])
 def test_presets_saved_before_the_previous_models_switch_use_the_current_models(saved, previous):
     assert AppSettings(**_migrate_preset_dict({"restoration_model": "ltx", **saved})).ltx_previous_models is previous
+
+
+@pytest.mark.parametrize(
+    ("model", "previous"), [("distilled4", True), ("distilled", False), ("undistilled", False), ("distilled1", False)]
+)
+def test_the_old_previous_models_switch_stays_only_on_models_with_an_older_release(model, previous):
+    saved = {"restoration_model": "ltx", "ltx_model": model, "ltx_previous_models": True}
+
+    assert AppSettings(**_migrate_preset_dict(saved)).ltx_previous_models is previous

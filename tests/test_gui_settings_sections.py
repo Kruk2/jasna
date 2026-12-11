@@ -20,6 +20,8 @@ from jasna.gui.settings_sections.secondary import SecondarySection
 from jasna.gui.settings_sections.widgets import ValueOptionMenu
 from jasna.gui import ltx_models as ltx_models_module
 from jasna.gui.ltx_models import ltx_model_option
+from jasna.ltx.model_files import LTX_MODELS, bundle_names
+from jasna.session_config import LTX_DEFAULT_MODEL
 from factories import gui_session_config, ltx_models, pick
 
 pytestmark = pytest.mark.usefixtures("nvidia_vendor")
@@ -709,15 +711,20 @@ def test_simple_view_keeps_the_ltx_model_choice_and_hides_its_tuning(panel_facto
     assert _shown(_widget(panel, "ltx_seed").master)
 
 
-@pytest.mark.parametrize(("view", "shown"), [("simple", False), ("advanced", True), ("expert", True)])
-def test_previous_ltx_models_switch_is_an_advanced_row_kept_while_hidden(panel_factory, view, shown) -> None:
-    panel = panel_factory(True)
-    _apply(panel, replace(AppSettings(), restoration_model="ltx", ltx_previous_models=True))
+@pytest.mark.parametrize(
+    ("entry", "model", "previous"),
+    [("distilled2_v1", "distilled2", True), ("distilled4", "distilled4", False), ("undistilled", "undistilled", False)],
+)
+def test_the_ltx_model_menu_picks_a_model_and_its_release(panel_factory, entry, model, previous) -> None:
+    panel = panel_factory(False)
+    _apply(panel, replace(AppSettings(), restoration_model="ltx", ltx_model="distilled4", ltx_previous_models=True))
 
-    panel.set_view(view)
+    pick(_widget(panel, "ltx_model"), entry)
 
-    assert _shown(_widget(panel, "ltx_previous_models").master) is shown
-    assert panel.get_settings().ltx_previous_models is True
+    settings = panel.get_settings()
+    assert (settings.ltx_model, settings.ltx_previous_models) == (model, previous)
+    missing = panel._model_section._ltx_models.state.missing[(model, False)]
+    assert missing[0].name.removesuffix(".enc") == bundle_names(model, fast=False, previous=previous)[0]
 
 
 @pytest.mark.parametrize(
@@ -815,22 +822,48 @@ def test_the_settings_view_is_remembered(panel_factory) -> None:
     assert "detection" in _offered_tabs(panel_factory())
 
 
+_STANDARD, _GOOD = ("distilled2", False), ("distilled4", False)
+_STANDARD_V1, _GOOD_V1 = ("distilled2", True), ("distilled4", True)
+_BASIC_V1, _HIGH_V1, _TOP_V1 = ("distilled1", False), ("distilled", False), ("undistilled", False)
+
+
 @pytest.mark.parametrize(
     ("view", "chosen", "offered"),
     [
-        ("simple", "distilled2", ["distilled2", "distilled4", "distilled"]),
-        ("simple", "undistilled", ["distilled2", "distilled4", "distilled", "undistilled"]),
-        ("advanced", "distilled2", ["distilled1", "distilled2", "distilled4", "distilled", "undistilled"]),
+        ("simple", _STANDARD, [_STANDARD, _GOOD]),
+        ("simple", _TOP_V1, [_STANDARD, _GOOD, _TOP_V1]),
+        ("simple", _STANDARD_V1, [_STANDARD, _GOOD, _STANDARD_V1]),
+        ("advanced", _STANDARD, [_STANDARD, _GOOD, _BASIC_V1]),
+        ("advanced", _GOOD_V1, [_STANDARD, _GOOD, _BASIC_V1, _GOOD_V1]),
+        ("expert", _STANDARD, [_STANDARD, _GOOD, _BASIC_V1, _STANDARD_V1, _GOOD_V1, _HIGH_V1, _TOP_V1]),
     ],
 )
-def test_simple_view_offers_three_ltx_models_and_keeps_another_chosen_one(panel_factory, view, chosen, offered) -> None:
+def test_each_view_offers_its_ltx_models_and_keeps_the_chosen_one(panel_factory, view, chosen, offered) -> None:
     panel = panel_factory(True)
     panel.set_view(view)
 
-    _apply(panel, AppSettings(restoration_model="ltx", ltx_model=chosen))
+    _apply(panel, AppSettings(restoration_model="ltx", ltx_model=chosen[0], ltx_previous_models=chosen[1]))
 
-    assert _widget(panel, "ltx_model").cget("values") == [ltx_model_option(model) for model in offered]
-    assert panel.get_settings().ltx_model == chosen
+    assert _widget(panel, "ltx_model").cget("values") == [ltx_model_option(*entry) for entry in offered]
+    settings = panel.get_settings()
+    assert (settings.ltx_model, settings.ltx_previous_models) == chosen
+
+
+def test_the_expert_view_offers_every_ltx_model_release_once() -> None:
+    from jasna.gui.ltx_models import ltx_entry, ltx_entry_choice
+    from jasna.gui.settings_sections.restoration_model import offered_ltx_entries
+
+    def transformer(model: str, previous: bool) -> str:
+        return bundle_names(model, fast=False, previous=previous)[0]
+
+    every_release = {transformer(model, previous) for model in LTX_MODELS for previous in (False, True)}
+    offered = offered_ltx_entries("expert", ltx_entry(LTX_DEFAULT_MODEL, False))
+
+    assert len(offered) == len(every_release)
+    assert {transformer(*ltx_entry_choice(entry)) for entry in offered} == every_release
+    for model in LTX_MODELS:
+        for previous in (False, True):
+            assert transformer(*ltx_entry_choice(ltx_entry(model, previous))) == transformer(model, previous)
 
 
 @pytest.mark.parametrize(

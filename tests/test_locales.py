@@ -144,13 +144,14 @@ def test_wrong_ffprobe_message_names_the_required_version(monkeypatch) -> None:
 
 @pytest.mark.parametrize("lang", sorted(TRANSLATIONS))
 @pytest.mark.parametrize("model", _LTX_MODELS)
-def test_ltx_model_texts_quote_the_speed_table(lang: str, model: str, gui_language) -> None:
-    from jasna.gui.ltx_models import ltx_model_option, ltx_model_tooltip
+@pytest.mark.parametrize("previous", [False, True])
+def test_ltx_model_texts_quote_the_speed_table(lang: str, model: str, previous: bool, gui_language) -> None:
+    from jasna.gui.ltx_models import ltx_model_name, ltx_model_option, ltx_model_tooltip
 
     gui_language(lang)
-    option, tooltip = ltx_model_option(model), ltx_model_tooltip(model)
+    option, tooltip = ltx_model_option(model, previous), ltx_model_tooltip(model, previous)
 
-    assert not _PLACEHOLDER_RE.search(option + tooltip)
+    assert not _PLACEHOLDER_RE.search(option + tooltip + ltx_model_name(model, previous))
     if model != sc.LTX_DEFAULT_MODEL:
         assert sc.ltx_speed_ratio(model) in option
         assert sc.ltx_speed_ratio(model) in tooltip

@@ -45,6 +45,7 @@ _PREVIOUS_TRANSFORMER_NAMES: dict[tuple[LtxModelName, bool], str] = {
     ("distilled4", False): "ltx-restore-alpha1-distill4-int8.safetensors",
     ("distilled4", True): "ltx-restore-alpha1-distill4-nvfp4.safetensors",
 }
+MODELS_WITH_PREVIOUS_RELEASE: frozenset[LtxModelName] = frozenset(model for model, _fast in _PREVIOUS_TRANSFORMER_NAMES)
 _VAE_NAME = "vae.safetensors"
 
 

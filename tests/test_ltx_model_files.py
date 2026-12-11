@@ -46,6 +46,7 @@ def test_previous_models_swap_only_the_2_and_4_step_transformers(model, fast):
 
     assert previous[1:] == current[1:]
     assert (previous[0] != current[0]) is (model in ("distilled2", "distilled4"))
+    assert (previous[0] != current[0]) is (model in model_files.MODELS_WITH_PREVIOUS_RELEASE)
     assert previous[0] in model_files.LTX_DOWNLOADS
     placeholder = LtxModelFiles.placeholder(model, fast=fast, previous=True)
     assert placeholder.transformer_name == previous[0]
