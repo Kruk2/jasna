@@ -158,6 +158,37 @@ def test_compiled_fp16_encoder_with_float32_tail_survives_large_activations(monk
     torch.testing.assert_close(compiled.float(), reference.float(), atol=5e-2, rtol=5e-2)
 
 
+WIDE_ENCODER_CONFIG = {"encoder": {
+    **SMALL_ENCODER_CONFIG["encoder"], "out_channels": 128,
+    "blocks": [["res_x", {"num_layers": 2}], *SMALL_ENCODER_CONFIG["encoder"]["blocks"][1:]],
+}}
+
+
+def test_compiled_fp16_tail_encoder_keeps_no_float32_copy_of_block_outputs(monkeypatch):
+    torch.manual_seed(0)
+    encoder = video_encoder.VideoEncoder(**encoder_kwargs(WIDE_ENCODER_CONFIG)).cuda().eval()
+    encoder.to_fp16_with_float32_tail().to(memory_format=torch.channels_last_3d)
+    pixels = (torch.rand(1, 3, 17, 512, 512, device="cuda") * 2 - 1).half()
+    monkeypatch.setattr(video_encoder, "_encode_cropped", video_encoder.encode_cropped)
+    with torch.inference_mode():
+        eager = encoder(pixels)
+        monkeypatch.setattr(video_encoder, "_encode_cropped",
+                            compile_static(video_encoder.encode_cropped, mode="default", device=torch.device("cuda"),
+                                           dtype=torch.float16))
+        encoder(pixels)
+        torch.cuda.synchronize()
+        before = torch.cuda.memory_allocated()
+        torch.cuda.reset_peak_memory_stats()
+        compiled = encoder(pixels)
+        activation_peak = torch.cuda.max_memory_allocated() - before
+
+    torch.testing.assert_close(compiled.float(), eager.float(), atol=5e-2, rtol=5e-2)
+    # With a float32 copy of each block output carried into the next block the peak is ~5.1x, else ~3.1x.
+    # Frames this large keep the convolution workspace of a big card below the difference.
+    first_stage_fp16_bytes = 128 * 17 * 128 * 128 * 2
+    assert activation_peak < 4 * first_stage_fp16_bytes
+
+
 @pytest.mark.skipif(torch.cuda.is_available() and torch.cuda.get_device_capability()[0] < 8,
                     reason="the Triton conv3d runs only in the encoder heads of SM 8.6 and newer")
 @pytest.mark.parametrize(("batch", "frames", "residual"), [(1, 5, False), (1, 5, True), (2, 3, True)])
