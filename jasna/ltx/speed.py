@@ -10,7 +10,8 @@ window's latent frames, ``windows.window_work``). Compose decodes the next windo
 blends frames, so it takes the longer of its decodes and its blending, and blending is learned
 from the time its frame loop did not wait for a decode. Rates are warm: the first batch of a
 pass and the first window of each canvas and length (each length compiles its own graphs) are
-left out, and denoise leaves out each track's first step (a one-step model's tracks are timed
+left out (encode learns from them what loading a length's graph costs, ``learned_graph_loads``),
+and denoise leaves out each track's first step (a one-step model's tracks are timed
 whole). Every finished run replaces the rates it measured.
 The same pass timings make the summary logged at the end of every run (``run_summary``).
 """
@@ -18,6 +19,7 @@ The same pass timings make the summary logged at the end of every run (``run_sum
 from __future__ import annotations
 
 import json
+import sys
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -171,6 +173,50 @@ def warm_windows(stage: str, timing: PassTiming) -> Samples:
     return _by_canvas(warm)
 
 
+ENCODER_GRAPH_SECONDS = 1.0 if sys.platform == "win32" else 0.5
+"""What loading one compiled encoder graph costs a job until this PC has timed one: each window
+length is a graph of its own, and loading it from the compile cache keeps the encoder from
+encoding that long (RTX 5090 with a fast CPU: 0.9-1.4 s on Windows, about 0.5 s on Linux; a slow
+CPU takes several times longer)."""
+
+
+def _graph_rate(canvas: int, frames: int) -> str:
+    return f"encode/graph{canvas}x{frames}"
+
+
+def encoder_graph_seconds(rates: dict[str, float]) -> float:
+    """What a job pays at least for every window length its compiled encoder runs at: the
+    shortest graph load timed on this PC (``learned_graph_loads``), ``ENCODER_GRAPH_SECONDS``
+    until one is."""
+    loads = [seconds for name, seconds in rates.items() if name.startswith("encode/graph") and seconds > 0]
+    return min(loads, default=ENCODER_GRAPH_SECONDS)
+
+
+def learned_graph_loads(timing: PassTiming, rates: dict[str, float], known: dict[str, float]) -> dict[str, float]:
+    """Per window length, what loading its encoder graph cost this encode pass: its first window
+    beyond its warm encode (``rates``). A length ``known`` has not met compiles its graph instead
+    (many times a load), so it is only noted (0) and timed the next time; the pass's first window
+    carries the encoder's own start, and a graph still loaded from the last video costs next to
+    nothing: neither says what a load costs, so both are left out."""
+    loads: dict[str, float] = {}
+    seen = set()
+    for position, (canvas, frames, seconds) in enumerate(timing.windows):
+        if (canvas, frames) in seen:
+            continue
+        seen.add((canvas, frames))
+        name = _graph_rate(canvas, frames)
+        if name not in known:
+            loads[name] = 0.0
+            continue
+        warm = rates.get(f"encode/window{canvas}")
+        if position == 0 or warm is None:
+            continue
+        load = seconds - warm * window_work(frames)
+        if load >= ENCODER_GRAPH_SECONDS / 2:
+            loads[name] = load
+    return loads
+
+
 def full_window_seconds(samples: list[tuple[int, float]]) -> float:
     """Seconds per full window of ``samples``, each counted by its ``window_work``."""
     return sum(seconds for _, seconds in samples) / sum(window_work(frames) for frames, _ in samples)
@@ -233,6 +279,8 @@ def learned_rates(timings: dict[str, PassTiming], work: Work, known: dict[str, f
         for name, count in work.frame_units(stage, timing.warm_frames).items():
             if count:
                 rates[name] = frame_seconds / count
+    if "encode" in timings:
+        rates.update(learned_graph_loads(timings["encode"], {**known, **rates}, known))
     for stage, timing in timings.items():
         merged = {**known, **rates}
         units = work.units(stage)

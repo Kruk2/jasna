@@ -305,6 +305,7 @@ def prepare_spans(
                 window_frames = encoded_frames(
                     [plan for p in pending for segment_plans in p.plans for plan in segment_plans],
                     graph_sharing_window_seconds(render.device, bar),
+                    bar.encoder_graph_seconds(),
                 )
                 for p, encode in zip(pending, encoded):
                     if encode:

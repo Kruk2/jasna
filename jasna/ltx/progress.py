@@ -357,6 +357,10 @@ class StageBar:
         profile does not cover the run."""
         return self._progress.profiled_seconds(self._stage, 0, {canvas: 1.0})
 
+    def encoder_graph_seconds(self) -> float:
+        """What the profile says loading one encoder graph costs (``speed.encoder_graph_seconds``)."""
+        return speed.encoder_graph_seconds(self._progress._rates)
+
     def windows_done(self, canvas: int, work: float) -> None:
         """Count ``work`` full windows of ``canvas`` as done toward the time left."""
         self._windows_done[canvas] += work

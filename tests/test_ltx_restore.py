@@ -1110,27 +1110,26 @@ def test_restore_spans_frees_the_decoder_and_its_cached_memory_after_compose(ltx
 
 def _own_lengths(windows):
     """Every window encoded at its own length, as a pass without a speed profile encodes."""
-    return encode_pass.encoded_frames([track_plan(windows)], lambda canvas: 0.0)
+    return encode_pass.encoded_frames([track_plan(windows)], lambda canvas: 0.0, 1.0)
 
 
 @pytest.mark.parametrize(
-    ("windows", "full_window_seconds", "encoded"),
+    ("windows", "full_window_seconds", "graph_seconds", "encoded"),
     [
-        pytest.param({9: 3, 121: 5}, 0.0, {9: 9, 121: 121}, id="unknown encode speed keeps every length"),
-        pytest.param({17: 2, 121: 30}, 0.26, {17: 121, 121: 121}, id="two short windows share the full graph"),
-        pytest.param({17: 40, 121: 30}, 0.26, {17: 17, 121: 121}, id="many short windows keep their graph"),
-        pytest.param({9: 30, 17: 30, 121: 10}, 0.26, {9: 17, 17: 17, 121: 121}, id="neighbours share the longer of them"),
-        pytest.param({113: 2, 121: 5}, 2.0, {113: 121, 121: 121}, id="a slow encoder still shares a short padding"),
-        pytest.param({97: 4, 121: 5}, 2.0, {97: 97, 121: 121}, id="a slow encoder keeps what costs more to pad"),
-        pytest.param({25: 1, 49: 1}, 0.26, {25: 49, 49: 49}, id="the longest length in use is the longest graph"),
+        pytest.param({9: 3, 121: 5}, 0.0, 1.0, {9: 9, 121: 121}, id="unknown encode speed keeps every length"),
+        pytest.param({17: 2, 121: 30}, 0.26, 1.0, {17: 121, 121: 121}, id="two short windows share the full graph"),
+        pytest.param({17: 40, 121: 30}, 0.26, 1.0, {17: 17, 121: 121}, id="many short windows keep their graph"),
+        pytest.param({17: 40, 121: 30}, 0.26, 10.0, {17: 121, 121: 121}, id="a slow graph load shares them too"),
+        pytest.param({9: 30, 17: 30, 121: 10}, 0.26, 1.0, {9: 17, 17: 17, 121: 121}, id="neighbours share the longer of them"),
+        pytest.param({113: 2, 121: 5}, 2.0, 1.0, {113: 121, 121: 121}, id="a slow encoder still shares a short padding"),
+        pytest.param({97: 4, 121: 5}, 2.0, 1.0, {97: 97, 121: 121}, id="a slow encoder keeps what costs more to pad"),
+        pytest.param({25: 1, 49: 1}, 0.26, 1.0, {25: 49, 49: 49}, id="the longest length in use is the longest graph"),
     ],
 )
 def test_window_lengths_share_an_encoder_graph_when_padding_costs_less_than_loading_one(
-    monkeypatch, windows, full_window_seconds, encoded
+    windows, full_window_seconds, graph_seconds, encoded
 ):
-    monkeypatch.setattr(encode_pass, "ENCODER_GRAPH_SECONDS", 1.0)
-
-    assert encode_pass.shared_encoder_lengths(windows, full_window_seconds) == encoded
+    assert encode_pass.shared_encoder_lengths(windows, full_window_seconds, graph_seconds) == encoded
 
 
 def _encode_bar_with_a_profile():
@@ -1152,12 +1151,19 @@ def test_a_compiled_encoder_shares_graphs_at_the_profiled_encode_speed(monkeypat
         assert encode_pass.graph_sharing_window_seconds(torch.device("cpu"), bar)(512) == 0.5
 
 
+def test_an_encode_pass_shares_graphs_at_the_graph_load_its_profile_timed():
+    progress = _progress(100)
+    progress.expect({**_RATES, "encode/graph512x121": 7.5, "encode/graph512x65": 0.0})
+    with progress.bar("encode", 100) as bar:
+        assert bar.encoder_graph_seconds() == 7.5
+
+
 def test_window_lengths_keep_their_own_graphs_until_a_speed_profile_covers_the_run():
     with _progress(100).bar("encode", 100) as bar:
         assert bar.full_window_seconds(512) == 0.0
 
 
-def test_encoded_frames_share_graphs_per_canvas_among_ltx_windows_only(monkeypatch):
+def test_encoded_frames_share_graphs_per_canvas_among_ltx_windows_only():
     def crop(canvas):
         return CropFrame(crop_box=(0, 0, canvas, canvas), resize_hw=(canvas, canvas), pad=(0, 0, 0, 0))
 
@@ -1165,9 +1171,7 @@ def test_encoded_frames_share_graphs_per_canvas_among_ltx_windows_only(monkeypat
                       Window(2, 0, 130, 17, (crop(768),) * 17, 17)))
     basicvsrpp = track_plan((Window(3, 0, 0, 25, (crop(256),) * 25, 25),), restorer="basicvsrpp")
 
-    monkeypatch.setattr(encode_pass, "ENCODER_GRAPH_SECONDS", 1.0)
-
-    encoded = encode_pass.encoded_frames([ltx, basicvsrpp], {512: 0.26, 768: 0.6}.__getitem__)
+    encoded = encode_pass.encoded_frames([ltx, basicvsrpp], {512: 0.26, 768: 0.6}.__getitem__, 1.0)
 
     assert encoded == {(512, 9): 121, (512, 121): 121, (768, 17): 17}
 

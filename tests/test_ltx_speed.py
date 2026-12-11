@@ -91,6 +91,54 @@ def test_a_short_window_counts_its_share_of_a_full_window_and_each_lengths_first
     assert speed.learned_rates({"encode": encode}, work, known={})["encode/window512"] == 2.0
 
 
+def _encode_with_cold_windows(*cold: tuple[int, float]) -> speed.PassTiming:
+    """An encode pass that starts with a 121-frame window, meets each ``(frames, seconds)`` of
+    ``cold`` as a length's first window, and encodes one full window in 2 s once warm."""
+    windows = [(512, 121, 9.0), (512, 121, 2.0)]
+    for frames, seconds in cold:
+        windows.append((512, frames, seconds))
+    return speed.PassTiming(seconds=60.0, warm_seconds=20.0, warm_frames=50, windows=windows)
+
+
+def _graph_loads(timing: speed.PassTiming, known: dict[str, float]) -> dict[str, float]:
+    rates = speed.learned_rates({"encode": timing}, WORK, known)
+    return {name: seconds for name, seconds in rates.items() if name.startswith("encode/graph")}
+
+
+def test_a_window_length_met_for_the_first_time_compiles_and_is_only_noted():
+    loads = _graph_loads(_encode_with_cold_windows((65, 40.0)), known={})
+
+    assert loads == {"encode/graph512x121": 0.0, "encode/graph512x65": 0.0}
+
+
+def test_a_window_length_met_again_times_its_graph_load_beyond_its_warm_encode():
+    known = {"encode/graph512x121": 0.0, "encode/graph512x65": 0.0}
+
+    loads = _graph_loads(_encode_with_cold_windows((65, 8.0)), known)
+
+    assert loads == {"encode/graph512x65": pytest.approx(8.0 - 2.0 * 9 / 16)}
+
+
+def test_a_graph_still_loaded_from_the_last_video_is_not_timed_as_a_load():
+    known = {"encode/graph512x121": 0.0, "encode/graph512x65": 3.0}
+
+    loads = _graph_loads(_encode_with_cold_windows((65, 2.0 * 9 / 16 + 0.01)), known)
+
+    assert loads == {}
+
+
+@pytest.mark.parametrize(
+    ("rates", "seconds"),
+    [
+        pytest.param({"encode/window512": 2.0}, speed.ENCODER_GRAPH_SECONDS, id="none timed yet"),
+        pytest.param({"encode/graph512x65": 0.0}, speed.ENCODER_GRAPH_SECONDS, id="lengths only noted"),
+        pytest.param({"encode/graph512x65": 9.0, "encode/graph512x121": 7.0, "encode/graph768x9": 0.0}, 7.0, id="the shortest timed load"),
+    ],
+)
+def test_an_encoder_graph_costs_the_shortest_load_this_pc_timed(rates, seconds):
+    assert speed.encoder_graph_seconds(rates) == seconds
+
+
 def test_a_track_of_several_steps_is_timed_without_its_first_step():
     timing = speed.PassTiming()
     timing.add_tracks(512, [121, 121], 3, [(2, 10.0), (2, 12.0), (2, 14.0)])

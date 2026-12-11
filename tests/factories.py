@@ -1366,6 +1366,9 @@ class NullProgressBar:
     def full_window_seconds(self, canvas):
         return 0.0
 
+    def encoder_graph_seconds(self):
+        return 1.0
+
     def windows_done(self, canvas, work):
         pass
 

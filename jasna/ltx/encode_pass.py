@@ -5,7 +5,6 @@ restored there instead and stored in place of their latents."""
 from __future__ import annotations
 
 import math
-import sys
 import threading
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -36,22 +35,17 @@ RESTORE_AHEAD = 8
 """Filled BasicVSR++ windows an encode pass keeps restoring or queued the same way (~24 MB each)."""
 
 
-ENCODER_GRAPH_SECONDS = 1.0 if sys.platform == "win32" else 0.5
-"""What a job pays at least for every window length its compiled encoder runs at: each length is
-a graph of its own, and loading one from the compile cache keeps the encoder from encoding that
-long (RTX 5090: 0.9-1.4 s on Windows, about 0.5 s on Linux; a length's first run compiles it
-instead, 17-19 s)."""
-
 EncodedFrames = Mapping[tuple[int, int], int]
 """(canvas, window frames) -> the frames its windows are encoded at (``encoded_frames``)."""
 
 
-def shared_encoder_lengths(windows: Mapping[int, int], full_window_seconds: float) -> dict[int, int]:
+def shared_encoder_lengths(windows: Mapping[int, int], full_window_seconds: float, graph_seconds: float) -> dict[int, int]:
     """For every window length in ``windows`` (length -> windows of one canvas) the length its
     windows are encoded at: its own, or a longer one of them whose graph it shares. The encoder is
     causal, so a window padded with its last frame gives the latent frames of its own encode (to
     rounding); sharing costs the encode of the padding (``full_window_seconds`` per full window)
-    and saves ``ENCODER_GRAPH_SECONDS``. Picks the lengths with the least of both; an unknown
+    and saves ``graph_seconds``, the load of the graph it no longer needs
+    (``speed.encoder_graph_seconds``). Picks the lengths with the least of both; an unknown
     encode speed (0) keeps every length."""
     lengths = sorted(windows)
     if full_window_seconds <= 0:
@@ -59,10 +53,10 @@ def shared_encoder_lengths(windows: Mapping[int, int], full_window_seconds: floa
     # cheapest[i]: (seconds, the kept length before lengths[i]) with lengths[i] kept and all below it placed
     cheapest: list[tuple[float, int | None]] = []
     for kept, length in enumerate(lengths):
-        choices = [(ENCODER_GRAPH_SECONDS + _padding_seconds(lengths[:kept], length, windows, full_window_seconds), None)]
+        choices = [(graph_seconds + _padding_seconds(lengths[:kept], length, windows, full_window_seconds), None)]
         for before in range(kept):
             padding = _padding_seconds(lengths[before + 1 : kept], length, windows, full_window_seconds)
-            choices.append((cheapest[before][0] + ENCODER_GRAPH_SECONDS + padding, before))
+            choices.append((cheapest[before][0] + graph_seconds + padding, before))
         cheapest.append(min(choices, key=lambda choice: choice[0]))
     encoded = {}
     kept: int | None = len(lengths) - 1
@@ -78,7 +72,9 @@ def _padding_seconds(shorter: Sequence[int], length: int, windows: Mapping[int, 
     return full_window_seconds * sum(windows[short] * (window_work(length) - window_work(short)) for short in shorter)
 
 
-def encoded_frames(plans: Sequence[TrackPlan], full_window_seconds: Callable[[int], float]) -> dict[tuple[int, int], int]:
+def encoded_frames(
+    plans: Sequence[TrackPlan], full_window_seconds: Callable[[int], float], graph_seconds: float
+) -> dict[tuple[int, int], int]:
     """The frames every LTX window of ``plans`` is encoded at, by (canvas, window frames):
     ``shared_encoder_lengths`` of each canvas, given its ``full_window_seconds(canvas)``."""
     counts: dict[int, Counter[int]] = {}
@@ -89,7 +85,7 @@ def encoded_frames(plans: Sequence[TrackPlan], full_window_seconds: Callable[[in
     return {
         (canvas, length): shared
         for canvas, windows in counts.items()
-        for length, shared in shared_encoder_lengths(windows, full_window_seconds(canvas)).items()
+        for length, shared in shared_encoder_lengths(windows, full_window_seconds(canvas), graph_seconds).items()
     }
 
 
