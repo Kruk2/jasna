@@ -30,6 +30,7 @@ from jasna.gui.video_session import (
 from jasna.media.probe import UnsupportedVideoError
 from jasna.media import media_files
 from jasna.media.media_files import folder_output_path, unique_path
+from jasna.os_utils import keep_system_awake
 from jasna.post_export_action import uses_log_placeholder
 from jasna.progressbar import StageProgress
 from jasna.session_config import SessionConfig
@@ -199,18 +200,19 @@ class Processor:
         self._log("INFO", "Processing started")
         log_system_summary()
 
-        try:
-            while not self._stop_event.is_set():
-                job = self._jobs.next_pending()
-                if job is None:
-                    break
+        with keep_system_awake():
+            try:
+                while not self._stop_event.is_set():
+                    job = self._jobs.next_pending()
+                    if job is None:
+                        break
 
-                self._process_job(job)
-                if job.status is JobStatus.PENDING or self._license_stopped:
-                    break  # stopped mid-job it stays queued; a failed license check fails every later job too
-        finally:
-            self._close_image_session()
-            self._close_video_session()
+                    self._process_job(job)
+                    if job.status is JobStatus.PENDING or self._license_stopped:
+                        break  # stopped mid-job it stays queued; a failed license check fails every later job too
+            finally:
+                self._close_image_session()
+                self._close_video_session()
 
         queue_finished = not self._stop_event.is_set() and not self._license_stopped
         if queue_finished:

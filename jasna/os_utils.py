@@ -203,6 +203,61 @@ def keep_full_speed_without_focus() -> bool:
     )
 
 
+@contextmanager
+def keep_system_awake():
+    """While inside, Windows does not put the PC to sleep for being idle (a running restoration
+    looks idle to it: nobody touches the mouse or keyboard). A power request, not
+    SetThreadExecutionState, because it belongs to the process, not to the thread that asked,
+    and a GUI job runs across threads. It shows in ``powercfg /requests``. Sleep the user picks
+    and shutdown still happen. Nothing to do outside Windows."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class DetailedReason(ctypes.Structure):
+        _fields_ = [("localized_reason_module", wintypes.HMODULE), ("localized_reason_id", wintypes.ULONG),
+                    ("reason_string_count", wintypes.ULONG), ("reason_strings", ctypes.POINTER(wintypes.LPWSTR))]
+
+    class Reason(ctypes.Union):
+        _fields_ = [("detailed", DetailedReason), ("simple_reason_string", wintypes.LPWSTR)]
+
+    class ReasonContext(ctypes.Structure):
+        _fields_ = [("version", wintypes.ULONG), ("flags", wintypes.DWORD), ("reason", Reason)]
+
+    context_version = 0
+    simple_string = 0x1
+    context = ReasonContext(context_version, simple_string)
+    context.reason.simple_reason_string = "Jasna is restoring a video"
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.PowerCreateRequest.argtypes = [ctypes.POINTER(ReasonContext)]
+    kernel32.PowerCreateRequest.restype = wintypes.HANDLE
+    kernel32.PowerSetRequest.argtypes = [wintypes.HANDLE, ctypes.c_int]
+    kernel32.PowerSetRequest.restype = wintypes.BOOL
+    kernel32.PowerClearRequest.argtypes = [wintypes.HANDLE, ctypes.c_int]
+    kernel32.PowerClearRequest.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    request = kernel32.PowerCreateRequest(ctypes.byref(context))
+    if request == wintypes.HANDLE(-1).value:
+        logger.warning("Windows may sleep during the job: no power request (%s)", ctypes.WinError(ctypes.get_last_error()))
+        yield
+        return
+    system_required = 1
+    held = kernel32.PowerSetRequest(request, system_required)
+    if not held:
+        logger.warning("Windows may sleep during the job: power request refused (%s)", ctypes.WinError(ctypes.get_last_error()))
+    try:
+        yield
+    finally:
+        if held:
+            kernel32.PowerClearRequest(request, system_required)
+        kernel32.CloseHandle(request)
+
+
 def escape_unencodable_output(*streams) -> None:
     """Keep each stream's encoding but write characters it cannot encode as escapes. A Windows
     pipe uses the locale code page (e.g. cp1252), so printing a non-ASCII filename would crash."""

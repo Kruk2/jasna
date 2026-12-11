@@ -23,7 +23,7 @@ from jasna.engine_paths import default_restoration_model_path
 from jasna.license_api import InstalledFileBlocked, LicenseCheckStopped
 from jasna.media.probe import UnsupportedVideoError
 from jasna.media.y4m import STDOUT_OUTPUT, VideoPipeClosedError, video_stdout
-from jasna.os_utils import check_amd_amf_runtime, confirm_in_terminal, escape_unencodable_output
+from jasna.os_utils import check_amd_amf_runtime, confirm_in_terminal, escape_unencodable_output, keep_system_awake
 from jasna.system_requirements import (
     AMD_DRIVER_URL,
     AMF_LINUX_INSTALL_URL,
@@ -959,21 +959,22 @@ def _main() -> None:
     _check_system(args)
     _require_frame_generation_gpu(parser, args, paths)
 
-    if args.scan_output is not None:
-        _scan_videos(parser, args, paths)
-        _run_post_export_action(args)
-    elif paths.input_is_dir:
-        _restore_folder(parser, args, paths)
-    elif paths.input_is_image:
-        _restore_images(args, [(paths.input, paths.output)], folder_total=None)
-        _run_post_export_action(args)
-    elif args.stream:
-        with _video_pipelines(parser, args, paths) as jobs:
-            _run_streaming(args, jobs, paths.input)
-    else:
-        _restore_videos(
-            parser, args, paths, [paths.input], lambda _video: paths.output, in_folder=False, first_index=1, total=1
-        )
+    with keep_system_awake():
+        if args.scan_output is not None:
+            _scan_videos(parser, args, paths)
+            _run_post_export_action(args)
+        elif paths.input_is_dir:
+            _restore_folder(parser, args, paths)
+        elif paths.input_is_image:
+            _restore_images(args, [(paths.input, paths.output)], folder_total=None)
+            _run_post_export_action(args)
+        elif args.stream:
+            with _video_pipelines(parser, args, paths) as jobs:
+                _run_streaming(args, jobs, paths.input)
+        else:
+            _restore_videos(
+                parser, args, paths, [paths.input], lambda _video: paths.output, in_folder=False, first_index=1, total=1
+            )
 
 
 if __name__ == "__main__":

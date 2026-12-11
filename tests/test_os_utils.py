@@ -557,6 +557,28 @@ def test_a_process_windows_would_slow_without_focus_keeps_full_speed() -> None:
     assert _windows_slows_this_process_without_focus() == (True, False)
 
 
+def _system_requests_of_this_program() -> int:
+    """How many "keep the system awake" requests ``powercfg /requests`` lists for this program."""
+    import psutil
+
+    listing = subprocess.run(["powercfg", "/requests"], capture_output=True, text=True)
+    if listing.returncode != 0:
+        pytest.skip("powercfg /requests needs an administrator")
+    program = os.path.splitdrive(psutil.Process().exe())[1].lower()
+    section = listing.stdout.split("SYSTEM:", 1)[1].split("\n\n", 1)[0]
+    return sum(line.lower().endswith(program) for line in section.splitlines() if line.startswith("[PROCESS]"))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows power requests")
+def test_windows_stays_awake_only_while_kept_awake() -> None:
+    before = _system_requests_of_this_program()
+
+    with os_utils.keep_system_awake():
+        assert _system_requests_of_this_program() == before + 1
+
+    assert _system_requests_of_this_program() == before
+
+
 def test_there_is_no_speed_to_keep_outside_windows(monkeypatch) -> None:
     monkeypatch.setattr(os_utils.sys, "platform", "linux")
 
