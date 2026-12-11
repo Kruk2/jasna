@@ -355,6 +355,7 @@ KO = {
         "ltx_stage_scan": "모자이크 찾는 중",
         "ltx_stage_find_segments": "모자이크 있는 장면 찾는 중",
         "ltx_stage_encode": "준비 중",
+        "ltx_stage_encode_first_time": "준비 중 (처음에는 더 오래 걸립니다)",
         "ltx_stage_denoise": "복원 중",
         "ltx_stage_compose": "저장 중",
         "ltx_step_starting": "{count}단계 중 {number}단계: {stage}…",

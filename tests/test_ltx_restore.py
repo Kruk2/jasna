@@ -641,6 +641,35 @@ def test_progress_reports_the_stage_and_the_share_of_the_whole_run(monkeypatch):
     assert reports[-1][1] == pytest.approx(300.0 * 0.58 / 0.42)
 
 
+@pytest.mark.parametrize(
+    ("known", "name"),
+    [
+        pytest.param({"encode/graph512x65": 0.0}, "encode_first_time", id="a window length this PC has not met"),
+        pytest.param({"encode/graph512x65": 0.0, "encode/graph512x121": 1.5}, "encode", id="every length met before"),
+    ],
+)
+def test_the_encode_pass_is_reported_as_slower_the_first_time_it_meets_a_window_length(known, name):
+    """The pass opens as ``encode`` while its model loads; its frames are reported under ``name``."""
+    reports = []
+    progress = _progress(10, report=lambda *args: reports.append(args))
+    progress.expect(known)
+    with progress.bar("encode", 10) as bar:
+        bar.runs_graphs({(512, 65), (512, 121)})
+        bar.update(5)
+    with progress.bar("denoise", 4, unit="step") as bar:
+        bar.update(2)
+
+    assert [stage.name for _fraction, _eta, stage in reports] == ["encode", name, "denoise", "denoise"]
+
+
+def test_an_eager_encoder_runs_no_graphs_and_a_compiled_one_runs_each_encoded_length(monkeypatch):
+    encoded = {(512, 9): 121, (512, 121): 121, (768, 17): 17}
+
+    assert encode_pass.encoder_graphs(torch.device("cpu"), encoded) == set()
+    monkeypatch.setattr(encode_pass, "encoder_has_a_graph_per_window_length", lambda device: True)
+    assert encode_pass.encoder_graphs(torch.device("cpu"), encoded) == {(512, 121), (768, 17)}
+
+
 def test_progress_reports_each_pass_with_its_own_share_and_time_left(monkeypatch):
     clock = _Clock(monkeypatch)
     reports = []

@@ -36,7 +36,7 @@ import torch
 from jasna.accelerator import release_blas_workspaces
 from jasna.ltx import speed
 from jasna.ltx.compose_pass import compose_span
-from jasna.ltx.encode_pass import encode_span, encoded_frames, graph_sharing_window_seconds
+from jasna.ltx.encode_pass import encode_span, encoded_frames, encoder_graphs, graph_sharing_window_seconds
 from jasna.ltx.inference import BrokenResultError, ModelRuntime, broken_positions
 from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import TrackPlan, ltx_plans, plan_summary, plan_video, plan_window_lines
@@ -307,6 +307,7 @@ def prepare_spans(
                     graph_sharing_window_seconds(render.device, bar),
                     bar.encoder_graph_seconds(),
                 )
+                bar.runs_graphs(encoder_graphs(render.device, window_frames))
                 for p, encode in zip(pending, encoded):
                     if encode:
                         encode_span(

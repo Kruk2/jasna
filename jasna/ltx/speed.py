@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import sys
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -190,6 +190,12 @@ def encoder_graph_seconds(rates: dict[str, float]) -> float:
     until one is."""
     loads = [seconds for name, seconds in rates.items() if name.startswith("encode/graph") and seconds > 0]
     return min(loads, default=ENCODER_GRAPH_SECONDS)
+
+
+def compiles_a_graph(rates: dict[str, float], graphs: Iterable[tuple[int, int]]) -> bool:
+    """Whether an encode pass that runs the ``(canvas, frames)`` ``graphs`` meets a window length
+    for the first time on this PC: its graph compiles then, which can take minutes."""
+    return any(_graph_rate(canvas, frames) not in rates for canvas, frames in graphs)
 
 
 def learned_graph_loads(timing: PassTiming, rates: dict[str, float], known: dict[str, float]) -> dict[str, float]:

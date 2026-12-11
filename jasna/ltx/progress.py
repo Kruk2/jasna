@@ -7,7 +7,7 @@ import logging
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Literal
 
@@ -41,6 +41,9 @@ LtxStage = Literal["scan", "encode", "denoise", "compose"]
 ProgressReport = Callable[[float, float, StageProgress], None]
 
 
+FIRST_ENCODE_STAGE = "encode_first_time"
+"""The name the encode pass is reported under while it compiles an encoder graph, which shows as a
+bar that stands still for up to minutes: the GUI says so (``ltx_stage_encode_first_time``)."""
 _STAGE_NUMBER = {"scan": 1, "encode": 2, "denoise": 3, "compose": 4}
 
 
@@ -114,6 +117,7 @@ class Progress:
         self._timed = False
         self._resumed = False
         self._rates: dict[str, float] = {}
+        self._encode_compiles = False
         self._work: speed.Work | None = None
         self._estimates: dict[str, tuple[float, float]] | None = None
         self.timings: dict[str, speed.PassTiming] = {}
@@ -225,7 +229,8 @@ class Progress:
             left = profile_stage_left + sum(sum(self._estimates[s]) for s in later)
         if self._report is not None:
             stage_left = profile_stage_left if profile_stage_left is not None else paced_left or 0.0
-            step = StageProgress(stage, _STAGE_NUMBER[stage], len(_STAGE_NUMBER), stage_fraction, stage_left)
+            name = FIRST_ENCODE_STAGE if stage == "encode" and self._encode_compiles else stage
+            step = StageProgress(name, _STAGE_NUMBER[stage], len(_STAGE_NUMBER), stage_fraction, stage_left)
             elapsed = time.monotonic() - self._started
             if left is not None:
                 fraction, seconds_left = elapsed / (elapsed + left), left
@@ -360,6 +365,11 @@ class StageBar:
     def encoder_graph_seconds(self) -> float:
         """What the profile says loading one encoder graph costs (``speed.encoder_graph_seconds``)."""
         return speed.encoder_graph_seconds(self._progress._rates)
+
+    def runs_graphs(self, graphs: Iterable[tuple[int, int]]) -> None:
+        """The ``(canvas, frames)`` encoder graphs this encode pass runs: with one this PC has not
+        met (``speed.compiles_a_graph``) the pass is reported as ``FIRST_ENCODE_STAGE``."""
+        self._progress._encode_compiles = speed.compiles_a_graph(self._progress._rates, graphs)
 
     def windows_done(self, canvas: int, work: float) -> None:
         """Count ``work`` full windows of ``canvas`` as done toward the time left."""

@@ -355,6 +355,7 @@ TH = {
         "ltx_stage_scan": "กำลังค้นหาโมเสก",
         "ltx_stage_find_segments": "กำลังค้นหาฉากที่มีโมเสก",
         "ltx_stage_encode": "กำลังเตรียม",
+        "ltx_stage_encode_first_time": "กำลังเตรียม (ครั้งแรกจะใช้เวลานานกว่า)",
         "ltx_stage_denoise": "กำลังฟื้นฟู",
         "ltx_stage_compose": "กำลังบันทึก",
         "ltx_step_starting": "ขั้นตอน {number}/{count}: {stage}…",

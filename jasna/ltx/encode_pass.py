@@ -96,6 +96,14 @@ def graph_sharing_window_seconds(device: torch.device, bar: StageBar) -> Callabl
     return bar.full_window_seconds if encoder_has_a_graph_per_window_length(device) else lambda canvas: 0.0
 
 
+def encoder_graphs(device: torch.device, encoded: EncodedFrames) -> set[tuple[int, int]]:
+    """The ``(canvas, frames)`` of the compiled graphs an encode pass at ``encoded`` runs; none
+    for an eager encoder."""
+    if not encoder_has_a_graph_per_window_length(device):
+        return set()
+    return {(canvas, frames) for (canvas, _), frames in encoded.items()}
+
+
 def encode_gpu_window_bytes(device: torch.device) -> int:
     """Bytes of window pixels an encode pass keeps on ``device``: what the GPU has free beyond
     ``ENCODE_GPU_RESERVE``, none on the CPU."""

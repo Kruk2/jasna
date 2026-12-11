@@ -355,6 +355,7 @@ JA = {
         "ltx_stage_scan": "モザイクを検出中",
         "ltx_stage_find_segments": "モザイクのあるシーンを検出中",
         "ltx_stage_encode": "準備中",
+        "ltx_stage_encode_first_time": "準備中（初回は時間がかかります）",
         "ltx_stage_denoise": "復元中",
         "ltx_stage_compose": "保存中",
         "ltx_step_starting": "ステップ {number}/{count}：{stage}…",

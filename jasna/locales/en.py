@@ -355,6 +355,7 @@ EN = {
         "ltx_stage_scan": "Finding mosaics",
         "ltx_stage_find_segments": "Finding scenes with mosaics",
         "ltx_stage_encode": "Preparing",
+        "ltx_stage_encode_first_time": "Preparing (the first time takes longer)",
         "ltx_stage_denoise": "Restoring",
         "ltx_stage_compose": "Saving",
         "ltx_step_starting": "Step {number} of {count}: {stage}…",

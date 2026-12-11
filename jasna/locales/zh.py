@@ -355,6 +355,7 @@ ZH = {
         "ltx_stage_scan": "正在查找马赛克",
         "ltx_stage_find_segments": "正在查找有马赛克的场景",
         "ltx_stage_encode": "正在准备",
+        "ltx_stage_encode_first_time": "正在准备（首次需要更长时间）",
         "ltx_stage_denoise": "正在修复",
         "ltx_stage_compose": "正在保存",
         "ltx_step_starting": "第 {number}/{count} 步：{stage}…",
