@@ -169,6 +169,18 @@ class CausalConv3d(nn.Module):
         return residual + self(x) if out is None else out
 
 
+@torch.library.custom_op("jasna::keep_block_output", mutates_args=("x",))
+def _keep_block_output(x: torch.Tensor) -> None:
+    """Does nothing, but counts as a write to ``x``: a compiled encoder then keeps a block's output
+    as the one buffer it is, where it otherwise carries the residual sum into the next block as a
+    float32 copy (0.95 GiB at 512 px on the paths whose convs are not the fp16 head kernels)."""
+
+
+@_keep_block_output.register_fake
+def _keep_block_output_fake(x: torch.Tensor) -> None:
+    return None
+
+
 class ResnetBlock3D(nn.Module):
     """PixelNorm -> SiLU -> conv, twice, plus identity skip."""
 
@@ -186,7 +198,9 @@ class ResnetBlock3D(nn.Module):
         hidden_states = self.conv1(hidden_states)
         hidden_states = self.norm2(hidden_states)
         hidden_states = self.non_linearity(hidden_states)
-        return self.conv2.add_to(input_tensor, hidden_states)
+        output = self.conv2.add_to(input_tensor, hidden_states)
+        _keep_block_output(output)
+        return output
 
 
 class UNetMidBlock3D(nn.Module):
