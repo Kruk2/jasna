@@ -94,11 +94,11 @@ class TestYoloCall:
         pred[0, 5, 0] = 100.0
         mock_ab.return_value = (pred, torch.ones(1, 1, 4, 4))
 
-        scores, masks = model.scan_scores_masks(
-            torch.zeros(1, 3, 4, 4, dtype=torch.uint8),
-            mask_hw=(4, 4),
-        )
+        frames = torch.zeros(1, 3, 4, 4, dtype=torch.uint8)
+        scores, masks = model.scan_scores_masks(frames, mask_hw=(4, 4))
+        discovery, unused = model.scan_scores_masks(frames, mask_hw=None)
 
+        assert unused is None and torch.equal(discovery, scores)
         assert scores.tolist() == pytest.approx([0.9])
         assert masks[0].sum().item() == 4
         assert masks[0, 1:3, 1:3].all()

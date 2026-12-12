@@ -268,12 +268,9 @@ class YoloMosaicDetectionModel:
 
     @torch.inference_mode()
     def scan_scores_masks(
-        self, frames_uint8_bchw: torch.Tensor, *, mask_hw: tuple[int, int]
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        """GPU-only fast path for whole-video scanning: per-frame best score
-        (B,) float32 and merged, box-cropped low-res mask
-        (B, mask_h, mask_w) bool, with class-aware NMS and no host
-        synchronization."""
+        self, frames_uint8_bchw: torch.Tensor, *, mask_hw: tuple[int, int] | None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Best score per frame and, when requested, a merged, box-cropped mask after NMS."""
 
         _, _, src_h, src_w = frames_uint8_bchw.shape
         x, ratio_pad = self._preprocess(frames_uint8_bchw)
@@ -283,6 +280,8 @@ class YoloMosaicDetectionModel:
             :, 4 : 4 + max(1, nc), :
         ].max(dim=1)  # (B, A)
         scores = per_anchor.amax(dim=1).float()  # (B,)
+        if mask_hw is None:
+            return scores, None
 
         mask_dim = int(protos.shape[1])
         k = min(self.max_det * 4, per_anchor.shape[1])

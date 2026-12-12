@@ -226,16 +226,16 @@ class RfDetrMosaicDetectionModel:
         return boxes_list, masks_list
 
     def scan_scores_masks(
-        self, frames_uint8_bchw: torch.Tensor, *, mask_hw: tuple[int, int]
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        """GPU-only fast path for whole-video scanning: per-frame best score
-        (B,) float32 and merged low-res mask (B, mask_h, mask_w) bool, with no
-        host synchronization."""
+        self, frames_uint8_bchw: torch.Tensor, *, mask_hw: tuple[int, int] | None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Best score per frame and, when requested, a merged low-resolution mask."""
 
         x = self._preprocess(frames_uint8_bchw)
         outs = self._infer(x)
         per_query = outs[self.logits_out].sigmoid().amax(dim=-1)  # (B, Q)
         scores = per_query.amax(dim=-1).float()  # (B,)
+        if mask_hw is None:
+            return scores, None
         pred_masks = outs[self.masks_out]  # (B, Q, Hm, Wm)
         active = (pred_masks > 0.0) & (per_query > self.score_threshold)[:, :, None, None]
         merged = active.any(dim=1, keepdim=True).float()

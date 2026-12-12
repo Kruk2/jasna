@@ -312,13 +312,14 @@ def test_an_every_frame_scan_scores_each_frame_in_time_order(tmp_path):
 
     source = write_scene_source(tmp_path / "scenes.mp4", [("black", 2), ("white", 2), ("black", 2)])
     progress = []
+    detector = BrightnessDetector()
 
     times, scores = scan_frame_scores(
-        BrightnessDetector(),
+        detector,
         source,
         get_video_meta_data(str(source)),
         stereo=None,
-        batch_size=4,
+        batch_size=8,
         device=torch.device("cuda:0"),
         decode_backend="auto",
         deinterlace="off",
@@ -327,6 +328,7 @@ def test_an_every_frame_scan_scores_each_frame_in_time_order(tmp_path):
     )
 
     assert times == pytest.approx([frame / 10 for frame in range(60)])
+    assert detector.masks_created == 0
     assert [frame for frame, score in enumerate(scores) if score >= 0.5] == list(range(20, 40))
     assert progress[-1] == 1.0
 

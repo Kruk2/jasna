@@ -220,10 +220,12 @@ class _FakeDetector:
         self,
         frames: torch.Tensor,
         *,
-        mask_hw: tuple[int, int],
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        self.scan_calls.append((frames.clone(), mask_hw))
+        mask_hw: tuple[int, int] | None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
         scores = frames[:, 0, 0, 0].float()
+        if mask_hw is None:
+            return scores, None
+        self.scan_calls.append((frames.clone(), mask_hw))
         masks = torch.ones(
             (frames.shape[0], *mask_hw),
             dtype=torch.bool,
@@ -270,6 +272,8 @@ def test_sbs_scan_adapter_uses_each_eye_and_merges_scores_masks() -> None:
 
     assert [call[1] for call in detector.scan_calls] == [(5, 4), (5, 5)]
     assert scores.tolist() == [7.0, 8.0]
+    discovery, unused = adapter.scan_scores_masks(frames, mask_hw=None)
+    assert unused is None and torch.equal(discovery, scores)
     assert masks.shape == (2, 5, 9)
     assert masks.all()
 

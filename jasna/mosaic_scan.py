@@ -33,12 +33,12 @@ def scan_sample_stride(fps: float, *, seconds: float = 1.0) -> int:
     return max(1, round(float(fps) * float(seconds)))
 
 
-def scan_batch(detector, batch, batch_size: int):
+def scan_batch(detector, batch, batch_size: int, *, mask_hw: tuple[int, int] | None = SCAN_MASK_HW):
     """``(scores, masks)`` of ``detector.scan_scores_masks`` for a decoded ``batch``, padded with
     its last frame to the detector's ``batch_size``."""
     from jasna.tensor_utils import pad_batch_with_last
 
-    return detector.scan_scores_masks(pad_batch_with_last(batch, batch_size=batch_size), mask_hw=SCAN_MASK_HW)
+    return detector.scan_scores_masks(pad_batch_with_last(batch, batch_size=batch_size), mask_hw=mask_hw)
 
 
 def sample_seconds(pts: int, start_pts: int, time_base: float) -> float:
@@ -396,7 +396,7 @@ def scan_frame_scores(
     )
     with closing(batches), tqdm(total=total, desc="Finding scenes with mosaics", unit="frame", disable=disable_progress) as bar:
         for part, batch, batch_times in batches:
-            batch_scores, _masks = scan_batch(detector, batch, batch_size)
+            batch_scores, _ = scan_batch(detector, batch, batch_size, mask_hw=None)
             times[part].extend(batch_times)
             scores[part].append(batch_scores[: len(batch_times)])
             done += len(batch_times)

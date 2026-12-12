@@ -1305,10 +1305,14 @@ class BrightnessDetector:
 
     def __init__(self):
         self.batch_sizes: list[int] = []
+        self.masks_created = 0
 
     def scan_scores_masks(self, frames, *, mask_hw):
         self.batch_sizes.append(frames.shape[0])
         scores = frames[:, 0, 0, 0].float() / 255
+        if mask_hw is None:
+            return scores, None
+        self.masks_created += len(scores)
         return scores, scores.view(-1, 1, 1).expand(-1, *mask_hw)
 
     def close(self) -> None:

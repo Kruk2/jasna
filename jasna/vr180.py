@@ -329,9 +329,13 @@ class StereoDetectionAdapter:
         self,
         frames: torch.Tensor,
         *,
-        mask_hw: tuple[int, int],
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+        mask_hw: tuple[int, int] | None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
         left_frames, right_frames = self._split(frames)
+        if mask_hw is None:
+            left_scores, _ = self.detector.scan_scores_masks(left_frames, mask_hw=None)
+            right_scores, _ = self.detector.scan_scores_masks(right_frames, mask_hw=None)
+            return torch.maximum(left_scores, right_scores), None
         mask_h, mask_w = map(int, mask_hw)
         if self.kind == "tb":
             left_hw, right_hw, dim = (mask_h // 2, mask_w), (mask_h - mask_h // 2, mask_w), -2

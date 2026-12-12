@@ -140,6 +140,20 @@ class TestRfDetrPreprocess:
 
 
 class TestRfDetrCall:
+    def test_discovery_keeps_the_best_scores_without_merging_masks(self):
+        model, runner = _build_rfdetr_model()
+        runner.infer.return_value = {
+            "pred_logits": torch.tensor([[[-5.0], [3.0]], [[-2.0], [-4.0]]]),
+            "pred_masks": torch.ones(2, 2, 8, 8),
+        }
+        frames = torch.zeros(2, 3, 16, 16, dtype=torch.uint8)
+        scores, masks = model.scan_scores_masks(frames, mask_hw=(4, 4))
+        discovery, unused = model.scan_scores_masks(frames, mask_hw=None)
+
+        assert masks.shape == (2, 4, 4) and unused is None
+        assert torch.equal(discovery, scores)
+        torch.testing.assert_close(scores, torch.tensor([3.0, -2.0]).sigmoid())
+
     def test_call_returns_detections(self):
         model, mock_runner = _build_rfdetr_model()
 
