@@ -134,3 +134,4 @@ def test_page_locked_host_refusal_keeps_mixed_length_overlap_results(monkeypatch
     assert all(torch.equal(a, b) for a, b in zip(actual, expected, strict=True))
     assert attempts == pinned_chunks + 1
     assert "memory decision denoise host" in caplog.text and "pageable" in caplog.text
+    assert any(f"refused={kib}KiB" in caplog.text for kib in (16, 32, 128))

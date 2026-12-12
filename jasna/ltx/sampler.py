@@ -427,7 +427,7 @@ def _host_windows(tokens: Sequence[int], channels: int) -> list[torch.Tensor]:
                     raise
                 # A refusal applies to the whole batch, including later windows of other lengths.
                 pin = False
-                log_memory_decision("denoise host", "pageable RAM", refused=len(indices) * window_bytes)
+                log_memory_decision("denoise host", "pageable RAM", refused=f"{len(indices) * window_bytes // 1024}KiB")
                 chunk = torch.empty(size, dtype=torch.bfloat16)
             for index, window in zip(indices, chunk.unbind(0)):
                 windows[index] = window
