@@ -158,7 +158,10 @@ class RgbToYuvConverter:
     def convert_into(
         self, frame: torch.Tensor, luma: torch.Tensor, chroma: torch.Tensor
     ) -> None:
-        _, height, width = frame.shape
+        channels, height, width = frame.shape
+        if channels != 3 or luma.shape != (height, width) or chroma.shape != (height // 2, width):
+            raise ValueError(f"RGB frame {tuple(frame.shape)} does not match the output planes "
+                             f"{tuple(luma.shape)} and {tuple(chroma.shape)}")
         if height % 2 or width % 2:
             raise ValueError(f"4:2:0 conversion requires even dimensions, got {height}x{width}")
         if frame.dtype is not torch.uint8:

@@ -93,3 +93,11 @@ def test_round_trip_against_yuv_to_rgb_converter(color_space, full_range):
     back = yuv_to_rgb(YuvToRgbConverter(h, w, color_space, full_range, False, torch.device("cpu")), y, uv)
 
     assert (back.float() - img.float()).abs().max().item() <= 3.0
+
+
+@pytest.mark.parametrize("shape", [(3, 6, 8), (3, 8, 6), (1, 8, 8)])
+def test_p010_rejects_an_rgb_frame_that_does_not_cover_its_output(shape):
+    converter = RgbToYuvConverter("p010_bt709_limited", device=torch.device("cpu"))
+    packed = torch.empty(12, 8, dtype=converter.sample_dtype)
+    with pytest.raises(ValueError, match="RGB frame"):
+        converter.convert_into(torch.zeros(shape, dtype=torch.uint8), packed[:8], packed[8:])
