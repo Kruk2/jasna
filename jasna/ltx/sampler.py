@@ -26,7 +26,7 @@ from jasna.ltx import transformer as T
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_blocks
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.model_files import PlaceholderHandle, PlaceholderTensors, open_tensors
-from jasna.ltx.windows import SharedLatents, shared_latents
+from jasna.ltx.windows import LATENT_FRAMES, SharedLatents, shared_latents
 from jasna.memory_costs import (
     DENOISE_ACTIVATION_RESERVE, REFUSAL_RETRY_SHARE, denoise_window_state, denoise_window_workspace, stream_budget,
 )
@@ -215,7 +215,7 @@ class LtxTransformer:
         self.blocks: BlockStore | OpaqueBlockStore | None = None
         self.block_backend = "native opaque store"
         self._over_budget_warned = False
-        self._ropes: dict[tuple[int, int, int], T.Rope] = {}
+        self._ropes: dict[tuple[int, int], T.Rope] = {}
         try:
             with closing(source):
                 T.require_kernels(device)
@@ -287,11 +287,14 @@ class LtxTransformer:
         self._ropes.clear()
 
     def _rope(self, frames: int, height: int, width: int) -> T.Rope:
-        key = (frames, height, width)
+        # Positions start at zero for every window. Each shorter table is a view of the full one.
+        key = (height, width)
         if key not in self._ropes:
             dim = self.top["patchify_proj.weight"].shape[0]
-            self._ropes[key] = T.build_rope(frames, height, width, dim=dim, heads=T.HEADS, device=self.device)
-        return self._ropes[key]
+            self._ropes[key] = T.build_rope(LATENT_FRAMES, height, width, dim=dim, heads=T.HEADS, device=self.device)
+        table = self._ropes[key]
+        tokens = frames * height * width
+        return T.Rope(table.cos[:, :, :tokens], table.sin[:, :, :tokens])
 
     def _groups(self, tokens: Sequence[int]) -> list[range]:
         """The windows (latent plus reference ``tokens`` of each, in order) cut into the runs that

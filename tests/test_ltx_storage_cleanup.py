@@ -522,3 +522,21 @@ def test_recovery_keeps_each_window_separate_even_with_apparently_free_vram(tmp_
         assert transformer.blocks.resident < transformer.blocks.count
     finally:
         transformer.close()
+
+
+def test_mixed_window_lengths_share_position_storage_without_changing_values(tmp_path, monkeypatch):
+    path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
+    _without_compiling(monkeypatch)
+    monkeypatch.setattr(T, "HEADS", 2)
+    device = torch.device("cpu")
+    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), device, _twenty_gib_free)
+    try:
+        for side in (16, 24):
+            short = transformer._rope(3, side, side)
+            full = transformer._rope(16, side, side)
+            expected = T.build_rope(3, side, side, dim=8, heads=2, device=device)
+            for view, whole, original in ((short.cos, full.cos, expected.cos), (short.sin, full.sin, expected.sin)):
+                assert torch.equal(view, original)
+                assert view.data_ptr() == whole.data_ptr()
+    finally:
+        transformer.close()
