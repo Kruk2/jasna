@@ -487,6 +487,7 @@ def test_compose_frees_each_host_window_on_the_thread_that_made_it(tmp_path, mon
         span, [[plan]], inference.WorkerDecoder(Runtime()) if in_worker else None, [_window_latents(tmp_path, 3)],
         [resume_files.LatentStore(tmp_path, "reference")], frame_h=64, batch_size=19, budget=lambda canvas: 0, device=torch.device("cpu"), bar=NullProgressBar(),
         cancel=threading.Event(), super_res=None, projector=None,
+        decode_stream=None, frame_stream=None,
     )
     assert len(made_on) == 3 and threading.main_thread() not in made_on
     assert freed_on == made_on
@@ -515,6 +516,7 @@ def test_compose_frees_each_basicvsrpp_window_on_the_thread_that_read_it(tmp_pat
         span, [[plan]], None, [_window_latents(tmp_path, 0)], [Restored()], frame_h=64, batch_size=19,
         budget=lambda canvas: 0, device=torch.device("cpu"), bar=NullProgressBar(), cancel=threading.Event(),
         super_res=None, projector=None,
+        decode_stream=None, frame_stream=None,
     )
     assert len(made_on) == 3 and threading.main_thread() not in made_on
     assert freed_on == made_on
@@ -2156,3 +2158,34 @@ def test_partial_profile_is_recalibrated_with_two_full_windows_across_short_span
         cancel=threading.Event(), runtime=_runtime(),
     )
     assert calibrated and all(lengths == [121, 121] for lengths in calibrated)
+
+
+@requires_gpu
+def test_spans_reuse_compose_streams_to_share_cached_allocations(tmp_path, monkeypatch):
+    device = torch.device("cuda:0")
+    decode_streams, frame_streams = set(), set()
+    crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
+    plan = track_plan([Window(0, 0, 0, 6, (crop,) * 6)])
+
+    def frames():
+        yield torch.zeros(6, 3, 4, 4, dtype=torch.uint8, device=device), list(range(6))
+
+    def decode(*args, **kwargs):
+        decode_streams.add(torch.cuda.current_stream())
+        return next(frames())[0]
+
+    def composite(source, *args, **kwargs):
+        frame_streams.add(torch.cuda.current_stream())
+        return source
+
+    monkeypatch.setattr(compose_pass, "_decode_window", decode)
+    monkeypatch.setattr(compose_pass, "composite_frame", composite)
+    span = ltx_spans.LtxSpan(frames, (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)
+    stores = (_window_latents(tmp_path, 1),)
+    prepared = restore.PreparedSpan(span, ([plan],), stores)
+    restore.compose_spans(
+        [prepared] * 3, [stores] * 3, None, replace(_render(tmp_path), device=device),
+        progress=_progress(18), cancel=threading.Event(),
+    )
+    assert len(frame_streams) == len(decode_streams) == 1
+    assert frame_streams.isdisjoint(decode_streams)

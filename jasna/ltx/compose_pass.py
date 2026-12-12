@@ -312,6 +312,8 @@ def compose_span(
     finals: Sequence[LatentStore],
     references: Sequence[LatentStore],
     *,
+    decode_stream: torch.cuda.Stream | None,
+    frame_stream: torch.cuda.Stream | None,
     frame_h: int,
     batch_size: int,
     budget: DecodeBudget,
@@ -332,8 +334,6 @@ def compose_span(
     decodes = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxDecode")
     receives = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxDecodeReceive")
     latent_reads = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LtxLatentRead")
-    cuda = device.type == "cuda"
-    decode_stream = torch.cuda.Stream(device) if cuda else None
     composers = [
         _SegmentComposer(
             p, decoder, store, restored, seed=segment.seed, feather=feather, budget=budget, device=device,
@@ -343,7 +343,7 @@ def compose_span(
         for p, store, restored, segment in zip(plans, finals, references, span.segments)
     ]
     try:
-        with torch.cuda.stream(torch.cuda.Stream(device, priority=-1) if cuda else None):
+        with torch.cuda.stream(frame_stream):
             writer = span.open_writer()
             try:
                 with closing(BatchPrefetcher(span.frames(), device)) as frames:

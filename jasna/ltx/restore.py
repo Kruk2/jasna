@@ -491,6 +491,10 @@ def compose_spans(
     progress: Progress,
     cancel: threading.Event,
 ) -> None:
+    # CUDA caches blocks per stream. Reuse them across spans instead of filling the stream pool.
+    cuda = render.device.type == "cuda"
+    decode_stream = torch.cuda.Stream(render.device) if cuda else None
+    frame_stream = torch.cuda.Stream(render.device, priority=-1) if cuda else None
     with progress.bar("compose", progress.frames, marks=timing_marks(decoder)) as bar:
         for p, span_finals in zip(prepared, finals):
             compose_span(
@@ -499,6 +503,8 @@ def compose_spans(
                 decoder,
                 span_finals,
                 p.references,
+                decode_stream=decode_stream,
+                frame_stream=frame_stream,
                 frame_h=render.frame_h,
                 batch_size=render.batch_size,
                 budget=render.budget,

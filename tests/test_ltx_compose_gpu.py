@@ -84,6 +84,7 @@ def test_compose_span_reads_and_decodes_on_threads_of_their_own_below_the_frame_
         span, [[plan]], None, [_latents(tmp_path, 1)], [LatentStore(tmp_path, "reference")], frame_h=64, batch_size=6,
         budget=lambda canvas: 0, device=device, bar=NullProgressBar(), cancel=threading.Event(), super_res=None,
         projector=None,
+        decode_stream=torch.cuda.Stream(device), frame_stream=torch.cuda.Stream(device, priority=-1),
     )
     assert reads == [False]
     assert decodes == [(False, 0)]
