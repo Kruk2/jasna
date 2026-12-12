@@ -201,7 +201,10 @@ class SeedRenderer:
                                 budget=budget, headroom=SEED_PREVIEW_DECODE_HEADROOM.bytes)
             if drops:
                 self._drop_transformer()
-            progress.begin("compose")
+        else:
+            progress.skip("denoise")
+        progress.begin("compose")
+        if prepared.windows:
             decoder = self._runtime.load_decoder()
         try:
             compose_spans([prepared], finals, decoder, render, progress=progress, cancel=cancel)

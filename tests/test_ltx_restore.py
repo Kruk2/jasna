@@ -1701,11 +1701,15 @@ def test_the_speed_test_folder_replaces_crashed_ones_and_is_removed_after(ltx_mo
     assert list(tmp_path.glob(".ltx-*")) == []
 
 
-def test_a_fresh_encode_pass_counts_frames_and_warms_up_after_its_first_batch(ltx_model_fakes, monkeypatch, tmp_path):
+def _use_wall_clock_bars(monkeypatch):
     monkeypatch.setattr(
         ltx_progress.Progress, "bar",
         lambda self, stage, total, unit="frame", marks=None: REAL_BAR(self, stage, total, unit, ltx_progress._WallClockMark),
     )
+
+
+def test_a_fresh_encode_pass_counts_frames_and_warms_up_after_its_first_batch(ltx_model_fakes, monkeypatch, tmp_path):
+    _use_wall_clock_bars(monkeypatch)
     progress = _progress(12)
     restore.restore_spans(
         [ltx_spans.LtxSpan(_source(_video(12, range(2, 10))), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)],
@@ -1727,7 +1731,10 @@ def test_skipping_reused_passes_keeps_the_profile_paced_fraction(monkeypatch):
     assert reports[-1] < 0.01
 
 
-def test_a_run_with_a_speed_profile_skips_the_speed_test(ltx_model_fakes, tmp_path):
+def test_a_run_with_a_speed_profile_skips_the_speed_test(ltx_model_fakes, monkeypatch, tmp_path):
+    monkeypatch.setattr(restore, "SPEED_TEST_MIN_FRAMES", 0)
+    render = _render(tmp_path)
+    speed.save_rates(render.speed_profile, render.speed_key, _RATES)
     _run_spans(
         tmp_path,
         [ltx_spans.LtxSpan(_source(_video(12, range(2, 10))), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)],
@@ -2108,3 +2115,44 @@ def test_denoise_oom_reloads_once_with_less_memory_and_only_redoes_the_unsaved_t
         _resume_spans(tmp_path, spans)
         assert [pts for pts, _ in writer.frames] == list(range(0, 500, 10))
     assert _Transformer.seeds == [[7], [7], [7]]
+
+
+@pytest.mark.parametrize("detected", [range(0), range(2, 7)])
+def test_run_reaches_completion_without_a_transformer(ltx_model_fakes, monkeypatch, tmp_path, detected):
+    _use_wall_clock_bars(monkeypatch)
+    fractions = []
+    video = _video(10, detected)
+    _restore_video(
+        tmp_path, _source(video), _Writer, seed=3,
+        progress=_progress(10, report=lambda fraction, *_: fractions.append(fraction)),
+        routing=restore.BasicvsrppRouting(0.5, lambda crops: crops, lambda: None),
+    )
+    assert fractions == sorted(fractions)
+    assert fractions[-1] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("overlap", [17, 25, 33, 41, 49])
+def test_partial_profile_is_recalibrated_with_two_full_windows_across_short_spans(
+    ltx_model_fakes, monkeypatch, tmp_path, overlap
+):
+    monkeypatch.setattr(restore, "SPEED_TEST_MIN_FRAMES", 1)
+    monkeypatch.setattr(restore, "_SpeedTestMosaics", lambda: lambda batch, target_hw: torch.ones_like(batch))
+    first, second = _video(20, range(0)), _video(200, range(0))
+    spans = [
+        ltx_spans.LtxSpan(_source(video), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)
+        for video in (first, second)
+    ]
+    calibrated = []
+    encode = restore.encode_span
+
+    def observe(frames, segments, plans, *args, **kwargs):
+        calibrated.extend([w.frames for w in p.windows] for segment in plans for p in segment)
+        return encode(frames, segments, plans, *args, **kwargs)
+
+    monkeypatch.setattr(restore, "encode_span", observe)
+    restore.restore_spans(
+        spans, replace(_render(tmp_path), window_hop=WINDOW_FRAMES - overlap),
+        work_dir=tmp_path, resume_dir=_new_dir(tmp_path), progress=_progress(220),
+        cancel=threading.Event(), runtime=_runtime(),
+    )
+    assert calibrated and all(lengths == [121, 121] for lengths in calibrated)

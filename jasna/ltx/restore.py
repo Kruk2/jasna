@@ -74,6 +74,7 @@ from jasna.ltx.spans import (
 from jasna.ltx.super_res import LtxSuperRes
 from jasna.ltx.tracks import Region
 from jasna.ltx.vram_budget import DecodeBudget, FixedDecodeBudget, free_vram_budget
+from jasna.ltx.windows import WINDOW_HOP
 from jasna.mosaic.detections import Detections
 from jasna.os_utils import atomic_write, scratch_folder
 from jasna.tracking.scene_detector import SceneCutDetector
@@ -326,6 +327,8 @@ def prepare_spans(
     else:
         if reused:
             progress.skip_saved("encode")
+        else:
+            progress.skip("encode")
         _settle(worker_ready)
     if render.routing is not None:
         render.routing.release()
@@ -533,15 +536,16 @@ class _DiscardedFrames:
         pass
 
 
-def _first_frames(frames: FrameSource, count: int) -> FrameSource:
+def _first_frames(spans: Sequence[LtxSpan], count: int) -> FrameSource:
     def first() -> FrameBatches:
         left = count
-        with closing(frames()) as batches:
-            for batch, pts in batches:
-                yield batch[:left], pts[:left]
-                left -= len(pts)
-                if left <= 0:
-                    return
+        for span in spans:
+            with closing(span.frames()) as batches:
+                for batch, pts in batches:
+                    yield batch[:left], pts[:left]
+                    left -= len(pts)
+                    if left <= 0:
+                        return
 
     return first
 
@@ -554,24 +558,29 @@ def restore_spans(
     and write each span's frames to a writer of its own (closed once the span is written);
     plans and latents are kept in ``resume_dir`` to resume.
     Without a speed profile for this GPU and model, a speed test runs first in a temporary
-    directory under ``work_dir``: the first frames of the first span with two made-up mosaics,
+    directory under ``work_dir``: the first frames across spans with two made-up mosaics,
     restored and thrown away, so the run's time left is known once its scan has planned it.
     A video under ``SPEED_TEST_MIN_FRAMES`` runs without it, and without a profile it leaves
     none: its few windows would give a profile that stops the test of a later long video
     without estimating it."""
-    profiled = bool(speed.load_rates(render.speed_profile, render.speed_key))
+    rates = speed.load_rates(render.speed_profile, render.speed_key)
+    canvases = {512: 1.0, 768: 1.0} if render.large_canvas else {512: 1.0}
+    profiled = speed.pass_estimates(rates, speed.Work(1, 1.0, canvases, 1.0)) is not None
     if not profiled and progress.frames >= SPEED_TEST_MIN_FRAMES:
         profiled = True
-        logger.info("LTX speed test: no speed profile for this GPU and model yet")
+        logger.info("LTX speed test: missing or incomplete speed profile for this GPU and model")
         speed_test = LtxSpan(
-            _first_frames(spans[0].frames, SPEED_TEST_FRAMES),
+            _first_frames(spans, SPEED_TEST_FRAMES),
             (LtxSegment(*WHOLE_VIDEO_PTS, 0),),
             _DiscardedFrames,
         )
         with scratch_folder(work_dir, ".ltx-") as temp:
             _restore_spans(
                 [speed_test],
-                replace(render, detector=_SpeedTestMosaics(), routing=None),
+                replace(
+                    render, detector=_SpeedTestMosaics(), routing=None, window_hop=WINDOW_HOP,
+                    scene_detection=False, min_duration=0,
+                ),
                 temp,
                 progress=progress.speed_test(),
                 cancel=cancel,
@@ -628,6 +637,8 @@ def _run_passes(
                 runtime.unload_transformer()
     elif windows:
         progress.skip_saved("denoise")
+    else:
+        progress.skip("denoise")
     progress.begin("compose")
     decoder = runtime.load_decoder() if windows else None
     try:
