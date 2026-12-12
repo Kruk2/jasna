@@ -19,7 +19,7 @@ from jasna._frozen import is_frozen
 from jasna.accelerator import cuda_gpu_uuid, is_nvidia_device, load_gpu_libraries_ahead, release_blas_workspaces
 from jasna.gpu_memory import (
     MIB, GpuReading, log_memory_check, log_memory_decision, read_gpu_memory, read_gpu_memory_beside,
-    start_memory_log,
+    reserving_at_most, start_memory_log,
 )
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
@@ -619,7 +619,9 @@ class WorkerBackend:
         elif op == "decode":
             if self.decoder is None:
                 raise RuntimeError("LTX decoder is not loaded")
-            frames = decoded_frames(self.decoder, tensors[0], params["seed"], params["free_bytes"], self.device).to("cpu")
+            with reserving_at_most(self.device, params["free_bytes"]):
+                frames = decoded_frames(self.decoder, tensors[0], params["seed"], params["free_bytes"], self.device)
+            frames = frames.to("cpu")
             if params["free_bytes"] < GPU_WINDOWS_MIN_FREE.bytes:
                 # the parent's next budget reading counts this cache as used
                 torch.cuda.empty_cache()

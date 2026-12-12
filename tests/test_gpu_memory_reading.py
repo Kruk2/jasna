@@ -225,6 +225,22 @@ def test_vram_held_by_another_process_is_not_free():
 
 
 @requires_gpu
+@pytest.mark.parametrize("device", [torch.device("cuda"), torch.device("cuda:0")])
+def test_reserving_at_most_hands_the_cache_back_instead_of_growing_past_the_budget(device):
+    torch.empty(1, device=device)
+    torch.cuda.empty_cache()
+    reserved = torch.cuda.memory_reserved(device)
+    torch.cuda.reset_peak_memory_stats(device)
+    with gpu_memory.reserving_at_most(device, GIB):
+        smaller = torch.empty(600 << 20, dtype=torch.uint8, device=device)
+        del smaller
+        larger = torch.empty(700 << 20, dtype=torch.uint8, device=device)
+        del larger
+    assert torch.cuda.max_memory_reserved(device) - reserved <= GIB
+    torch.empty(3 * GIB, dtype=torch.uint8, device=device)
+
+
+@requires_gpu
 def test_allocatable_vram_stops_where_allocations_fail_and_frees_the_probe():
     device = torch.device("cuda:0")
     total = torch.cuda.get_device_properties(device).total_memory
