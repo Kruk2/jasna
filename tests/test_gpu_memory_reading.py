@@ -63,6 +63,7 @@ def test_the_editor_scan_keeps_its_masks_in_ram_when_other_programs_hold_the_vra
 
 @pytest.mark.parametrize(("integrated", "available", "expected"), [(True, 85, 85), (True, 127, 120), (False, 85, 3)])
 def test_spark_counts_reclaimable_cache_once_across_processes(monkeypatch, integrated, available, expected):
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(gpu_memory, "linux_arm64", lambda: True)
     props = SimpleNamespace(major=12, minor=1, is_integrated=integrated)
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: props)

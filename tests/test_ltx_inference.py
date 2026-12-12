@@ -487,7 +487,7 @@ def test_runtime_reuses_transport_updates_cancel_and_translates_cancellation(mon
             self.closed = True
 
     install_ltx_worker(monkeypatch, Client, WorkerCancelled)
-    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cuda:0"), threading.Event())
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
     runtime.request("load_encoder", {}, [])
     assert Path(clients[0].config["transformer"]).is_absolute()
     next_cancel = threading.Event()
@@ -510,7 +510,7 @@ def test_runtime_reports_its_own_and_the_workers_peak_apart(monkeypatch):
 
     install_ltx_worker(monkeypatch, Client)
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda device: 2 << 30)
-    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cuda:0"), threading.Event())
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
     assert runtime.peak_vram_bytes() == (2 << 30, None)
     runtime.request("load_encoder", {}, [])
     assert runtime.peak_vram_bytes() == (2 << 30, 9 << 30)
