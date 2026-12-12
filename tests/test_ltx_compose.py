@@ -8,6 +8,7 @@ from jasna.vr180 import StereoLayout
 from jasna.ltx.camera import letterbox
 from jasna.ltx.compose import (
     Candidate,
+    _area_weights,
     canvas_to_source,
     composite_frame,
     crop_edge_ramp,
@@ -17,6 +18,14 @@ from jasna.ltx.compose import (
     polygon_box,
     polygon_mask,
 )
+
+
+@pytest.mark.parametrize("height, canvas", [(1, 512), (369, 512), (511, 512), (768, 768), (877, 1536)])
+def test_downscaling_each_source_row_matches_area_interpolation(height, canvas):
+    rows = np.eye(canvas, dtype=np.float32)
+    expected = cv2.resize(rows, (canvas, height), interpolation=cv2.INTER_AREA)
+    weights = _area_weights(height, canvas, torch.device("cpu"))
+    np.testing.assert_allclose(weights.numpy(), expected, rtol=0, atol=1e-7)
 
 
 def _frame(seed: int = 0) -> torch.Tensor:

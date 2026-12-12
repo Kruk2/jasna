@@ -62,10 +62,14 @@ def _area_weights(out_size: int, in_size: int, device: torch.device) -> torch.Te
     floats each)."""
     scale = in_size / out_size
     starts = np.arange(out_size, dtype=np.float64) * scale
-    edges = np.arange(in_size + 1, dtype=np.float64)
-    lo = np.maximum(starts[:, None], edges[None, :-1])
-    hi = np.minimum(starts[:, None] + scale, edges[None, 1:])
-    weights = (np.maximum(hi - lo, 0.0) * (1.0 / scale)).astype(np.float32)
+    # Each output pixel overlaps at most ceil(scale) + 1 inputs. Keep only the final matrix dense.
+    columns = starts.astype(np.intp)[:, None] + np.arange(int(np.ceil(scale)) + 1)
+    rows, offsets = np.nonzero(columns < in_size)
+    cols = columns[rows, offsets]
+    lo = np.maximum(starts[rows], cols)
+    hi = np.minimum(starts[rows] + scale, cols + 1)
+    weights = np.zeros((out_size, in_size), dtype=np.float32)
+    weights[rows, cols] = np.maximum(hi - lo, 0.0) * (1.0 / scale)
     # Non-blocking: the driver stages a small pageable source before returning, without waiting for queued kernels.
     return torch.from_numpy(weights).to(device, non_blocking=True)
 
