@@ -40,7 +40,6 @@ def save_restored_image(
     def write() -> Path:
         with _save_lock:
             path = interactive_output_path(source, output_folder, output_pattern)
-            path.parent.mkdir(parents=True, exist_ok=True)
             image_io.write_image_rgb_chw(path, image)
             return path
 

@@ -23,7 +23,7 @@ class TestRoundTrip:
     def test_png_roundtrip_preserves_pixels(self, tmp_path: Path):
         rng = np.random.default_rng(0)
         img = rng.integers(0, 256, (3, 17, 23), dtype=np.uint8)
-        path = tmp_path / "x.png"
+        path = tmp_path / "new" / "images" / "x.png"
         write_image_rgb_chw(path, img)
         back = read_image_rgb_chw(path)
         assert back.shape == img.shape
