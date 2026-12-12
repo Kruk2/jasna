@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import psutil
 import torch
 
+from jasna._frozen import is_frozen
 from jasna.gpu_memory import gpu_refused_allocation, log_memory_decision
 from jasna.media.cuda_kernel import host_register, host_unregister
 from jasna.memory_costs import PAGE_LOCK_MARGIN, page_lock_budget
@@ -191,6 +192,10 @@ class BlockStore:
     def from_reader(cls, reader, names: list[dict[str, str]], device: torch.device, *, resident: int) -> BlockStore:
         """Read in file order, so every encrypted chunk is decrypted once. Tensors of GPU-resident
         blocks pass through two pinned stages; one stage's copies run while the other is read."""
+        if sys.platform == "win32" and is_frozen():
+            from jasna.protection.protected_tensors import verify_trial_reader
+
+            verify_trial_reader(reader)
         specs = reader.tensor_specs()
         layouts = [_layout({name: specs[source] for name, source in block.items()}) for block in names]
         store = cls(layouts, device, resident=resident)
