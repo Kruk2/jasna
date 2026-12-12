@@ -157,6 +157,9 @@ def job_inputs(config: SessionConfig, source: Path, output: Path, metadata, spli
             if "ltx" in models and config.ltx_auto_split_percent is not None else None
         ),
     }
+    if ranges and "ltx" in models:
+        # Earlier betas padded ranges to the lengths of unrelated windows in the same job.
+        latents["segment_encode"] = "native_length"
     inputs = {
         "latents": latents,
         "output": output.name,

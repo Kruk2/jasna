@@ -72,7 +72,7 @@ from jasna.ltx.spans import (
 )
 from jasna.ltx.super_res import LtxSuperRes
 from jasna.ltx.tracks import Region
-from jasna.ltx.vram_budget import DecodeBudget, free_vram_budget
+from jasna.ltx.vram_budget import DecodeBudget, FixedDecodeBudget, free_vram_budget
 from jasna.mosaic.detections import Detections
 from jasna.os_utils import atomic_write, scratch_folder
 from jasna.tracking.scene_detector import SceneCutDetector
@@ -302,9 +302,11 @@ def prepare_spans(
                     saved_frames(p.span, directory) for p, encode in zip(prepared, encoded) if not encode
                 )
                 bar.reuse(reused_frames, reused_frames, reused)
+                # Ranges must match a standalone seed preview. Padding to another range's graph changes rounding.
+                segment = isinstance(render.budget, FixedDecodeBudget)
                 window_frames = encoded_frames(
                     [plan for p in pending for segment_plans in p.plans for plan in segment_plans],
-                    graph_sharing_window_seconds(render.device, bar),
+                    (lambda _canvas: 0.0) if segment else graph_sharing_window_seconds(render.device, bar),
                     bar.encoder_graph_seconds(),
                 )
                 bar.runs_graphs(encoder_graphs(render.device, window_frames))

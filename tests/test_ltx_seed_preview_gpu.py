@@ -49,13 +49,15 @@ def _ranges() -> list[tuple[float, float]]:
     return [tuple(float(value) for value in part.split("-")) for part in spec.split(",")]
 
 
-def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> None:
+@pytest.mark.parametrize("profiled", [False, True])
+def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path, monkeypatch, profiled) -> None:
     from jasna.gui.ltx_seed_preview import SeedRenderer
     from jasna.gui.models import AppSettings
     from jasna.gui.video_session import build_video_session, video_session_config
     from jasna.job_resume import ResumeJob
     from jasna.accelerator import AcceleratorVendor
     from jasna.ltx_job import LtxJob, ltx_segment_render
+    from jasna.ltx import speed
     from jasna.media.encoder_options import resolve_encoder_options
     from jasna.media.probe import get_video_meta_data
     from jasna.media.splice import build_splice_plan, probe_keyframes
@@ -68,6 +70,12 @@ def test_seed_preview_restores_a_range_exactly_like_a_segment_job(tmp_path) -> N
     previewed = SegmentRange(first_start, first_end, SegmentRestoration("ltx", 1234))
     other = SegmentRange(second_start, second_end, SegmentRestoration("ltx", 99))
     settings = AppSettings()
+    profile = tmp_path / "profile.json"
+    monkeypatch.setattr(speed, "profile_path", lambda: profile)
+    if profiled:
+        rates = {f"{stage}/{unit}": 0.25 for stage in speed.TIMED_PASSES for unit in ("fixed", "window512", "window768")}
+        rates.update({"encode/frame": 0.001, "compose/crop": 0.001})
+        speed.save_rates(profile, speed.model_profile_key(torch.device("cuda"), settings, speed.SEGMENT_BUDGET), rates)
     metadata = get_video_meta_data(str(video))
     index = probe_keyframes(video, metadata)
 

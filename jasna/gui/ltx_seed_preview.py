@@ -156,7 +156,6 @@ class SeedRenderer:
         from jasna.ltx.resume_files import final_stores
         from jasna.ltx.inference import ModelRuntime
 
-        settings = replace(settings, restoration_model="ltx")
         seeded = replace(segment, restoration=SegmentRestoration("ltx", int(seed)))
         session = self._sessions.get(settings, lambda: build_video_session(settings, log=lambda _msg: None))
         pipeline = build_preview_pipeline(settings, session, self.path, self.metadata, segments=(seeded,))
