@@ -12,7 +12,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import torch
 
-from jasna.gpu_memory import log_memory_decision, read_gpu_memory
+from jasna.gpu_memory import gpu_refused_allocation, log_memory_decision, read_gpu_memory
 from jasna.ltx.compose import crop_to_canvas
 from jasna.ltx.inference import (
     PendingReply,
@@ -125,6 +125,7 @@ class _WindowBuffers:
         self._device = device
         self._gpu_bytes_left = gpu_bytes
         self._free: dict[tuple[int, ...], list[torch.Tensor]] = {}
+        self._host: list[torch.Tensor] = []
 
     def take(self, frames: int, canvas: int) -> torch.Tensor:
         shape = (3, frames, canvas, canvas)
@@ -133,12 +134,28 @@ class _WindowBuffers:
             return free.pop()
         size = math.prod(shape)
         if size <= self._gpu_bytes_left:
-            self._gpu_bytes_left -= size
-            return torch.empty(shape, dtype=torch.uint8, device=self._device)
+            try:
+                pixels = torch.empty(shape, dtype=torch.uint8, device=self._device)
+            except RuntimeError as error:
+                if not gpu_refused_allocation(error):
+                    raise
+                self._gpu_bytes_left = 0
+                log_memory_decision("encode windows", "using RAM after GPU refusal", requested=size)
+            else:
+                self._gpu_bytes_left -= size
+                return pixels
+        for index, pixels in enumerate(self._host):
+            if pixels.shape == shape:
+                return self._host.pop(index)
         return torch.empty(shape, dtype=torch.uint8)
 
     def give_back(self, pixels: torch.Tensor) -> None:
-        self._free[tuple(pixels.shape)].append(pixels)
+        if pixels.is_cuda:
+            self._free[tuple(pixels.shape)].append(pixels)
+        else:
+            # Keep enough spares for the pipeline, not a set for every length and canvas.
+            self._host.append(pixels)
+            del self._host[:-ENCODE_AHEAD]
 
 
 def _copy_canvas(window_pixels: torch.Tensor, position: int, real_frames: int, canvas: torch.Tensor) -> None:
@@ -153,7 +170,7 @@ class _WindowEncodes:
     wait, ``submit`` first finishes the oldest. Pixels on the GPU are read once the frame loop's
     stream has cropped them. A window whose buffer is longer than the window (``encoded_frames``)
     keeps the latent frames of its own length. A window's buffer goes back once its latent is in
-    host memory; the latent then goes to its store on a thread of its own, so the encoder never waits for the disk
+    host memory; the latent then goes to its store on a thread of its own, so the encoder overlaps bounded writes to disk
     (each write ends with an fsync, ~30 ms on a hard disk). The worker's encoder gets each window's
     host copy from the encode thread while its latent comes back on a thread of its own, so the
     next window crosses the pipe while the worker encodes the last one. A BasicVSR++ window is
@@ -182,6 +199,14 @@ class _WindowEncodes:
         self._encoding: list[tuple[Future[None], Window, torch.Tensor]] = []
         self._restoring: list[tuple[Future[None], Window, torch.Tensor]] = []
         self._writes: list[Future[None]] = []
+        self._write_lock = threading.Lock()
+
+    def _save(self, store: LatentStore, window: Window, value: torch.Tensor) -> None:
+        # Both producers feed one disk thread. Slow storage must not queue a video's worth of crops.
+        with self._write_lock:
+            if len(self._writes) >= ENCODE_AHEAD:
+                self._writes.pop(0).result()
+            self._writes.append(self._writer.submit(store.put, window.index, value))
 
     def submit(self, store: LatentStore, window: Window, window_pixels: torch.Tensor, *, basicvsrpp: bool) -> None:
         queued, ahead = (self._restoring, RESTORE_AHEAD) if basicvsrpp else (self._encoding, ENCODE_AHEAD)
@@ -214,7 +239,7 @@ class _WindowEncodes:
         with torch.cuda.stream(self._stream), self._bar.window(window.canvas, window_pixels.shape[1]), torch.inference_mode():
             pixels = vae_pixels(self._cropped_pixels(window_pixels, cropped, self._stream), self._device).unsqueeze(0)
             latent = _own_latent_frames(self._encoder(pixels), window, window_pixels.shape[1]).cpu()
-        self._writes.append(self._writer.submit(store.put, window.index, latent))
+        self._save(store, window, latent)
 
     def _restore(
         self, store: LatentStore, window: Window, window_pixels: torch.Tensor, cropped: torch.cuda.Event | None
@@ -222,7 +247,7 @@ class _WindowEncodes:
         with torch.cuda.stream(self._restore_stream), torch.inference_mode():
             crops = self._cropped_pixels(window_pixels, cropped, self._restore_stream)[:, : window.real_frames].to(self._device)
             restored = self._basicvsrpp(crops.permute(1, 0, 2, 3)).cpu()
-        self._writes.append(self._writer.submit(store.put, window.index, restored))
+        self._save(store, window, restored)
 
     def _send(self, window_pixels: torch.Tensor, cropped: torch.cuda.Event | None) -> PendingReply:
         with torch.cuda.stream(self._stream):
@@ -233,7 +258,7 @@ class _WindowEncodes:
         reply = sent.result()
         with self._bar.window(window.canvas, encoded):
             (latent,) = reply.tensors()
-        self._writes.append(self._writer.submit(store.put, window.index, _own_latent_frames(latent, window, encoded)))
+        self._save(store, window, _own_latent_frames(latent, window, encoded))
 
     def _finish_oldest(self, queued: list[tuple[Future[None], Window, torch.Tensor]]) -> None:
         future, window, window_pixels = queued.pop(0)

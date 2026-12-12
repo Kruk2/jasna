@@ -473,8 +473,9 @@ def denoise_spans(
                     windows = [window for plan in batch for window in plan.windows]
                     advance = bar.tracks(windows[0].canvas, [w.frames for w in windows], len(transformer.conditions))
                     latents = denoise_tracks(batch, transformer, references, seed=segment.seed, advance=advance)
-                    for window, latent in zip(windows, latents):
+                    for window, latent in zip(windows, latents, strict=True):
                         store.put(window.index, latent)
+                    del latent, latents
                     if not keep_references:
                         for plan in batch:
                             store.commit_track(plan)

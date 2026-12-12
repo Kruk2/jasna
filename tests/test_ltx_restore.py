@@ -2189,3 +2189,66 @@ def test_spans_reuse_compose_streams_to_share_cached_allocations(tmp_path, monke
     )
     assert len(frame_streams) == len(decode_streams) == 1
     assert frame_streams.isdisjoint(decode_streams)
+
+
+def test_saved_latents_are_released_before_denoising_the_next_batch(ltx_model_fakes, monkeypatch, tmp_path):
+    held = []
+
+    class ObserveBatches(_Transformer):
+        def denoise_chain(self, *args, **kwargs):
+            assert not any(ref() is not None for ref in held)
+            results = super().denoise_chain(*args, **kwargs)
+            held.extend(weakref.ref(value) for value in results)
+            return results
+
+    monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 1)
+    monkeypatch.setattr(inference, "LtxTransformer", ObserveBatches)
+    _resume_spans(tmp_path, _two_tracks())
+    assert len(held) == 2
+
+
+def test_encode_does_not_keep_spare_host_buffers_for_every_window_length():
+    buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
+    held = []
+    for frames in range(9, WINDOW_FRAMES + 1, 8):
+        pixels = buffers.take(frames, 16)
+        held.append(weakref.ref(pixels))
+        buffers.give_back(pixels)
+    assert sum(ref().nbytes for ref in held if ref() is not None) <= encode_pass.ENCODE_AHEAD * pixels.nbytes
+
+
+def test_a_failed_store_stops_a_long_encode_before_all_windows_queue(tmp_path):
+    count = 40
+    encoded = []
+
+    def encode(pixels):
+        encoded.append(True)
+        return pixels
+
+    store = resume_files.LatentStore(tmp_path / "missing", "reference")
+    buffers = encode_pass._WindowBuffers(torch.device("cpu"), 0)
+    encodes = encode_pass._WindowEncodes(encode, None, buffers, torch.device("cpu"), NullProgressBar())
+    try:
+        with pytest.raises(FileNotFoundError):
+            for window in _tracks_of([count])[0].windows:
+                encodes.submit(store, window, buffers.take(window.frames, window.canvas), basicvsrpp=False)
+            encodes.finish()
+    finally:
+        encodes.close()
+    assert 0 < len(encoded) < count
+
+
+def test_encode_can_continue_in_ram_when_the_gpu_refuses_another_window(monkeypatch):
+    empty = torch.empty
+
+    def refuse_device(*args, **kwargs):
+        if kwargs.get("device") == torch.device("cuda:0"):
+            raise torch.OutOfMemoryError("window pixels")
+        return empty(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "empty", refuse_device)
+    buffers = encode_pass._WindowBuffers(torch.device("cuda:0"), 512 << 20)
+    pixels = buffers.take(121, 8)
+    assert pixels.device.type == "cpu"
+    buffers.give_back(pixels)
+    assert buffers.take(121, 8) is pixels
