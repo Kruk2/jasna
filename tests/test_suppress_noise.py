@@ -218,3 +218,14 @@ def test_threaded_decoders_stop_early_after_install() -> None:
     subprocess.run(
         [sys.executable, "-c", script], cwd=Path(__file__).parents[1], capture_output=True, check=True, timeout=60
     )
+
+
+def test_dynamo_cache_notice_is_silent_but_other_warnings_survive(monkeypatch):
+    monkeypatch.setattr(suppress_noise, "_installed", False)
+    monkeypatch.setattr(sys, "meta_path", list(sys.meta_path))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        install()
+        warnings.warn("dynamo_pgo force disabled by torch.compiler.config.force_disable_caches", UserWarning)
+        warnings.warn("GPU allocation failed", UserWarning)
+    assert [str(item.message) for item in caught] == ["GPU allocation failed"]

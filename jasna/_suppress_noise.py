@@ -77,6 +77,12 @@ def install() -> None:
 
     warnings.filterwarnings(
         "ignore",
+        message=r"^dynamo_pgo force disabled by torch\.compiler\.config\.force_disable_caches$",
+        category=UserWarning,
+    )
+
+    warnings.filterwarnings(
+        "ignore",
         message=r"^To copy construct from a tensor, it is recommended to use sourceTensor\.detach\(\)\.clone\(\).*",
         category=UserWarning,
         module=r"^torch_tensorrt\.dynamo\.utils$",
