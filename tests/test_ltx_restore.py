@@ -627,6 +627,20 @@ class _Clock:
         monkeypatch.setattr(torch.cuda, "Event", Event)
 
 
+def test_resume_reports_the_saved_work_check_without_advancing_the_overall_fraction(caplog):
+    reports = []
+    progress = _progress(50, lambda *args: reports.append(args))
+    progress.skip_saved("scan")
+    progress.checking_saves(0, 64)
+    progress.checking_saves(32, 64)
+    ltx_progress.StallWatch(progress).check(progress.advanced_at + 61)
+    assert "32/64 saved windows" in caplog.text
+    progress.checking_saves(64, 64)
+    assert [step.fraction for _, _, step in reports] == [0, 0.5, 1]
+    assert len({fraction for fraction, _, _ in reports}) == 1
+    assert progress.position == (64, 64)
+
+
 def test_progress_reports_the_stage_and_the_share_of_the_whole_run(monkeypatch):
     clock = _Clock(monkeypatch)
     reports = []
@@ -1896,6 +1910,43 @@ def _first_track_saved(monkeypatch, run) -> None:
     monkeypatch.setattr(restore, "denoise_tracks", denoise)
 
 
+def test_licensed_resume_checks_short_tracks_together_and_repairs_only_the_bad_one(
+    ltx_model_fakes, monkeypatch, tmp_path, caplog
+):
+    spans = _two_tracks()
+    _resume_licensed(monkeypatch, tmp_path, spans, FakeSavingLtxWorker(1))
+    (finals,) = resume_files.span_stores(spans[0], tmp_path / "saved", "final")
+    finals.put(0, torch.tensor([2], dtype=torch.uint8))
+    worker, writer = FakeSavingLtxWorker(1), _Writer()
+    with caplog.at_level("INFO"):
+        _resume_licensed(monkeypatch, tmp_path, [replace(spans[0], open_writer=lambda: writer)], worker)
+    assert worker.requests.count("saved_windows") == 1
+    assert worker.denoised == [1]
+    assert {pts for pts, marker in writer.frames if marker} == TWO_TRACKS_RESTORED
+    assert "2/2 saved windows" in caplog.text
+
+
+def test_cancelling_a_saved_window_check_keeps_the_tracks_for_the_next_resume(tmp_path):
+    cancel = threading.Event()
+    plans = _tracks_of([1, 33])
+    store = resume_files.LatentStore(tmp_path, "final")
+    for plan in plans:
+        for window in plan.windows:
+            store.put(window.index, torch.zeros(1, dtype=torch.uint8))
+        store.commit_track(plan)
+    prepared = restore.PreparedSpan(_two_tracks()[0], (plans,), (resume_files.LatentStore(tmp_path, "reference"),))
+
+    def stop_after_first_batch(_fraction, _eta, stage):
+        if 0 < stage.fraction < 1:
+            cancel.set()
+
+    with pytest.raises(inference.Cancelled):
+        restore._forget_unreadable_saves(
+            [prepared], [(store,)], _runtime(), None, progress=_progress(50, stop_after_first_batch), cancel=cancel,
+        )
+    assert all(store.has_track(plan) for plan in plans)
+
+
 def test_a_licensed_resume_reads_the_windows_its_worker_saved_and_denoises_only_the_rest(
     ltx_model_fakes, monkeypatch, tmp_path
 ):
@@ -2040,12 +2091,14 @@ def test_a_license_refusal_while_denoising_stops_the_run_with_the_first_track_sa
     assert finals.has_track(first) and not finals.has_track(second)
 
 
-def test_resume_after_compose_failure_loads_only_decoder(ltx_model_fakes, monkeypatch, tmp_path):
+@pytest.mark.parametrize("failure", [RuntimeError, MemoryError])
+def test_resume_after_compose_failure_loads_only_decoder(ltx_model_fakes, monkeypatch, tmp_path, caplog, failure):
     spans = _two_tracks()
     compose = restore.compose_spans
-    monkeypatch.setattr(restore, "compose_spans", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("compose failed")))
-    with pytest.raises(RuntimeError, match="compose failed"):
+    monkeypatch.setattr(restore, "compose_spans", lambda *_a, **_k: (_ for _ in ()).throw(failure("compose failed")))
+    with pytest.raises(failure, match="compose failed"):
         _resume_spans(tmp_path, spans)
+    assert ("MiB RAM available" in caplog.text) == (failure is MemoryError)
     monkeypatch.setattr(restore, "compose_spans", compose)
     monkeypatch.setattr(inference, "load_video_encoder", lambda *_a: pytest.fail("encoder loaded again"))
     monkeypatch.setattr(inference, "LtxTransformer", lambda *_a: pytest.fail("transformer loaded again"))

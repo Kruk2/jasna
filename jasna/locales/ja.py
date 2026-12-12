@@ -352,6 +352,7 @@ JA = {
         "ltx_trial_stage": "{stage}（お試し）",
         "segments_seed_tried_trial": "試したシード（お試し）：",
         "ltx_stage_speed_test": "GPU の速度を測定中（初回のみ）",
+        "ltx_stage_resume": "保存した進捗を確認中",
         "ltx_stage_scan": "モザイクを検出中",
         "ltx_stage_find_segments": "モザイクのあるシーンを検出中",
         "ltx_stage_encode": "準備中",

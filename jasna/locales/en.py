@@ -352,6 +352,7 @@ EN = {
         "ltx_trial_stage": "{stage} (trial)",
         "segments_seed_tried_trial": "Tried (trial):",
         "ltx_stage_speed_test": "Measuring GPU speed (first run only)",
+        "ltx_stage_resume": "Checking saved work",
         "ltx_stage_scan": "Finding mosaics",
         "ltx_stage_find_segments": "Finding scenes with mosaics",
         "ltx_stage_encode": "Preparing",

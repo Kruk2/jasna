@@ -111,7 +111,7 @@ class Progress:
         self._started = time.monotonic()
         self._pass_end = self._started
         self.advanced_at = self._started
-        self.stage: LtxStage | None = None
+        self.stage: LtxStage | Literal["resume"] | None = None
         self.position = (0, 0)
         self._done_share = 0.0
         self._reported_fraction = 0.0
@@ -179,6 +179,14 @@ class Progress:
     def begin(self, stage: LtxStage) -> None:
         """Report ``stage`` as started before its model loads, so loading shows as that pass."""
         self._advanced(stage, 0, 1, None, 0.0, 1.0)
+
+    def checking_saves(self, done: int, total: int) -> None:
+        """A resume checks saved work before it knows which passes it can skip."""
+        self.advanced_at = time.monotonic()
+        self.stage = "resume"
+        self.position = done, total
+        if self._report is not None:
+            self._report(self._reported_fraction, 0.0, StageProgress("resume", 1, 1, done / total, 0.0))
 
     def skip(self, *stages: LtxStage) -> None:
         """Count ``stages`` as done, for a run that reuses their results."""
@@ -276,6 +284,8 @@ class StallWatch:
         done, total = self._progress.position
         if stage == "compose" and total > 1:
             lines.append(f"Compose submitted {done}/{total} frames")
+        if stage == "resume":
+            lines.append(f"Checked {done}/{total} saved windows")
         lines.append(stall_memory())
         lines.extend(thread_stack_lines(excluding=self._thread.name))
         logger.warning("\n".join(lines))

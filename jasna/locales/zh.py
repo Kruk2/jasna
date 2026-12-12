@@ -352,6 +352,7 @@ ZH = {
         "ltx_trial_stage": "{stage}（试用）",
         "segments_seed_tried_trial": "已试（试用）：",
         "ltx_stage_speed_test": "正在测量 GPU 速度（仅首次）",
+        "ltx_stage_resume": "正在检查已保存的进度",
         "ltx_stage_scan": "正在查找马赛克",
         "ltx_stage_find_segments": "正在查找有马赛克的场景",
         "ltx_stage_encode": "正在准备",

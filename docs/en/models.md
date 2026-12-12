@@ -93,6 +93,8 @@ LTX jobs and jobs with ranges save their progress as they go. Press **Ⅱ** to p
 After closing Jasna, add the same video again with the same output and settings;
 in the command line, run the same command again.
 
+When you resume, Jasna checks the saved LTX results first. **Checking saved work** shows how far this check has progressed. On long videos it can take a few minutes.
+
 The last unfinished part may be restored again. If you changed the input or
 settings, or updated Jasna, it asks before starting over (in the app, see
 **Outdated Progress** in [the queue](gui.md#the-queue)). Changing only codec,

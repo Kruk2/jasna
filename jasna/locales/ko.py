@@ -352,6 +352,7 @@ KO = {
         "ltx_trial_stage": "{stage} (체험)",
         "segments_seed_tried_trial": "시험한 시드(체험):",
         "ltx_stage_speed_test": "GPU 속도 측정 중 (처음 한 번만)",
+        "ltx_stage_resume": "저장된 진행 상황 확인 중",
         "ltx_stage_scan": "모자이크 찾는 중",
         "ltx_stage_find_segments": "모자이크 있는 장면 찾는 중",
         "ltx_stage_encode": "준비 중",

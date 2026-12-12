@@ -37,7 +37,7 @@ and a command line, and runs on your GPU.
 - **Test LTX for free.** Trial mode shows how fast LTX runs on your PC. [LTX options](docs/en/models.md#ltx-options)
 - **Use LTX only where it helps.** Big mosaics get LTX, the rest BasicVSR++. [LTX options](docs/en/models.md#ltx-options)
 - **Restore only some scenes.** Choose ranges with a preview in the Segment Editor, or let Jasna find the scenes with mosaics. [Segment Editor](docs/en/segments.md#segment-editor-gui), [Only the scenes with mosaics](docs/en/segments.md#only-the-scenes-with-mosaics)
-- **Pause and continue.** Long LTX jobs keep their progress. [Pause and continue](docs/en/models.md#pause-and-continue)
+- **Pause and continue.** Long LTX jobs keep their progress. On resume, Jasna shows how much saved work it has checked. [Pause and continue](docs/en/models.md#pause-and-continue)
 - **Sharpen restored areas.** UNet 4x, RTX Super Res or Topaz. [Secondary restoration](docs/en/models.md#secondary-restoration)
 - **Upscale the whole video** to 1080p, 1440p, 4K or any height you choose. [Upscale](docs/en/advanced_processing.md#upscale-the-whole-video)
 - **Smoother motion.** Double the frame rate on RTX 40 and 50. [Frame generation](docs/en/gui.md#frame-generation)

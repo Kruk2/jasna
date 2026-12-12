@@ -34,7 +34,7 @@ import numpy as np
 import torch
 
 from jasna.accelerator import release_blas_workspaces
-from jasna.gpu_memory import gpu_refused_allocation
+from jasna.gpu_memory import gpu_refused_allocation, stall_memory
 from jasna.ltx import speed
 from jasna.ltx.compose_pass import compose_span
 from jasna.ltx.encode_pass import encode_spans, encoded_frames, encoder_graphs, graph_sharing_window_seconds
@@ -273,7 +273,7 @@ def prepare_spans(
         _settle(worker_ready)
         raise
     finals = final_stores(prepared, directory)
-    _forget_unreadable_saves(prepared, finals, runtime, worker_ready)
+    _forget_unreadable_saves(prepared, finals, runtime, worker_ready, progress=progress, cancel=cancel)
     pending = []
     reused: Counter[int] = Counter()  # full windows per canvas
     for p, span_finals in zip(prepared, finals):
@@ -341,7 +341,7 @@ SAVED_WINDOWS_PER_CHECK = 32
 
 def _forget_unreadable_saves(
     prepared: Sequence[PreparedSpan], finals: Sequence[tuple[LatentStore, ...]], runtime: ModelRuntime,
-    worker_ready: Future | None,
+    worker_ready: Future | None, *, progress: Progress, cancel: threading.Event,
 ) -> None:
     """Deletes every saved track ``runtime`` cannot decode any more (an older version's save, for one), so it is
     encoded and denoised again as if it had never been saved."""
@@ -354,17 +354,27 @@ def _forget_unreadable_saves(
         return
     if worker_ready is not None:
         worker_ready.result()
-    forgotten = 0
-    for plan, store in saved:
-        for windows in itertools.batched(plan.windows, SAVED_WINDOWS_PER_CHECK):
-            latents = [store.get(window.index) for window in windows]
-            if not all(runtime.readable_saves(latents)):
-                store.forget_track(plan)
-                forgotten += 1
-                break
-    if forgotten:
+    # Fill batches across segments so short tracks do not each pay for a worker round trip.
+    total = sum(len(plan.windows) for plan, _ in saved)
+    windows = ((i, w.index) for i, (plan, _) in enumerate(saved) for w in plan.windows)
+    unreadable = set()
+    done = 0
+    progress.checking_saves(done, total)
+    logger.info("LTX resume: checking %d saved windows", total)
+    for batch in itertools.batched(windows, SAVED_WINDOWS_PER_CHECK):
+        check_cancel(cancel)
+        readable = runtime.readable_saves([saved[i][1].get(index) for i, index in batch])
+        unreadable.update(i for (i, _), ok in zip(batch, readable, strict=True) if not ok)
+        done += len(batch)
+        progress.checking_saves(done, total)
+        if done == total or done % 1024 == 0:
+            logger.info("LTX resume: checked %d/%d saved windows", done, total)
+    for i in unreadable:
+        plan, store = saved[i]
+        store.forget_track(plan)
+    if unreadable:
         logger.debug("LTX resume: %d of %d saved tracks are not readable here and are denoised again",
-                     forgotten, len(saved))
+                     len(unreadable), len(saved))
 
 
 def _planned_windows(prepared: PreparedSpan) -> int:
@@ -648,6 +658,9 @@ def _run_passes(
     decoder = runtime.load_decoder() if windows else None
     try:
         compose_spans(prepared, finals, decoder, render, progress=progress, cancel=cancel)
+    except MemoryError:
+        logger.error("LTX compose ran out of system memory (%s). Free RAM and resume one job at a time.", stall_memory())
+        raise
     finally:
         del decoder
         runtime.unload_decoder()

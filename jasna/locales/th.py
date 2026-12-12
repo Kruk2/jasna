@@ -352,6 +352,7 @@ TH = {
         "ltx_trial_stage": "{stage} (ทดลอง)",
         "segments_seed_tried_trial": "ที่ลองแล้ว (ทดลอง):",
         "ltx_stage_speed_test": "กำลังวัดความเร็ว GPU (ครั้งแรกเท่านั้น)",
+        "ltx_stage_resume": "กำลังตรวจสอบงานที่บันทึกไว้",
         "ltx_stage_scan": "กำลังค้นหาโมเสก",
         "ltx_stage_find_segments": "กำลังค้นหาฉากที่มีโมเสก",
         "ltx_stage_encode": "กำลังเตรียม",
