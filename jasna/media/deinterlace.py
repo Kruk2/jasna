@@ -44,7 +44,6 @@ def bwdif_plane(
     second_field: bool,
     intra: bool,
     peak: int,
-    sample_bytes: int,
 ) -> torch.Tensor:
     """One int32 plane of ``cur`` with the rows of parity ``1 - kept_parity`` rebuilt from ``prev``,
     ``cur`` and ``next_``, bit-exact with FFmpeg's ``bwdif`` with ``deint=all``.
@@ -56,30 +55,34 @@ def bwdif_plane(
 
     The last frame passes itself as ``next_``; the first frame has no ``prev`` and filters with
     ``cur`` in its place. ``intra`` (FFmpeg's first field of the first frame, and the second field
-    of the last one at double rate) interpolates from ``cur`` alone, except within three rows of
-    the top and bottom. FFmpeg's row bounds count ``sample_bytes`` (1 for 8-bit, 2 for 16-bit
-    storage) as rows; that quirk is kept so the output matches it exactly."""
+    of the last one at double rate) interpolates from ``cur`` alone, including the edge rows."""
     height = cur.shape[0]
     out = cur.clone()
     y = torch.arange(1 - kept_parity, height, 2, device=cur.device)
-    if y.numel() == 0:
+    if height < 2:
         return out
     last = height - 1
-    reach = sample_bytes
-    m1 = torch.where(y > reach - 1, y - 1, y + 1)
-    p1 = torch.where(y + reach < height, y + 1, y - 1)
+    m1 = torch.where(y > 0, y - 1, y + 1)
+    p1 = torch.where(y < last, y + 1, y - 1)
+    c, e = _rows(m1, cur), _rows(p1, cur)
+    sp0, sp1 = _COEF_SP
+    if intra:
+        m3 = torch.where(y >= 3, y - 3, p1)
+        p3 = torch.where(y + 3 < height, y + 3, m1)
+        value = (sp0 * (c + e) - sp1 * (_rows(m3, cur) + _rows(p3, cur))) >> 13
+        out[y] = value.clamp(0, peak)
+        return out
+
     m2, p2 = (y - 2).clamp(0, last), (y + 2).clamp(0, last)
     m3, p3 = (y - 3).clamp(0, last), (y + 3).clamp(0, last)
     m4, p4 = (y - 4).clamp(0, last), (y + 4).clamp(0, last)
     edge = ((y < 4) | (y + 5 > height))[:, None]
     spatial = (~((y < 2) | (y + 3 > height)))[:, None]
-    sp0, sp1 = _COEF_SP
     if prev is None:
         prev = cur
     # The two copies of the rebuilt field around it in time: FFmpeg's prev2 and next2.
     early, late = (cur, next_) if second_field else (prev, cur)
 
-    c, e = _rows(m1, cur), _rows(p1, cur)
     early0, late0 = _rows(y, early), _rows(y, late)
     d = (early0 + late0) >> 1
     temporal_diff0 = (early0 - late0).abs()
@@ -114,12 +117,6 @@ def bwdif_plane(
     interpol = torch.minimum(torch.maximum(interpol, d - bound), d + bound).clamp(0, peak)
     rebuilt = torch.where(diff == 0, d, interpol)
 
-    if intra:
-        intra_m3 = torch.where(y > 3 * reach - 1, y - 3, y + 1).clamp(0, last)
-        intra_p3 = torch.where(y + 3 * reach < height, y + 3, y - 1).clamp(0, last)
-        intra = (sp0 * (c + e) - sp1 * (_rows(intra_m3, cur) + _rows(intra_p3, cur))) >> 13
-        inner = ((y >= 3) & (y + 3 < height))[:, None]
-        rebuilt = torch.where(inner, intra.clamp(0, peak), rebuilt)
     out[y] = rebuilt
     return out
 
@@ -197,8 +194,8 @@ class Deinterlacer:
             )
             return
         shift = _P010_SHIFT if self.is_10bit else 0
-        peak, sample_bytes = (1023, 2) if self.is_10bit else (255, 1)
+        peak = 1023 if self.is_10bit else 255
         for rows in (slice(0, self.height), slice(self.height, None)):
             planes = [frame[rows].to(torch.int32) >> shift for frame in (prev, cur, next_)]
-            rebuilt = bwdif_plane(*planes, kept_parity, second_field, intra, peak, sample_bytes)
+            rebuilt = bwdif_plane(*planes, kept_parity, second_field, intra, peak)
             self.output[rows].copy_(rebuilt << shift)

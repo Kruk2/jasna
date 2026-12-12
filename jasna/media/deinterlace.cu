@@ -15,8 +15,7 @@ constexpr int kCoefLf0 = 4309, kCoefLf1 = 213;
 constexpr int kCoefHf0 = 5570, kCoefHf1 = 3801, kCoefHf2 = 1016;
 constexpr int kCoefSp0 = 5077, kCoefSp1 = 981;
 
-// Reach is FFmpeg's bytes per sample, which its row bounds compare as rows.
-template <typename Sample, int Shift, int Peak, int Reach>
+template <typename Sample, int Shift, int Peak>
 __device__ __forceinline__ void deinterlace_sample(
     const Sample* __restrict__ prev,
     const Sample* __restrict__ cur,
@@ -41,7 +40,7 @@ __device__ __forceinline__ void deinterlace_sample(
     const int h = chroma ? luma_height / 2 : luma_height;
     const int y = frame_row - base;
     const int at = frame_row * stride + col;
-    if (((y ^ kept_parity) & 1) == 0) {
+    if (h < 2 || ((y ^ kept_parity) & 1) == 0) {
         dst[at] = cur[at];
         return;
     }
@@ -53,17 +52,17 @@ __device__ __forceinline__ void deinterlace_sample(
         return static_cast<int>(plane[(base + row) * stride + col] >> Shift);
     };
     const int last = h - 1;
-    const int m1 = y > Reach - 1 ? y - 1 : y + 1;
-    const int p1 = y + Reach < h ? y + 1 : y - 1;
+    const int m1 = y > 0 ? y - 1 : y + 1;
+    const int p1 = y < last ? y + 1 : y - 1;
     const int m2 = max(y - 2, 0), p2 = min(y + 2, last);
     const int m3 = max(y - 3, 0), p3 = min(y + 3, last);
 
     const int c = load(cur, m1);
     const int e = load(cur, p1);
     int value;
-    if (intra && y >= 3 && y + 3 < h) {
-        const int intra_m3 = y > 3 * Reach - 1 ? y - 3 : y + 1;
-        const int intra_p3 = y + 3 * Reach < h ? y + 3 : y - 1;
+    if (intra) {
+        const int intra_m3 = y >= 3 ? y - 3 : p1;
+        const int intra_p3 = y + 3 < h ? y + 3 : m1;
         value = (kCoefSp0 * (c + e) - kCoefSp1 * (load(cur, intra_m3) + load(cur, intra_p3))) >> 13;
         value = min(max(value, 0), Peak);
     } else {
@@ -121,7 +120,7 @@ extern "C" __global__ void bwdif_nv12(
     const uint8_t* prev, const uint8_t* cur, const uint8_t* next, uint8_t* dst,
     int stride, int height, int width, int kept_parity, int second_field, int intra
 ) {
-    deinterlace_sample<uint8_t, 0, 255, 1>(
+    deinterlace_sample<uint8_t, 0, 255>(
         prev, cur, next, dst, stride, height, width, kept_parity, second_field, intra);
 }
 
@@ -129,6 +128,6 @@ extern "C" __global__ void bwdif_p010(
     const uint16_t* prev, const uint16_t* cur, const uint16_t* next, uint16_t* dst,
     int stride, int height, int width, int kept_parity, int second_field, int intra
 ) {
-    deinterlace_sample<uint16_t, 6, 1023, 2>(
+    deinterlace_sample<uint16_t, 6, 1023>(
         prev, cur, next, dst, stride, height, width, kept_parity, second_field, intra);
 }

@@ -350,7 +350,7 @@ def combed_field_order(path: str, start_pts: int, time_base: Fraction, duration:
                     left = max(0, (luma.shape[1] - _COMB_SAMPLE_WIDTH) // 2)
                     lumas.append(luma[:, left:left + _COMB_SAMPLE_WIDTH])
                 for index in range(1, len(lumas) - 1):
-                    rebuilt = bwdif_plane(lumas[index - 1], lumas[index], lumas[index + 1], 0, False, False, 255, 1)
+                    rebuilt = bwdif_plane(lumas[index - 1], lumas[index], lumas[index + 1], 0, False, False, 255)
                     helped += _comb_ratio(lumas[index]) - _comb_ratio(rebuilt) > _COMB_RATIO_DROP
                     judged += 1
         finally:

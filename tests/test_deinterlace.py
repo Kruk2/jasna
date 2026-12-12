@@ -73,7 +73,6 @@ def test_bwdif_plane_matches_ffmpeg_on_every_frame(pixel_format, dtype, peak, fi
         frames.append(frame)
     expected = _ffmpeg_bwdif(frames, field_order, mode)
     first_parity = 0 if field_order == "tff" else 1
-    sample_bytes = np.dtype(dtype).itemsize
     fields = _FIELDS[mode]
 
     assert len(expected) == count * len(fields)
@@ -89,11 +88,17 @@ def test_bwdif_plane_matches_ffmpeg_on_every_frame(pixel_format, dtype, peak, fi
                     field == 1,
                     (index == 0 and field == 0) or (index == count - 1 and field == 1),
                     peak,
-                    sample_bytes,
                 )
                 np.testing.assert_array_equal(
                     rebuilt.numpy(), _plane(expected[index * len(fields) + field], plane_index, dtype)
                 )
+
+
+@pytest.mark.parametrize("intra", [True, False])
+def test_single_chroma_row_has_no_other_field_to_interpolate(intra):
+    row = torch.tensor([[19, 201]], dtype=torch.int32)
+    rebuilt = bwdif_plane(None, row, row, 1, False, intra, 255)
+    assert torch.equal(rebuilt, row)
 
 
 def _rebuilt_frames(deinterlacer: Deinterlacer, frames: torch.Tensor, fields: tuple[int, ...]) -> list[torch.Tensor]:
@@ -117,8 +122,9 @@ def _rebuilt_frames(deinterlacer: Deinterlacer, frames: torch.Tensor, fields: tu
 @pytest.mark.parametrize("is_10bit", [False, True])
 @pytest.mark.parametrize("field_order", ["tff", "bff"])
 @pytest.mark.parametrize("fields", [(0,), (0, 1)])
-def test_gpu_kernel_matches_the_torch_path(is_10bit: bool, field_order: str, fields: tuple[int, ...]) -> None:
-    height, width = 64, 96
+@pytest.mark.parametrize("height", [2, 64])
+def test_gpu_kernel_matches_the_torch_path(is_10bit: bool, field_order: str, fields: tuple[int, ...], height: int) -> None:
+    width = 96
     peak = 1023 if is_10bit else 255
     codes = torch.randint(0, peak + 1, (4, height * 3 // 2, width), generator=torch.Generator().manual_seed(1))
     frames = (codes << 6).to(torch.uint16) if is_10bit else codes.to(torch.uint8)
