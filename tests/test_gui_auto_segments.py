@@ -42,7 +42,19 @@ def _times(segments) -> list[tuple[float, float]]:
 
 
 @requires_gpu
-def test_the_scenes_a_scan_finds_are_kept_on_the_job_and_restored(tmp_path, scanning_session, fake_job_pipelines):
+def test_the_scenes_a_scan_finds_are_kept_on_the_job_and_restored(
+    tmp_path, scanning_session, fake_job_pipelines, monkeypatch
+):
+    from jasna.gui import processor
+
+    plans = []
+    find = processor.find_mosaic_segments
+
+    def scan(*args, **kwargs):
+        plans.append(find(*args, **kwargs))
+        return plans[-1]
+
+    monkeypatch.setattr(processor, "find_mosaic_segments", scan)
     job = JobItem(path=write_scene_source(tmp_path / "clip.mp4", [("black", 2), ("white", 2), ("black", 2)]))
     found: list[tuple[JobItem, tuple]] = []
     updates: list[ProgressUpdate] = []
@@ -52,7 +64,8 @@ def test_the_scenes_a_scan_finds_are_kept_on_the_job_and_restored(tmp_path, scan
     assert job.status is JobStatus.COMPLETED
     assert _times(job.segments) == [pytest.approx((2.0, 4.0))]
     assert found == [(job, job.segments)]
-    assert fake_job_pipelines.built[0].segment_job.splice_plan.segments == job.segments
+    assert fake_job_pipelines.built[0].segment_job is plans[0]
+    assert plans[0].splice_plan.segments == job.segments
     assert [job_from_dict(entry.job).segments for entry in load_history()] == [job.segments]  # Queue again
     scan = [update.stage for update in updates if update.stage is not None]
     assert {stage.name for stage in scan} == {"find_segments"} and scan[-1].fraction == 1.0

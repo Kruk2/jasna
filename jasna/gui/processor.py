@@ -35,7 +35,7 @@ from jasna.post_export_action import uses_log_placeholder
 from jasna.progressbar import StageProgress
 from jasna.session_config import SessionConfig
 from jasna.system_report import log_system_summary
-from jasna.segment_job import NoMosaics, WholeVideo, plan_segment_job, splice_source
+from jasna.segment_job import NoMosaics, SegmentJob, WholeVideo, plan_segment_job, splice_source
 from jasna.segments import SegmentRange
 from jasna.session_factory import (
     ImageSession,
@@ -348,7 +348,7 @@ class Processor:
                     if isinstance(found, NoMosaics):
                         self._log("INFO", f"Skipped {job.filename}: no mosaics found")
                         return ProgressUpdate(job_id=job.id, status=JobStatus.SKIPPED, message=t("job_no_mosaics"))
-                    segments = found
+                    segments = () if isinstance(found, WholeVideo) else found
             job.unfinished_output = output_path
             self._run_pipeline(job, input_path, output_path, segments=segments, settings=settings, config=config)
             if not is_image:
@@ -423,7 +423,7 @@ class Processor:
         input_path: Path,
         output_path: Path,
         *,
-        segments: tuple,
+        segments: tuple[SegmentRange, ...] | SegmentJob,
         settings: AppSettings,
         config: SessionConfig | None,
     ):
@@ -447,10 +447,9 @@ class Processor:
 
     def _find_mosaic_segments(
         self, job: JobItem, input_path: Path, output_path: Path, settings: AppSettings, config: SessionConfig
-    ) -> "tuple[SegmentRange, ...] | NoMosaics":
+    ) -> SegmentJob | WholeVideo | NoMosaics:
         """Scan a video without ranges of its own for its scenes with mosaics and keep them on the
-        job and its row, so a later run restores the same ones; () when the whole video is
-        restored."""
+        job and its row. Reuse the scan's keyframe index and plan for this run."""
         from jasna.gui.validation import job_is_resumable
 
         session = self._ensure_video_session(settings)
@@ -470,11 +469,11 @@ class Processor:
         if isinstance(found, WholeVideo):
             resumable = job_is_resumable(job, replace(settings, auto_segments=False))
             self._progress(ProgressUpdate(job_id=job.id, status=JobStatus.PROCESSING, resumable=resumable))
-            return ()
+            return found
         segments = found.splice_plan.segments
         job.set_found_segments(segments)
         self._on_segments_found(job, segments)
-        return segments
+        return found
 
     def _run_video_job(self, job: JobItem, input_path, output_path, *, segments, settings, config):
         def replaces_outdated_progress(error: ResumeMismatchError) -> bool:
@@ -521,16 +520,17 @@ class Processor:
         input_path: Path,
         output_path: Path,
         *,
-        segments: tuple,
+        segments: tuple[SegmentRange, ...] | SegmentJob,
         settings: AppSettings,
         config: SessionConfig,
     ):
         if self._stop_event.is_set():
             raise ProcessingStopped("Processing stopped")
-        segment_job = (
-            plan_segment_job(config, input_path, splice_source(config, input_path, output_path), segments)
-            if segments else None
-        )
+        segment_job = None
+        if isinstance(segments, SegmentJob):
+            segment_job = segments
+        elif segments:
+            segment_job = plan_segment_job(config, input_path, splice_source(config, input_path, output_path), segments)
         s = self._ensure_video_session(settings)
         if self._stop_event.is_set():
             raise ProcessingStopped("Processing stopped")
