@@ -34,6 +34,7 @@ import numpy as np
 import torch
 
 from jasna.accelerator import release_blas_workspaces
+from jasna.gpu_memory import gpu_refused_allocation
 from jasna.ltx import speed
 from jasna.ltx.compose_pass import compose_span
 from jasna.ltx.encode_pass import encode_span, encoded_frames, encoder_graphs, graph_sharing_window_seconds
@@ -617,7 +618,9 @@ def _run_passes(
                 # after a restart this skips the tracks already saved, as a resume does
                 denoise_spans(prepared, finals, transformer, keep_references=False, progress=progress, cancel=cancel)
                 break
-            except BrokenResultError as error:
+            except Exception as error:
+                if not isinstance(error, BrokenResultError) and not gpu_refused_allocation(error):
+                    raise
                 if not runtime.restart_after(error):
                     raise
             finally:

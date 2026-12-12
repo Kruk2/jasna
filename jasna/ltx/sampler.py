@@ -21,7 +21,7 @@ from pathlib import Path
 import torch
 
 from jasna._frozen import is_frozen
-from jasna.gpu_memory import GpuReading, allocatable_bytes, log_memory_decision, warn_over_windows_budget
+from jasna.gpu_memory import GpuReading, allocatable_bytes, gpu_refused_allocation, log_memory_decision, warn_over_windows_budget
 from jasna.ltx import transformer as T
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_blocks
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
@@ -203,10 +203,12 @@ class LtxTransformer:
     reads the GPU's memory, whose free VRAM sizes the resident blocks and window groups."""
 
     def __init__(
-        self, source: TransformerSource, device: torch.device, free_vram: Callable[[torch.device], GpuReading]
+        self, source: TransformerSource, device: torch.device, free_vram: Callable[[torch.device], GpuReading],
+        *, low_memory: bool = False,
     ) -> None:
         self.device = device
         self._free_vram = free_vram
+        self._low_memory = low_memory
         self.top: dict[str, torch.Tensor] = {}
         self.conditions: list[T.StepConditioning] = []
         self.context: torch.Tensor | None = None
@@ -255,6 +257,10 @@ class LtxTransformer:
             return probed[-1]
 
         resident = resident_block_count(sizes, allocatable)
+        if self._low_memory:
+            # Leave more room for one window only to the extent that RAM can hold the extra weights.
+            fewest = fewest_resident_blocks(sizes, stream_budget(committable_bytes(), sys.platform))
+            resident = min(resident, max(fewest, REFUSAL_RETRY_SHARE.of(resident)))
         log_memory_decision("resident blocks", f"{resident}/{len(sizes)} resident", **reading.figures(),
                             allocatable=probed[0], reserve=DENOISE_ACTIVATION_RESERVE.bytes, slots=2 * max(sizes),
                             blocks=sum(sizes))
@@ -292,7 +298,8 @@ class LtxTransformer:
         are denoised on the GPU together: as many as its free memory holds, of any lengths."""
         reading = self._free_vram(self.device)
         cached = torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
-        groups = window_groups(tokens, reading.usable + cached, stg=bool(self.stg_scale))
+        budget = 0 if self._low_memory else reading.usable + cached
+        groups = window_groups(tokens, budget, stg=bool(self.stg_scale))
         log_memory_decision("window groups", "+".join(str(len(group)) for group in groups), **reading.figures(),
                             cached=cached, stg=bool(self.stg_scale), windows=str(len(tokens)), tokens=str(max(tokens)))
         return groups
@@ -475,10 +482,19 @@ def denoise_windows(
     chain.flush()
     for step in range(steps):
         for members in groups:
-            inputs = [host[i].to(device, non_blocking=True) for i in members]
-            denoised = denoise(inputs, step)
+            try:
+                inputs = [host[i].to(device, non_blocking=True) for i in members]
+                denoised = denoise(inputs, step)
+            except Exception as error:
+                if gpu_refused_allocation(error):
+                    log_memory_decision("denoise refusal", "out of memory", step=str(step + 1),
+                                        first=str(members.start), windows=str(len(members)),
+                                        allocated=torch.cuda.memory_allocated(device),
+                                        reserved=torch.cuda.memory_reserved(device), ram_left=committable_bytes())
+                raise
             for i, x, value in zip(members, inputs, denoised):
                 chain.push(i, _euler(x[:, : tokens[i]], value, sigmas, step), shared.ramp)
+            del inputs, denoised, x, value
             advance(len(members))
         chain.flush()
     torch.cuda.current_stream(device).synchronize()

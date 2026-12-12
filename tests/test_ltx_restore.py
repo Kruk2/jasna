@@ -2079,3 +2079,32 @@ def test_the_speed_test_mosaics_plan_two_windows_on_each_canvas(frame_h, frame_w
         max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None,
     )
     assert sorted(w.canvas for plan in plans for w in plan.windows) == [512, 512, 768, 768]
+
+
+@pytest.mark.parametrize("permanent", [False, True])
+def test_denoise_oom_reloads_once_with_less_memory_and_only_redoes_the_unsaved_track(
+    ltx_model_fakes, monkeypatch, tmp_path, permanent
+):
+    class TightGpu(_Transformer):
+        def __init__(self, *args, low_memory=False):
+            super().__init__(*args)
+            self.tight = not low_memory or permanent
+
+        def denoise_chain(self, *args, **kwargs):
+            result = super().denoise_chain(*args, **kwargs)
+            if self.tight and len(self.seeds) > 1:
+                raise torch.OutOfMemoryError("denoise")
+            return result
+
+    monkeypatch.setattr(restore, "DENOISE_BATCH_WINDOWS", 1)
+    monkeypatch.setattr(inference, "LtxTransformer", TightGpu)
+    writer = _Writer()
+    spans = [replace(span, open_writer=lambda: writer) for span in _two_tracks()]
+    if permanent:
+        with pytest.raises(torch.OutOfMemoryError, match="denoise"):
+            _resume_spans(tmp_path, spans)
+        assert not writer.frames
+    else:
+        _resume_spans(tmp_path, spans)
+        assert [pts for pts, _ in writer.frames] == list(range(0, 500, 10))
+    assert _Transformer.seeds == [[7], [7], [7]]

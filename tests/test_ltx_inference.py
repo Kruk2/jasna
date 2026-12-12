@@ -978,3 +978,26 @@ def test_local_runtime_opens_the_transformer_file_ahead_once(monkeypatch):
     runtime.prepare_transformer()
     runtime.close()
     assert len(opened) == 2 and len(closed) == 1 and closed[0] is not loaded[0]
+
+
+def test_transformer_short_of_commit_after_encode_can_load_in_a_fresh_worker(monkeypatch):
+    class TightCommit(FakeLtxWorker):
+        def request(self, op, params, tensors, advance=None):
+            if op == "load_transformer" and self.encoded:
+                raise RuntimeError("LTX inference failed in the protected worker: NotEnoughRamError: LTX needs more free RAM")
+            if op == "load_encoder":
+                self.encoded = True
+            return super().request(op, params, tensors, advance=advance)
+
+    def serve(config, cancel):
+        client = TightCommit(config, cancel)
+        client.encoded = False
+        return client
+
+    install_ltx_worker(monkeypatch, serve, cancelled=InterruptedError)
+    monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading(9 << 30))
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+    runtime.load_encoder()
+    runtime.unload_encoder()
+    assert runtime.load_transformer().blocks == inference.BlockLayout(40, 48)
+    runtime.close()

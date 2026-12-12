@@ -497,3 +497,28 @@ def test_block_retry_checks_commit_again(monkeypatch):
     monkeypatch.setattr(BlockStore, "from_reader", allocate)
     with pytest.raises(sampler.NotEnoughRamError, match="more free RAM"):
         sampler._load_blocks(None, [], torch.device("cpu"), [512 * MIB] * 2, lambda: 2)
+
+
+def test_recovery_keeps_each_window_separate_even_with_apparently_free_vram(tmp_path, monkeypatch):
+    path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
+    _without_compiling(monkeypatch)
+    monkeypatch.setattr(sampler, "is_frozen", lambda: True)
+    monkeypatch.setattr(sampler.T, "NUM_BLOCKS", 4)
+    _native_store_refusing_more_resident_blocks_than(monkeypatch, 4, _native_resident_out_of_memory)
+    monkeypatch.setattr(torch.cuda, "memory_reserved", lambda device: 0)
+    monkeypatch.setattr(torch.cuda, "memory_allocated", lambda device: 0)
+    groups_used = []
+
+    def denoise(references, *_args, groups, **_kwargs):
+        groups_used.extend(list(group) for group in groups)
+        return list(references)
+
+    monkeypatch.setattr(sampler, "denoise_windows", denoise)
+    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), _twenty_gib_free,
+                                         low_memory=True)
+    try:
+        transformer.denoise_chain([torch.zeros(1, 8, 2, 2, 2)] * 3, [1, 2, 3], 88, lambda _n: None)
+        assert groups_used == [[0], [1], [2]]
+        assert transformer.blocks.resident < transformer.blocks.count
+    finally:
+        transformer.close()

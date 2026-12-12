@@ -18,7 +18,7 @@ import torch
 from jasna._frozen import is_frozen
 from jasna.accelerator import cuda_gpu_uuid, is_nvidia_device, load_gpu_libraries_ahead, release_blas_workspaces
 from jasna.gpu_memory import (
-    MIB, GpuReading, log_memory_check, log_memory_decision, read_gpu_memory, read_gpu_memory_beside,
+    MIB, GpuReading, gpu_refused_allocation, log_memory_check, log_memory_decision, read_gpu_memory, read_gpu_memory_beside,
     start_memory_log,
 )
 from jasna.ltx.host_tensors import zero_tensors
@@ -200,14 +200,25 @@ class ModelRuntime:
         self._transformer_source: TransformerSource | None = None
         self._ahead: Future[None] | None = None
         self._restarts = 0
+        self._low_memory = False
+        self._encoded = False
 
     def restart_after(self, error: BaseException) -> bool:
         """Whether ``error`` gets the job's one restart (``restarts_after``); if so the worker and
         its models are stopped here, so the next load starts a fresh one."""
-        if not restarts_after(error, self._restarts):
+        if self._restarts or self.cancel.is_set():
+            return False
+        if self._transformer is not None and gpu_refused_allocation(error):
+            self._low_memory = True
+            logger.warning("LTX ran out of GPU memory during denoise. Retrying once with one window at a time.")
+        elif self._encoded and self.protected and "NotEnoughRamError:" in str(error):
+            # A resumed job skips the encoder. Reclaim its process and compiled graphs first (#989).
+            logger.warning("LTX ran short of RAM after encoding. Retrying the load in a fresh process.")
+        elif restarts_after(error, self._restarts):
+            logger.warning("LTX hit an error, restarting it once")
+        else:
             return False
         self._restarts += 1
-        logger.warning("LTX hit an error, restarting it once")
         self._stop()
         return True
 
@@ -305,6 +316,7 @@ class ModelRuntime:
             self._encoder = None
             if self.protected:
                 self.request("unload_encoder", {}, [])
+                self._encoded = True
             else:
                 torch.cuda.empty_cache()
 
@@ -335,15 +347,16 @@ class ModelRuntime:
     def _load_transformer(self):
         if self._transformer is None:
             with self._timed_load("transformer"):
+                options = {"low_memory": True} if self._low_memory else {}
                 if self.protected:
-                    info, _ = self.request("load_transformer", {"free_bytes": self._free_bytes_for_worker()}, [])
+                    info, _ = self.request("load_transformer", {"free_bytes": self._free_bytes_for_worker(), **options}, [])
                     logger.info("LTX blocks: %d of %d on the GPU, the rest stream from RAM", info["resident"], info["count"])
                     self._transformer = WorkerTransformer(self, info)
                     self._transformer_opening = False
                 else:
                     source, self._transformer_source = self._transformer_source, None
                     self._transformer = LtxTransformer(source or TransformerSource(self.files.transformer),
-                                                       self.device, read_gpu_memory)
+                                                       self.device, read_gpu_memory, **options)
         return self._transformer
 
     def _free_bytes_for_worker(self) -> int:
@@ -589,7 +602,8 @@ class WorkerBackend:
         elif op == "load_transformer":
             if self.transformer is None:
                 free_vram = free_vram_beside_parent(self.device, params["free_bytes"])
-                self.transformer = LtxTransformer(self._transformer_source(), self.device, free_vram)
+                options = {"low_memory": True} if params.get("low_memory") else {}
+                self.transformer = LtxTransformer(self._transformer_source(), self.device, free_vram, **options)
             return {"steps": len(self.transformer.conditions), "resident": self.transformer.blocks.resident,
                     "count": self.transformer.blocks.count}, []
         elif op == "unload_transformer":

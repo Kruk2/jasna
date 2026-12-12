@@ -419,5 +419,9 @@ class StageBar:
     def __enter__(self) -> StageBar:
         return self
 
-    def __exit__(self, *_exc) -> None:
-        self.close()
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        if exc_type is None:
+            self.close()
+        else:
+            # A retry starts a new bar and credits committed tracks itself.
+            self._bar.close()
