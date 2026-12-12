@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, get_args
 
@@ -719,8 +719,13 @@ def build_job_pipeline(
     ``keeps_ltx_worker`` is asked once the job finished: whether the session's next job restores
     with LTX too, so this job's LTX worker stays running for it instead of starting again.
     ``streaming``: the job plays as an HLS stream instead of writing ``output_video``."""
+    checked = segment_job.config if segment_job is not None else config
+    if segment_job is None and config.auto_segments and config.fmp4:
+        # Keep the auto option checks, but fMP4 is valid when discovery fell back to
+        # a whole video. Only actual ranges turn it off in plan_segment_job.
+        checked = replace(config, fmp4=False)
     require_runnable(
-        config if segment_job is None else segment_job.config,
+        checked,
         has_ranges=segment_job is not None or config.auto_segments,
         streaming=streaming,
     )

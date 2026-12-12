@@ -786,16 +786,24 @@ def _quote_concat_path(path: Path) -> str:
 
 
 def concatenate_fragments(
-    fragments: list[tuple[Path, float]],
+    fragments: list[tuple[Path, Fraction | float]],
     *,
     manifest: Path,
     destination: Path,
     codec: str,
 ) -> None:
     lines = ["ffconcat version 1.0"]
+    # ffconcat stores durations in microseconds. Round absolute boundaries so the
+    # sub-microsecond remainder carries into the next part instead of accumulating.
+    elapsed = Fraction()
+    start_us = 0
     for path, duration in fragments:
+        elapsed += Fraction(duration)
+        end_us = round(elapsed * 1_000_000)
+        seconds, micros = divmod(end_us - start_us, 1_000_000)
         lines.append(f"file '{_quote_concat_path(path)}'")
-        lines.append(f"duration {_seconds(duration)}")
+        lines.append(f"duration {seconds}.{micros:06d}")
+        start_us = end_us
     manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
     muxer, _ = fragment_format(codec)
     muxer_args = ["-muxdelay", "0"] if muxer == "mpegts" else []

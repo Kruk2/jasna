@@ -1043,3 +1043,18 @@ def test_ffmpeg_failure_naming_a_non_utf8_path_reports_its_error(tmp_path: Path)
 
     with pytest.raises(RuntimeError, match="Failed to normalize smart-render fragment"):
         normalize_fragment(unreadable, tmp_path / "out.ts", codec="h264")
+
+
+def test_long_concat_keeps_the_last_995_frames_on_the_source_tick(tmp_path: Path):
+    fragments = []
+    for frames, copies in ((13, 9), (995, 1)):
+        path = tmp_path / f"{frames}.ts"
+        _ffmpeg(
+            "-f", "lavfi", "-i", "color=black:s=128x128:r=30000/1001",
+            "-frames:v", str(frames), "-c:v", "libx264", "-bf", "0", "-muxdelay", "0", "-f", "mpegts", str(path),
+        )
+        fragments.extend([(path, frames * 1001 / 30000)] * copies)
+    assembled = tmp_path / "out.ts"
+    concatenate_fragments(fragments, manifest=tmp_path / "parts.ffconcat", destination=assembled, codec="h264")
+    pts = [packet[0] for packet in _fragment_packets(assembled)]
+    assert [tick - pts[0] for tick in pts] == [i * 3003 for i in range(1112)]

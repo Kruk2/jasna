@@ -6,6 +6,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -42,8 +43,8 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-def _span_seconds(span: SpliceSpan, index: KeyframeIndex) -> float:
-    return float((span.end_pts - span.start_pts) * index.time_base)
+def _span_seconds(span: SpliceSpan, index: KeyframeIndex) -> Fraction:
+    return (span.end_pts - span.start_pts) * index.time_base
 
 
 def span_decoding(span: SpliceSpan, index: KeyframeIndex) -> tuple[float, SpanCut]:
@@ -177,8 +178,13 @@ def without_rejected_b_frames(
     if fewer is None:
         return options
     failure = failure_of(options)
-    if failure is None or failure_of(fewer) is not None:
+    if failure is None:
         return options
+    fallback_failure = failure_of(fewer)
+    if fallback_failure is not None:
+        raise RuntimeError(
+            f"Cannot encode the restored ranges ({failure}). Also failed without B-frames ({fallback_failure})."
+        )
     log.warning(
         "This GPU's video encoder cannot make B-frames like the source video (%s); the restored parts are "
         "encoded without them, which looks the same and can make them a little larger",

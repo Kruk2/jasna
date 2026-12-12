@@ -474,3 +474,16 @@ def test_a_video_smart_rendering_refuses_restores_the_whole_video_without_a_scan
     assert isinstance(found, WholeVideo)
     assert "MP4, MOV, and MKV" in found.reason
     assert detector.batch_sizes == []
+
+
+def test_auto_fallback_allows_whole_video_fragmented_mp4():
+    from jasna.session_factory import build_job_pipeline
+
+    from factories import FixedDetectorSession
+
+    session = FixedDetectorSession(device=_empty_session().device, restoration_pipeline=MagicMock(), log_callback=None)
+    pipeline = build_job_pipeline(
+        session_config(auto_segments=True, fmp4=True), session, Path("in.mp4"), Path("out.mp4"), None,
+        progress_callback=None, keeps_ltx_worker=lambda: False, streaming=False,
+    )
+    assert pipeline.config.fmp4 and not pipeline.segments

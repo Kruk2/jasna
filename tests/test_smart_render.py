@@ -298,11 +298,10 @@ def test_fragments_drop_the_b_frames_only_they_stop_the_encoder_from_opening(opt
     ("options", "failure_of"),
     [
         ({"bf": "2", "bf_ref": "0"}, lambda _options: None),
-        ({"bf": "2", "bf_ref": "0"}, lambda _options: "AMF failed to initialise"),
         ({"bf": "0", "bf_ref": "0"}, _rejects_b_frames),
         ({"rc": "cqp"}, _rejects_b_frames),
     ],
-    ids=["opens", "fails-without-b-frames-too", "no-b-frames", "no-b-frame-option"],
+    ids=["opens", "no-b-frames", "no-b-frame-option"],
 )
 def test_fragments_keep_their_options_unless_only_b_frames_stop_the_encoder(options, failure_of, caplog) -> None:
     with caplog.at_level(logging.WARNING, logger="jasna.smart_render"):
@@ -608,3 +607,8 @@ def test_a_range_job_encodes_the_whole_video_when_its_b_frames_rule_out_copied_p
     assert output.restored() == list(range(75, 90))
     assert fragments == []
     assert pipeline.completed
+
+
+def test_unusable_fragment_encoder_fails_before_restoration():
+    with pytest.raises(RuntimeError, match="AMF failed to initialise"):
+        without_rejected_b_frames({"bf": "2", "bf_ref": "0"}, lambda _options: "AMF failed to initialise")
