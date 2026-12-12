@@ -1058,3 +1058,31 @@ def test_long_concat_keeps_the_last_995_frames_on_the_source_tick(tmp_path: Path
     concatenate_fragments(fragments, manifest=tmp_path / "parts.ffconcat", destination=assembled, codec="h264")
     pts = [packet[0] for packet in _fragment_packets(assembled)]
     assert [tick - pts[0] for tick in pts] == [i * 3003 for i in range(1112)]
+
+
+@pytest.mark.parametrize("codec, encoder", [("h264", "libx264"), ("hevc", "libx265")])
+@pytest.mark.parametrize("delays", [(0, 3), (1, 3), (3, 0), (3, 0, 3)])
+def test_mixed_b_frame_delays_keep_track_duration(
+    tmp_path: Path, codec: str, encoder: str, delays: tuple[int, ...],
+) -> None:
+    fragments = []
+    for i, b_frames in enumerate(delays):
+        raw = tmp_path / f"{i}.nut"
+        part = tmp_path / f"{i}.ts"
+        _ffmpeg(
+            "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=30000/1001",
+            "-frames:v", "30", "-c:v", encoder, "-bf", str(b_frames), "-f", "nut", str(raw),
+        )
+        normalize_fragment(raw, part, codec=codec)
+        fragments.append((part, 1.001))
+    assembled = tmp_path / "assembled.ts"
+    concatenate_fragments(fragments, manifest=tmp_path / "parts.ffconcat", destination=assembled, codec=codec)
+    output = tmp_path / "output.mp4"
+    _ffmpeg("-i", str(assembled), "-c", "copy", str(output))
+    with av.open(str(output)) as container:
+        stream = container.streams.video[0]
+        pts = [frame.pts for frame in container.decode(stream)]
+        assert pts == [i * 3003 for i in range(len(delays) * 30)]
+        assert stream.duration == len(pts) * 3003
+    dts = [packet[1] for packet in _fragment_packets(output)]
+    assert [tick - dts[0] for tick in dts] == [i * 3003 for i in range(len(pts))]

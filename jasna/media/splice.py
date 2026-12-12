@@ -759,6 +759,10 @@ def normalize_fragment(source: Path, destination: Path, *, codec: str) -> None:
         "av1": "av1_metadata=td=insert,dump_extra=freq=keyframe",
     }[codec]
     muxer, _ = fragment_format(codec)
+    if muxer == "mpegts":
+        # MP4 shortens the track if a copied tail has more decode delay than the
+        # first part. Give each part at least two frames of lead, keeping every PTS.
+        bitstream_filter += ",setts=pts=PTS:dts='DTS-if(eq(N,0),st(0,max(0,2*DURATION-STARTPTS+STARTDTS)),ld(0))'"
     container_args = ["-muxdelay", "0"] if muxer == "mpegts" else ["-avoid_negative_ts", "make_zero"]
     _run_ffmpeg(
         [
