@@ -605,3 +605,14 @@ def test_linux_memory_checks_the_container_root_and_handles_missing_controllers(
     (tmp_path / "memory.max").write_text("120")
     (tmp_path / "memory.current").write_text("90")
     assert os_utils.linux_available_memory(80, tmp_path, "0::/") == 30
+
+
+def test_linux_memory_uses_v1_limit_on_a_hybrid_container_host(tmp_path):
+    memory = tmp_path / "memory"
+    memory.mkdir()
+    membership = "8:memory:/docker/box\n0::/docker/box"
+    (memory / "memory.limit_in_bytes").write_text("1000")
+    (memory / "memory.usage_in_bytes").write_text("800")
+    (memory / "memory.stat").write_text("inactive_file 10\ntotal_inactive_file 50\n")
+    assert os_utils.linux_available_memory(2000, tmp_path, membership) == 250
+    assert os_utils.linux_available_memory(90, tmp_path, membership) == 90

@@ -396,19 +396,33 @@ def tvai_setup_problems(ffmpeg_path: str) -> list[TvaiSetupProblem]:
 
 
 def linux_available_memory(available: int, root: Path, membership: str) -> int:
-    """Bound host MemAvailable by each visible cgroup v2 limit, allowing reclaimable file cache."""
-    group = next((line[3:] for line in membership.splitlines() if line.startswith("0::/")), "/")
+    """Bound host MemAvailable by each visible memory controller limit, allowing reclaimable file cache."""
+    group = "/"
+    limit_file, usage_file = "memory.max", "memory.current"
+    for line in membership.splitlines():
+        fields = line.split(":", 2)
+        if len(fields) != 3 or not fields[2].startswith("/"):
+            continue
+        hierarchy, controllers, path = fields
+        if hierarchy == "0" and not controllers:
+            group = path
+        # A hybrid host can report a unified group but still enforce RAM limits through v1.
+        if "memory" in controllers.split(","):
+            root = root / "memory"
+            group = path
+            limit_file, usage_file = "memory.limit_in_bytes", "memory.usage_in_bytes"
+            break
     directory = root / os.path.normpath(group).lstrip(os.sep)
     while True:
         try:
-            limit = (directory / "memory.max").read_text().strip()
+            limit = (directory / limit_file).read_text().strip()
             if limit != "max":
-                used = int((directory / "memory.current").read_text())
+                used = int((directory / usage_file).read_text())
                 try:
                     stats = dict(line.split() for line in (directory / "memory.stat").read_text().splitlines())
                 except OSError:
                     stats = {}
-                reclaimable = int(stats.get("inactive_file", 0))
+                reclaimable = int(stats.get("total_inactive_file", stats.get("inactive_file", 0)))
                 available = min(available, max(0, int(limit) - max(0, used - reclaimable)))
         except (OSError, ValueError):
             # The controller can be absent below a limited ancestor.
