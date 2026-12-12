@@ -408,13 +408,20 @@ def window_groups(tokens: Sequence[int], free_bytes: int, *, stg: bool) -> list[
     return groups
 
 
-def _pinned_windows(count: int, shape: tuple[int, ...]) -> list[torch.Tensor]:
-    """``count`` bf16 host tensors of ``shape`` in pinned memory, packed into chunks of
+def _host_windows(count: int, shape: tuple[int, ...]) -> list[torch.Tensor]:
+    """``count`` bf16 host tensors of ``shape``, pinned when possible and packed into chunks of
     ``PINNED_CHUNK_BYTES`` (the pinned allocator rounds every allocation up to a power of two)."""
     per_chunk = max(1, PINNED_CHUNK_BYTES // (math.prod(shape) * torch.bfloat16.itemsize))
     windows: list[torch.Tensor] = []
     for start in range(0, count, per_chunk):
-        chunk = torch.empty((min(per_chunk, count - start), *shape), dtype=torch.bfloat16, pin_memory=True)
+        try:
+            chunk = torch.empty((min(per_chunk, count - start), *shape), dtype=torch.bfloat16, pin_memory=True)
+        except RuntimeError as error:
+            if not gpu_refused_allocation(error):
+                raise
+            logger.warning("LTX could not lock RAM for denoise windows. Using regular RAM for slower GPU copies.")
+            windows.extend(torch.empty((count - start, *shape), dtype=torch.bfloat16).unbind(0))
+            break
         windows.extend(chunk.unbind(0))
     return windows
 
@@ -444,7 +451,9 @@ class _FusedChain:
         self._held = None
 
     def _store(self, index: int, latent: torch.Tensor) -> None:
-        self._host[index][:, : latent.shape[1]].copy_(latent, non_blocking=True)
+        window = self._host[index]
+        # Pageable copies must finish before the next step stages the same window for upload.
+        window[:, : latent.shape[1]].copy_(latent, non_blocking=window.is_pinned())
 
 
 def denoise_windows(
@@ -461,7 +470,7 @@ def denoise_windows(
     chain_starts: Collection[int] = (0,),
 ) -> list[torch.Tensor]:
     """Final latents of chains of overlapping windows of one canvas; a window may have fewer
-    frames than the one before it. Each window waits in pinned host memory as ``[1, 2T, C]``
+    frames than the one before it. Each window waits in host memory as ``[1, 2T, C]``
     latent-then-reference tokens; only the windows of one of ``groups`` are on the GPU at a
     time, so a long take needs no more VRAM than a short one. A window is fused with the one
     before it unless its index is in ``chain_starts``.
@@ -472,7 +481,7 @@ def denoise_windows(
     host: list[torch.Tensor] = [None] * len(references)
     for count in set(tokens):
         same = [index for index, n in enumerate(tokens) if n == count]
-        for index, window in zip(same, _pinned_windows(len(same), (1, 2 * count, references[0].shape[1]))):
+        for index, window in zip(same, _host_windows(len(same), (1, 2 * count, references[0].shape[1]))):
             host[index] = window
     for window, reference, count in zip(host, references, tokens):
         window[:, count:].copy_(patchify(reference))

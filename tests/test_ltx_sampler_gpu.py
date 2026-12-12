@@ -107,3 +107,19 @@ def test_denoise_windows_keeps_only_the_group_being_denoised_on_the_gpu():
         _denoise_windows(_windows(count), 2, peaks[count], WINDOW_HOP)
     window_bytes = 2 * 128 * LATENT_FRAMES * 4 * 4 * 2
     assert max(peaks[64]) - max(peaks[4]) < window_bytes
+
+
+def test_page_locked_host_refusal_keeps_mixed_length_overlap_results(monkeypatch):
+    references = [_window(LATENT_FRAMES, 1), _window(4, 2), _window(2, 3)]
+    hop = window_hop(17)
+    expected = _denoise_windows(references, 2, [], hop, chain_starts={0, 2})
+    empty = torch.empty
+
+    def refuse_pinned(*args, **kwargs):
+        if kwargs.get("pin_memory"):
+            raise torch.OutOfMemoryError("cannot pin host memory")
+        return empty(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "empty", refuse_pinned)
+    actual = _denoise_windows(references, 2, [], hop, chain_starts={0, 2})
+    assert all(torch.equal(a, b) for a, b in zip(actual, expected, strict=True))
