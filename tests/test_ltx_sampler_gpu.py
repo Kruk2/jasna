@@ -109,17 +109,28 @@ def test_denoise_windows_keeps_only_the_group_being_denoised_on_the_gpu():
     assert max(peaks[64]) - max(peaks[4]) < window_bytes
 
 
-def test_page_locked_host_refusal_keeps_mixed_length_overlap_results(monkeypatch):
+@pytest.mark.parametrize("pinned_chunks", [0, 1])
+def test_page_locked_host_refusal_keeps_mixed_length_overlap_results(monkeypatch, caplog, pinned_chunks):
+    from jasna.gpu_memory import start_memory_log
+
     references = [_window(LATENT_FRAMES, 1), _window(4, 2), _window(2, 3)]
     hop = window_hop(17)
     expected = _denoise_windows(references, 2, [], hop, chain_starts={0, 2})
     empty = torch.empty
+    attempts = 0
 
     def refuse_pinned(*args, **kwargs):
+        nonlocal attempts
         if kwargs.get("pin_memory"):
-            raise torch.OutOfMemoryError("cannot pin host memory")
+            attempts += 1
+            if attempts > pinned_chunks:
+                raise torch.OutOfMemoryError("cannot pin host memory")
         return empty(*args, **kwargs)
 
+    start_memory_log()
     monkeypatch.setattr(torch, "empty", refuse_pinned)
-    actual = _denoise_windows(references, 2, [], hop, chain_starts={0, 2})
+    with caplog.at_level("INFO", logger="jasna.gpu_memory"):
+        actual = _denoise_windows(references, 2, [], hop, chain_starts={0, 2})
     assert all(torch.equal(a, b) for a, b in zip(actual, expected, strict=True))
+    assert attempts == pinned_chunks + 1
+    assert "memory decision denoise host" in caplog.text and "pageable" in caplog.text

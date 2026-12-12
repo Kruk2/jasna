@@ -408,21 +408,29 @@ def window_groups(tokens: Sequence[int], free_bytes: int, *, stg: bool) -> list[
     return groups
 
 
-def _host_windows(count: int, shape: tuple[int, ...]) -> list[torch.Tensor]:
-    """``count`` bf16 host tensors of ``shape``, pinned when possible and packed into chunks of
-    ``PINNED_CHUNK_BYTES`` (the pinned allocator rounds every allocation up to a power of two)."""
-    per_chunk = max(1, PINNED_CHUNK_BYTES // (math.prod(shape) * torch.bfloat16.itemsize))
-    windows: list[torch.Tensor] = []
-    for start in range(0, count, per_chunk):
-        try:
-            chunk = torch.empty((min(per_chunk, count - start), *shape), dtype=torch.bfloat16, pin_memory=True)
-        except RuntimeError as error:
-            if not gpu_refused_allocation(error):
-                raise
-            logger.warning("LTX could not lock RAM for denoise windows. Using regular RAM for slower GPU copies.")
-            windows.extend(torch.empty((count - start, *shape), dtype=torch.bfloat16).unbind(0))
-            break
-        windows.extend(chunk.unbind(0))
+def _host_windows(tokens: Sequence[int], channels: int) -> list[torch.Tensor]:
+    """Pack equal lengths in chunks. The pinned allocator rounds allocations up to powers of two."""
+    windows: list[torch.Tensor] = [None] * len(tokens)
+    pin = True
+    for count in set(tokens):
+        same = [index for index, n in enumerate(tokens) if n == count]
+        shape = (1, 2 * count, channels)
+        window_bytes = math.prod(shape) * torch.bfloat16.itemsize
+        per_chunk = max(1, PINNED_CHUNK_BYTES // window_bytes)
+        for start in range(0, len(same), per_chunk):
+            indices = same[start:start + per_chunk]
+            size = (len(indices), *shape)
+            try:
+                chunk = torch.empty(size, dtype=torch.bfloat16, pin_memory=pin)
+            except RuntimeError as error:
+                if not pin or not gpu_refused_allocation(error):
+                    raise
+                # A refusal applies to the whole batch, including later windows of other lengths.
+                pin = False
+                log_memory_decision("denoise host", "pageable RAM", refused=len(indices) * window_bytes)
+                chunk = torch.empty(size, dtype=torch.bfloat16)
+            for index, window in zip(indices, chunk.unbind(0)):
+                windows[index] = window
     return windows
 
 
@@ -478,11 +486,7 @@ def denoise_windows(
     height, width = references[0].shape[3:]
     tokens_per_frame = height * width
     tokens = [reference.shape[2] * tokens_per_frame for reference in references]
-    host: list[torch.Tensor] = [None] * len(references)
-    for count in set(tokens):
-        same = [index for index, n in enumerate(tokens) if n == count]
-        for index, window in zip(same, _host_windows(len(same), (1, 2 * count, references[0].shape[1]))):
-            host[index] = window
+    host = _host_windows(tokens, references[0].shape[1])
     for window, reference, count in zip(host, references, tokens):
         window[:, count:].copy_(patchify(reference))
     shared = shared_latents(window_hop)
