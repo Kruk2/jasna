@@ -119,6 +119,16 @@ DECODE_BUDGET_EXACT_BELOW = Cost(4 * GIB, Provenance(
 """Free VRAM under which a decode budget stays the exact figure, so the rounding step never drops a
 decode that the smallest tiles would fit."""
 
+LINUX_LOAD_HEADROOM = Cost(3 * GIB, Provenance(
+    "measured", "3060 12 GB, 2026-12-12: worker killed with 2070 MiB beyond streamed weights, passed with 3311 MiB",
+))
+
+
+def stream_budget(available: int, platform: str) -> int:
+    """Linux needs physical headroom during loading. Windows already reports remaining commit."""
+    return max(0, available - LINUX_LOAD_HEADROOM.bytes) if platform == "linux" else available
+
+
 DENOISE_ACTIVATION_RESERVE = Cost(3 * GIB, Provenance(
     "assumed", "set with the first LTX release; no denoise peak was measured",
 ))

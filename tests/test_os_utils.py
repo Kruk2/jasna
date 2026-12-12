@@ -583,3 +583,25 @@ def test_there_is_no_speed_to_keep_outside_windows(monkeypatch) -> None:
     monkeypatch.setattr(os_utils.sys, "platform", "linux")
 
     assert os_utils.keep_full_speed_without_focus() is False
+
+
+def test_linux_memory_obeys_tightest_ancestor_and_allows_file_cache(tmp_path):
+    parent = tmp_path / "jobs"
+    worker = parent / "worker"
+    worker.mkdir(parents=True)
+    (parent / "memory.max").write_text("1000")
+    (parent / "memory.current").write_text("900")
+    (parent / "memory.stat").write_text("anon 650\ninactive_file 120\n")
+    (worker / "memory.max").write_text("max")
+    assert os_utils.linux_available_memory(2000, tmp_path, "0::/jobs/worker") == 220
+    assert os_utils.linux_available_memory(70, tmp_path, "0::/jobs/worker") == 70
+    (worker / "memory.max").write_text("180")
+    (worker / "memory.current").write_text("200")
+    assert os_utils.linux_available_memory(2000, tmp_path, "0::/jobs/worker") == 0
+
+
+def test_linux_memory_checks_the_container_root_and_handles_missing_controllers(tmp_path):
+    assert os_utils.linux_available_memory(80, tmp_path, "0::/") == 80
+    (tmp_path / "memory.max").write_text("120")
+    (tmp_path / "memory.current").write_text("90")
+    assert os_utils.linux_available_memory(80, tmp_path, "0::/") == 30

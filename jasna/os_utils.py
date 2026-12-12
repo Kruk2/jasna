@@ -395,6 +395,29 @@ def tvai_setup_problems(ffmpeg_path: str) -> list[TvaiSetupProblem]:
     return problems
 
 
+def linux_available_memory(available: int, root: Path, membership: str) -> int:
+    """Bound host MemAvailable by each visible cgroup v2 limit, allowing reclaimable file cache."""
+    group = next((line[3:] for line in membership.splitlines() if line.startswith("0::/")), "/")
+    directory = root / os.path.normpath(group).lstrip("/")
+    while True:
+        try:
+            limit = (directory / "memory.max").read_text().strip()
+            if limit != "max":
+                used = int((directory / "memory.current").read_text())
+                try:
+                    stats = dict(line.split() for line in (directory / "memory.stat").read_text().splitlines())
+                except OSError:
+                    stats = {}
+                reclaimable = int(stats.get("inactive_file", 0))
+                available = min(available, max(0, int(limit) - max(0, used - reclaimable)))
+        except (OSError, ValueError):
+            # The controller can be absent below a limited ancestor.
+            pass
+        if directory == root:
+            return available
+        directory = directory.parent
+
+
 def committable_bytes() -> int:
     """Memory this process can still take before the system runs out: on Windows the commit
     left (RAM plus page file, which page-locked RAM also counts against), elsewhere the
@@ -416,7 +439,14 @@ def committable_bytes() -> int:
         return status.ullAvailPageFile
     import psutil
 
-    return psutil.virtual_memory().available
+    available = psutil.virtual_memory().available
+    if sys.platform != "linux":
+        return available
+    try:
+        membership = Path("/proc/self/cgroup").read_text()
+    except OSError:
+        membership = ""
+    return linux_available_memory(available, Path("/sys/fs/cgroup"), membership)
 
 
 def get_user_config_dir(app_name: str) -> Path:

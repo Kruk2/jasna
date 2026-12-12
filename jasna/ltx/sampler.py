@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import sys
 from collections.abc import Callable, Collection, Sequence
 from contextlib import ExitStack, closing
 from pathlib import Path
@@ -27,7 +28,7 @@ from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.model_files import PlaceholderHandle, PlaceholderTensors, open_tensors
 from jasna.ltx.windows import SharedLatents, shared_latents
 from jasna.memory_costs import (
-    DENOISE_ACTIVATION_RESERVE, REFUSAL_RETRY_SHARE, denoise_window_state, denoise_window_workspace,
+    DENOISE_ACTIVATION_RESERVE, REFUSAL_RETRY_SHARE, denoise_window_state, denoise_window_workspace, stream_budget,
 )
 from jasna.os_utils import committable_bytes
 from jasna.tensor_utils import compile_static
@@ -153,17 +154,19 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
     streamed from RAM; fewer on the GPU while it refuses them, but never more in RAM than the
     system can still commit."""
     store = OpaqueBlockStore if _opaque_blocks(reader) else BlockStore
-    ram_left = committable_bytes()
-    fewest = fewest_resident_blocks(sizes, ram_left)
-    log_memory_decision("streamed blocks ram", f"at least {fewest}/{len(sizes)} resident", ram_left=ram_left,
-                        blocks=sum(sizes))
     resident = resident_that_fits()
     while True:
+        ram_left = committable_bytes()
+        budget = stream_budget(ram_left, sys.platform)
+        fewest = fewest_resident_blocks(sizes, budget)
+        log_memory_decision("streamed blocks ram", f"at least {fewest}/{len(sizes)} resident", ram_left=ram_left,
+                            budget=budget, blocks=sum(sizes))
         if resident < fewest:
-            streamed = sum(sizes[resident:]) - sum(sizes[fewest:])
+            missing = sum(sizes[resident:]) - budget
+            page_file = ", increase the Windows page file," if sys.platform == "win32" else ""
             raise NotEnoughRamError(
-                f"LTX needs {streamed / 2**30:.1f} GB more free RAM to keep the parts of the model that do not fit on "
-                "the GPU. Close other programs, make the Windows page file bigger, or free GPU memory and try again")
+                f"LTX needs {math.ceil(missing / 2**30 * 10) / 10:.1f} GB more free RAM to load the model. "
+                f"Close other programs{page_file} or free GPU memory and try again")
         try:
             return store.from_reader(reader, names, device, resident=resident)
         except Exception as error:

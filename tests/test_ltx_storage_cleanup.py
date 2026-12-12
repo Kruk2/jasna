@@ -9,7 +9,7 @@ from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
 from jasna.ltx import sampler, trial_shapes, transformer as T
 from jasna.ltx import blocks as blocks_module
-from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE, REFUSAL_RETRY_SHARE
+from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE, REFUSAL_RETRY_SHARE, stream_budget
 from jasna.models.ltx_vae import loader as vae_loader
 
 
@@ -258,22 +258,23 @@ def test_blocks_the_gpu_refuses_never_stream_into_more_ram_than_is_left(tmp_path
         sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), _twenty_gib_free)
 
 
-def test_blocks_that_fit_in_the_ram_left_stream_without_spare_ram_on_top(tmp_path, monkeypatch, memory_records):
+def test_windows_streams_blocks_that_fit_in_the_remaining_commit(tmp_path, monkeypatch, memory_records):
     """#938, #947: loads were refused when the RAM left held the streamed blocks but not 4 GB more."""
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     monkeypatch.setattr(sampler, "is_frozen", lambda: True)
     monkeypatch.setattr(sampler.T, "NUM_BLOCKS", 4)
     _without_compiling(monkeypatch)
     _native_store_refusing_more_resident_blocks_than(monkeypatch, 1, _native_resident_out_of_memory)
+    monkeypatch.setattr(sampler, "stream_budget", lambda ram, platform: stream_budget(ram, "win32"))
     monkeypatch.setattr(sampler, "committable_bytes", lambda: 1 << 30)
     transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), _twenty_gib_free)
     try:
         assert (transformer.blocks.resident, transformer.blocks.count) == (1, 4)
     finally:
         transformer.close()
-    assert [(dict(record.inputs)["ram_left"], record.outcome) for record in memory_records("streamed blocks ram")] == [
+    assert {(dict(record.inputs)["ram_left"], record.outcome) for record in memory_records("streamed blocks ram")} == {
         (1 << 30, "at least 0/4 resident")
-    ]
+    }
 
 
 @pytest.mark.parametrize(("sizes", "host_bytes", "fewest"), [
@@ -474,3 +475,25 @@ def test_cuda_staging_failure_closes_the_store(tmp_path, monkeypatch):
     with open_tensors(path) as reader, pytest.raises(RuntimeError, match="pinned allocation"):
         BlockStore.from_reader(reader, [{"weight": "blocks.0.weight"}], torch.device("cuda"), resident=1)
     assert stores and not stores[0]._resident_buffers
+
+
+@pytest.mark.parametrize("available,streamed,passes", [(7459, 5389, False), (8186, 4875, True)])
+def test_linux_ram_keeps_room_for_loading_streamed_weights(available, streamed, passes):
+    sizes = [400 * MIB, streamed * MIB]
+    assert (sampler.fewest_resident_blocks(sizes, stream_budget(available * MIB, "linux")) <= 1) == passes
+    assert sampler.fewest_resident_blocks(sizes, stream_budget(available * MIB, "win32")) == 0
+
+
+def test_block_retry_checks_commit_again(monkeypatch):
+    remaining = iter([8 << 30, 0])
+    monkeypatch.setattr(sampler, "committable_bytes", lambda: next(remaining))
+    monkeypatch.setattr(sampler, "_opaque_blocks", lambda reader: False)
+
+    def allocate(*args, resident):
+        if resident > 1:
+            raise torch.OutOfMemoryError()
+        pytest.fail("the GPU retry would exhaust host memory")
+
+    monkeypatch.setattr(BlockStore, "from_reader", allocate)
+    with pytest.raises(sampler.NotEnoughRamError, match="more free RAM"):
+        sampler._load_blocks(None, [], torch.device("cpu"), [512 * MIB] * 2, lambda: 2)
