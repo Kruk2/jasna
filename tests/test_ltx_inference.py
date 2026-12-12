@@ -105,7 +105,7 @@ def test_protected_runtime_never_loads_models_in_parent(monkeypatch, allocator, 
     monkeypatch.setattr(inference, "load_video_decoder", in_worker_only(lambda *_args: torch.nn.Module()))
     monkeypatch.setattr(inference, "TransformerSource", in_worker_only(lambda path: path))
     monkeypatch.setattr(inference, "LtxTransformer", in_worker_only(_Transformer))
-    monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator: torch.ones(1, 3, 121, 2, 2))
+    monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator, limit_cache: torch.ones(1, 3, 121, 2, 2))
     monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading(9 << 30))
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (9 << 30, 32 << 30))
     monkeypatch.setattr(torch.cuda, "synchronize", lambda device: None)
@@ -615,7 +615,7 @@ def test_the_worker_checks_each_window_decode_against_its_budget(monkeypatch, al
     gib = 1 << 30
     rises = iter((3 * gib, 5 * gib, 9 * gib // 2))
 
-    def decoded(decoder, latent, seed, free_bytes, device):
+    def decoded(decoder, latent, seed, free_bytes, device, limit_cache):
         allocator["peak"] = allocator["allocated"] + next(rises)
         return torch.zeros(1)
 
@@ -751,7 +751,7 @@ class _TwoProcessGpu:
     def empty_cache(self):
         self.cache[self.caller] = 0
 
-    def decode(self, decoder, latent, free_bytes, generator):
+    def decode(self, decoder, latent, free_bytes, generator, limit_cache):
         self.decoded_with.append(free_bytes)
         self.cache[self.caller] = self.window_cache
         return torch.zeros(1, 3, 2, 4, 4)
@@ -835,7 +835,7 @@ def test_worker_decode_returns_its_vram_before_the_parent_reads_the_next_budget(
     worker's allocator cache."""
     device = torch.device("cuda")
     monkeypatch.setattr(
-        inference, "decode_latent", lambda decoder, latent, free_bytes, generator: torch.rand(1, 3, 33, 512, 512, device=device)
+        inference, "decode_latent", lambda decoder, latent, free_bytes, generator, limit_cache: torch.rand(1, 3, 33, 512, 512, device=device)
     )
     backend = _backend("cuda")
     backend.decoder = object()

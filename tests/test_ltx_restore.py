@@ -274,7 +274,7 @@ def test_restore_video_decodes_with_the_free_vram(ltx_model_fakes, tmp_path):
 def test_every_window_of_a_job_denoises_and_decodes_with_the_job_seed(ltx_model_fakes, tmp_path, monkeypatch):
     decode_seeds = []
 
-    def decode(decoder, latent, free_bytes, generator):
+    def decode(decoder, latent, free_bytes, generator, limit_cache):
         decode_seeds.append(generator.initial_seed())
         return torch.zeros(1, 3, WINDOW_FRAMES, 2, 2)
 
@@ -307,7 +307,7 @@ def test_a_routed_track_is_restored_by_basicvsrpp_instead_of_denoised(ltx_model_
 
 def test_decode_window_converts_a_float32_decode(monkeypatch):
     decoded = torch.tensor([-1.0, 0.0, 1.0]).view(1, 1, 3, 1, 1).expand(1, 3, 3, 1, 1).contiguous()
-    monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator: decoded.clone())
+    monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator, limit_cache: decoded.clone())
     frames = compose_pass._decode_window(None, torch.zeros(1, 128, 1, 1, 1), 0, 512, lambda canvas: 1, torch.device("cpu"))
     assert frames.dtype == torch.uint8 and frames.shape == (3, 3, 1, 1)
     assert frames[:, 0, 0, 0].tolist() == [0, 128, 255]
@@ -543,7 +543,7 @@ def test_a_window_decode_returns_cached_memory_only_where_it_could_change_the_de
     monkeypatch.setattr(
         inference,
         "decode_latent",
-        lambda decoder, latent, free_bytes, generator: budgets.append(free_bytes) or torch.zeros(1, 3, 2, 4, 4),
+        lambda decoder, latent, free_bytes, generator, limit_cache: budgets.append(free_bytes) or torch.zeros(1, 3, 2, 4, 4),
     )
     compose_pass._decode_window(object(), torch.zeros(1), 7, 512, lambda canvas: memory["free"], torch.device("cpu"))
     assert budgets == [decoded_with]
@@ -563,7 +563,7 @@ def test_a_segment_window_decode_keeps_cached_memory_as_its_fixed_budget_cannot_
     monkeypatch.setattr(
         inference,
         "decode_latent",
-        lambda decoder, latent, free_bytes, generator: budgets.append(free_bytes) or torch.zeros(1, 3, 2, 4, 4),
+        lambda decoder, latent, free_bytes, generator, limit_cache: budgets.append(free_bytes) or torch.zeros(1, 3, 2, 4, 4),
     )
     compose_pass._decode_window(object(), torch.zeros(1), 7, 512, budget, torch.device("cpu"))
     assert budgets == [budget(512)] and budget(512) < GPU_WINDOWS_MIN_FREE.bytes
@@ -1450,7 +1450,7 @@ def test_consecutive_jobs_hold_no_more_gpu_memory_than_the_first(ltx_model_fakes
         return result
 
     monkeypatch.setattr(inference, "load_video_encoder", lambda path, device, encoder: lambda pixels: on_gpu(torch.zeros(1)))
-    monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator: on_gpu(
+    monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator, limit_cache: on_gpu(
         torch.zeros(1, 3, WINDOW_FRAMES, 2, 2, device=device)))
     monkeypatch.setattr(compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: on_gpu(source))
     render = replace(_render(tmp_path), device=device, budget=vram_budget.free_vram_budget(device))

@@ -16,7 +16,7 @@ from jasna.gpu_memory import MIB
 from jasna.ltx import vram_budget
 from jasna.ltx.camera import WINDOW_FRAMES
 from jasna.ltx.compose_pass import GPU_DECODE_AHEAD
-from jasna.memory_costs import GPU_WINDOWS_MIN_FREE
+from jasna.memory_costs import DECODE_TILE_SAFETY, GIB, GPU_WINDOWS_MIN_FREE
 from jasna.models.ltx_vae import diffusion_tiling, load_video_encoder, loader, video_encoder
 from jasna.models.ltx_vae import transformer as T
 from jasna.models.ltx_vae.diffusion_video_decoder import DiffusionVideoDecoder
@@ -753,8 +753,8 @@ def test_decode_latent_computes_in_the_decoder_dtype_and_returns_the_latent_dtyp
                         lambda latent, tiling, generator: seen.append(latent.dtype) or tiled_decode(latent, tiling, generator))
     latent = torch.randn(1, 8, 3, 3, 4).bfloat16()
 
-    video = loader.decode_latent(decoder, latent, 4 << 30, torch.Generator().manual_seed(1))
-    reference = loader.decode_latent(decoder, latent.float(), 4 << 30, torch.Generator().manual_seed(1))
+    video = loader.decode_latent(decoder, latent, 4 << 30, torch.Generator().manual_seed(1), limit_cache=False)
+    reference = loader.decode_latent(decoder, latent.float(), 4 << 30, torch.Generator().manual_seed(1), limit_cache=False)
 
     assert seen == [torch.float32, torch.float32]
     assert video.dtype == torch.bfloat16
@@ -782,10 +782,10 @@ def _refuse_tiled_decodes(monkeypatch, decoder: DiffusionVideoDecoder, refusals:
 def test_a_decode_the_gpu_refuses_runs_again_with_a_smaller_budget_and_the_same_noise(monkeypatch, refusal):
     decoder = _tiny_decoder()
     latent = torch.randn(1, 8, 3, 3, 4)
-    reference = loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1))
+    reference = loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1), limit_cache=False)
     _refuse_tiled_decodes(monkeypatch, decoder, refusals=1, failure=refusal)
 
-    video = loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1))
+    video = loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1), limit_cache=False)
 
     assert torch.equal(video, reference)
 
@@ -795,7 +795,7 @@ def test_a_gpu_fault_during_a_decode_is_raised_without_decoding_again(monkeypatc
     _refuse_tiled_decodes(monkeypatch, decoder, refusals=1, failure=illegal_memory_access)
 
     with pytest.raises(torch.AcceleratorError, match="illegal memory access"):
-        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 8 << 30, torch.Generator().manual_seed(1))
+        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 8 << 30, torch.Generator().manual_seed(1), limit_cache=False)
 
 
 def test_a_refused_decode_leaves_the_decoders_later_windows_a_smaller_budget(monkeypatch):
@@ -807,7 +807,7 @@ def test_a_refused_decode_leaves_the_decoders_later_windows_a_smaller_budget(mon
     latent = torch.randn(1, 8, 3, 3, 4)
 
     for _ in range(2):
-        loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1))
+        loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1), limit_cache=False)
 
     first, retried, later = budgets
     assert retried < first == 8 << 30 and later == retried
@@ -819,7 +819,37 @@ def test_a_decode_refused_down_to_the_smallest_tile_raises_out_of_memory(monkeyp
     _refuse_tiled_decodes(monkeypatch, decoder, refusals=100)
 
     with pytest.raises(torch.OutOfMemoryError):
-        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), free_bytes, torch.Generator().manual_seed(1))
+        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), free_bytes, torch.Generator().manual_seed(1), limit_cache=False)
+
+
+@requires_gpu
+@pytest.mark.parametrize(("limit_cache", "over_budget", "capped"), [
+    (True, False, True), (True, True, False), (False, False, False),
+], ids=("beside_another_process", "no_tile_fits", "in_this_process"))
+def test_a_decode_caches_at_most_its_budget_less_the_safety_beside_another_process(
+    monkeypatch, limit_cache, over_budget, capped
+):
+    """A decode that frees a block and then needs a slightly bigger one grows the cache past both, unless
+    it is held to the budget less ``DECODE_TILE_SAFETY``; a window no tile fits keeps the whole GPU (#973)."""
+    device = torch.device("cuda:0")
+    decoder = _tiny_decoder()
+    free_bytes = DECODE_TILE_SAFETY.bytes if over_budget else DECODE_TILE_SAFETY.bytes + GIB
+
+    def fragmenting_decode(decoder, latent, pixels, tiling, generator):
+        torch.empty(600 << 20, dtype=torch.uint8, device=device)
+        torch.empty(700 << 20, dtype=torch.uint8, device=device)
+        return torch.zeros(1, 3, *pixels)
+
+    monkeypatch.setattr(loader, "_decode_in_tiles", fragmenting_decode)
+    torch.empty(1, device=device)
+    torch.cuda.empty_cache()
+    reserved = torch.cuda.memory_reserved(device)
+    torch.cuda.reset_peak_memory_stats(device)
+
+    loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4, device=device), free_bytes, None, limit_cache=limit_cache)
+
+    assert (torch.cuda.max_memory_reserved(device) - reserved <= GIB) == capped
+    torch.empty(3 * GIB, dtype=torch.uint8, device=device)
 
 
 def _least_budget_with_a_tile_plan(decoder: DiffusionVideoDecoder, frames: int, height: int, width: int) -> int:
@@ -839,10 +869,10 @@ def test_a_budget_no_tile_fits_decodes_in_the_smallest_tiles_and_warns_once(monk
     monkeypatch.setattr(loader, "_over_budget_layouts", set())
     latent = torch.randn(1, 8, 3, 3, 4)
     least_budget = _least_budget_with_a_tile_plan(decoder, frames=17, height=96, width=128)
-    reference = loader.decode_latent(decoder, latent, least_budget, torch.Generator().manual_seed(1))
+    reference = loader.decode_latent(decoder, latent, least_budget, torch.Generator().manual_seed(1), limit_cache=False)
 
     with caplog.at_level("WARNING", logger=loader.__name__):
-        videos = [loader.decode_latent(decoder, latent, 1 << 30, torch.Generator().manual_seed(1)) for _ in range(2)]
+        videos = [loader.decode_latent(decoder, latent, 1 << 30, torch.Generator().manual_seed(1), limit_cache=False) for _ in range(2)]
 
     assert decoder.recommended_tiling_config(
         height=96, width=128, num_frames=17, free_bytes=least_budget
@@ -919,7 +949,7 @@ def test_decode_latent_frees_activations_left_in_reference_cycles(monkeypatch):
     gc.collect()
     gc.disable()
     try:
-        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 4 << 30, torch.Generator().manual_seed(1))
+        loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 4 << 30, torch.Generator().manual_seed(1), limit_cache=False)
         assert left_behind[0]() is None
     finally:
         gc.enable()
@@ -986,9 +1016,9 @@ def test_decode_latent_logs_and_collects_compile_garbage_only_on_a_layouts_first
 
     with caplog.at_level("INFO", logger=loader.__name__):
         for _ in range(3):
-            loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 4 << 30, torch.Generator().manual_seed(1))
+            loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 4 << 30, torch.Generator().manual_seed(1), limit_cache=False)
         assert len(collections) == 1
-        loader.decode_latent(decoder, torch.randn(1, 8, 3, 4, 4), 4 << 30, torch.Generator().manual_seed(1))
+        loader.decode_latent(decoder, torch.randn(1, 8, 3, 4, 4), 4 << 30, torch.Generator().manual_seed(1), limit_cache=False)
 
     assert len(collections) == 2
     assert [r.getMessage() for r in caplog.records] == [

@@ -170,7 +170,7 @@ def gpu_refused_allocation(error: BaseException) -> bool:
 def reserving_at_most(device: torch.device, budget: int) -> Iterator[None]:
     """This process's allocator holds at most ``budget`` more than now: past it, it hands its unused
     cache back to the driver before it asks for more. Without it a decode's cache rises well past what
-    the decode uses (4.6 GiB for 3.3 GiB) and fills an 8 GB card beside the app."""
+    the decode uses (6.0 GiB for 3.3 GiB) and fills an 8 GB card beside the app."""
     index = torch.cuda.current_device() if device.index is None else device.index
     total = torch.cuda.get_device_properties(index).total_memory
     torch.cuda.set_per_process_memory_fraction(min(1.0, (torch.cuda.memory_reserved(index) + budget) / total), index)

@@ -153,7 +153,8 @@ def denoise_window_workspace(tokens: int, *, feed_forward_chunk_rows: int) -> Co
 DECODE_TILE_SAFETY = Cost(GIB, Provenance(
     "assumed", "set with the first LTX release; no decode peak beyond the tile estimate was measured",
 ))
-"""VRAM the decode tile chooser keeps out of a budget beside its own estimate of a tile's peak."""
+"""VRAM the decode tile chooser keeps out of a budget beside its own estimate of a tile's peak; the LTX
+worker's decode leaves it to the app, whose compose runs beside it."""
 
 GPU_WINDOWS_MIN_FREE = Cost(18 * GIB, Provenance(
     "not retuned",

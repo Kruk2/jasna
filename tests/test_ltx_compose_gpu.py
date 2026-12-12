@@ -95,7 +95,7 @@ def test_decoded_windows_stay_on_the_gpu_from_a_roomy_decode_budget_on(monkeypat
 
     device = torch.device("cuda")
     monkeypatch.setattr(
-        inference, "decode_latent", lambda decoder, latent, free_bytes, generator: torch.zeros(1, 3, 6, 4, 4, device=device)
+        inference, "decode_latent", lambda decoder, latent, free_bytes, generator, limit_cache: torch.zeros(1, 3, 6, 4, 4, device=device)
     )
 
     def decoded(free_bytes):
@@ -113,7 +113,7 @@ def test_frames_take_decoded_windows_without_waiting_for_the_gpu(monkeypatch, tm
 
     device = torch.device("cuda")
     monkeypatch.setattr(
-        inference, "decode_latent", lambda decoder, latent, free_bytes, generator: torch.zeros(1, 3, 6, 4, 4, device=device)
+        inference, "decode_latent", lambda decoder, latent, free_bytes, generator, limit_cache: torch.zeros(1, 3, 6, 4, 4, device=device)
     )
     budget = GPU_WINDOWS_MIN_FREE.bytes if roomy else 1
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))

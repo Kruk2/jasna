@@ -16,11 +16,11 @@ from torch import nn
 from torch.overrides import TorchFunctionMode
 
 from jasna.accelerator import KernelBackend, has_fast_fp16, is_geforce_rtx_20, kernel_backend
-from jasna.gpu_memory import gpu_refused_allocation
+from jasna.gpu_memory import gpu_refused_allocation, reserving_at_most
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.kernel_policy import gpu_architecture
 from jasna.ltx.model_files import open_tensors
-from jasna.memory_costs import REFUSAL_RETRY_SHARE
+from jasna.memory_costs import DECODE_TILE_SAFETY, REFUSAL_RETRY_SHARE
 from jasna.models.ltx_vae.diffusion_video_decoder import DiffusionVideoDecoder
 from jasna.models.ltx_vae.tiling import TileSizeConfig
 from jasna.models.ltx_vae.transformer import compile_diffusion_blocks, decoder_kernels, use_kernels
@@ -299,6 +299,8 @@ def decode_latent(
     latent: torch.Tensor,
     free_bytes: int,
     generator: torch.Generator | None,
+    *,
+    limit_cache: bool,
 ) -> torch.Tensor:
     """Tiled decode of a normalized ``(B, 128, T, h, w)`` latent to ``(B, 3, F, H, W)`` pixels in ~[-1, 1].
 
@@ -309,20 +311,26 @@ def decode_latent(
     part of what it reports free), the window decodes again with the same noise in the tiles
     of a quarter less budget, until it refused the smallest tiles with no tile fitting (#839); the
     decoder's later windows keep that smaller share of their budgets, so a GPU that needs more
-    than the tile estimate pays for it once.
+    than the tile estimate pays for it once. With ``limit_cache`` (another process works on the GPU
+    beside the decode) and a tile layout that fits, this process's allocator caches at most the
+    budget less ``DECODE_TILE_SAFETY``, which stays free for the other process.
     """
     _b, _c, frames, height, width = latent.shape
     scale = decoder.video_downscale_factors
     pixels = (frames - 1) * scale.time + 1, height * scale.height, width * scale.width
     noise = generator.get_state() if generator is not None else None
     free_bytes = int(free_bytes * decoder.budget_share)
-    tiling = _decode_tiling(decoder, pixels, free_bytes) or _over_budget_tiling(decoder, pixels)
+    tiling = _decode_tiling(decoder, pixels, free_bytes)
+    limited = limit_cache and tiling is not None
+    tiling = tiling or _over_budget_tiling(decoder, pixels)
     fp16_sums = latent.is_cuda and is_geforce_rtx_20(
         torch.cuda.get_device_name(latent.device), torch.cuda.get_device_capability(latent.device))
     fp32 = not has_fast_fp16(latent.device)
     while True:
+        cache = (reserving_at_most(latent.device, free_bytes - DECODE_TILE_SAFETY.bytes) if limited
+                 else contextlib.nullcontext())
         try:
-            with cublas_fp16_sums(fp16_sums), fp32_math(fp32):
+            with cublas_fp16_sums(fp16_sums), fp32_math(fp32), cache:
                 return _decode_in_tiles(decoder, latent, pixels, tiling, generator)
         except (torch.OutOfMemoryError, torch.AcceleratorError) as refused:
             if not gpu_refused_allocation(refused):
@@ -330,6 +338,7 @@ def decode_latent(
             free_bytes = REFUSAL_RETRY_SHARE.of(free_bytes)
             decoder.budget_share *= REFUSAL_RETRY_SHARE.fraction
             planned = _decode_tiling(decoder, pixels, free_bytes)
+            limited = limited and planned is not None
             if planned is None and tiling == decoder.smallest_tiling_config():
                 raise refused from None
             tiling = planned or _over_budget_tiling(decoder, pixels)

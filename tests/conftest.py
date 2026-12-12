@@ -480,7 +480,7 @@ def ltx_model_fakes(monkeypatch, tmp_path):
     bars = []
     mosaic = ltx_test_mosaic()
 
-    def decode(decoder, latent, free_bytes, generator):
+    def decode(decoder, latent, free_bytes, generator, limit_cache):
         budgets.append(free_bytes)
         return torch.zeros(1, 3, WINDOW_FRAMES, 2, 2)
 

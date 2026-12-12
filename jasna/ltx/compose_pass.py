@@ -81,7 +81,7 @@ def _decode_window(
     """Decoded window as uint8 ``[F, 3, S, S]``, held where ``_held_device`` says."""
     free = _decode_free_bytes(budget, canvas, torch.cuda.empty_cache)
     with torch.inference_mode():
-        return decoded_frames(decoder, latent, seed, free, device).to(_held_device(device, free))
+        return decoded_frames(decoder, latent, seed, free, device, limit_cache=False).to(_held_device(device, free))
 
 
 def _send_window_decode(

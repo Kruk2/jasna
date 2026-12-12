@@ -19,7 +19,7 @@ from jasna._frozen import is_frozen
 from jasna.accelerator import cuda_gpu_uuid, is_nvidia_device, load_gpu_libraries_ahead, release_blas_workspaces
 from jasna.gpu_memory import (
     MIB, GpuReading, log_memory_check, log_memory_decision, read_gpu_memory, read_gpu_memory_beside,
-    reserving_at_most, start_memory_log,
+    start_memory_log,
 )
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
@@ -79,12 +79,12 @@ def vae_pixels(pixels: torch.Tensor, device: torch.device) -> torch.Tensor:
 
 
 def decoded_frames(
-    decoder, latent: torch.Tensor, seed: int, free_bytes: int, device: torch.device
+    decoder, latent: torch.Tensor, seed: int, free_bytes: int, device: torch.device, *, limit_cache: bool
 ) -> torch.Tensor:
     """One window's latent decoded within ``free_bytes`` with noise from ``seed``, as uint8 ``[F, 3, S, S]``
     on ``device``."""
     generator = torch.Generator(device=device).manual_seed(seed)
-    video = decode_latent(decoder, latent.to(device), free_bytes, generator)
+    video = decode_latent(decoder, latent.to(device), free_bytes, generator, limit_cache=limit_cache)
     return to_uint8(((video + 1.0) / 2.0)[0].float()).permute(1, 0, 2, 3).contiguous()
 
 
@@ -619,9 +619,8 @@ class WorkerBackend:
         elif op == "decode":
             if self.decoder is None:
                 raise RuntimeError("LTX decoder is not loaded")
-            with reserving_at_most(self.device, params["free_bytes"]):
-                frames = decoded_frames(self.decoder, tensors[0], params["seed"], params["free_bytes"], self.device)
-            frames = frames.to("cpu")
+            frames = decoded_frames(self.decoder, tensors[0], params["seed"], params["free_bytes"], self.device,
+                                    limit_cache=True).to("cpu")
             if params["free_bytes"] < GPU_WINDOWS_MIN_FREE.bytes:
                 # the parent's next budget reading counts this cache as used
                 torch.cuda.empty_cache()
