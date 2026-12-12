@@ -66,8 +66,13 @@ def segment_decode_budget(total_bytes: int, *, encoder_bytes: int) -> FixedDecod
     holds beside the decode: the budgets were set with an encode of 4K or less on the card (#923)."""
     tier = SEGMENT_DECODE_BUDGETS.for_card(total_bytes)
     budgets = {PLAN_CANVAS: tier.plan_canvas, LARGE_CANVAS: tier.large_canvas}
-    fixed = FixedDecodeBudget({canvas: size - encoder_bytes - SEGMENT_DECODER_WEIGHTS.bytes
-                               for canvas, size in budgets.items()})
+    # The desktop allowance applies even below the smallest measured tier. A positive
+    # budget below the smallest tile still takes the existing over-budget fallback.
+    room = total_bytes - SEGMENT_DESKTOP_ALLOWANCE.bytes
+    fixed = FixedDecodeBudget({
+        canvas: max(1, min(size, room) - encoder_bytes - SEGMENT_DECODER_WEIGHTS.bytes)
+        for canvas, size in budgets.items()
+    })
     for canvas, size in budgets.items():
         log_memory_decision("segment decode budget", fixed(canvas), canvas=f"{canvas}px", total=total_bytes,
                             table=size, encoder=encoder_bytes, weights=SEGMENT_DECODER_WEIGHTS.bytes)

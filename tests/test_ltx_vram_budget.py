@@ -24,7 +24,7 @@ def test_segment_decode_budget_never_shrinks_as_the_gpu_grows():
 
 
 @pytest.mark.parametrize("card_gb", [
-    pytest.param(6, marks=pytest.mark.xfail(strict=True, reason="the 6 GB tier was set without the allowance")),
+    6,
     8, 10, 11, 12, 16, 20, 24, 32, 48,
 ])
 def test_a_segment_decode_fits_on_the_card_beside_the_desktop_allowance(card_gb):
