@@ -14,6 +14,7 @@ from typing import Literal
 import torch
 from tqdm import tqdm
 
+from jasna.gpu_memory import stall_memory
 from jasna.ltx import speed
 from jasna.ltx.camera import WINDOW_FRAMES
 from jasna.ltx.inference import (
@@ -111,6 +112,7 @@ class Progress:
         self._pass_end = self._started
         self.advanced_at = self._started
         self.stage: LtxStage | None = None
+        self.position = (0, 0)
         self._done_share = 0.0
         self._reported_fraction = 0.0
         self._timed = False
@@ -220,6 +222,7 @@ class Progress:
         profile gives, if any."""
         self.advanced_at = time.monotonic()
         self.stage = stage
+        self.position = done, total
         stage_fraction = min(1.0, done / total) if total else 1.0
         profile_stage_left = self._profile_stage_left(stage, paced_left, profiled_done, pace_ratio)
         left = None
@@ -269,7 +272,11 @@ class StallWatch:
         self._wait *= 2
         stage = self._progress.stage
         where = f"in the {stage} pass" if stage is not None else "before its first pass"
-        lines = [f"LTX has reported no progress for {quiet:.0f} s {where}; what every thread is doing:"]
+        lines = [f"LTX has reported no progress for {quiet:.0f} s {where}"]
+        done, total = self._progress.position
+        if stage == "compose" and total > 1:
+            lines.append(f"Compose submitted {done}/{total} frames")
+        lines.append(stall_memory())
         lines.extend(thread_stack_lines(excluding=self._thread.name))
         logger.warning("\n".join(lines))
 

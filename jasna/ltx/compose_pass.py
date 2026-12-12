@@ -342,6 +342,7 @@ def compose_span(
         )
         for p, store, restored, segment in zip(plans, finals, references, span.segments)
     ]
+    active = None
     try:
         with torch.cuda.stream(frame_stream):
             writer = span.open_writer()
@@ -349,20 +350,22 @@ def compose_span(
                 with closing(BatchPrefetcher(span.frames(), device)) as frames:
                     for owner, batch, pts in segment_batches(iter(frames), span.segments, batch_size):
                         check_cancel(cancel)
-                        bar.update(len(batch))
+                        composer = None if owner is None else composers[owner]
+                        if active is not None and active is not composer:
+                            active.release_windows()
+                        active = composer
                         for frame, frame_pts in zip(batch, pts):
-                            if owner is None:
-                                writer.write(frame, frame_pts)
-                            else:
-                                writer.write(composers[owner].frame(frame), frame_pts)
+                            writer.write(frame if composer is None else composer.frame(frame), frame_pts)
+                        bar.update(len(batch))
                 writer.finish()
             finally:
                 writer.close()
     finally:
-        for composer in composers:
-            composer.release_windows()
+        if active is not None:
+            active.release_windows()
         # sends to the worker not yet out are cancelled; decodes here were, and the drops behind them must run
         decodes.shutdown(cancel_futures=isinstance(decoder, WorkerDecoder))
         # every window sent to the worker is read to its end: the replies behind it wait for that
         receives.shutdown()
-        latent_reads.shutdown(cancel_futures=True)
+        # The final BasicVSR++ window must also be freed on its reader thread.
+        latent_reads.shutdown()

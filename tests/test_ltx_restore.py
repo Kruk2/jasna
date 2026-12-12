@@ -465,9 +465,10 @@ class _FramesReadLater:
 def test_compose_frees_each_host_window_on_the_thread_that_made_it(tmp_path, monkeypatch, in_worker):
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
     plan = track_plan(Window(index, 0, start, 13, (crop,) * 13) for index, start in enumerate((0, 3, 6)))
-    made_on, freed_on = [], []
+    made_on, freed_on, live_before_decode = [], [], []
 
     def frames(seed):
+        live_before_decode.append(len(made_on) - len(freed_on))
         video = torch.full((13, 3, 4, 4), seed, dtype=torch.uint8)
         made_on.append(threading.current_thread())
         weakref.finalize(video, lambda: freed_on.append(threading.current_thread()))
@@ -478,19 +479,22 @@ def test_compose_frees_each_host_window_on_the_thread_that_made_it(tmp_path, mon
             return _FramesReadLater(frames, params["seed"])
 
     def source():
-        yield torch.zeros(19, 3, 4, 4, dtype=torch.uint8), list(range(19))
+        yield torch.zeros(38, 3, 4, 4, dtype=torch.uint8), list(range(38))
 
     monkeypatch.setattr(compose_pass, "_decode_window", lambda decoder, latent, seed, canvas, budget, device: frames(seed))
     monkeypatch.setattr(compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: source)
-    span = ltx_spans.LtxSpan(source, (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 0),), _Writer)
+    segments = (ltx_spans.LtxSegment(0, 19, 0), ltx_spans.LtxSegment(19, 38, 1))
+    span = ltx_spans.LtxSpan(source, segments, _Writer)
     compose_pass.compose_span(
-        span, [[plan]], inference.WorkerDecoder(Runtime()) if in_worker else None, [_window_latents(tmp_path, 3)],
-        [resume_files.LatentStore(tmp_path, "reference")], frame_h=64, batch_size=19, budget=lambda canvas: 0, device=torch.device("cpu"), bar=NullProgressBar(),
+        span, [[plan]] * 2, inference.WorkerDecoder(Runtime()) if in_worker else None, [_window_latents(tmp_path, 3)] * 2,
+        [resume_files.LatentStore(tmp_path, "reference")] * 2, frame_h=64, batch_size=19, budget=lambda canvas: 0,
+        device=torch.device("cpu"), bar=NullProgressBar(),
         cancel=threading.Event(), super_res=None, projector=None,
         decode_stream=None, frame_stream=None,
     )
-    assert len(made_on) == 3 and threading.main_thread() not in made_on
+    assert len(made_on) == 6 and threading.main_thread() not in made_on
     assert freed_on == made_on
+    assert live_before_decode[3] == 0
 
 
 def test_compose_frees_each_basicvsrpp_window_on_the_thread_that_read_it(tmp_path, monkeypatch):
@@ -744,6 +748,27 @@ def test_a_run_without_progress_logs_every_thread_and_then_waits_twice_as_long(c
     assert first.startswith(f"LTX has reported no progress for {limit + 1:.0f} s in the encode pass")
     assert f"[{threading.current_thread().name}]" in first
     assert second.startswith(f"LTX has reported no progress for {2 * limit + 1:.0f} s")
+
+
+def test_compose_stall_reports_completed_frames_and_last_sample_without_calling_the_gpu(monkeypatch, caplog):
+    from jasna import gpu_memory
+
+    reading = GpuReading(total=12 << 30, view=8 << 30, device_free=120 * MIB)
+    with monkeypatch.context() as sample:
+        sample.setattr(gpu_memory, "read_gpu_memory", lambda device: reading)
+        gpu_memory.device_used_bytes(torch.device("cuda"))
+    progress = _progress(300)
+    watch = ltx_progress.StallWatch(progress)
+    with progress.bar("compose", 300) as bar:
+        bar.update(72)
+        watch.check(progress.advanced_at + 61)
+        gpu_memory.start_memory_log()
+        watch.check(progress.advanced_at + 121)
+
+    first, second = [record.getMessage() for record in caplog.records if record.name == ltx_progress.logger.name]
+    assert "72/300 frames" in first
+    assert "120 MiB VRAM free" in first and "120 MiB VRAM free" not in second
+    assert "MiB RAM available" in first
 
 
 def test_a_stall_warning_after_new_progress_waits_for_the_doubled_silence(caplog):

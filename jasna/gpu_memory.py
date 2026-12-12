@@ -22,6 +22,7 @@ from __future__ import annotations
 import functools
 import logging
 import sys
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -137,7 +138,28 @@ def device_free_bytes(device: torch.device) -> int:
 
 
 def device_used_bytes(device: torch.device) -> int:
-    return read_gpu_memory(device).used
+    reading = read_gpu_memory(device)
+    _log.last_sample = time.monotonic(), reading
+    return reading.used
+
+
+def stall_memory() -> str:
+    """Use the peak sampler's last reading. A fresh GPU call can block behind the stalled work."""
+    figures = []
+    sample = _log.last_sample
+    if sample is not None:
+        when, reading = sample
+        figures.append(f"{reading.usable // MIB} MiB VRAM free of {reading.total // MIB} MiB "
+                       f"(sampled {time.monotonic() - when:.1f} s ago)")
+    try:
+        left = committable_bytes()
+        if sys.platform == "win32":
+            figures.append(f"{left // MIB} MiB commit left")
+            left = psutil.virtual_memory().available
+        figures.append(f"{left // MIB} MiB RAM available")
+    except (OSError, psutil.Error):
+        figures.append("RAM reading unavailable")
+    return ", ".join(figures)
 
 
 def warn_over_windows_budget(device: torch.device) -> bool:
@@ -261,6 +283,7 @@ class _MemoryLog:
 
     def __init__(self) -> None:
         self._logged: dict[tuple[RecordKind, str], MemoryRecord] = {}
+        self.last_sample: tuple[float, GpuReading] | None = None
         self.plan_check: Callable[[MemoryRecord], MemoryRecord | None] | None = None
 
     def log(self, record: MemoryRecord) -> None:
@@ -277,6 +300,7 @@ class _MemoryLog:
 
     def forget(self) -> None:
         self._logged.clear()
+        self.last_sample = None
 
 
 _log = _MemoryLog()
