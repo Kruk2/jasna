@@ -812,6 +812,23 @@ def test_worker_decodes_pick_the_layouts_of_local_decodes_while_the_worker_keeps
     assert up_to_roomy(worker_gpu.decoded_with) == [18 * gib, 18 * gib, 10 * gib, 10 * gib, 18 * gib]
 
 
+def test_worker_budget_leaves_the_parents_compose_cache_to_the_parent(monkeypatch, allocator):
+    """The parent's compose frames run beside the worker's decode and reuse what its allocator
+    keeps; a worker budget that counted those blocks as free took them from under the parent,
+    which ran out of memory (RTX 2060 SUPER, 0.13.1)."""
+    gib = 1 << 30
+    gpu = _TwoProcessGpu()
+    gpu.outside, gpu.cache["parent"] = 10 * gib, gib
+    monkeypatch.setattr(torch.cuda, "empty_cache", gpu.empty_cache)
+    monkeypatch.setattr(inference, "decode_latent", gpu.decode)
+    backend = _backend()
+    backend.decoder = object()
+    decoder = inference.WorkerDecoder(_WorkerOnGpu(gpu, backend))
+    reply, budget = compose_pass._send_window_decode(decoder, torch.zeros(1, 128, 16, 16, 16), 1, 512, gpu.free_bytes)
+    reply.tensors()
+    assert (budget, gpu.cache["parent"]) == (9 * gib, gib)
+
+
 @requires_gpu
 def test_worker_decode_returns_its_vram_before_the_parent_reads_the_next_budget(monkeypatch):
     """The parent sizes the next window's decode from device-wide free VRAM, which counts the

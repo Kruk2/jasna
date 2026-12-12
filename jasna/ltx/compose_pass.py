@@ -90,14 +90,11 @@ def _send_window_decode(
     """Send one window to the worker's decoder and return, with its budget, once its result
     header is in: the worker has finished it, so the next window's budget is read while no
     decode runs there, as in this process, and goes out while this window's frames still cross
-    the pipe. A budget under ``GPU_WINDOWS_MIN_FREE`` is read again once both processes'
-    allocators have handed their caches back, as in this process."""
-
-    def empty_caches() -> None:
-        torch.cuda.empty_cache()
-        decoder.release_cache()
-
-    free = _decode_free_bytes(budget, canvas, empty_caches)
+    the pipe. A budget under ``GPU_WINDOWS_MIN_FREE`` is read again once the worker's allocator
+    has handed its cache back. This process keeps its own: its compose frames run beside the
+    decode and reuse those blocks, so they are not free for the worker (an 8 GB card ran this
+    process out of memory)."""
+    free = _decode_free_bytes(budget, canvas, decoder.release_cache)
     reply = decoder.send_window(latent, seed, free)
     reply.answered()
     return reply, free
