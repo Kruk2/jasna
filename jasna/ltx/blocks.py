@@ -192,7 +192,7 @@ class BlockStore:
     def from_reader(cls, reader, names: list[dict[str, str]], device: torch.device, *, resident: int) -> BlockStore:
         """Read in file order, so every encrypted chunk is decrypted once. Tensors of GPU-resident
         blocks pass through two pinned stages; one stage's copies run while the other is read."""
-        if sys.platform == "win32" and is_frozen():
+        if is_frozen():
             from jasna.protection.protected_tensors import verify_trial_reader
 
             verify_trial_reader(reader)

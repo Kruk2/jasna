@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 import threading
 import time
 from collections.abc import Callable, Collection, Iterator, Sequence
@@ -236,7 +235,7 @@ class ModelRuntime:
         """Logs the wall seconds of one model load (with a worker: its request, which also starts
         the worker and checks the license when they come first)."""
         started = time.monotonic()
-        if sys.platform == "win32" and is_frozen():
+        if is_frozen():
             from jasna.protection.protected_tensors import verify_model_runtime
 
             verify_model_runtime(self.files, self.protected)
