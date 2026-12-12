@@ -88,6 +88,7 @@ def test_a_signed_but_malformed_manifest_is_refused(payload, change):
 @pytest.mark.parametrize(("platform", "version", "current", "applies"), [
     ("linux-nvidia", "0.13.1", "0.13.0", True),
     ("linux-amd", "0.13.1", "0.13.0", False),
+    ("linux-arm64-nvidia", "0.13.1", "0.13.0", False),
     ("linux-nvidia", "0.13.1", "0.12.4", False),
     ("linux-nvidia", "0.13.2", "0.13.0", False),
 ])
@@ -109,9 +110,9 @@ def _serve(monkeypatch, answers: dict):
 
 @pytest.mark.parametrize(("machine", "hip", "platform"), [
     ("x86_64", None, "linux-nvidia"), ("AMD64", None, "linux-nvidia"), ("x86_64", "7.15.26333", "linux-amd"),
-    ("ARM64", None, None), ("aarch64", None, None),
+    ("ARM64", None, None), ("aarch64", None, "linux-arm64-nvidia"), ("aarch64", "7.15.26333", None),
 ])
-def test_only_x64_builds_update_in_place(monkeypatch, machine, hip, platform):
+def test_linux_update_matches_cpu_and_gpu(monkeypatch, machine, hip, platform):
     import torch
 
     monkeypatch.setattr(updater, "is_frozen", lambda: True)

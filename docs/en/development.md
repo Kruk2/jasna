@@ -149,6 +149,18 @@ AMF encodes nothing smaller than 96x38 (H.264), 384x128 (HEVC) or 320x128 (AV1) 
 smaller frames fail or hang, so `encoder_settings.require_encodable_size` rejects such
 videos before the job. `av1_amf` pads the width to a multiple of 8 (854 → 856); that is left as is.
 
+## Linux ARM64 on DGX Spark
+
+Use Ubuntu 24.04 on GB10 (`sm_121`), Python 3.13 and CUDA 13.0. The
+`linux-arm64-nvidia` package uses ARM64 binaries throughout. NVIDIA VFX
+is unavailable, so RTX Super Resolution and frame generation are disabled.
+
+For source builds, use the CUDA 13.0 aarch64 PyTorch index. Install the
+matching ARM64 PyAV 18.1.1 and VALI 4.8.8 wheels together. Stock PyAV wheels
+can lack NVIDIA video codecs. [Release sources](../../RELEASE_SOURCES.md)
+lists the FFmpeg revision and ARM64 change. Check the installed codecs with
+`python -c "import av; print(av.codec.Codec('hevc_nvenc', 'w'), av.codec.Codec('h264_cuvid', 'r'))"`.
+
 ## Windows on Arm (ARM64)
 
 The official installers are x86_64 only; on Windows 11 on Arm, run from source.

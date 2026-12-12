@@ -95,7 +95,9 @@ and a command line, and runs on your GPU.
      [AMD's driver for ROCm 10.1](https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-ROCM-10-01.html)
      (**26.10.41.05**, [download .exe](https://drivers.amd.com/drivers/amd-software-adrenalin-edition-26.10.41.05-win11-b-204865.exe))
      and reboot. You don't need to install ROCm.
-   - Linux NVIDIA: run the `jasna` file.
+   - Linux NVIDIA: run the `jasna` file. On DGX Spark (GB10, Ubuntu 24.04),
+     download `linux-arm64-nvidia`. This build has no RTX Super Resolution
+     or frame generation.
    - Linux AMD: first install AMD's AMF video runtime once. We tested
      [AMF 26.20](https://repo.radeon.com/amf/26.20/):
 

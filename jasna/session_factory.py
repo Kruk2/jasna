@@ -355,9 +355,11 @@ def build_frame_upscaler(
 
 def secondary_restorations_for(vendor: "AcceleratorVendor") -> tuple[SecondaryRestorationName, ...]:
     """The secondary restorers a GPU of ``vendor`` can run."""
-    from jasna.accelerator import AcceleratorVendor
+    from jasna.accelerator import AcceleratorVendor, linux_arm64
 
     if vendor is AcceleratorVendor.NVIDIA:
+        if linux_arm64():
+            return ("none", "unet-4x", "tvai")
         return get_args(SecondaryRestorationName)
     if vendor is AcceleratorVendor.AMD:
         return ("none", "unet-4x")
@@ -367,11 +369,11 @@ def secondary_restorations_for(vendor: "AcceleratorVendor") -> tuple[SecondaryRe
 def upscale_models_for(vendor: "AcceleratorVendor", platform: str) -> tuple[UpscaleModelName, ...]:
     """The whole-video upscalers a GPU of ``vendor`` can run on ``platform``: the AI networks on
     NVIDIA and AMD, RTX Super Res only on NVIDIA, DLSS 5 only on NVIDIA under Windows."""
-    from jasna.accelerator import AcceleratorVendor
+    from jasna.accelerator import AcceleratorVendor, linux_arm64
 
-    if vendor is AcceleratorVendor.NVIDIA:
+    if vendor is AcceleratorVendor.NVIDIA and not linux_arm64():
         return ("none", "span", "realplksr", "rtx-super-res", *(("dlss5",) if platform == "win32" else ()))
-    if vendor is AcceleratorVendor.AMD:
+    if vendor in (AcceleratorVendor.AMD, AcceleratorVendor.NVIDIA):
         return ("none", "span", "realplksr")
     return ("none",)
 
@@ -384,6 +386,8 @@ def secondary_restoration_unavailable_reason(vendor: "AcceleratorVendor", name: 
         return None
     if vendor is AcceleratorVendor.AMD:
         return f"Secondary restoration '{name}' is not available in the AMD build yet"
+    if vendor is AcceleratorVendor.NVIDIA:
+        return f"Secondary restoration '{name}' is unavailable on Linux ARM64"
     return f"Secondary restoration '{name}' needs a GPU"
 
 
@@ -399,6 +403,8 @@ def upscale_model_unavailable_reason(device: "torch.device", name: UpscaleModelN
     vendor = vendor_for_device(device)
     if name in upscale_models_for(vendor, sys.platform):
         return None
+    if vendor is AcceleratorVendor.NVIDIA:
+        return "RTX Super Resolution is unavailable on Linux ARM64"
     return "Upscaling needs a GPU" if vendor is AcceleratorVendor.CPU else UPSCALE_RTX_NEEDS_NVIDIA
 
 

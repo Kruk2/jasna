@@ -9,6 +9,7 @@ import importlib.util
 import logging
 import ntpath
 import os
+import platform
 import re
 from pathlib import Path
 import sys
@@ -230,9 +231,13 @@ def supports_nvfp4(device: torch.device | str) -> bool:
     return is_nvidia_device(device) and torch.cuda.get_device_capability(device) in FP4_ARCHS
 
 
+def linux_arm64() -> bool:
+    return sys.platform == "linux" and platform.machine().lower() == "aarch64"
+
+
 def supports_frame_generation(device: torch.device | str) -> bool:
     """NVIDIA's Video Frame Generation runs on RTX 40-series (Ada) and newer only."""
-    return is_nvidia_device(device) and torch.cuda.get_device_capability(device) >= RTX_40_CAPABILITY
+    return not linux_arm64() and is_nvidia_device(device) and torch.cuda.get_device_capability(device) >= RTX_40_CAPABILITY
 
 
 def lacks_tensor_cores(name: str, capability: tuple[int, int]) -> bool:

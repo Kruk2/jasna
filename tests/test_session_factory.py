@@ -487,3 +487,15 @@ def test_auto_fallback_allows_whole_video_fragmented_mp4():
         progress_callback=None, keeps_ltx_worker=lambda: False, streaming=False,
     )
     assert pipeline.config.fmp4 and not pipeline.segments
+
+
+def test_spark_offers_gpu_models_without_nvidia_vfx(monkeypatch) -> None:
+    from jasna.accelerator import AcceleratorVendor, supports_frame_generation
+    from jasna.session_factory import secondary_restorations_for, upscale_models_for
+
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr("platform.machine", lambda: "aarch64")
+    monkeypatch.setattr("torch.cuda.get_device_capability", lambda device: (12, 1))
+    assert not supports_frame_generation("cuda:0")
+    assert secondary_restorations_for(AcceleratorVendor.NVIDIA) == ("none", "unet-4x", "tvai")
+    assert upscale_models_for(AcceleratorVendor.NVIDIA, "linux") == ("none", "span", "realplksr")

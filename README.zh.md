@@ -86,7 +86,8 @@ Jasna 修复视频和图片中的马赛克。Jasna 免费，提供简单的应�
      [适用于 ROCm 10.1 的 AMD 驱动](https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-ROCM-10-01.html)
      （**26.10.41.05**，[下载 .exe](https://drivers.amd.com/drivers/amd-software-adrenalin-edition-26.10.41.05-win11-b-204865.exe)），
      然后重启电脑。无需安装 ROCm。
-   - Linux NVIDIA：运行 `jasna` 文件。
+   - Linux NVIDIA：运行 `jasna` 文件。DGX Spark（GB10，Ubuntu 24.04）请选择
+     `linux-arm64-nvidia`。此版本不支持 RTX 超分辨率和帧生成。
    - Linux AMD：先安装一次 AMD 的 AMF 视频运行库。我们测试过
      [AMF 26.20](https://repo.radeon.com/amf/26.20/)：
 

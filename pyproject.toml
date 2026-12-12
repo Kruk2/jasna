@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jasna"
-version = "0.13.1"
+version = "0.14.0"
 description = "Jasna"
 requires-python = ">=3.12"
 dependencies = [
@@ -46,7 +46,7 @@ nvidia = [
   # These three and python_vali have no win_arm64 wheels (issue #641).
   "tensorrt==10.16.1.11; platform_machine != 'ARM64'",
   "torch-tensorrt==2.12.0; platform_machine != 'ARM64'",
-  "nvidia-vfx==0.2.0.0; platform_machine != 'ARM64'",
+  "nvidia-vfx==0.2.0.0; platform_machine != 'ARM64' and platform_machine != 'aarch64'",
   # LTX self-attention kernel (INT8, prebuilt abi3 wheels for Linux and Windows).
   "comfy-kitchen==0.2.38",
   "scipy",

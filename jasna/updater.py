@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 
 UPDATE_PUBLIC_KEY = base64.b64decode("9vWAMgGDJF3S/UI5evG6OPQR5s6FvBb+CceQiRHM+XA=")
 MANIFEST_FORMAT = 1
-PLATFORMS = ("linux-nvidia", "linux-amd", "windows-nvidia", "windows-amd")
+PLATFORMS = ("linux-nvidia", "linux-arm64-nvidia", "linux-amd", "windows-nvidia", "windows-amd")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -121,13 +121,17 @@ _ATTEMPT_SETTING = "update_attempt"
 
 
 def install_platform() -> str | None:
-    """This release build's platform; None when Jasna runs from source or on a CPU no update is built for (x64
-    only)."""
-    if not is_frozen() or platform.machine().lower() not in ("amd64", "x86_64"):
+    """Select an update only for a matching frozen OS, CPU and GPU build."""
+    if not is_frozen():
         return None
     from jasna.accelerator import AcceleratorVendor, vendor_for_device
 
     vendor = "amd" if vendor_for_device() is AcceleratorVendor.AMD else "nvidia"
+    machine = platform.machine().lower()
+    if sys.platform == "linux" and machine == "aarch64" and vendor == "nvidia":
+        return "linux-arm64-nvidia"
+    if machine not in ("amd64", "x86_64"):
+        return None
     return f"{'windows' if sys.platform == 'win32' else 'linux'}-{vendor}"
 
 

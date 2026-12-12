@@ -91,7 +91,9 @@ Jasna は動画と画像のモザイクを復元します。無料で、シン�
      [ROCm 10.1 用の AMD ドライバー](https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-ROCM-10-01.html)
      （**26.10.41.05**、[.exe をダウンロード](https://drivers.amd.com/drivers/amd-software-adrenalin-edition-26.10.41.05-win11-b-204865.exe)）
      をインストールし、PC を再起動してください。ROCm のインストールは不要です。
-   - Linux NVIDIA: `jasna` ファイルを実行します。
+   - Linux NVIDIA: `jasna` ファイルを実行します。DGX Spark（GB10、Ubuntu 24.04）では
+     `linux-arm64-nvidia` をダウンロードしてください。このビルドでは RTX 超解像と
+     フレーム生成は利用できません。
    - Linux AMD: 最初に一度だけ AMD の AMF 動画ランタイムをインストールします。
      [AMF 26.20](https://repo.radeon.com/amf/26.20/) で動作確認しています:
 
