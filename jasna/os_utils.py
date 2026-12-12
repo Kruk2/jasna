@@ -398,7 +398,7 @@ def tvai_setup_problems(ffmpeg_path: str) -> list[TvaiSetupProblem]:
 def linux_available_memory(available: int, root: Path, membership: str) -> int:
     """Bound host MemAvailable by each visible cgroup v2 limit, allowing reclaimable file cache."""
     group = next((line[3:] for line in membership.splitlines() if line.startswith("0::/")), "/")
-    directory = root / os.path.normpath(group).lstrip("/")
+    directory = root / os.path.normpath(group).lstrip(os.sep)
     while True:
         try:
             limit = (directory / "memory.max").read_text().strip()
