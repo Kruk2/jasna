@@ -674,6 +674,7 @@ class VideoEncoder:
         frame_generation: bool = False,
         frame_ticks: int | None = None,
         resolved: tuple[EncoderSpec, dict[str, str]] | None = None,
+        conversion_stream: torch.Stream | None = None,
     ):
         """``file`` is the output path, or a ``Y4mOutput`` that gets the frames uncompressed in the
         source's bit depth; that needs the CPU ``encoder_vendor`` and ignores ``codec`` and the
@@ -693,6 +694,7 @@ class VideoEncoder:
         if encoder_vendor not in {self.vendor, AcceleratorVendor.CPU}:
             raise ValueError(f"A {self.vendor.value} GPU cannot run the {encoder_vendor.value} encoder")
         self.encoder_vendor = encoder_vendor
+        self.stream = conversion_stream
         if isinstance(file, Y4mOutput):
             spec = EncoderSpec("rawvideo", "p010le" if metadata.is_10bit else "nv12", MappingProxyType({}))
             self.encoder_options = {}
@@ -766,7 +768,8 @@ class VideoEncoder:
         self._host_yuv: list[torch.Tensor] = []
         self._host_ready: list = []
         self._host_handoff: SlotHandoff | None = None
-        self.stream = new_stream(self.device)
+        if self.stream is None:
+            self.stream = new_stream(self.device)
         if self._cas is not None:
             with stream_context(self.stream):
                 self._cas_luma = torch.empty((height, width), dtype=self._converter.sample_dtype, device=self.device)

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from jasna.accelerator import AcceleratorVendor
+from jasna.accelerator import AcceleratorVendor, new_stream
 from jasna.media.encoder_options import EncoderSpec, resolve_encoder_options, without_b_frames
 from jasna.media.frames import FrameWriter, SpanCut
 from jasna.media.lut import CubeLut
@@ -267,6 +267,9 @@ def run_smart_render(
     output_video.parent.mkdir(parents=True, exist_ok=True)
     work_root = config.working_dir or output_video.parent
     work_root.mkdir(parents=True, exist_ok=True)
+    # NVENC holds several frames for lookahead. Reuse their CUDA allocator blocks across
+    # sequential fragments instead of caching a separate set on every stream in the pool.
+    conversion_stream = new_stream(device)
 
     def fragment_encoder(fragments: _FragmentDir, span_index: int, span: SpliceSpan) -> VideoEncoder:
         return VideoEncoder(
@@ -282,6 +285,7 @@ def run_smart_render(
             pts_origin=span.start_pts,
             smart_fragment=True,
             resolved=resolved_encoder,
+            conversion_stream=conversion_stream,
         )
 
     def fragment_writer(fragments: _FragmentDir, span_index: int, span: SpliceSpan):

@@ -12,7 +12,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 import torch
 
-from factories import FakeLtxTransformer, MarkedFrameDetector, make_pipeline, video_metadata
+from conftest import requires_nvidia
+from factories import FakeLtxTransformer, MarkedFrameDetector, make_pipeline, video_metadata, write_scene_source
 from jasna.accelerator import AcceleratorVendor
 from jasna.job_resume import ResumeJob
 from jasna.ltx_job import ltx_estimate_seconds
@@ -130,6 +131,32 @@ def _render(pipeline: Pipeline, mocks, metadata=METADATA) -> None:
 
 def _fragment_names(mocks) -> list[str]:
     return [path.name for path, _ in mocks["concatenate"].call_args.args[0]]
+
+
+@requires_nvidia
+def test_fragments_reuse_the_nvenc_conversion_stream(tmp_path):
+    from jasna.media.probe import get_video_meta_data
+    from jasna.media.video_encoder import VideoEncoder
+
+    pipeline = _smart_pipeline(
+        tmp_path, (SegmentRange(2.5, 3.0), SegmentRange(6.5, 7.0)), FOUR_SPANS, device=torch.device("cuda:0")
+    )
+    source = write_scene_source(tmp_path / "source.mp4", [("black", 8)], fps=30)
+    metadata = get_video_meta_data(str(source))
+    frame = torch.zeros((3, metadata.video_height, metadata.video_width), device=pipeline.device, dtype=torch.uint8)
+    streams = []
+
+    def encode(*, encoder_ctx, **kwargs):
+        with encoder_ctx as encoder:
+            streams.append(encoder.stream)
+            encoder.encode(frame, encoder.pts_origin)
+
+    with _smart_run() as mocks:
+        mocks["encoder"].side_effect = VideoEncoder
+        mocks["run_pass"].side_effect = encode
+        _render(pipeline, mocks, metadata)
+
+    assert len(streams) == 2 and streams[0] == streams[1]
 
 
 def test_smart_run_restores_only_render_spans_and_assembles_every_fragment(tmp_path) -> None:
