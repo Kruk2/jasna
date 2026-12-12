@@ -203,12 +203,12 @@ class ModelRuntime:
         self._low_memory = False
         self._encoded = False
 
-    def restart_after(self, error: BaseException) -> bool:
+    def restart_after(self, error: BaseException, *, denoising: bool) -> bool:
         """Whether ``error`` gets the job's one restart (``restarts_after``); if so the worker and
         its models are stopped here, so the next load starts a fresh one."""
         if self._restarts or self.cancel.is_set():
             return False
-        if self._transformer is not None and gpu_refused_allocation(error):
+        if denoising and gpu_refused_allocation(error):
             self._low_memory = True
             logger.warning("LTX ran out of GPU memory during denoise. Retrying once with one window at a time.")
         elif self._encoded and self.protected and "NotEnoughRamError:" in str(error):
@@ -227,7 +227,7 @@ class ModelRuntime:
             try:
                 return load()
             except Exception as error:
-                if not self.restart_after(error):
+                if not self.restart_after(error, denoising=False):
                     raise
 
     @contextmanager

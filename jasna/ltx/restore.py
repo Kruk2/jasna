@@ -636,7 +636,7 @@ def _run_passes(
             except Exception as error:
                 if not isinstance(error, BrokenResultError) and not gpu_refused_allocation(error):
                     raise
-                if not runtime.restart_after(error):
+                if not runtime.restart_after(error, denoising=True):
                     raise
             finally:
                 del transformer

@@ -1001,3 +1001,22 @@ def test_transformer_short_of_commit_after_encode_can_load_in_a_fresh_worker(mon
     runtime.unload_encoder()
     assert runtime.load_transformer().blocks == inference.BlockLayout(40, 48)
     runtime.close()
+
+
+def test_decoder_load_oom_does_not_discard_a_kept_preview_transformer(monkeypatch):
+    class NoDecoder(FakeLtxWorker):
+        def request(self, op, params, tensors, advance=None):
+            if op == "load_decoder":
+                raise torch.OutOfMemoryError("decoder load failed")
+            return super().request(op, params, tensors, advance=advance)
+
+    install_ltx_worker(monkeypatch, NoDecoder, cancelled=InterruptedError)
+    monkeypatch.setattr(inference, "read_gpu_memory", lambda device: gpu_reading(9 << 30))
+    runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
+    try:
+        kept = runtime.load_transformer()
+        with pytest.raises(torch.OutOfMemoryError, match="decoder load failed"):
+            runtime.load_decoder()
+        assert runtime.load_transformer() is kept
+    finally:
+        runtime.close()
