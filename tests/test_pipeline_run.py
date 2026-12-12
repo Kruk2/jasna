@@ -251,12 +251,13 @@ def memory_readings(monkeypatch):
 
 def test_a_job_logs_the_memory_free_at_its_start_once(memory_readings, monkeypatch, caplog):
     monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr("jasna.pipeline.committable_bytes", lambda: 9 * GiB)
 
     with caplog.at_level(logging.INFO, logger="jasna.pipeline"):
         _run(_pipeline(), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
 
     assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("Memory at job start")] == [
-        "Memory at job start: 10.2 GB VRAM free (whole card), 21.3 GB RAM available"
+        "Memory at job start: 10.2 GB VRAM free (whole card), 9.0 GB RAM available"
     ]
 
 

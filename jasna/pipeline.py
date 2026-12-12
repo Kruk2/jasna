@@ -99,7 +99,7 @@ def _log_memory_at_job_start(device: torch.device) -> None:
     """Diagnostics only: a figure that cannot be read is left out of the line."""
     readings = [
         ("VRAM free (whole card)", lambda: device_free_bytes(device)),
-        ("RAM available", lambda: psutil.virtual_memory().available),
+        ("RAM available", committable_bytes if sys.platform == "linux" else lambda: psutil.virtual_memory().available),
     ]
     if sys.platform == "win32":
         readings.append(("commit left", committable_bytes))
