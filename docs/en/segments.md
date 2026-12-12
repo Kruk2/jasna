@@ -1,8 +1,7 @@
 # Restoring Only Parts of a Video
 
 You don't have to restore the whole video. Choose only the scenes with mosaics.
-Jasna copies the rest without changes, so it is much faster and the other
-parts keep their original quality. The output is still the full video.
+Jasna copies the other parts at their original quality. The output is still the full video.
 With a [Color LUT](advanced_processing.md#color-lut) or
 [Sharpening](advanced_processing.md#sharpening), the rest is encoded again
 instead, so they cover the whole video. This takes longer.
@@ -16,6 +15,9 @@ then restores only those and copies the rest:
 ```bash
 jasna --input videos/ --output restored/ --segments auto
 ```
+
+Finding scenes adds a scan. If mosaics occur throughout the video, restoring
+the whole video can be faster.
 
 - A video without mosaics is skipped. A video with ranges you set yourself
   keeps them.
