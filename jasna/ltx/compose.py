@@ -126,9 +126,11 @@ def _grown(box: tuple[int, int, int, int], reach: int, shape: tuple[int, int]) -
 @functools.cache
 def _gaussian_band(radius: int, size: int, device: torch.device) -> torch.Tensor:
     """``[size + 2*radius, size]`` matrix with the Gaussian at rows ``j..j + 2*radius`` of column ``j``."""
-    offsets = torch.arange(size + 2 * radius, device=device)[:, None] - torch.arange(size, device=device)[None, :]
-    taps = _gaussian(radius, device)[offsets.clamp(0, 2 * radius)]
-    return torch.where((offsets >= 0) & (offsets <= 2 * radius), taps, 0.0)
+    taps = _gaussian(radius, device)
+    band = taps.new_zeros((size + 2 * radius, size))
+    # Each column starts at (j, j). Write only its nonzero rows, without a 4K square index tensor.
+    band.as_strided((size, taps.numel()), (size + 1, size)).copy_(taps)
+    return band
 
 
 def _blur_band(radius: int, length: int, device: torch.device) -> torch.Tensor:

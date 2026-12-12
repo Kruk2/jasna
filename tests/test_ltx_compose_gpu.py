@@ -274,6 +274,18 @@ def compositing_caches_released():
     torch.cuda.empty_cache()
 
 
+def test_4k_blur_band_needs_no_second_full_matrix(compositing_caches_released):
+    from jasna.ltx import compose
+    from jasna.ltx.camera import feather_pixels
+
+    device = torch.device("cuda")
+    compose._gaussian_band.cache_clear()
+    before = torch.cuda.memory_allocated(device)
+    torch.cuda.reset_peak_memory_stats(device)
+    band = compose._gaussian_band(feather_pixels(2160), 4096, device)
+    assert torch.cuda.max_memory_allocated(device) - before < 2 * band.nbytes
+
+
 @pytest.mark.skipif(
     not torch.cuda.is_available() or not has_precompiled_kernels(torch.device("cuda")),
     reason="needs a GPU the precompiled kernels support",
