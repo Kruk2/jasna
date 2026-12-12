@@ -61,7 +61,21 @@ def test_the_editor_scan_keeps_its_masks_in_ram_when_other_programs_hold_the_vra
     assert [record.outcome for record in memory_records("scan masks")] == ["host"]
 
 
+@pytest.mark.parametrize(("integrated", "available", "expected"), [(True, 85, 85), (True, 127, 120), (False, 85, 3)])
+def test_spark_counts_reclaimable_cache_once_across_processes(monkeypatch, integrated, available, expected):
+    monkeypatch.setattr(gpu_memory, "linux_arm64", lambda: True)
+    props = SimpleNamespace(major=12, minor=1, is_integrated=integrated)
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: props)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (3 * GIB, 120 * GIB))
+    monkeypatch.setattr(gpu_memory, "committable_bytes", lambda: available * GIB)
+    device = torch.device("cuda:0")
+    assert gpu_memory.device_free_bytes(device) == expected * GIB
+    beside = gpu_memory.read_gpu_memory_beside(device, GIB)
+    assert beside.usable == (expected if integrated else expected - 1) * GIB
+
+
 def test_linux_reads_cuda_alone(monkeypatch):
+    monkeypatch.setattr(gpu_memory, "linux_arm64", lambda: False)
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device: (11 * GIB, 32 * GIB))
     monkeypatch.setattr(windows_gpu_memory, "nvml_free_bytes", lambda device: pytest.fail("NVML read on Linux"))

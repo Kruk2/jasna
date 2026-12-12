@@ -40,7 +40,7 @@ INT8_MM_TILES = {
     (8, 6): ((128, 128, 64, 3, 4),) * 2,  # RTX 3090
     (8, 9): ((256, 128, 128, 3, 8),) * 2,  # RTX 4090
     (12, 0): ((128, 256, 128, 3, 8), (128, 128, 128, 3, 4)),  # RTX 5090
-    (12, 1): ((128, 256, 128, 3, 8), (128, 128, 128, 3, 4)),
+    (12, 1): ((128, 256, 128, 3, 8),) * 2,  # GB10
 }
 # The same per AMD architecture, keyed by name: ROCm reports gfx1201 as capability 12.0. Swept on
 # a Radeon AI PRO R9700 (gfx1201) at the block's 8192-row shapes, 64-256 BM/BN/BK x 1-3 stages x

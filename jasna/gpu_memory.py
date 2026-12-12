@@ -32,7 +32,7 @@ import psutil
 import torch
 
 from jasna import windows_gpu_memory
-from jasna.accelerator import is_amd_device, is_nvidia_device
+from jasna.accelerator import is_amd_device, is_nvidia_device, linux_arm64
 from jasna.memory_costs import MIB
 from jasna.os_utils import committable_bytes
 
@@ -117,20 +117,32 @@ def _windows_budget_left(device: torch.device) -> int | None:
     return None if memory is None else memory[0] - memory[1]
 
 
+def _spark_memory(device: torch.device, total: int) -> GpuReading | None:
+    # On GB10 cudaMemGetInfo excludes reclaimable page cache. The Linux figure includes
+    # it, respects container limits and already accounts for the parent and worker.
+    if linux_arm64():
+        props = torch.cuda.get_device_properties(device)
+        if (props.major, props.minor) == (12, 1) and props.is_integrated:
+            return GpuReading(total, min(total, committable_bytes()))
+    return None
+
+
 def read_gpu_memory(device: torch.device) -> GpuReading:
     """``device``'s memory now: NVML's device-wide figure beside CUDA's on Windows NVIDIA, this process's
-    Windows budget beside HIP's on Windows AMD, the driver's figure alone elsewhere."""
+    Windows budget beside HIP's on Windows AMD, available system RAM on GB10, the driver's figure elsewhere."""
     view, total = torch.cuda.mem_get_info(device)
     if sys.platform == "win32" and is_nvidia_device(device):
         return GpuReading(total, view, device_free=windows_gpu_memory.nvml_free_bytes(device))
-    return GpuReading(total, view, budget_left=_windows_budget_left(device))
+    return _spark_memory(device, total) or GpuReading(total, view, budget_left=_windows_budget_left(device))
 
 
 def read_gpu_memory_beside(device: torch.device, hidden: int) -> GpuReading:
     """``device``'s memory as a process reads it beside another that holds ``hidden`` bytes its own view misses:
     CUDA's or HIP's figure, and this process's Windows budget on Windows AMD."""
     view, total = torch.cuda.mem_get_info(device)
-    return GpuReading(total, view, budget_left=_windows_budget_left(device), hidden=hidden)
+    return _spark_memory(device, total) or GpuReading(
+        total, view, budget_left=_windows_budget_left(device), hidden=hidden
+    )
 
 
 def device_free_bytes(device: torch.device) -> int:
