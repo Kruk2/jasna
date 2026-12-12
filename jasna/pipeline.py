@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import sys
 import threading
 import time
@@ -16,7 +15,8 @@ import torch
 from jasna import startup_timing
 from jasna.accelerator import AcceleratorVendor, cuda_gpu_uuid, device_name, empty_cache, is_nvidia_device
 from jasna.gpu_memory import (
-    device_free_bytes, device_used_bytes, memory_plan_followed, read_gpu_memory, read_ram, start_memory_log,
+    device_free_bytes, device_used_bytes, log_process_memory, memory_plan_followed, read_gpu_memory, read_ram,
+    start_memory_log,
 )
 from jasna.job_resume import ResumeJob, checkpoint_output, resume_directory, saved_ltx_work
 from jasna.ltx_job import LtxJob, LtxVideo, encoder_vram_bytes
@@ -290,7 +290,7 @@ class Pipeline:
             log.info("VRAM usage at end — %.1f MiB", device_used_bytes(self.device) / (1024 ** 2))
         except Exception:
             log.warning("Could not read the GPU memory in use", exc_info=True)
-        log.info("RAM usage at end — %.1f MiB", psutil.Process(os.getpid()).memory_info().rss / (1024 ** 2))
+        log_process_memory("app at job end")
 
     def _resolve_frame_rate(self, metadata) -> FrameRateRetarget:
         frame_rate = self.config.frame_rate(metadata, keeps_source_rate=bool(self.segments))
@@ -600,6 +600,7 @@ class Pipeline:
         programs on that GPU, so it tells whether the settings fit on a card."""
         startup_timing.log_first_job()
         start_memory_log()
+        log_process_memory("app at job start")
         _log_gpu_at_job_start(self.device)
         _log_memory_at_job_start(self.device)
         gpu_memory = PeakSampler(lambda: device_used_bytes(self.device), GPU_MEMORY_SAMPLE_SECONDS)

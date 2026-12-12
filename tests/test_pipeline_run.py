@@ -831,3 +831,13 @@ def test_starvation_action(starved, flushed, since_push, since_flush, action):
 )
 def test_earliest_blocking_seqs(clips, expected):
     assert earliest_blocking_seqs({seq: primary_result(**clip) for seq, clip in clips.items()}) == expected
+
+
+def test_unreadable_process_ram_does_not_fail_a_finished_job(monkeypatch, caplog):
+    monkeypatch.setattr(pipeline_module.psutil.Process, "memory_info", lambda self: _unreadable())
+    pipeline = _pipeline()
+
+    _run(pipeline, frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+
+    assert pipeline.completed
+    assert "unreadable" in caplog.text

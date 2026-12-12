@@ -317,6 +317,18 @@ def read_ram() -> RamReading:
     return RamReading(psutil.virtual_memory().total, committable_bytes())
 
 
+def log_process_memory(stage: str) -> None:
+    """Separate the app's and worker's share of host memory across jobs."""
+    try:
+        info = psutil.Process().memory_info()
+    except (OSError, psutil.Error):
+        logger.warning("Could not read process RAM at %s", stage, exc_info=True)
+        return
+    # On Windows vms is private commit. On Linux it includes virtual reservations.
+    private = {"private_commit": info.vms} if sys.platform == "win32" else {}
+    log_memory_check("process RAM", stage, rss=info.rss, **private)
+
+
 def start_memory_log() -> None:
     """A new job logs each of its decisions at info again."""
     _log.forget()

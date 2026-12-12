@@ -18,8 +18,8 @@ import torch
 from jasna._frozen import is_frozen
 from jasna.accelerator import cuda_gpu_uuid, is_nvidia_device, load_gpu_libraries_ahead, release_blas_workspaces
 from jasna.gpu_memory import (
-    MIB, GpuReading, gpu_refused_allocation, log_memory_check, log_memory_decision, read_gpu_memory, read_gpu_memory_beside,
-    start_memory_log,
+    MIB, GpuReading, gpu_refused_allocation, log_memory_check, log_memory_decision, log_process_memory, read_gpu_memory,
+    read_gpu_memory_beside, start_memory_log,
 )
 from jasna.ltx.host_tensors import zero_tensors
 from jasna.ltx.model_files import LtxModelFiles, PlaceholderTensors
@@ -347,6 +347,7 @@ class ModelRuntime:
     def _load_transformer(self):
         if self._transformer is None:
             with self._timed_load("transformer"):
+                log_process_memory("app before transformer")
                 options = {"low_memory": True} if self._low_memory else {}
                 if self.protected:
                     info, _ = self.request("load_transformer", {"free_bytes": self._free_bytes_for_worker(), **options}, [])
@@ -601,6 +602,7 @@ class WorkerBackend:
                 self._prepared = self._preparer.submit(TransformerSource, self.files.transformer)
         elif op == "load_transformer":
             if self.transformer is None:
+                log_process_memory("worker before transformer")
                 free_vram = free_vram_beside_parent(self.device, params["free_bytes"])
                 options = {"low_memory": True} if params.get("low_memory") else {}
                 self.transformer = LtxTransformer(self._transformer_source(), self.device, free_vram, **options)
@@ -678,6 +680,7 @@ class WorkerBackend:
         self.peak_vram_bytes = 0
         self._passes = PassMemory()
         start_memory_log()
+        log_process_memory("worker at job end")
 
     def close(self) -> None:
         self._unload_models()

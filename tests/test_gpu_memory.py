@@ -66,3 +66,14 @@ def test_a_decision_taken_again_unchanged_logs_at_debug_until_its_figures_add_up
     assert _levels(caplog, "window groups") == [logging.INFO, logging.DEBUG, logging.INFO, logging.DEBUG, logging.INFO]
     assert [record.inputs for record in logged_memory_records(caplog, "window groups")][2] == (("free", 8 * GIB + 600 * MIB),)
 
+
+
+def test_process_ram_distinguishes_private_commit_from_linux_address_space(monkeypatch, memory_records):
+    monkeypatch.setattr("sys.platform", "linux")
+    gpu_memory.log_process_memory("job start")
+    monkeypatch.setattr("sys.platform", "win32")
+    gpu_memory.log_process_memory("job end")
+    linux, windows = [dict(record.inputs) for record in memory_records("process RAM")]
+    assert linux["rss"] > 0
+    assert "private_commit" not in linux
+    assert windows["private_commit"] > 0
