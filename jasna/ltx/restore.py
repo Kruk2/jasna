@@ -37,7 +37,7 @@ from jasna.accelerator import release_blas_workspaces
 from jasna.gpu_memory import gpu_refused_allocation
 from jasna.ltx import speed
 from jasna.ltx.compose_pass import compose_span
-from jasna.ltx.encode_pass import encode_span, encoded_frames, encoder_graphs, graph_sharing_window_seconds
+from jasna.ltx.encode_pass import encode_spans, encoded_frames, encoder_graphs, graph_sharing_window_seconds
 from jasna.ltx.inference import BrokenResultError, ModelRuntime, broken_positions
 from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import TrackPlan, ltx_plans, plan_summary, plan_video, plan_window_lines
@@ -312,15 +312,13 @@ def prepare_spans(
                     bar.encoder_graph_seconds(),
                 )
                 bar.runs_graphs(encoder_graphs(render.device, window_frames))
-                for p, encode in zip(pending, encoded):
-                    if encode:
-                        encode_span(
-                            p.span.frames, p.span.segments, p.plans, encoder, p.references,
-                            batch_size=render.batch_size, device=render.device, bar=bar, cancel=cancel,
-                            projector=render.vr_projector,
-                            basicvsrpp=render.routing.restore if render.routing is not None else None,
-                            encoded_frames=window_frames,
-                        )
+                encode_spans(
+                    ((p.span, p.plans, p.references) for p, encode in zip(pending, encoded) if encode),
+                    encoder, batch_size=render.batch_size, device=render.device, bar=bar, cancel=cancel,
+                    projector=render.vr_projector,
+                    basicvsrpp=render.routing.restore if render.routing is not None else None,
+                    encoded_frames=window_frames,
+                )
         finally:
             del encoder
             runtime.unload_encoder()

@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 import threading
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 
 import torch
@@ -23,7 +23,7 @@ from jasna.ltx.plan import TrackPlan
 from jasna.ltx.windows import Window, latent_frames, window_work
 from jasna.ltx.progress import StageBar
 from jasna.ltx.resume_files import LatentStore
-from jasna.ltx.spans import FrameSource, LtxSegment, check_cancel, segment_batches
+from jasna.ltx.spans import LtxSpan, check_cancel, segment_batches
 from jasna.memory_costs import ENCODE_GPU_RESERVE
 from jasna.models.ltx_vae.loader import encoder_has_a_graph_per_window_length
 from jasna.vr_projection import RegionProjector
@@ -273,6 +273,7 @@ class _WindowEncodes:
                 self._finish_oldest(queued)
         for write in self._writes:
             write.result()
+        self._writes.clear()
 
     def close(self) -> None:
         self._thread.shutdown(cancel_futures=True)
@@ -328,12 +329,9 @@ class _SegmentEncoder:
             raise RuntimeError("the video ended before every planned window was filled")
 
 
-def encode_span(
-    frames: FrameSource,
-    segments: Sequence[LtxSegment],
-    plans: Sequence[list[TrackPlan]],
+def encode_spans(
+    spans: Iterable[tuple[LtxSpan, Sequence[list[TrackPlan]], Sequence[LatentStore]]],
     encoder,
-    stores: Sequence[LatentStore],
     *,
     batch_size: int,
     device: torch.device,
@@ -343,21 +341,23 @@ def encode_span(
     basicvsrpp: Callable[[torch.Tensor], torch.Tensor] | None,
     encoded_frames: EncodedFrames,
 ) -> None:
-    """VAE-encode every planned window's reference crops into its segment's store, each LTX
-    window at ``encoded_frames`` of its (canvas, frames); a BasicVSR++ track's windows are
-    restored by ``basicvsrpp`` and stored there instead."""
+    """Share threads, streams and buffers across spans. Save each window's reference latent
+    at its planned encode length, or the restored crops for BasicVSR++ tracks."""
     buffers = _WindowBuffers(device, encode_gpu_window_bytes(device))
     encodes = _WindowEncodes(encoder, basicvsrpp, buffers, device, bar)
     try:
-        encoders = [_SegmentEncoder(p, store, buffers, encodes, projector, encoded_frames) for p, store in zip(plans, stores)]
-        for owner, batch, _pts in segment_batches(frames(), segments, batch_size):
-            check_cancel(cancel)
-            bar.update(len(batch))
-            if owner is not None:
-                for frame in batch:
-                    encoders[owner].frame(frame)
-        encodes.finish()
-        for segment_encoder in encoders:
-            segment_encoder.finish()
+        for span, plans, stores in spans:
+            encoders = [
+                _SegmentEncoder(p, store, buffers, encodes, projector, encoded_frames) for p, store in zip(plans, stores)
+            ]
+            for owner, batch, _pts in segment_batches(span.frames(), span.segments, batch_size):
+                check_cancel(cancel)
+                bar.update(len(batch))
+                if owner is not None:
+                    for frame in batch:
+                        encoders[owner].frame(frame)
+            encodes.finish()
+            for segment_encoder in encoders:
+                segment_encoder.finish()
     finally:
         encodes.close()

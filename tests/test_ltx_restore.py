@@ -2145,13 +2145,13 @@ def test_partial_profile_is_recalibrated_with_two_full_windows_across_short_span
         for video in (first, second)
     ]
     calibrated = []
-    encode = restore.encode_span
+    lengths = restore.encoded_frames
 
-    def observe(frames, segments, plans, *args, **kwargs):
-        calibrated.extend([w.frames for w in p.windows] for segment in plans for p in segment)
-        return encode(frames, segments, plans, *args, **kwargs)
+    def observe(plans, *args, **kwargs):
+        calibrated.extend([w.frames for w in p.windows] for p in plans)
+        return lengths(plans, *args, **kwargs)
 
-    monkeypatch.setattr(restore, "encode_span", observe)
+    monkeypatch.setattr(restore, "encoded_frames", observe)
     restore.restore_spans(
         spans, replace(_render(tmp_path), window_hop=WINDOW_FRAMES - overlap),
         work_dir=tmp_path, resume_dir=_new_dir(tmp_path), progress=_progress(220),
@@ -2252,3 +2252,25 @@ def test_encode_can_continue_in_ram_when_the_gpu_refuses_another_window(monkeypa
     assert pixels.device.type == "cpu"
     buffers.give_back(pixels)
     assert buffers.take(121, 8) is pixels
+
+
+@requires_gpu
+def test_spans_share_the_encoder_stream_and_thread(ltx_model_fakes, monkeypatch, tmp_path):
+    video = _video(30, range(3, 28))
+    spans = [
+        ltx_spans.LtxSpan(_source(video[:15]), (ltx_spans.LtxSegment(50, 150, seed=1),), _Writer),
+        ltx_spans.LtxSpan(_source(video, 15), (ltx_spans.LtxSegment(200, 260, seed=1),), _Writer),
+    ]
+    encodes = []
+
+    def encoder(pixels):
+        encodes.append((torch.cuda.current_stream(), threading.current_thread()))
+        return torch.zeros(1)
+
+    monkeypatch.setattr(inference, "load_video_encoder", lambda *args: encoder)
+    restore.prepare_spans(
+        spans, replace(_render(tmp_path), device=torch.device("cuda:0")), tmp_path,
+        progress=_progress(30), cancel=threading.Event(), runtime=_runtime(),
+    )
+    assert len(encodes) == 2
+    assert encodes[0] == encodes[1]
