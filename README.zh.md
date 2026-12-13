@@ -13,7 +13,9 @@ LTX 和静态图片修复功能供支持者使用。
 
 - **NVIDIA** GTX 16 系列 / RTX 20 系列或更新，并使用较新的驱动
   （Windows 610 或更新，Linux 580 或更新）。GTX 10 系列及更旧的显卡无法使用。
-- 或 **AMD** Radeon RX 6000 或更新（实验性）。已测试 RX 7000/9000；
+- **NVIDIA DGX Spark**（GB10，Ubuntu 24.04）请下载 `linux-arm64-nvidia`。
+  Spark 不支持 RTX 超分辨率和帧生成。
+- **AMD** Radeon RX 6000 或更新（实验性）。已测试 RX 7000/9000；
   RX 6000 未测试。
 - 本地磁盘上的一个文件夹，路径中不能有中文、日文、带重音的字母或其他非英文字符。
 
@@ -25,7 +27,8 @@ LTX 和静态图片修复功能供支持者使用。
 - AMD：见下表。支持 UNet 4x 二次修复。
 - 磁盘格式：Windows 用 NTFS；Linux 用 ext4、Btrfs、XFS 或 ZFS。不支持网络磁盘。请使用
   固态硬盘（SSD）；在机械硬盘（HDD）上 Jasna 启动和加载模型都很慢。
-- LTX 需要 NVIDIA GTX 16 系列（非常慢）、RTX 或 AMD Radeon RX 7000/9000 显卡（AMD 核显未测试），至少 6 GB 显存和 16 GB 内存；Linux 上需要 5.8 或更新的内核。见
+- LTX 支持 NVIDIA GTX 16 系列（非常慢）、RTX、DGX Spark 和 AMD Radeon RX 7000/9000。
+  AMD 核显尚未测试。至少需要 6 GB 显存和 16 GB 内存。Linux 上需要 5.8 或更新的内核。见
   [LTX 需要什么](docs/zh/models.md#ltx-需要什么)。
 
 | AMD 显卡 | Jasna | LTX |

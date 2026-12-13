@@ -15,7 +15,9 @@ with BasicVSR++ is free. LTX and still images are for supporters.
 
 - **NVIDIA** GTX 16-series / RTX 20-series or newer, with a recent driver
   (610+ on Windows, 580+ on Linux). GTX 10-series and older don't work.
-- Or **AMD** Radeon RX 6000 or newer (experimental). RX 7000/9000 are tested;
+- **NVIDIA DGX Spark** (GB10) with Ubuntu 24.04. Download `linux-arm64-nvidia`.
+  RTX Super Resolution and frame generation are unavailable on Spark.
+- **AMD** Radeon RX 6000 or newer (experimental). RX 7000/9000 are tested;
   RX 6000 is untested.
 - A folder on a local disk, with no Chinese, Japanese, accented or other
   non-English characters in its path.
@@ -30,9 +32,9 @@ with BasicVSR++ is free. LTX and still images are for supporters.
 - Disk format: NTFS on Windows; ext4, Btrfs, XFS or ZFS on Linux. Network disks
   are not supported. Use an SSD; on a hard disk (HDD) Jasna starts and loads
   models slowly.
-- LTX needs an NVIDIA GTX 16-series (very slow), RTX or AMD Radeon RX 7000/9000
-  GPU (AMD integrated GPUs untested), at least 6 GB VRAM and 16 GB RAM; on Linux,
-  kernel 5.8 or newer.
+- LTX runs on NVIDIA GTX 16-series (very slow), RTX, DGX Spark and AMD Radeon
+  RX 7000/9000. AMD integrated GPUs are untested. You need at least 6 GB of
+  VRAM and 16 GB of RAM. On Linux, use kernel 5.8 or newer.
   See [What LTX needs](docs/en/models.md#what-ltx-needs).
 
 | AMD GPU | Jasna | LTX |

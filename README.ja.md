@@ -13,7 +13,9 @@ LTX と静止画の復元は支援者向けです。
 
 - **NVIDIA** の GTX 16 シリーズ / RTX 20 シリーズ以降と、新しいドライバー
   （Windows で 610 以上、Linux で 580 以上）。GTX 10 シリーズ以前では動きません。
-- または **AMD** Radeon RX 6000 以降（実験的）。検証済みは RX 7000/9000 で、
+- **NVIDIA DGX Spark**（GB10、Ubuntu 24.04）では `linux-arm64-nvidia` をダウンロードしてください。
+  Spark では RTX 超解像とフレーム生成は使えません。
+- **AMD** Radeon RX 6000 以降（実験的）。検証済みは RX 7000/9000 で、
   RX 6000 は未検証です。
 - ローカルディスク上のフォルダー。パスに日本語、中国語、アクセント付きの文字
   など、英語以外の文字を含まないこと。
@@ -28,7 +30,8 @@ LTX と静止画の復元は支援者向けです。
 - ディスク形式: Windows では NTFS、Linux では ext4、Btrfs、XFS、ZFS。ネットワーク
   ディスクは非対応です。SSD を使ってください。ハードディスク（HDD）では起動と
   モデルの読み込みが遅くなります。
-- LTX には NVIDIA GTX 16 シリーズ（とても遅い）、RTX または AMD Radeon RX 7000/9000 GPU（AMD 内蔵 GPU は未検証）、6 GB 以上の VRAM、16 GB 以上の RAM、Linux ではカーネル 5.8 以降が必要です。
+- LTX は NVIDIA GTX 16 シリーズ（とても遅い）、RTX、DGX Spark、AMD Radeon RX 7000/9000 で動作します。
+  AMD 内蔵 GPU は未検証です。VRAM 6 GB 以上、RAM 16 GB 以上、Linux ではカーネル 5.8 以降が必要です。
   [LTX に必要なもの](docs/ja/models.md#ltx-に必要なもの)をご覧ください。
 
 | AMD GPU | Jasna | LTX |

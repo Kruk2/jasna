@@ -56,7 +56,7 @@ $env:TEMP = 'Z:\Temp'
 | ------ | ------- | ----- |
 | `--restoration-model-name` | `basicvsrpp` | 動画復元モデル：`basicvsrpp`（高速）、`ltx`（標準画質の LTX：より精細、かなり遅い。おすすめ）、`ltx-4step`（良好画質：`ltx` より少し精細で約 1.5 倍遅い）、`none`（モザイクを復元せず、動画全体だけを改善。[復元モデルなし](models.md#復元モデルなし)を参照）。古い v1 の LTX モデル：`ltx-basic`（基本画質 v1：`ltx` より約 1.7 倍速く、やわらかい）、`ltx-v1`（標準画質 v1）、`ltx-4step-v1`（良好画質 v1）、`ltx-8step`（高画質 v1：`ltx` より約 2.5 倍遅い）、`ltx-undistilled`（最高画質 v1：約 5 倍遅い）。ほとんどの動画では `ltx` と `ltx-4step` のほうがきれいです。[モデルの選び方](models.md#復元モデル)を参照。 |
 | `--restoration-model-path` | `model_weights/lada_mosaic_restoration_model_generic_v1.2.pth`、LTX では `model_weights/ltx-restore` | 復元モデルの重み（LTX はフォルダー）。 |
-| `--ltx-fast` / `--no-ltx-fast` | オフ | LTX の処理が速くなり、細部はやや減ります。RTX 50 シリーズが必要です。 |
+| `--ltx-fast` / `--no-ltx-fast` | オフ | LTX の処理が速くなり、細部はやや減ります。RTX 50 シリーズと DGX Spark で使えます。 |
 | `--ltx-large-canvas` / `--no-ltx-large-canvas` | オフ | LTX：大きなモザイクをより精細に。ほとんどの動画に大きなモザイクがあるため、動画全体で最大約 3 倍時間がかかります。必要な VRAM は [LTX のオプション](models.md#ltx-のオプション)を参照。 |
 | `--ltx-overlap` | `17` | LTX：LTX が復元する区間どうしで共有するフレーム数（`17`、`25`、`33`、`41`、`49`）。モザイクが 4 秒以上続く場面では少ないほど速くなります。`33` は重なりの多い従来のモードです。 |
 | `--ltx-vae-encoder` | `auto` | LTX：LTX が動画を読み込む方法。`full`（最もシャープで最も遅い）、`half`（速い）、`max`（最速、少しやわらかい）。`auto`: `ltx-basic` は `half`、それ以外は `full`。アプリの **LTX エンコーダー**と同じです。 |

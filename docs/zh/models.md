@@ -49,7 +49,9 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   [支持本项目](../../README.zh.md#支持本项目)）。没有的话，应用会改为提供
   **试用模式（速度测试）**（见下文）；CLI 会报错停止。
 - **GPU**：NVIDIA RTX 30、40 或 50 系列。RTX 20 系列应该可以用，但只测试过
-  RTX 2080 Ti。GTX 16 系列可以用，但非常慢。AMD Radeon RX 7000/9000 和 Radeon AI PRO R9700
+  RTX 2080 Ti。GTX 16 系列可以用，但非常慢。
+  DGX Spark（GB10，Ubuntu 24.04）可使用 `linux-arm64-nvidia` 版运行 LTX。
+  AMD Radeon RX 7000/9000 和 Radeon AI PRO R9700
   可在 Linux 上使用；Windows AMD 为**测试版**。AMD 核显未测试。
   见 [AMD 显卡表](../../README.zh.md#要求)。
 - **显存**：至少 6 GB。显存越大越快：显存较小的显卡会把模型的一部分放在系统
@@ -127,7 +129,7 @@ Jasna 0.12 请使用 `0.12.1` 分支，0.11.3 或更早版本请使用 `main` �
   **v1** 是旧模型。大多数视频用标准画质和良好画质效果更好。**基础画质 v1**（**高级**视图）比标准画质快约 1.7 倍，
   画面更柔和。**专家**视图还有**标准画质 v1** 和**良好画质 v1**（与新模型速度相同）、**高画质 v1**（慢约 2.5 倍）
   和**顶级画质 v1**（慢约 5 倍）。CLI：`ltx-basic`、`ltx-v1`、`ltx-4step-v1`、`ltx-8step` 和 `ltx-undistilled`。
-- **快速模式**（仅限 RTX 50 系列）可加快 LTX 步骤，下载更小，细节可能略少。命令行使用 `--ltx-fast`。
+- **快速模式**（RTX 50 系列和 DGX Spark）可加快 LTX 步骤，下载更小，细节可能略少。命令行使用 `--ltx-fast`。
 - **大马赛克更清晰**：大马赛克（特写、4K）细节更多。大多数视频都有大马赛克，整个视频可能慢到约 3 倍。
   需要约 9 GB 空闲显存，12 GB 显卡也能用；否则 Jasna 会
   按普通方式修复它们。CLI：`--ltx-large-canvas`。

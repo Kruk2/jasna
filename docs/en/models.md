@@ -56,6 +56,7 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   an error.
 - **GPU**: NVIDIA RTX 30, 40 or 50-series. RTX 20-series should work, but
   only the RTX 2080 Ti was tested. GTX 16-series works, but very slowly.
+  DGX Spark (GB10) runs LTX on Ubuntu 24.04 with the `linux-arm64-nvidia` build.
   AMD Radeon RX 7000/9000 and Radeon AI PRO R9700 work on Linux; on Windows
   AMD is in **beta**. AMD integrated GPUs are untested. See the
   [AMD GPU table](../../README.md#what-you-need).
@@ -148,7 +149,7 @@ including `.enc`. Start the LTX job again; Jasna will not ask to download.
   **Expert** view adds **Standard Quality v1** and **Good Quality v1** (same speed as the new
   ones), **High Quality v1** (about 2.5x slower) and **Top Quality v1** (about 5x slower). CLI:
   `ltx-basic`, `ltx-v1`, `ltx-4step-v1`, `ltx-8step` and `ltx-undistilled`.
-- **Fast mode** (RTX 50-series only) speeds up the LTX step and uses a smaller download. You may lose a little detail. Use `--ltx-fast`.
+- **Fast mode** (RTX 50-series and DGX Spark) speeds up the LTX step and uses a smaller download. You may lose a little detail. Use `--ltx-fast`.
 - **Sharper large mosaics**: more detail on big mosaics (close-ups, 4K).
   Most videos have some, so a whole video can take up to about 3x longer. Needs about 9 GB of free VRAM, so 12 GB cards can use it;
   otherwise Jasna restores them normally. CLI: `--ltx-large-canvas`.
