@@ -35,7 +35,7 @@ for each video.
 
 | | **BasicVSR++** (default) | **LTX** |
 | --- | --- | --- |
-| Speed | Fast | Much slower (minutes per minute of video) |
+| Speed | Fast | Slower, depending on the video and GPU |
 | Quality | Good | More detail, more natural |
 | GPU | Every supported GPU | NVIDIA or supported AMD GPUs (Windows AMD LTX: beta) |
 | Cost | Free | For supporters ([Supporting the project](../../README.md#supporting-the-project)) |
@@ -83,15 +83,14 @@ turned off with LTX, and of the secondary restorations only RTX Super Res works.
 With **LTX only for big mosaics** (`--ltx-auto-split`), denoising works on
 the smaller mosaics that BasicVSR++ restores.
 
-Using ESET? If LTX won't start and the message names `ebehmonl.dll` or
-`ebehmoni.dll`, add the Jasna folder to ESET's Deep Behavioral Inspection
-exclusions. Add it again when you put a new Jasna version in a new folder.
-
 ### Pause and continue
 
-LTX jobs and jobs with ranges save their progress as they go. Press **Ⅱ** to pause and **▶** to continue.
-After closing Jasna, add the same video again with the same output and settings;
-in the command line, run the same command again.
+Press **Ⅱ** to pause LTX or most range jobs. Press **▶** to continue, even
+after restarting Jasna. If the video is missing from the queue, add it again
+with the same output and settings. In the CLI, repeat the same command.
+
+If you see **■** instead, stopping means starting over. This includes some
+[BasicVSR++ range jobs](segments.md#working-directory).
 
 When you resume, Jasna checks the saved LTX results first. **Checking saved work** shows how far this check has progressed. On long videos it can take a few minutes.
 
@@ -102,6 +101,9 @@ quality, color LUT or sharpening keeps the saved LTX work and redoes the rest.
 BasicVSR++ jobs without ranges do not resume.
 
 ### Downloading LTX yourself
+
+<details>
+<summary>Show files and download links</summary>
 
 If the download in Jasna keeps failing, get the files in your browser from
 [huggingface.co/Kruk2/ltx-restore](https://huggingface.co/Kruk2/ltx-restore/tree/0.13.0)
@@ -134,19 +136,19 @@ Put them all in `model_weights/ltx-restore` inside your Jasna folder (create the
 `ltx-restore` folder if it is missing). Keep the file names exactly as they are,
 including `.enc`. Start the LTX job again; Jasna will not ask to download.
 
+</details>
+
 ### LTX options
 
 - **Model**: **Standard Quality** (default, recommended) or **Good Quality**, which has a bit more
-  detail and is about 1.5x slower. On an RTX 5090, Standard Quality takes about 1-2x the video's
-  length. CLI: `--restoration-model-name ltx` (Standard) or `ltx-4step` (Good).
+  detail and takes about 1.5 times as long. Use `--restoration-model-name ltx` for Standard or `ltx-4step` for Good.
 
   The **v1** models are older. Standard and Good Quality look better on most videos. **Basic
   Quality v1** (**Advanced** view) is about 1.7x faster than Standard Quality and softer. The
   **Expert** view adds **Standard Quality v1** and **Good Quality v1** (same speed as the new
   ones), **High Quality v1** (about 2.5x slower) and **Top Quality v1** (about 5x slower). CLI:
   `ltx-basic`, `ltx-v1`, `ltx-4step-v1`, `ltx-8step` and `ltx-undistilled`.
-- **Fast mode** (RTX 50-series only): the LTX step is about 1.4x faster (a whole video about 10 % faster), slightly less detail,
-  smaller download. CLI: `--ltx-fast`.
+- **Fast mode** (RTX 50-series only) speeds up the LTX step and uses a smaller download. You may lose a little detail. Use `--ltx-fast`.
 - **Sharper large mosaics**: more detail on big mosaics (close-ups, 4K).
   Most videos have some, so a whole video can take up to about 3x longer. Needs about 9 GB of free VRAM, so 12 GB cards can use it;
   otherwise Jasna restores them normally. CLI: `--ltx-large-canvas`.
@@ -174,8 +176,9 @@ BasicVSR++.
 
 ### How long it takes
 
-Time for **one hour of a typical 1080p video** (mosaics in about 6 of every 10 minutes) with the
-Standard Quality model, the default:
+The [0.12.4 tests](../../benchmarks/2026-11-24_ltx_gpus_30min.md) used Standard Quality
+on Linux. These estimates for **one hour of 1080p video** are based on a 30-minute
+sample with mosaics visible about 60% of the time.
 
 | GPU | Default | Sharper large mosaics | Fast mode |
 | --- | ---: | ---: | ---: |
@@ -184,15 +187,11 @@ Standard Quality model, the default:
 | RTX 4080 | about 1 h 15 min | about 1 h 40 min | not available |
 | RTX 3090 | about 1 h 45 min | about 2 h 15 min | not available |
 
-- Videos where mosaics often come and go take longer. Good Quality is about 1.5x slower, High
-  Quality v1 about 2.5x and Top Quality v1 about 5x. An RTX 4090 takes about 1.5x and an RTX 2080 Ti
-  about 10x the RTX 5090 time.
-- The first LTX run takes longer while Jasna prepares it for your GPU.
-- Progress shows four steps. The time left gets accurate after the first one.
-- LTX slows down when other apps use the GPU. Close games and browsers.
-- **Windows**: LTX fails with "Access is denied" while Windhawk runs inside
-  Jasna. Exit Windhawk or add `jasna.exe` to its excluded processes. Jasna
-  warns about this when it starts.
+Fast mode cut the total time by about 10% on this sample. The first run
+takes longer. Try **Trial mode** on your own video for a better estimate.
+
+In a [separate 0.13.1 test](../../benchmarks/2026-12-13_ltx_linux_nvidia_0.13.0_vs_0.13.1.md),
+four short videos took 28–55% less time than in 0.13.0 on one Linux RTX 5090.
 
 ### No restoration model
 

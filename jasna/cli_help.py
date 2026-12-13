@@ -73,7 +73,7 @@ CLI_HELP: dict[str, str] = {
     ),
     "ltx_seed": "ltx: noise seed. Different seeds give slightly different results. (default: %(default)s)",
     "ltx_fast": (
-        "ltx: about 1.4x faster, slightly less detail. RTX 50-series (Blackwell) only; needs the "
+        "ltx: speeds up the LTX step with slightly less detail. RTX 50-series (Blackwell) only; needs the "
         "fast model file. (default: %(default)s)"
     ),
     "ltx_trial": (
@@ -236,7 +236,7 @@ CLI_HELP: dict[str, str] = {
         'Restore only selected ranges and smart-render the rest, for example 10-25,01:10-01:30. Output codec '
         'must match the H.264, HEVC, or AV1 input. "auto" finds the scenes with mosaics in each video (a '
         'folder too) and restores only those. The extra scan can make this slower than restoring the whole video. '
-        'A video without mosaics is skipped. With LTX, 60 fps videos '
+        'If the scan finds nothing, the video is skipped. Some settings require restoring the whole video. With ranges, 60 fps videos '
         'stay at 60 fps, which takes longer.'
     ),
     "post_export_command": 'Shell command to run when --post-export-action=command.',

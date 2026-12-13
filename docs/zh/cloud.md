@@ -40,7 +40,8 @@ cd jasna-linux-nvidia-*/
 ./tools/ffmpeg -loglevel error -f lavfi -i testsrc2=duration=1:size=1280x720 -c:v hevc_nvenc -f null - && echo OK
 ```
 
-没看到 `OK`？删掉这台机器，换一台。在这台上 Jasna 存不了视频。
+没看到 `OK`？导出文件时可以试试 `--video-encoder cpu`。Jasna 也能自动切换到 CPU 编码。
+速度会慢一些，建议先用短视频试一下再续费。
 
 ## 激活
 
@@ -64,7 +65,7 @@ export XDG_CONFIG_HOME=/root/jasna-config
 
 第一次会问要不要下载 LTX 模型（15 GB），输入 `y`。
 
-RTX 50 系显卡加上 `--ltx-fast`，修复大约快 1.4 倍（会多下载约 8 GB）。
+RTX 50 系列可用 `--ltx-fast` 加快 LTX 步骤。整个视频的提速幅度较小，见[处理时间](models.md#需要多长时间)。
 
 上传视频和取回结果，可以用服务商的文件管理器，或在电脑上运行：
 
@@ -72,19 +73,3 @@ RTX 50 系显卡加上 `--ltx-fast`，修复大约快 1.4 倍（会多下载约 
 scp -P PORT video.mp4 root@HOST:/root/
 scp -P PORT root@HOST:/root/video-restored.mp4 .
 ```
-
-## 常见问题
-
-| 看到 | 怎么办 |
-| ---- | ------ |
-| `unsigned or modified Jasna runtime` | 用 `root` 重新解压到 `/root`。 |
-| `libGL.so.1: cannot open shared object file` | 运行安装里的 `apt-get` 那一行。 |
-| `Failed to open hevc encoder` | 这台机器的视频编码器坏了，换一台。 |
-| `in use on all its devices` | 关闭其他设备上的 Jasna；如果刚刚关闭，等待 15 分钟，再试一次。 |
-| `could not reach the license service` 或 `lost the connection` | 检查机器的网络，然后重新开始。 |
-| `No activation found` 或 `Activate Jasna with your License code` | 先运行 `export` 那一行，再重新启动 Jasna，或者重新激活。 |
-| `unsafe Jasna launch environment` | 用 `env -u PYTHONPATH -u PYTHONHOME -u LD_PRELOAD ./jasna ...` 启动。 |
-| `LTX worker could not start` … `could not verify this library or module` | 这台机器不能运行 LTX。请在 RunPod 或 Vast 上租一台。 |
-| `does not match the installed NVIDIA driver` 或 `CUDA compatibility package` | 容器镜像带了 CUDA 兼容库。把它的文件夹从 `/etc/ld.so.conf.d` 中删掉,运行 `ldconfig` 后重新启动,或换一个不带兼容库的镜像。 |
-
-看到 `Bit depth 10 ... not supported` 没关系，只是这个视频读得慢一点。

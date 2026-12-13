@@ -4,50 +4,12 @@
 
 [**English**](README.md) | [日本語](README.ja.md) | [中文](README.zh.md)
 
-# <img width="32" src="https://github.com/Kruk2/jasna/blob/main/assets/jasna-logo.png?raw=true" /> Jasna 
+# <img width="32" src="https://github.com/Kruk2/jasna/blob/main/assets/jasna-logo.png?raw=true" /> Jasna
 
-Jasna restores mosaics in videos and images. It is free, has a simple app
-and a command line, and runs on your GPU.
+Jasna uses your GPU to restore mosaics in videos and images. Video restoration
+with BasicVSR++ is free. LTX and still images are for supporters.
 
 <img width="1280" height="820" alt="Jasna main window" src="assets/jasna-main-window.png" />
-
-## Contents
-
-**Start here**
-
-- [What Jasna can do](#what-jasna-can-do)
-- [What you need](#what-you-need)
-- [Quick start](#quick-start)
-- [Help and community](#help-and-community)
-- [Supporting the project](#supporting-the-project) (supporter models)
-
-**Advanced**
-
-- [How Jasna works](#how-jasna-works)
-- [Command line](#command-line)
-- [All guides](#all-guides)
-- [Benchmarks](#benchmarks)
-- [Licensing](#licensing)
-- [Acknowledgments](#acknowledgments)
-
-## What Jasna can do
-
-- **Restore mosaics in videos.** Only the mosaic areas change. [Quick start](#quick-start)
-- **Pick fast or detailed.** BasicVSR++ is fast and free; LTX is slower with more detail (supporters). [Choosing models](docs/en/models.md#restoration-model)
-- **Test LTX for free.** Trial mode shows how fast LTX runs on your PC. [LTX options](docs/en/models.md#ltx-options)
-- **Use LTX only where it helps.** Big mosaics get LTX, the rest BasicVSR++. [LTX options](docs/en/models.md#ltx-options)
-- **Restore only some scenes.** Choose ranges with a preview in the Segment Editor, or let Jasna find the scenes with mosaics. [Segment Editor](docs/en/segments.md#segment-editor-gui), [Only the scenes with mosaics](docs/en/segments.md#only-the-scenes-with-mosaics)
-- **Pause and continue.** Long LTX jobs keep their progress. On resume, Jasna shows how much saved work it has checked. [Pause and continue](docs/en/models.md#pause-and-continue)
-- **Sharpen restored areas.** UNet 4x, RTX Super Res or Topaz. [Secondary restoration](docs/en/models.md#secondary-restoration)
-- **Upscale the whole video** to 1080p, 1440p, 4K or any height you choose. [Upscale](docs/en/advanced_processing.md#upscale-the-whole-video)
-- **Smoother motion.** Double the frame rate on RTX 40 and 50. [Frame generation](docs/en/gui.md#frame-generation)
-- **Only improve a video.** With restoration model None, Jasna skips mosaics and only upscales, smooths or color-grades the whole video. [No restoration model](docs/en/models.md#no-restoration-model)
-- **VR180 videos**, side by side or top/bottom. [VR180](docs/en/vr180.md)
-- **Still images** with SD 1.5 (supporters). [Images](docs/en/models.md#still-image-restoration-sd-15)
-- **Watch while it restores**, in the app or in a browser. [Video Player](docs/en/gui.md#video-player), [Streaming](docs/en/streaming.md)
-- **Many videos at once.** Queue, a preset per video, an action when the queue is done and a history of finished jobs. [Using the GUI](docs/en/gui.md#the-queue)
-- **Output extras.** Deinterlacing, color LUT, sharpening, 60→30 FPS, play while it's being made. [Advanced processing](docs/en/advanced_processing.md)
-- **Command line and rented GPUs.** [CLI](docs/en/cli.md), [Cloud GPUs](docs/en/cloud.md)
 
 ## What you need
 
@@ -86,44 +48,33 @@ and a command line, and runs on your GPU.
 
 ## Quick start
 
-1. Download the release for your system and GPU. `nvidia` or `amd` in the file
-   name is your graphics card, not your processor.
-2. Unpack it into a folder with no Chinese, Japanese, accented or other
-   non-English characters in the path.
-3. Start the app:
-   - Windows: double-click `jasna.exe`. On AMD, first install
-     [AMD's driver for ROCm 10.1](https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-ROCM-10-01.html)
-     (**26.10.41.05**, [download .exe](https://drivers.amd.com/drivers/amd-software-adrenalin-edition-26.10.41.05-win11-b-204865.exe))
-     and reboot. You don't need to install ROCm.
-   - Linux NVIDIA: run the `jasna` file. On DGX Spark (GB10, Ubuntu 24.04),
-     download `linux-arm64-nvidia`. This build has no RTX Super Resolution
-     or frame generation.
-   - Linux AMD: first install AMD's AMF video runtime once. We tested
-     [AMF 26.20](https://repo.radeon.com/amf/26.20/):
+1. [Download Jasna](https://github.com/Kruk2/jasna/releases/latest) for your system and graphics card. Save **all parts** in one folder.
+2. On Windows, open the file ending in `.7z.001` with 7-Zip. Extract it into a new, empty folder such as `C:\Jasna`.
+   For [AMD or Linux](docs/en/gui.md#amd-and-linux-setup), check the extra setup steps first.
+3. Double-click `jasna.exe` on Windows. Add a video, leave **BasicVSR++** selected and press **▶**.
+4. Jasna saves the result next to the original. For example, `Sample 1.mp4` becomes `Sample 1_restored.mp4`.
 
-     ```bash
-     curl -fLO https://repo.radeon.com/amf/26.20/amf_installer_26.20.zip
-     unzip amf_installer_26.20.zip
-     sudo bash amf_installer_26.20.sh
-     ```
+**The first job takes longer.** On NVIDIA, allow 15–60 minutes for Jasna to prepare the models. Close other GPU apps during setup. On AMD, only UNet 4x needs this preparation.
 
-     Accept AMD's license when prompted, then run `run_jasna_amd.sh`.
-     If using Distrobox, install AMF inside the same container as Jasna.
-4. Add a video, choose settings and click the **▶** button at the bottom.
+Already using Jasna? See [how to update](docs/en/gui.md#updates).
 
-**Your first job is slow.** On NVIDIA, Jasna first prepares the models for
-your exact GPU. This takes about **15–60 minutes**, only once. Close other
-apps and don't use the PC during this time. From the previous version, click
-the **New version** notice in the header to update in place (see
-[Updates](docs/en/gui.md#updates)). Otherwise, extract the new version
-into a new, empty folder (not over the old one) and copy the `model_weights`
-folder there, so you don't wait again. LTX may
-still ask to download its model again after an update. On AMD, only UNet 4x
-needs this preparation, on its first use.
+## Choosing a model
 
-Every setting has a tooltip: move the mouse over the ⓘ icon. Out of GPU
-memory (VRAM)? Lower **Max Clip Size**, for example from `90` to `60`. See
-[Tuning](docs/en/tuning.md).
+- **BasicVSR++** is free and fast. Start here.
+- **LTX** adds more detail and takes longer. Supporters can use it for all mosaics or just the larger ones.
+- **Trial mode** lets you check LTX speed for free. It skips restoration.
+
+[Compare models and processing times](docs/en/models.md#how-long-it-takes) · [Check LTX requirements](docs/en/models.md#what-ltx-needs)
+
+## What Jasna can do
+
+- [Restore selected scenes](docs/en/segments.md) or find scenes with mosaics automatically.
+- [Queue videos](docs/en/gui.md#the-queue) and pick a preset for each one.
+- [Pause and continue](docs/en/models.md#pause-and-continue) long LTX jobs.
+- [Upscale, sharpen or adjust colors](docs/en/advanced_processing.md), even without mosaic restoration.
+- [Double the frame rate](docs/en/gui.md#frame-generation) for smoother motion on RTX 40 and 50 cards.
+- [Restore VR180 videos](docs/en/vr180.md) and [still images](docs/en/models.md#still-image-restoration-sd-15).
+- Watch while Jasna restores a video [in the app](docs/en/gui.md#video-player) or [in a browser](docs/en/streaming.md).
 
 ## Help and community
 
@@ -177,92 +128,21 @@ GPU: see [Cloud GPUs](docs/en/cloud.md).
 Using a License code means you accept the
 [supporter license terms](SUPPORTER_TERMS.md).
 
-## Advanced
+## Advanced usage
 
-### How Jasna works
+- [App guide](docs/en/gui.md) · [Models and speed](docs/en/models.md) · [VRAM and GPU usage](docs/en/tuning.md)
+- [Segment Editor](docs/en/segments.md) · [VR180](docs/en/vr180.md) · [Video and output settings](docs/en/advanced_processing.md)
+- [Command line](docs/en/cli.md) · [Cloud GPUs](docs/en/cloud.md) · [Streaming](docs/en/streaming.md) · [Benchmarks](benchmarks/)
+- [Run from source](docs/en/development.md) with free BasicVSR++. Supporter models require the official release.
 
-Jasna finds each mosaic, follows it from frame to frame, restores only that
-area and puts it back. The rest of the picture is not touched. Almost
-everything runs on the GPU. LTX is slower but can add more real detail; see
-[Choosing models](docs/en/models.md#restoration-model).
-
-### Command line
-
-The command line can do most of what the app does (not the Video Player,
-LTX seed previews, mask suggestions or interactive image mode).
-
-```bash
-# One video
-jasna --input input.mp4 --output output.mkv
-
-# One image
-jasna --input photo.png --output restored.png
-
-# A whole folder
-jasna --input input_folder --output output_folder
-```
-
-`jasna --help` lists all options. See the [CLI reference](docs/en/cli.md).
-
-### All guides
-
-- [Using the GUI](docs/en/gui.md): queue, presets, output names, Video
-  Player, activation.
-- [Choosing models](docs/en/models.md): detection models, BasicVSR++ or LTX,
-  secondary restoration, SD 1.5 for images.
-- [Restoring only parts of a video](docs/en/segments.md): Segment Editor,
-  mosaic scan.
-- [VR180 videos](docs/en/vr180.md): how side-by-side and top/bottom VR are handled.
-- [Tuning VRAM and GPU usage](docs/en/tuning.md): clip size, overlap, what to
-  do when VRAM runs out.
-- [Advanced processing](docs/en/advanced_processing.md): denoise, 60→30 FPS,
-  color LUT, sharpening, upscaling the whole video, GPU or CPU encoder, encoder quality, split
-  encoding, settings saved in the video, actions after the queue.
-- [Streaming](docs/en/streaming.md): watch in the browser or in Stash.
-- [Cloud GPUs](docs/en/cloud.md): Jasna on a rented GPU (RunPod, Vast).
-- [CLI reference](docs/en/cli.md): all command line options.
-- [Running from source](docs/en/development.md): for developers. From source
-  you can use the free BasicVSR++; activation and supporter models need the
-  official release.
-
-### Benchmarks
-
-LTX with Jasna 0.12.4 on **one hour of a typical 1080p video** (mosaics in about 6 of every 10
-minutes), Standard Quality model:
-
-| GPU | Default | Sharper large mosaics | Fast mode |
-| --- | ---: | ---: | ---: |
-| RTX 5090 | about 40 min | about 50 min | about 35 min |
-| RTX 5080 | about 1 h 5 min | about 1 h 25 min | about 55 min |
-| RTX 4080 | about 1 h 15 min | about 1 h 40 min | not available |
-| RTX 3090 | about 1 h 45 min | about 2 h 15 min | not available |
-
-More in
-[Choosing models](docs/en/models.md#how-long-it-takes) and the
-[LTX benchmark report](benchmarks/2026-11-24_ltx_gpus_30min.md).
-
-Jasna 0.13.0 is 25-38 % faster than 0.12.4 on every PC tested, also on rented
-GPUs (RunPod, Vast) with old server CPUs:
-[0.13.0 benchmark report](benchmarks/2026-12-05_ltx_release_cloud.md).
-
-<details>
-<summary>BasicVSR++</summary>
-
-On an RTX 5090 (Linux), Jasna 0.9.1 restored a 3:22 1080p video with
-BasicVSR++ in 34 seconds. Test settings, GPU memory and older versions are in
-the [full benchmark report](benchmarks/2026-07-26_release_matrix.md); newer
-results are in [benchmarks](benchmarks/).
-
-</details>
-
-### Licensing
+## Licensing
 
 Jasna's public application source is AGPL-3.0. Models and bundled dependencies
 keep their own terms. See [licensing and source availability](LICENSING.md),
 [model notices](assets/THIRD_PARTY_MODELS.md) and the
 [release source correspondence](RELEASE_SOURCES.md).
 
-### Acknowledgments
+## Acknowledgments
 
 - **Lada**: Jasna is inspired
   by Lada and in some places based on it. The `mosaic_restoration_1.2` model

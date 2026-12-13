@@ -46,8 +46,8 @@ Jasna はマシン自身のディスクに置いてください。`/workspace`�
 ./tools/ffmpeg -loglevel error -f lavfi -i testsrc2=duration=1:size=1280x720 -c:v hevc_nvenc -f null - && echo OK
 ```
 
-`OK` が出ない場合は、そのマシンを削除して別のマシンを借りてください。
-そこでは Jasna は動画を保存できません。
+`OK` が出ない場合、ファイルへの出力には `--video-encoder cpu` を試してください。
+自動で CPU に切り替わる場合もあります。遅くなるので、延長する前に短い動画で試してください。
 
 ## 有効化
 
@@ -72,8 +72,8 @@ export XDG_CONFIG_HOME=/root/jasna-config
 
 最初の 1 回だけ LTX モデル (15 GB) のダウンロードを聞かれます。`y` を入力します。
 
-RTX 50 シリーズでは `--ltx-fast` を付けると約 1.4 倍速く復元できます
-(さらに約 8 GB をダウンロードします)。
+RTX 50 シリーズでは `--ltx-fast` で LTX の処理が速くなります。動画全体の短縮幅は
+それより小さくなります。[所要時間](models.md#所要時間)をご覧ください。
 
 動画のアップロードと結果のダウンロードは、レンタル先のファイル画面を使うか、
 PC で次を実行します:
@@ -82,20 +82,3 @@ PC で次を実行します:
 scp -P PORT video.mp4 root@HOST:/root/
 scp -P PORT root@HOST:/root/video-restored.mp4 .
 ```
-
-## 困ったとき
-
-| 表示 | やること |
-| ---- | -------- |
-| `unsigned or modified Jasna runtime` | `root` で `/root` に展開し直す。 |
-| `libGL.so.1: cannot open shared object file` | インストールの `apt-get` の行を実行する。 |
-| `Failed to open hevc encoder` | このマシンの動画エンコーダーが壊れています。別のマシンを借りる。 |
-| `in use on all its devices` | 別の端末の Jasna を閉じるか、閉じたばかりなら15分待ってから、もう一度試す。 |
-| `could not reach the license service` または `lost the connection` | マシンのインターネット接続を確認して、もう一度開始する。 |
-| `No activation found` または `Activate Jasna with your License code` | `export` の行を実行してから Jasna を起動し直すか、もう一度有効化する。 |
-| `unsafe Jasna launch environment` | `env -u PYTHONPATH -u PYTHONHOME -u LD_PRELOAD ./jasna ...` で起動する。 |
-| `LTX worker could not start` … `could not verify this library or module` | このマシンでは LTX を使えない。RunPod か Vast で借りる。 |
-| `does not match the installed NVIDIA driver` または `CUDA compatibility package` | コンテナイメージに CUDA 互換ライブラリが入っている。そのフォルダーを `/etc/ld.so.conf.d` から外して `ldconfig` を実行し、もう一度起動する。または互換ライブラリのないイメージを使う。 |
-
-`Bit depth 10 ... not supported` は大丈夫です。その動画の読み込みが少し遅く
-なるだけです。

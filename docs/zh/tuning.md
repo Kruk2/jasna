@@ -1,11 +1,16 @@
 # 调整显存和 GPU 占用
 
-显存不够时，Jasna 会自动处理。下面的设置会改变一个任务占用多少显存和 GPU 时间。
+## LTX
 
-片段和编译设置用于 BasicVSR++。LTX 会自己管理内存，见
-[LTX 需要什么](models.md#ltx-需要什么)。
+LTX 会根据可用显存自动调整。空闲显存越多，处理速度可能越快。
+开始前请关闭游戏和其他占用显卡的应用。参见 [LTX 需要什么](models.md#ltx-需要什么)。
 
-## 最大片段大小和时间重叠
+## BasicVSR++
+
+显存不足时，在**高级**视图的**模型**标签页中，试着把**最大片段大小**从 `90` 降到 `60`。
+这项设置用于 BasicVSR++。LTX 会自行管理显存。
+
+### 最大片段大小和时间重叠
 
 Jasna 按片段修复马赛克：片段是一起处理的一组帧。
 
@@ -38,7 +43,7 @@ Jasna 按片段修复马赛克：片段是一起处理的一组帧。
 jasna --input input.mp4 --output output.mkv --max-clip-size 90 --temporal-overlap 8
 ```
 
-## 显存不足？
+### 显存不足？
 
 1. 降低**最大片段大小**。上面的表格显示了每一档的代价。
 2. 关闭二次修复，或换一个更轻的（见[对比](models.md#速度与显存对比)）。
@@ -48,7 +53,7 @@ jasna --input input.mp4 --output output.mkv --max-clip-size 90 --temporal-overla
 
 关闭**编译 BasicVSR++** 没有帮助：它只能省下不到 0.5 GB，却让处理慢约 3 倍。
 
-## 模型编译
+### 模型编译
 
 在 NVIDIA 上，Jasna 会为你的 GPU 编译检测模型和修复模型（TensorRT）；如果使用
 UNet 4x，也会编译它。这样处理速度快得多。AMD 上只在首次使用 UNet 4x 时准备它。
@@ -73,7 +78,8 @@ jasna --input input.mp4 --output output.mkv --no-compile-basicvsrpp
 
 更改最大片段大小不会重新开始编译。
 
-## 高级环境变量
+<details>
+<summary>高级环境变量</summary>
 
 这些用于排查问题和测试。大多数人用默认值就是最好的。
 
@@ -102,3 +108,5 @@ JASNA_TRT_CUDAGRAPHS=0 ./jasna
 # AMD
 JASNA_AMD_GRAPHS=0 ./run_jasna_amd.sh
 ```
+
+</details>

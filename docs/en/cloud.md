@@ -46,8 +46,8 @@ before you activate; it takes a second:
 ./tools/ffmpeg -loglevel error -f lavfi -i testsrc2=duration=1:size=1280x720 -c:v hevc_nvenc -f null - && echo OK
 ```
 
-No `OK`? Delete the machine and rent another one. Jasna can't save videos
-there.
+No `OK`? Try `--video-encoder cpu` for file exports. Jasna can also switch to CPU
+encoding automatically. It is slower, so test a short video before renting more time.
 
 ## Activate
 
@@ -73,8 +73,8 @@ export XDG_CONFIG_HOME=/root/jasna-config
 
 The first time, Jasna asks to download the LTX model (15 GB). Type `y`.
 
-On an RTX 50-series GPU, add `--ltx-fast` to restore about 1.4× faster
-(it downloads about 8 GB more).
+On RTX 50-series cards, `--ltx-fast` speeds up the LTX step. The saving
+for the whole video is smaller. See [processing times](models.md#how-long-it-takes).
 
 To send a video up and get the result back, use your provider's file
 manager, or run this on your PC:
@@ -83,20 +83,3 @@ manager, or run this on your PC:
 scp -P PORT video.mp4 root@HOST:/root/
 scp -P PORT root@HOST:/root/video-restored.mp4 .
 ```
-
-## Problems
-
-| You see | Do this |
-| ------- | ------- |
-| `unsigned or modified Jasna runtime` | Unpack again in `/root` as `root`. |
-| `libGL.so.1: cannot open shared object file` | Run the `apt-get` line from Install. |
-| `Failed to open hevc encoder` | This machine's video encoder is broken. Rent another one. |
-| `in use on all its devices` | Close Jasna on another device, or wait 15 minutes if you just closed it, then try again. |
-| `could not reach the license service` or `lost the connection` | Check the machine's internet, then start again. |
-| `No activation found` or `Activate Jasna with your License code` | Run the `export` line, then start Jasna again, or activate again. |
-| `unsafe Jasna launch environment` | Start it with `env -u PYTHONPATH -u PYTHONHOME -u LD_PRELOAD ./jasna ...` |
-| `LTX worker could not start` … `could not verify this library or module` | This machine can't run LTX. Rent one on RunPod or Vast. |
-| `does not match the installed NVIDIA driver` or `CUDA compatibility package` | Your container image adds CUDA compatibility libraries. Remove their folder from `/etc/ld.so.conf.d`, run `ldconfig`, and start again, or use an image without them. |
-
-`Bit depth 10 ... not supported` is OK. Jasna reads that video a bit
-slower, that's all.

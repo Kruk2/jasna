@@ -19,14 +19,13 @@ jasna --input videos/ --output restored/ --segments auto
 Finding scenes adds a scan. If mosaics occur throughout the video, restoring
 the whole video can be faster.
 
-- A video without mosaics is skipped. A video with ranges you set yourself
-  keeps them.
+- If the scan finds no mosaics, Jasna skips the video. Your own ranges take priority.
 - In the GUI, the found ranges stay with the video in the queue, so you can
   check them in the editor and the next run uses them again.
-- The limits of ranges below apply. When a video can't be restored in parts,
-  or would be encoded again in full anyway (CPU video encoder, some H.264 files
-  on AMD), Jasna restores the whole video and says why in the log.
-- With LTX, a 60 fps video stays at 60 fps, which takes longer.
+- Jasna can skip the scan and restore the whole video if it cannot copy
+  the other scenes. This happens with CPU encoding, a color LUT, sharpening
+  or some H.264 files. The log shows why.
+- With ranges, LTX keeps 60 FPS. Restoring the whole video can reduce it to 30 FPS.
 
 ## Segment Editor (GUI)
 
@@ -101,12 +100,12 @@ Limits:
 - Works on NVIDIA and AMD.
 - One video at a time (`--segments auto` also takes a folder). No images or
   streaming.
-- Input: H.264, HEVC or AV1. Output: MP4, MOV or MKV.
+- Input must be 4:2:0 H.264 (8-bit), HEVC or AV1. Save as MP4, MOV or MKV.
 - The output codec is always the input codec. `--cq` and `--encoder-settings`
   are used only when `--codec` (default `hevc`) is the input codec.
-- On AMD, some H.264 files are encoded again in full. Only the ranges are
-  restored. The same happens to every file with the CPU [video encoder](advanced_processing.md#video-encoder),
-  and LTX ranges can't be used with it.
+- With the [CPU encoder](advanced_processing.md#video-encoder) or some H.264
+  files, BasicVSR++ restores your ranges but encodes the whole video again.
+  These jobs start over if stopped. LTX ranges are unavailable in these cases.
 - With `--restoration-model-name ltx`, every range uses LTX.
 - Cannot be used with `--retarget-high-fps on`, `--fmp4`, `--frame-generation`, `--deinterlace double` or `--upscale`.
 - Interlaced videos can't be used.
@@ -115,8 +114,9 @@ If the input can't be used, Jasna stops with an error before it starts.
 
 ## Working Directory
 
-Jasna keeps the finished parts of the video in a hidden `.jasna-resume` folder
-next to the output (can be several GB). It is deleted when the video finishes.
+For jobs you can pause, Jasna keeps finished parts in a hidden folder
+next to the output, such as `.Sample 1_restored.jasna-resume`. The folder can take
+several GB. Jasna deletes it when the video finishes.
 If the job is paused or fails, the parts stay, so the next run with the same
 settings continues. To use another disk (faster or bigger), set
 **Working Directory** in the **Output** tab (**Expert** view), or:

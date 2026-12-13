@@ -36,7 +36,7 @@ $env:TEMP = 'Z:\Temp'
 | 选项 | 默认值 | 说明 |
 | ------ | ------- | ----- |
 | `--version` | — | 打印 Jasna 版本并退出。 |
-| `--update` | — | 下载 Jasna 新版本并退出。Jasna 关闭几秒后更新完成。只适用于新版本的上一个版本；否则会显示完整版本的下载页面。 |
+| `--update` | — | 如果支持直接更新，Jasna 关闭后会安装更新。否则显示完整版本的下载地址。 |
 | `--input` | — | 视频、图片或文件夹。 |
 | `--output` | — | 输出文件；当 `--input` 是文件夹时为输出文件夹。设为 `-` 时把视频交给另一个程序，见[交给其他编码器](#交给其他编码器)。 |
 | `--output-pattern` | `{original}_out` | 文件夹任务中每个输出的名称；`{original}` 是输入文件名。 |
@@ -52,14 +52,14 @@ $env:TEMP = 'Z:\Temp'
 | ------ | ------- | ----- |
 | `--restoration-model-name` | `basicvsrpp` | 视频修复模型：`basicvsrpp`（快）、`ltx`（标准画质 LTX：细节更多，慢很多；推荐）、`ltx-4step`（良好画质：细节比 `ltx` 稍多，慢约 1.5 倍）或 `none`（不修复马赛克，只改善整个视频，见[不使用修复模型](models.md#不使用修复模型)）。旧的 v1 LTX 模型：`ltx-basic`（基础画质 v1：比 `ltx` 快约 1.7 倍，画面更柔和）、`ltx-v1`（标准画质 v1）、`ltx-4step-v1`（良好画质 v1）、`ltx-8step`（高画质 v1：比 `ltx` 慢约 2.5 倍）和 `ltx-undistilled`（顶级画质 v1：慢约 5 倍）。大多数视频用 `ltx` 和 `ltx-4step` 效果更好。见[选择模型](models.md#修复模型)。 |
 | `--restoration-model-path` | `model_weights/lada_mosaic_restoration_model_generic_v1.2.pth`，LTX 为 `model_weights/ltx-restore` | 修复模型权重（LTX 为文件夹）。 |
-| `--ltx-fast` / `--no-ltx-fast` | 关闭 | LTX：快约 1.4 倍，细节略少。仅限 RTX 50 系列；其他 GPU 会报错停止。 |
+| `--ltx-fast` / `--no-ltx-fast` | 关闭 | 加快 LTX 步骤，细节略少。需要 RTX 50 系列显卡。 |
 | `--ltx-large-canvas` / `--no-ltx-large-canvas` | 关闭 | LTX：大马赛克细节更多。大多数视频都有大马赛克，整个视频可能慢到约 3 倍。所需显存见 [LTX 选项](models.md#ltx-选项)。 |
 | `--ltx-overlap` | `17` | LTX：LTX 修复的各段之间共享的帧数（`17`、`25`、`33`、`41` 或 `49`）。马赛克持续超过 4 秒时，越少越快；`33` 是重叠更多的旧模式。 |
 | `--ltx-vae-encoder` | `auto` | LTX：LTX 读取视频的方式：`full`（最清晰、最慢）、`half`（更快）或 `max`（最快，画面稍柔和）。`auto`：`ltx-basic` 用 `half`，其他用 `full`。与应用里的 **LTX 编码器**相同。 |
 | `--ltx-vae-decoder` | `auto` | LTX：LTX 把结果转回视频的方式：`full`、`half` 或 `max`，同上。`auto`：`ltx-basic` 用 `max`，其他用 `full`。与应用里的 **LTX 解码器**相同。 |
 | `--ltx-seed` | `20260923` | LTX：换一个种子，结果会略有不同；同一个种子会重复同样的结果。 |
 | `--ltx-trial` / `--no-ltx-trial` | 关闭 | LTX：不需要模型和许可证即可测试速度。视频不会被修复。 |
-| `--ltx-auto-split` | `9` | LTX：大马赛克（达到视频高度的这个百分比）用 LTX，较小的用 BasicVSR++。`0` 表示全部用 LTX。`--denoise` 作用于小马赛克。见[LTX 选项](models.md#ltx-选项)。 |
+| `--ltx-auto-split` | `9` | LTX：大马赛克（达到视频高度的这个百分比，高度最多按 1080 像素计算）用 LTX，较小的用 BasicVSR++。`0` 表示全部用 LTX。`--denoise` 作用于小马赛克。见[LTX 选项](models.md#ltx-选项)。 |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | 开启 | 为你的 GPU 准备 BasicVSR++：快约 3 倍，几乎不多占显存。首次运行需要 15–60 分钟。仅限 NVIDIA。见[调优](tuning.md)。 |
 | `--max-clip-size` | `90` | 一起修复的帧数。越大越稳定、越快，但占用更多显存。在显存允许的范围内用最大的值。 |
 | `--temporal-overlap` | `8` | 相邻片段共享的帧数，用于隐藏拼接处的闪烁。`8`–`20` 效果好；必须小于 `--max-clip-size` 的一半。仅用于 BasicVSR++。 |
@@ -150,7 +150,7 @@ jasna --input video.mp4 --scan-output video.scan.json
 
 ## 继续任务
 
-按 Ctrl+C、出错或关闭应用后，重新运行同一命令，LTX 任务或带 `--segments` 的任务即可从已保存的进度继续。
+重新运行同一命令可从保存的进度继续。LTX 和大多数区间任务支持续跑。
 见[暂停与继续](models.md#暂停与继续)。
 
 ## 编码
@@ -168,7 +168,7 @@ jasna --input video.mp4 --scan-output video.scan.json
 | `--retarget-high-fps` | auto | 每两帧保留一帧，实现 60 → 30 FPS（以及 59.94 → 29.97）。`auto`：仅在使用 LTX 时；`on`：所有模型；`off`：保持原帧率。其他帧率不变；音频保持同步。使用 `--segments` 时，`auto` 保持原帧率，不能用 `on`。不能与 `--stream` 同时使用。 |
 | `--frame-generation` | `none` | `2x` 用 NVIDIA RTX Video Frame Generation 把帧率翻倍，画面更流畅。需要 RTX 40 系列或更新的显卡。音频和时长不变。不能与 `--stream` 或 `--segments` 同时使用。 |
 | `--fmp4` | 关闭 | `.mp4`/`.mov` 输出在生成过程中即可播放，任务中断后仍可播放。不能与 `--stream` 或 `--segments` 同时使用。见[高级处理](advanced_processing.md)。 |
-| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。`auto` 会在每个视频（也支持文件夹）中找出有马赛克的场景，并跳过没有马赛克的视频；使用 `--retarget-high-fps on` 或 `--deinterlace double` 时会修复整个视频。见[只修复有马赛克的场景](segments.md#只修复有马赛克的场景)。 |
+| `--segments` | — | 只修复一个视频中的这些区间，单位为秒或 `mm:ss`，例如 `10-25,01:10-01:30.5`。不能与 `--stream`、`--retarget-high-fps on`、`--fmp4`、`--frame-generation`、`--deinterlace double` 或 `--upscale` 同时使用，也不能用于图片或文件夹输入。`auto` 扫描视频或文件夹，跳过扫描未找到马赛克的视频。部分设置会改为修复整个视频。见[区间说明](segments.md)。 |
 | `--working-directory` | 输出目录 | 临时文件和保存进度的写入位置。见[区间](segments.md)。 |
 
 ### 选择编解码器

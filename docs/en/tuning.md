@@ -1,12 +1,16 @@
 # Tuning VRAM and GPU Usage
 
-Jasna handles low VRAM by itself. The settings below change how much VRAM and
-GPU time a job uses.
+## LTX
 
-The clip and compilation settings are for BasicVSR++. LTX manages its memory by itself, see
-[What LTX needs](models.md#what-ltx-needs).
+LTX adjusts to the available VRAM. More free VRAM can make it faster.
+Close games and other GPU apps before starting. Check [what LTX needs](models.md#what-ltx-needs).
 
-## Max clip size and temporal overlap
+## BasicVSR++
+
+If you run out of VRAM, try lowering **Max Clip Size** from `90` to `60`
+in the **Model** tab in **Advanced** view.
+
+### Max clip size and temporal overlap
 
 Jasna restores mosaics in clips: groups of frames processed together.
 
@@ -42,7 +46,7 @@ VRAM at the same clip size.
 jasna --input input.mp4 --output output.mkv --max-clip-size 90 --temporal-overlap 8
 ```
 
-## Out of VRAM?
+### Out of VRAM?
 
 1. Lower **Max Clip Size**. The table above shows what each step costs.
 2. Turn off secondary restoration, or use a lighter one (see the
@@ -55,7 +59,7 @@ jasna --input input.mp4 --output output.mkv --max-clip-size 90 --temporal-overla
 Turning off **Compile BasicVSR++** does not help: it saves less than 0.5 GB and
 makes processing about 3x slower.
 
-## Model compilation
+### Model compilation
 
 On NVIDIA, Jasna compiles the detection and restoration models (and UNet 4x,
 if used) for your exact GPU (TensorRT). This makes processing much faster. On AMD, only UNet 4x is prepared, on first use.
@@ -82,7 +86,8 @@ Same 1080p video, clip size 180:
 
 Changing max clip size does not start the compilation again.
 
-## Environment variables (advanced)
+<details>
+<summary>Environment variables (advanced)</summary>
 
 These are for troubleshooting and testing. The defaults are best for most people.
 
@@ -111,3 +116,5 @@ JASNA_TRT_CUDAGRAPHS=0 ./jasna
 # AMD
 JASNA_AMD_GRAPHS=0 ./run_jasna_amd.sh
 ```
+
+</details>

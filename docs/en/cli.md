@@ -40,7 +40,7 @@ $env:TEMP = 'Z:\Temp'
 | Option | Default | Notes |
 | ------ | ------- | ----- |
 | `--version` | — | Print the Jasna version and exit. |
-| `--update` | — | Download the new Jasna version and exit. The update finishes a few seconds after Jasna closes. Works only from the version just before the new one; otherwise it shows the page to download the full release. |
+| `--update` | — | Install an available update after Jasna closes, or show where to download the full release. |
 | `--input` | — | Video, image, or folder. |
 | `--output` | — | Output file, or output folder when `--input` is a folder. `-` sends the video to another program; see [Piping to another encoder](#piping-to-another-encoder). |
 | `--output-pattern` | `{original}_out` | Name for each output in a folder job; `{original}` is the input name. |
@@ -56,14 +56,14 @@ $env:TEMP = 'Z:\Temp'
 | ------ | ------- | ----- |
 | `--restoration-model-name` | `basicvsrpp` | Video restoration model: `basicvsrpp` (fast), `ltx` (Standard Quality LTX: more detail, much slower; recommended), `ltx-4step` (Good Quality: a bit more detail than `ltx`, about 1.5x slower) or `none` (no mosaic restoration; only improves the whole video, see [No restoration model](models.md#no-restoration-model)). Older v1 LTX models: `ltx-basic` (Basic Quality v1: about 1.7x faster than `ltx`, softer), `ltx-v1` (Standard Quality v1), `ltx-4step-v1` (Good Quality v1), `ltx-8step` (High Quality v1: about 2.5x slower than `ltx`) and `ltx-undistilled` (Top Quality v1: about 5x slower). `ltx` and `ltx-4step` look better on most videos. See [Choosing models](models.md#restoration-model). |
 | `--restoration-model-path` | `model_weights/lada_mosaic_restoration_model_generic_v1.2.pth`, or `model_weights/ltx-restore` for LTX | Restoration weights (a folder for LTX). |
-| `--ltx-fast` / `--no-ltx-fast` | off | LTX: about 1.4x faster, slightly less detail. RTX 50-series only; other GPUs stop with an error. |
+| `--ltx-fast` / `--no-ltx-fast` | off | Speeds up the LTX step with slightly less detail. Requires an RTX 50-series GPU. |
 | `--ltx-large-canvas` / `--no-ltx-large-canvas` | off | LTX: more detail on large mosaics. Most videos have some, so a whole video can take up to about 3x longer. For the VRAM it needs, see [LTX options](models.md#ltx-options). |
 | `--ltx-overlap` | `17` | LTX: frames shared between the chunks LTX restores: `17`, `25`, `33`, `41` or `49`. Fewer is faster when a mosaic stays on screen for more than 4 seconds; `33` is the older mode with more overlap. |
 | `--ltx-vae-encoder` | `auto` | LTX: how LTX reads the video: `full` (sharpest, slowest), `half` (faster) or `max` (fastest, a little softer). `auto`: `half` for `ltx-basic`, `full` for the others. Same as **LTX Encoder** in the app. |
 | `--ltx-vae-decoder` | `auto` | LTX: how LTX turns its result back into video: `full`, `half` or `max`, as above. `auto`: `max` for `ltx-basic`, `full` for the others. Same as **LTX Decoder** in the app. |
 | `--ltx-seed` | `20260923` | LTX: another seed gives a slightly different result; the same seed repeats it. |
 | `--ltx-trial` / `--no-ltx-trial` | off | LTX: test the speed without the model or a license. The video is not restored. |
-| `--ltx-auto-split` | `9` | LTX: big mosaics (at least this percent of the video height) with LTX, smaller ones with BasicVSR++. `0` restores every mosaic with LTX. `--denoise` works on the small ones. See [LTX options](models.md#ltx-options). |
+| `--ltx-auto-split` | `9` | Use LTX when the longest side of a mosaic reaches this percentage of the video height. Count heights above 1080 as 1080. BasicVSR++ handles smaller mosaics. `0` restores every mosaic with LTX. `--denoise` works on the small ones. See [LTX options](models.md#ltx-options). |
 | `--compile-basicvsrpp` / `--no-compile-basicvsrpp` | on | Prepares BasicVSR++ for your GPU: about 3x faster, almost no extra VRAM. The first run takes 15–60 minutes. NVIDIA only. See [Tuning](tuning.md). |
 | `--max-clip-size` | `90` | Frames restored together. Bigger is steadier and faster but uses more VRAM. Use the biggest that fits. |
 | `--temporal-overlap` | `8` | Frames shared by neighboring clips, to hide flicker where they meet. `8`–`20` works well; must be less than half of `--max-clip-size`. BasicVSR++ only. |
@@ -156,8 +156,8 @@ Still images route here automatically; `--restoration-model-name` is video-only.
 
 ## Continuing jobs
 
-After Ctrl+C, an error or closing the app, run the same command again to
-continue an LTX job or a job with `--segments` from saved work. See [Pause and continue](models.md#pause-and-continue).
+Repeat the same command to continue from saved work. LTX and most range jobs
+can resume. See [Pause and continue](models.md#pause-and-continue).
 
 ## Encoding
 
@@ -174,7 +174,7 @@ continue an LTX job or a job with `--segments` from saved work. See [Pause and c
 | `--retarget-high-fps` | auto | 60 → 30 FPS (and 59.94 → 29.97) by keeping every second frame. `auto`: only with LTX; `on`: every model; `off`: keep the full rate. Other rates unchanged; audio stays in sync. With `--segments`, `auto` keeps the full rate and `on` is not allowed. Not with `--stream`. |
 | `--frame-generation` | `none` | `2x` doubles the frame rate for smoother motion with NVIDIA RTX Video Frame Generation. Needs an RTX 40-series or newer GPU. Audio and length stay the same. Not available with `--stream` or `--segments`. |
 | `--fmp4` | off | Play `.mp4`/`.mov` output while it is still being made; it also survives an interrupted job. Not available with `--stream` or `--segments`. See [Advanced processing](advanced_processing.md). |
-| `--segments` | — | Restore only these ranges of one video, in seconds or `mm:ss`, e.g. `10-25,01:10-01:30.5`. Cannot be combined with `--stream`, `--retarget-high-fps on`, `--fmp4`, `--frame-generation`, `--deinterlace double` or `--upscale`, or with image or folder input. `auto` finds the scenes with mosaics in each video (folders too) and skips videos without them; with `--retarget-high-fps on` or `--deinterlace double` it restores whole videos. See [Segments](segments.md#only-the-scenes-with-mosaics). |
+| `--segments` | — | Restore only these ranges of one video, in seconds or `mm:ss`, e.g. `10-25,01:10-01:30.5`. Cannot be combined with `--stream`, `--retarget-high-fps on`, `--fmp4`, `--frame-generation`, `--deinterlace double` or `--upscale`, or with image or folder input. `auto` scans videos or folders and skips videos when the scan finds no mosaics. Some settings restore the whole video. See [Segments](segments.md). |
 | `--working-directory` | output dir | Where temporary files and saved progress are written. See [Segments](segments.md). |
 
 ### Choosing a codec

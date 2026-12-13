@@ -12,6 +12,29 @@ non-English characters. Network disks
 are not supported. Use an SSD: on a hard disk (HDD) Jasna starts and loads
 models slowly, and it warns you at startup.
 
+## AMD and Linux setup
+
+- Windows with AMD requires
+  [AMD's driver for ROCm 10.1](https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-ROCM-10-01.html)
+  (**26.10.41.05**, [download .exe](https://drivers.amd.com/drivers/amd-software-adrenalin-edition-26.10.41.05-win11-b-204865.exe))
+  and a restart. You don't need to install ROCm.
+- On Linux, put all parts of one release in a new, empty folder on a local disk.
+  In that folder, run `cat jasna-*.tar.zst.part* | zstd -dc | tar -xpf -`.
+- On Linux with NVIDIA, run `./jasna` in the extracted folder. For DGX Spark (GB10, Ubuntu 24.04),
+  download `linux-arm64-nvidia`. This build has no RTX Super Resolution
+  or frame generation.
+- On Linux with AMD, install the AMF video runtime once. We tested
+  [AMF 26.20](https://repo.radeon.com/amf/26.20/).
+
+  ```bash
+  curl -fLO https://repo.radeon.com/amf/26.20/amf_installer_26.20.zip
+  unzip amf_installer_26.20.zip
+  sudo bash amf_installer_26.20.sh
+  ```
+
+  Accept AMD's license when prompted, then run `run_jasna_amd.sh`.
+  If using Distrobox, install AMF inside the same container as Jasna.
+
 ## The queue
 
 - Add videos or images with **Add files**, or with the folder icon next to it
@@ -28,14 +51,14 @@ models slowly, and it warns you at startup.
     skipped item back at the end of the queue.
   - **Cross** removes the item.
 - During processing, each item shows progress, FPS and time left.
-- With **Restore only scenes with mosaics** on (under the restoration model),
-  each video is scanned first (**Finding scenes with mosaics**), then shows the
-  ranges it found. A video without mosaics is skipped. See
+- **Restore only scenes with mosaics** shows the ranges it finds. If the scan
+  finds nothing, Jasna skips that video. Some settings make Jasna restore
+  the whole video without scanning. See
   [Only the scenes with mosaics](segments.md#only-the-scenes-with-mosaics).
 - **▶** (start) continues a paused queue from its pending items. Finished items
   stay finished. After the queue finishes, press ▶ to process everything again
   with your current settings.
-- **Ⅱ** pauses LTX and range jobs and keeps their progress; **▶** continues.
+- **Ⅱ** pauses LTX and most range jobs and saves progress. Press **▶** to continue.
   If the video, settings or Jasna version changed, Jasna asks before it starts
   over (set a fixed answer with **Outdated Progress** in the **Output** tab,
   Advanced view).
@@ -49,9 +72,9 @@ models slowly, and it warns you at startup.
   error, if any. **Open folder**, **Open log** (only when the video wrote a log) and
   **Queue again** work from there. Clearing the queue keeps the history; **Clear
   history** empties it.
-- Jasna keeps the queue when you close it or restart the PC. Next time it comes back
-  without finished items, with each video's ranges and settings. Paused LTX or range
-  jobs continue where they stopped. Files that were moved or deleted are left out.
+- When you reopen Jasna, pending and failed jobs return with their ranges
+  and presets. Press **▶** to continue. Finished and skipped jobs stay out
+  of the queue, as do files you moved or deleted.
   Only the first open Jasna window keeps the queue; a second window starts empty.
 
 ## Output settings
@@ -138,7 +161,7 @@ update.
 On AMD it also checks the AMD driver and AMD's AMF video runtime, which Jasna
 needs to read and write videos. If the driver is older than tested or its
 version can't be read, you get a warning and can still continue. If videos then
-fail, install the driver and AMF from [Quick start](../../README.md#quick-start).
+fail, install the driver and AMF from [AMD and Linux setup](#amd-and-linux-setup).
 
 ## Other settings
 
@@ -162,17 +185,18 @@ fail, install the driver and AMF from [Quick start](../../README.md#quick-start)
 
 ## Updates
 
-About once a day Jasna checks for a new version. When one is out, **New
-version** shows at the right end of the header. Click it and choose **Update
-now**: Jasna downloads the update, closes and starts again.
+Jasna checks for updates about once a day. Click **New version** in the header.
+If **Update now** is available, wait for the queue to finish and click it.
+Jasna downloads the update and restarts.
 
-- This works only from the version just before the new one. Otherwise
-  **Release notes** opens the page to download the full release.
-- If Jasna stays open (for example a video is still processing), the update
-  installs the next time you close Jasna.
-- If the update could not be installed, Jasna tells you the next time it
-  starts. Then download the full release from the release page.
-- From the command line: `jasna --update` ([CLI](cli.md)).
+- Otherwise, open **Release notes**. For a full download, extract all parts
+  into a new, empty folder. Copy your old `model_weights` folder there to
+  reuse prepared models. Jasna may ask to download some models again.
+- Only use an update ZIP if the release notes list your installed version
+  and GPU. Close Jasna, then follow the instructions for that ZIP.
+- The first LTX job after an update can take longer, even if you already have the model.
+- From the command line, run `jasna --update`. If no in-place update is
+  available, Jasna shows the download page address.
 - The check sends no personal data. To turn it off, click the gear in the
   header and turn off **Check for updates**.
 
