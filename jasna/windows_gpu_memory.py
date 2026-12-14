@@ -17,11 +17,15 @@ class _NvmlMemory(ctypes.Structure):
 
 
 @functools.cache
-def _nvml_device(uuid: str):
+def _nvml_device(uuid: str, index: int):
     nvml = ctypes.WinDLL("nvml.dll")
     _nvml_check(nvml, nvml.nvmlInit_v2())
     handle = ctypes.c_void_p()
-    _nvml_check(nvml, nvml.nvmlDeviceGetHandleByUUID(f"GPU-{uuid}".encode(), ctypes.byref(handle)))
+    rc = nvml.nvmlDeviceGetHandleByUUID(f"GPU-{uuid}".encode(), ctypes.byref(handle))
+    if rc != 0:
+        # CUDA and NVML can report different UUIDs for the same GPU (driver 617.42).
+        rc = nvml.nvmlDeviceGetHandleByIndex_v2(index, ctypes.byref(handle))
+    _nvml_check(nvml, rc)
     return nvml, handle
 
 
@@ -43,7 +47,8 @@ def _nvml_memory(device: torch.device):
     to compare NVML's total against CUDA's (``_nvml_total_disagrees_with_cuda``), so the query
     is not repeated at each call site."""
     props = torch.cuda.get_device_properties(device)
-    nvml, handle = _nvml_device(str(props.uuid))
+    index = device.index if getattr(device, "index", None) is not None else torch.cuda.current_device()
+    nvml, handle = _nvml_device(str(props.uuid), index)
     memory = _NvmlMemory()
     _nvml_check(nvml, nvml.nvmlDeviceGetMemoryInfo(handle, ctypes.byref(memory)))
     return props, memory
