@@ -99,6 +99,9 @@ def configure_rocm_process_env() -> None:
     if not torch.version.hip:
         return
     apply_rocm_env_defaults(os.environ)
+    if sys.platform == "win32" and sys.argv[1:2] == ["--ltx-worker"]:
+        # Windows counts ROCm's cached allocations against the next video's VRAM budget.
+        os.environ.setdefault("GPU_MAX_RESOURCE_CACHE_SIZE", "256")
     system_db = windows_miopen_system_db(sys.platform, rocm_libraries_dir())
     if system_db is not None:
         os.environ.setdefault("MIOPEN_SYSTEM_DB_PATH", str(system_db))

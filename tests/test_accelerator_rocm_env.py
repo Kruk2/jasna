@@ -95,6 +95,28 @@ def test_process_env_gets_rocm_defaults_on_rocm(monkeypatch, sdpa_switches, plat
     assert os.environ.get("MIOPEN_FIND_MODE") == "HYBRID"
 
 
+@pytest.mark.parametrize(("platform", "hip", "arguments", "override", "expected"), [
+    ("win32", "7.2", ["--ltx-worker"], None, "256"),
+    ("win32", "7.2", ["--ltx-worker", "1", "2", "3", "4"], None, "256"),
+    ("win32", "7.2", ["--ltx-worker"], "512", "512"),
+    ("win32", "7.2", [], None, None),
+    ("linux", "7.2", ["--ltx-worker"], None, None),
+    ("win32", None, ["--ltx-worker"], None, None),
+])
+def test_only_windows_rocm_ltx_workers_limit_the_resource_cache(
+    monkeypatch, sdpa_switches, platform, hip, arguments, override, expected,
+):
+    monkeypatch.setattr(accelerator, "has_triton", lambda: False)
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(sys, "argv", ["jasna", *arguments])
+    monkeypatch.setattr(torch.version, "hip", hip)
+    monkeypatch.setattr(os, "environ", {} if override is None else {"GPU_MAX_RESOURCE_CACHE_SIZE": override})
+
+    configure_rocm_process_env()
+
+    assert os.environ.get("GPU_MAX_RESOURCE_CACHE_SIZE") == expected
+
+
 @pytest.mark.parametrize(("platform", "libraries", "shipped", "expected"), [
     ("win32", True, True, True), ("win32", True, False, False), ("linux", True, True, False), ("win32", False, True, False),
 ], ids=["windows", "windows-without-databases", "linux", "windows-without-rocm-libraries"])
