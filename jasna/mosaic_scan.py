@@ -34,11 +34,12 @@ def scan_sample_stride(fps: float, *, seconds: float = 1.0) -> int:
 
 
 def scan_batch(detector, batch, batch_size: int, *, mask_hw: tuple[int, int] | None = SCAN_MASK_HW):
-    """``(scores, masks)`` of ``detector.scan_scores_masks`` for a decoded ``batch``, padded with
-    its last frame to the detector's ``batch_size``."""
+    """Host scores and optional device masks for the decoded frames, dropping the detector padding."""
     from jasna.tensor_utils import pad_batch_with_last
 
-    return detector.scan_scores_masks(pad_batch_with_last(batch, batch_size=batch_size), mask_hw=mask_hw)
+    scores, masks = detector.scan_scores_masks(pad_batch_with_last(batch, batch_size=batch_size), mask_hw=mask_hw)
+    # Reading scores now bounds GPU work. Otherwise AMD's decode stream holds every unfinished RGB batch.
+    return scores[:len(batch)].tolist(), masks[:len(batch)] if masks is not None else None
 
 
 def sample_seconds(pts: int, start_pts: int, time_base: float) -> float:
@@ -53,12 +54,12 @@ def sampled_batches(reader, *, seek_ts: float | None = None) -> Iterator[tuple[o
         yield batch, [sample_seconds(pts, reader.start_pts, time_base) for pts in pts_list]
 
 
-def scan_batches(detector, reader, *, seek_ts: float | None = None) -> Iterator[tuple[list[float], object, object]]:
+def scan_batches(detector, reader, *, seek_ts: float | None = None) -> Iterator[tuple[list[float], list[float], object]]:
     """Per decoded batch of an open ``VideoReader``: its frames' video times and ``scan_batch``'s
     scores and masks of those frames (the padding dropped)."""
     for batch, times in sampled_batches(reader, seek_ts=seek_ts):
         scores, masks = scan_batch(detector, batch, reader.batch_size)
-        yield times, scores[: len(times)], masks[: len(times)]
+        yield times, scores, masks
 
 
 SCAN_PARALLEL_DECODERS = 2
@@ -336,7 +337,7 @@ def scan_mosaic_sizes(
     with reader, tqdm(total=total, desc="Mosaic scan", unit="sample", disable=disable_progress) as bar:
         for batch_times, batch_scores, batch_masks in scan_batches(detector, reader):
             times.extend(batch_times)
-            scores.extend(batch_scores.tolist())
+            scores.extend(batch_scores)
             sizes.extend(
                 mosaic_sizes(
                     batch_masks.to(torch.uint8).cpu().numpy(),
@@ -368,7 +369,6 @@ def scan_frame_scores(
     ``on_progress`` gets the fraction done and the seconds left after each batch."""
     import time
 
-    import torch
     from tqdm import tqdm
 
     from jasna.accelerator import is_amd_device
@@ -379,7 +379,7 @@ def scan_frame_scores(
         int(metadata.video_width), int(metadata.video_height), float(metadata.duration), amd=is_amd_device(device)
     )
     times: list[list[float]] = [[] for _ in range(decoders)]
-    scores: list[list] = [[] for _ in range(decoders)]
+    scores: list[list[float]] = [[] for _ in range(decoders)]
     total = max(1, int(metadata.num_frames))
     done = 0
     started = time.monotonic()
@@ -398,15 +398,14 @@ def scan_frame_scores(
         for part, batch, batch_times in batches:
             batch_scores, _ = scan_batch(detector, batch, batch_size, mask_hw=None)
             times[part].extend(batch_times)
-            scores[part].append(batch_scores[: len(batch_times)])
+            scores[part].extend(batch_scores)
             done += len(batch_times)
             bar.update(len(batch_times))
             fraction = min(1.0, done / total)
             on_progress(fraction, (time.monotonic() - started) * (1 - fraction) / fraction)
-    frame_scores = [score for part in scores for score in part]
     return (
         tuple(t for part in times for t in part),
-        tuple(torch.cat(frame_scores).tolist()) if frame_scores else (),
+        tuple(score for part in scores for score in part),
     )
 
 

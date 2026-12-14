@@ -134,7 +134,7 @@ def test_scan_collector_recycles_gpu_chunk_when_free_memory_reaches_reserve(monk
         gpu_memory, "read_gpu_memory", lambda device: gpu_reading(free.pop(0) if len(free) > 1 else free[0])
     )
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
-    monkeypatch.setattr(mosaic_scan, "SCAN_SPILL_CHUNK_BYTES", 16)
+    monkeypatch.setattr(mosaic_scan, "SCAN_SPILL_CHUNK_BYTES", 8)
     spills = []
     collector = _ScanTensorCollector(
         capacity=10,
@@ -144,9 +144,8 @@ def test_scan_collector_recycles_gpu_chunk_when_free_memory_reaches_reserve(monk
         on_spill=lambda: spills.append(True),
     )
     collector.add(
-        torch.tensor([0.1, 0.2, 0.3, 0.4]),
+        [0.1, 0.2, 0.3, 0.4],
         torch.arange(16, dtype=torch.uint8).reshape(4, 2, 2),
-        count=4,
     )
     scores, masks = collector.finish()
 
@@ -260,7 +259,7 @@ def test_scan_batches_time_each_frame_and_drop_the_padding():
     detector = BrightnessDetector()
 
     scanned = [
-        (times, [round(score * 255) for score in scores.tolist()], masks.shape)
+        (times, [round(score * 255) for score in scores], masks.shape)
         for times, scores, masks in scan_batches(detector, reader)
     ]
 
@@ -301,6 +300,34 @@ def test_scan_report_keeps_every_sample_and_merges_hits_into_ranges():
         {"start": 0.5, "end": 3.5, "max_size": 0.3},
         {"start": 4.5, "end": 6.5, "max_size": 0.2},
     ]
+
+
+def test_scene_scan_consumes_scores_before_the_detector_reuses_its_buffer(monkeypatch, tmp_path):
+    import torch
+
+    from jasna import mosaic_scan
+
+    class ReusingDetector(BrightnessDetector):
+        def __init__(self):
+            super().__init__()
+            self.output = torch.empty(2)
+
+        def scan_scores_masks(self, frames, *, mask_hw):
+            scores, masks = super().scan_scores_masks(frames, mask_hw=mask_hw)
+            return self.output.copy_(scores), masks
+
+    def batches(*args, **kwargs):
+        yield 0, torch.zeros((2, 3, 2, 2), dtype=torch.uint8), [0.0, 0.1]
+        yield 0, torch.full((1, 3, 2, 2), 255, dtype=torch.uint8), [0.2]
+
+    monkeypatch.setattr(mosaic_scan, "split_sampled_batches", batches)
+    times, scores = mosaic_scan.scan_frame_scores(
+        ReusingDetector(), tmp_path / "scenes.mp4", video_metadata(fps=10, num_frames=3),
+        stereo=None, batch_size=2, device=torch.device("cpu"), decode_backend="auto",
+        deinterlace="off", disable_progress=True, on_progress=lambda *_: None,
+    )
+    assert times == (0.0, 0.1, 0.2)
+    assert scores == (0.0, 0.0, 1.0)
 
 
 @requires_gpu
