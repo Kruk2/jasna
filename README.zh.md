@@ -64,7 +64,8 @@ LTX 和静态图片修复功能供支持者使用。
 
 ## Jasna 能做什么
 
-- [手动选择修复区间](docs/zh/segments.md)，或自动查找有马赛克的场景。
+- [手动选择修复区间](docs/zh/segments.md)，或[自动查找有马赛克的场景](docs/zh/segments.md#只修复有马赛克的场景)。
+  长时间没有马赛克的片段可以直接复制，保留原始画质。
 - [将视频加入队列](docs/zh/gui.md#队列)，为每个视频选择预设。
 - 处理较长的 LTX 任务时，可以[暂停后继续](docs/zh/models.md#暂停与继续)。
 - [放大、锐化或调色](docs/zh/advanced_processing.md)，也可以跳过马赛克修复。

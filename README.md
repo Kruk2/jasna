@@ -70,7 +70,8 @@ Already using Jasna? See [how to update](docs/en/gui.md#updates).
 
 ## What Jasna can do
 
-- [Restore selected scenes](docs/en/segments.md) or find scenes with mosaics automatically.
+- [Choose scenes to restore](docs/en/segments.md) or [let Jasna find them automatically](docs/en/segments.md#only-the-scenes-with-mosaics).
+  Jasna can copy long stretches without mosaics at their original quality.
 - [Queue videos](docs/en/gui.md#the-queue) and pick a preset for each one.
 - [Pause and continue](docs/en/models.md#pause-and-continue) long LTX jobs.
 - [Upscale, sharpen or adjust colors](docs/en/advanced_processing.md), even without mosaic restoration.

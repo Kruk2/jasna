@@ -8,16 +8,26 @@ instead, so they cover the whole video. This takes longer.
 
 ## Only the Scenes With Mosaics
 
-Turn on **Restore only scenes with mosaics** (under the restoration model), or
-use `--segments auto`. Jasna first finds the scenes with mosaics in each video,
-then restores only those and copies the rest:
+Turn on **Restore only scenes with mosaics** under the restoration model
+when long stretches of the video have no mosaics. Jasna selects the scenes
+for each video in the queue. On the command line, use `--segments auto`.
 
 ```bash
 jasna --input videos/ --output restored/ --segments auto
 ```
 
-Finding scenes adds a scan. If mosaics occur throughout the video, restoring
-the whole video can be faster.
+**What changes?** Normally Jasna restores only the mosaic areas but re-encodes
+the whole video. If only the second half has mosaics, this option lets Jasna
+copy the first half, restore the second and join them in one file. It may
+re-encode a few seconds near the join.
+
+**Why does LTX still run Step 1?** The extra scan checks every frame to find
+**when** mosaics appear. It saves only the time ranges, just as if you had
+selected them in the editor. Step 1 finds **where** each mosaic is in those
+frames so LTX knows which areas to restore.
+
+If mosaics appear throughout the video, there's little to copy and the extra
+scan can make the job slower.
 
 - If the scan finds no mosaics, Jasna skips the video. Your own ranges take priority.
 - In the GUI, the found ranges stay with the video in the queue, so you can
