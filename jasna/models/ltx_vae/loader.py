@@ -308,25 +308,24 @@ def decode_latent(
     The decoder computes in its own dtype; the pixels come back in ``latent``'s. The tile layout
     is chosen from ``free_bytes`` (activation budget); when even the minimum tile does not fit,
     the window decodes in the smallest tiles anyway (#973: on Windows the driver can lend system
-    memory, slowly). When the GPU still runs out of memory (on Windows it can refuse
-    part of what it reports free), the window decodes again with the same noise in the tiles
-    of a quarter less budget, until it refused the smallest tiles with no tile fitting (#839); the
-    decoder's later windows keep that smaller share of their budgets until windows decoded without a
-    refusal raise it again (``decode_share_after``), so a GPU that needs more than the tile estimate
-    is refused ever more rarely and a one-time squeeze costs a few windows (#997). With
-    ``limit_cache`` (another process works on the GPU beside the decode) and a tile layout that
-    fits, this process's allocator caches at most ``free_bytes`` less ``DECODE_TILE_SAFETY``, which
-    stays free for the other process. That limit keeps the whole budget whatever share the tiles are
-    planned for: a decode takes more than its tile estimate, so a limit as small as the estimate refuses
-    a decode the GPU has room for (#1021).
+    memory, slowly). After an allocation failure, restore the generator state and reduce the tile
+    budget in steps of a quarter (#839). Each refusal lowers the share used to plan later windows
+    until clean decodes raise it again (``decode_share_after``, #997).
+
+    With ``limit_cache`` the allocator leaves ``DECODE_TILE_SAFETY`` for the other process whenever
+    the smallest tiles fit the full window budget, even if they exceed the lowered share. If the
+    limit refuses those tiles too, try them once without it (#1021).
     """
     _b, _c, frames, height, width = latent.shape
     scale = decoder.video_downscale_factors
     pixels = (frames - 1) * scale.time + 1, height * scale.height, width * scale.width
     noise = generator.get_state() if generator is not None else None
     cache_limit = free_bytes - DECODE_TILE_SAFETY.bytes
-    free_bytes = int(free_bytes * decoder.budget_share.fraction)
-    tiling = _decode_tiling(decoder, pixels, free_bytes)
+    tile_budget = int(free_bytes * decoder.budget_share.fraction)
+    tiling = _decode_tiling(decoder, pixels, tile_budget)
+    if (limit_cache and tiling is None and tile_budget < free_bytes
+            and _decode_tiling(decoder, pixels, free_bytes) is not None):
+        tiling = decoder.smallest_tiling_config()
     limited = limit_cache and tiling is not None
     tiling = tiling or _over_budget_tiling(decoder, pixels)
     fp16_sums = latent.is_cuda and is_geforce_rtx_20(
@@ -343,13 +342,21 @@ def decode_latent(
             if not gpu_refused_allocation(refused):
                 raise
             refusals += 1
-            free_bytes = REFUSAL_RETRY_SHARE.of(free_bytes)
-            planned = _decode_tiling(decoder, pixels, free_bytes)
-            limited = limited and planned is not None
-            if planned is None and tiling == decoder.smallest_tiling_config():
-                raise refused from None
-            tiling = planned or _over_budget_tiling(decoder, pixels)
-            logger.warning("LTX decode ran out of GPU memory; decoding again in smaller tiles")
+            smallest = decoder.smallest_tiling_config()
+            if tiling == smallest:
+                if not limited:
+                    raise refused from None
+                limited = False
+                logger.warning("LTX could not allocate the smallest tiles. Retrying once without the cache limit.")
+            else:
+                # The same tiles under the same limit can hit the same allocation failure.
+                while True:
+                    tile_budget = REFUSAL_RETRY_SHARE.of(tile_budget)
+                    planned = _decode_tiling(decoder, pixels, tile_budget)
+                    if not limited or planned != tiling:
+                        break
+                tiling = planned or smallest
+                logger.warning("LTX could not allocate GPU memory. Retrying with a smaller tile budget.")
         _free_compile_garbage()
         if noise is not None:
             generator.set_state(noise)

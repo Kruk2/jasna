@@ -261,6 +261,7 @@ class DiffusionVideoDecoder(nn.Module):
 
             context_tile = self.forward_stage_4(feat_tile, pad_trailing=pad_trailing)
             pixel_tile = self.forward_diff_step(x_t, context_tile, timestep, drop_leading_frame=is_origin)
+            del feat_tile, x_t, context_tile
             pixel_tile = diffusion_tiling.crop_pixels_to_content(
                 pixel_tile, content_pixel_shape[2], content_pixel_shape[3], content_pixel_shape[4]
             ).to(buffer.dtype)
@@ -277,6 +278,8 @@ class DiffusionVideoDecoder(nn.Module):
             if weights is not None:
                 strength = torch.ones(pixel_tile.shape, device=buffer.device, dtype=buffer.dtype)
                 weights[local_coords] += scale_by_masks_1d(strength, masks)
+                del strength
+            del pixel_tile
 
         return buffer, weights
 
