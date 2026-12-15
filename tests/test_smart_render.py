@@ -21,7 +21,8 @@ from jasna.media.frames import SpanCut
 from jasna.media.splice import KeyframeIndex, SmartRenderCompatibilityError, SplicePlan, SpliceSpan
 from jasna.pipeline import Pipeline
 from jasna.segments import SegmentRange, SegmentRestoration, job_restoration
-from jasna.smart_render import _reencode_span, run_smart_render, smart_render_steps, without_rejected_b_frames
+from jasna import os_utils
+from jasna.smart_render import _FragmentDir, _reencode_span, run_smart_render, smart_render_steps, without_rejected_b_frames
 
 LTX = SegmentRestoration("ltx", 42)
 STANDARD = SegmentRestoration("basicvsrpp", None)
@@ -491,6 +492,35 @@ def test_ltx_smart_resume_keeps_completed_fragments_and_retries_partial_span(tmp
         assert (mocks["run_pass"].call_count, mocks["copy_fragment"].call_count) == (1, 2)
         mocks["mux"].assert_called_once()
     assert restored == [FOUR_SPANS[1], FOUR_SPANS[1]]
+
+
+@pytest.mark.parametrize(
+    ("platform", "busy_opens", "committed"), [("win32", 3, True), ("win32", 1000, False), ("linux", 1, False)]
+)
+def test_fragment_commit_waits_for_another_program_only_on_windows(monkeypatch, tmp_path, platform, busy_opens, committed):
+    fragments = _FragmentDir(tmp_path)
+    fragments.partial(0).write_bytes(b"first")
+    fragments.commit(0)
+    fragments.partial(1).write_bytes(b"second")
+    real_open = Path.open
+    busy = iter(range(busy_opens))
+
+    def open_while_busy(self, mode="r", *args, **kwargs):
+        if mode == "r+b" and next(busy, None) is not None:
+            raise PermissionError(13, "The file is being used by another process")
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os_utils.sys, "platform", platform)
+    monkeypatch.setattr(os_utils.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(Path, "open", open_while_busy)
+    if committed:
+        fragments.commit(1)
+        assert fragments.final(1).read_bytes() == b"second"
+    else:
+        with pytest.raises(PermissionError):
+            fragments.commit(1)
+        assert fragments.partial(1).read_bytes() == b"second" and not fragments.done(1)
+    assert fragments.final(0).read_bytes() == b"first"
 
 
 SOURCE = video_metadata(fps=30, num_frames=240, profile="Main", video_height=64, video_width=64)

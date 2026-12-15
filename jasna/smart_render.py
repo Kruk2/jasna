@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import time
 from collections.abc import Callable
@@ -31,7 +30,7 @@ from jasna.media.splice import (
 )
 from jasna.media.video_encoder import VideoEncoder, fragment_encode_failure
 from jasna.offline_writer import OfflineFrameWriter, write_decoded_frames
-from jasna.os_utils import commit_file
+from jasna.os_utils import commit_file, flush_file
 from jasna.progressbar import JobProgress, ProgressCallback, Progressbar
 from jasna.segments import SegmentRange, SegmentRestoration, resolve_restorations
 from jasna.session_config import RestorationModelName, SessionConfig
@@ -133,8 +132,7 @@ class _FragmentDir:
         # An encoder opens its file on the first frame, so a span that decoded nothing has none.
         if not self.partial(span_index).is_file():
             raise RuntimeError(f"Smart-render span {span_index} wrote no video frames")
-        with self.partial(span_index).open("r+b") as stream:
-            os.fsync(stream.fileno())
+        flush_file(self.partial(span_index))
         commit_file(self.partial(span_index), self.final(span_index))
 
 
