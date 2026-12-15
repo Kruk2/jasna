@@ -48,6 +48,14 @@ class Share:
 
 
 @dataclass(frozen=True)
+class Count:
+    """A number of events a memory decision waits for and where it comes from."""
+
+    value: int
+    provenance: Provenance
+
+
+@dataclass(frozen=True)
 class SegmentDecodeTier:
     """A segment render's window decode budget per canvas on a card of at least ``least_total``
     bytes, the decoder's weights included."""
@@ -193,6 +201,15 @@ REFUSAL_RETRY_SHARE = Share(3, 4, Provenance(
 ))
 """What a decode budget or a count of resident transformer blocks keeps on a retry after the GPU
 refused an allocation."""
+
+DECODE_SHARE_RAISE_AFTER = Count(4, Provenance(
+    "derived",
+    "one share step lower gives a 121-frame 512 px window 25-72 % more tiled pixels wherever it changes the "
+    "tile layout (LTX 2.5 decoder, budgets 2.2-9 GiB, 2026-12-15); a refused raise wastes at most one "
+    "window's decode, so trying one every 4 windows costs at most 25 % (#997)",
+))
+"""Windows a decoder decodes without a refusal before its decode budget share goes back up one
+``REFUSAL_RETRY_SHARE`` step; twice as many after each further window the GPU refused."""
 
 PAGE_LOCK_RAM_SHARE = Share(1, 2, Provenance(
     "assumed", "Windows refuses to page-lock much more than about half the RAM (#495); the cap was not measured",

@@ -144,8 +144,9 @@ class DiffusionVideoDecoder(nn.Module):
         self.norm_out = nn.RMSNorm(stage5_channels, eps=1e-6)
         self.conv_out = nn.Linear(stage5_channels, noised_pixel_channels, bias=True)
         self.timestep_scale_multiplier = timestep_scale_multiplier
-        self.budget_share = 1.0
-        """Share of each decode budget the tiles are chosen from; a decode the GPU refused lowers it."""
+        self.budget_share = diffusion_tiling.DecodeShare()
+        """Share of each decode budget the tiles are chosen from; a decode the GPU refused lowers it, windows
+        decoded without a refusal raise it again (``decode_latent``)."""
 
     def recommended_tiling_config(self, *, height: int, width: int, num_frames: int, free_bytes: int) -> TileSizeConfig:
         """Stage-4/5 overlaps + tile sizes that fit ``free_bytes`` of activations."""

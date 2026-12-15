@@ -798,19 +798,55 @@ def test_a_gpu_fault_during_a_decode_is_raised_without_decoding_again(monkeypatc
         loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4), 8 << 30, torch.Generator().manual_seed(1), limit_cache=False)
 
 
-def test_a_refused_decode_leaves_the_decoders_later_windows_a_smaller_budget(monkeypatch):
+_SQUEEZE_RECOVERY = [27 / 64] * 4 + [9 / 16] * 4 + [3 / 4] * 4 + [1.0]
+_RAISES_REFUSED_AGAIN = [3 / 4] * 4 + [1.0] + [3 / 4] * 8 + [1.0, 3 / 4]
+
+
+@pytest.mark.parametrize(("refusals", "shares"), [
+    ([0] * 5, [1.0] * 5),
+    ([3] + [0] * 12, _SQUEEZE_RECOVERY),
+    ([1, 0, 0, 0, 0, 1] + [0] * 8 + [1], _RAISES_REFUSED_AGAIN),
+], ids=("never_refused", "one_time_squeeze", "refused_at_every_raise"))
+def test_the_decode_share_comes_back_a_step_after_clean_windows_and_waits_longer_after_each_refused_one(
+    refusals, shares
+):
+    share = diffusion_tiling.DecodeShare()
+    after = []
+    for refused in refusals:
+        share = diffusion_tiling.decode_share_after(share, refused)
+        after.append(share.fraction)
+
+    assert after == shares
+
+
+@pytest.mark.parametrize(("refuses", "first_budgets_gib", "logged_shares"), [
+    (lambda window, budget: window == 0 and budget > 6 << 30, [8, 6, 6, 6, 6, 8], ["0.75", "1.00"]),
+    (lambda window, budget: budget > 6 << 30, [8, 6, 6, 6, 6, 8, 6, 6, 6, 6, 6, 6, 6, 6, 8],
+     ["0.75", "1.00", "0.75", "1.00", "0.75"]),
+], ids=("one_time_squeeze", "gpu_needs_more_than_the_estimate"))
+def test_a_refused_decode_lowers_the_later_windows_budgets_until_clean_windows_raise_them_again(
+    monkeypatch, memory_records, refuses, first_budgets_gib, logged_shares
+):
     decoder = _tiny_decoder()
-    budgets = []
+    planned: list[list[int]] = []
     choose = loader._decode_tiling
-    monkeypatch.setattr(loader, "_decode_tiling", lambda d, pixels, free: budgets.append(free) or choose(d, pixels, free))
-    _refuse_tiled_decodes(monkeypatch, decoder, refusals=1)
+    monkeypatch.setattr(loader, "_decode_tiling", lambda d, pixels, free: planned[-1].append(free) or choose(d, pixels, free))
+    tiled_decode = decoder.tiled_decode
+
+    def gpu(latent, tiling, generator):
+        if refuses(len(planned) - 1, planned[-1][-1]):
+            raise torch.OutOfMemoryError("CUDA out of memory")
+        return tiled_decode(latent, tiling, generator)
+
+    monkeypatch.setattr(decoder, "tiled_decode", gpu)
     latent = torch.randn(1, 8, 3, 3, 4)
 
-    for _ in range(2):
+    for _ in first_budgets_gib:
+        planned.append([])
         loader.decode_latent(decoder, latent, 8 << 30, torch.Generator().manual_seed(1), limit_cache=False)
 
-    first, retried, later = budgets
-    assert retried < first == 8 << 30 and later == retried
+    assert [budgets[0] >> 30 for budgets in planned] == first_budgets_gib
+    assert [record.outcome for record in memory_records("decode share")] == logged_shares
 
 
 @pytest.mark.parametrize("free_bytes", (8 << 30, 1 << 30), ids=("roomy", "no_tile_fits"))

@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import List, Literal, Sequence, Tuple
 
 import torch
 
 from jasna.gpu_memory import log_memory_decision
-from jasna.memory_costs import DECODE_TILE_SAFETY
+from jasna.memory_costs import DECODE_SHARE_RAISE_AFTER, DECODE_TILE_SAFETY, REFUSAL_RETRY_SHARE
 from jasna.models.ltx_vae.tiling import (
     VIDEO_SCALE_FACTORS,
     DimensionInterval,
@@ -36,6 +36,36 @@ ResizeAxisMode = Literal["repeat_last", "symmetric"]
 # tokens x channels x bf16, so 3 keeps a margin; 5 made 8 GB cards tile every full window (+22-46 %).
 _STAGE5_MEM_COEF: float = 3
 _ELEMENT_SIZE: int = 2
+
+
+@dataclass(frozen=True)
+class DecodeShare:
+    """Share of each window's decode budget the tiles are chosen from: ``REFUSAL_RETRY_SHARE`` to the power
+    ``lowered``. ``clean`` counts the windows decoded without a refusal since the share last moved,
+    ``refused_windows`` the windows the GPU refused."""
+
+    lowered: int = 0
+    clean: int = 0
+    refused_windows: int = 0
+
+    @property
+    def fraction(self) -> float:
+        return REFUSAL_RETRY_SHARE.fraction**self.lowered
+
+
+def decode_share_after(share: DecodeShare, refusals: int) -> DecodeShare:
+    """``share`` after a window the GPU refused ``refusals`` times: a step lower per refusal; back up a step
+    after ``DECODE_SHARE_RAISE_AFTER`` clean windows, twice as many after each further refused window. A GPU
+    that needs more than the tile estimate is asked again ever more rarely; a one-time squeeze by another
+    holder is undone within a few windows."""
+    if refusals:
+        return DecodeShare(share.lowered + refusals, 0, share.refused_windows + 1)
+    if not share.lowered:
+        return share
+    clean = share.clean + 1
+    if clean >= DECODE_SHARE_RAISE_AFTER.value << (share.refused_windows - 1):
+        return replace(share, lowered=share.lowered - 1, clean=0)
+    return replace(share, clean=clean)
 
 
 def stage4_feature_bytes(
