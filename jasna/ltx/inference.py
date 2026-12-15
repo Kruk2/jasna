@@ -148,7 +148,8 @@ class WorkerDecoder:
         """Send one window to the worker's decoder; its uint8 ``[F, 3, S, S]`` frames come through the reply.
         After a decode with a budget of ``GPU_WINDOWS_MIN_FREE`` the worker keeps its allocator's cache."""
         self._worker_keeps_cache = free_bytes >= GPU_WINDOWS_MIN_FREE.bytes
-        return self._runtime.send("decode", {"seed": seed, "free_bytes": free_bytes}, [latent])
+        # a full card reads 0 free: the window still decodes, in the smallest tiles
+        return self._runtime.send("decode", {"seed": seed, "free_bytes": max(1, free_bytes)}, [latent])
 
     def release_cache(self) -> None:
         """Have the worker hand the cache a roomy decode left back to the driver, so the next
