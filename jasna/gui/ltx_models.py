@@ -37,11 +37,14 @@ def ltx_entry_choice(entry: str) -> tuple[LtxModelName, bool]:
     return model, model != entry
 
 
+def ltx_is_v1(model: LtxModelName, previous: bool) -> bool:
+    return previous or model not in MODELS_WITH_PREVIOUS_RELEASE
+
+
 def _ltx_display_name(model: LtxModelName, previous: bool) -> str:
     """The model's name, with "v1" for an older model, e.g. "Basic Quality v1"."""
-    name = t(f"ltx_model_{model}")
-    v1 = previous or model not in MODELS_WITH_PREVIOUS_RELEASE
-    return t("ltx_model_v1", name=name) if v1 else name
+    name = t("ltx_model_quality", name=t(f"ltx_model_{model}"))
+    return t("ltx_model_v1", name=name) if ltx_is_v1(model, previous) else name
 
 
 def ltx_model_name(model: LtxModelName, previous: bool) -> str:
@@ -49,22 +52,27 @@ def ltx_model_name(model: LtxModelName, previous: bool) -> str:
     return t("model_ltx_variant", name=_ltx_display_name(model, previous))
 
 
-def ltx_model_option(model: LtxModelName, previous: bool) -> str:
-    """The model's menu entry: its name and how fast it is next to the recommended model; the older
-    release of the recommended model runs as fast as it and shows its name alone."""
-    name = _ltx_display_name(model, previous)
+def ltx_model_columns(model: LtxModelName, previous: bool) -> tuple[str, str]:
+    """Short model name and speed relative to the recommended model."""
+    version = "v1" if ltx_is_v1(model, previous) else "v2"
+    quality = t(f"ltx_model_{model}")
+    name = f"{version}   {quality}"
     if model == LTX_DEFAULT_MODEL:
-        return name if previous else t("ltx_model_option", name=name, speed=t("ltx_model_recommended"))
+        return name, t("ltx_speed_same" if previous else "ltx_model_recommended")
     direction = "faster" if LTX_TIME_VS_DEFAULT[model] < 1 else "slower"
-    return t("ltx_model_option", name=name, speed=t(f"ltx_speed_{direction}", ratio=ltx_speed_ratio(model)))
+    return name, t(f"ltx_speed_{direction}", ratio=ltx_speed_ratio(model))
+
+
+def ltx_model_option(model: LtxModelName, previous: bool) -> str:
+    return "  ·  ".join(ltx_model_columns(model, previous))
 
 
 def ltx_model_tooltip(model: LtxModelName, previous: bool) -> str:
     return t(
         f"tip_model_ltx_{ltx_entry(model, previous)}",
         name=_ltx_display_name(model, previous),
-        standard=t(f"ltx_model_{LTX_DEFAULT_MODEL}"),
-        good=t(f"ltx_model_{_GOOD_QUALITY_MODEL}"),
+        standard=_ltx_display_name(LTX_DEFAULT_MODEL, False),
+        good=_ltx_display_name(_GOOD_QUALITY_MODEL, False),
         ratio=ltx_speed_ratio(model),
     )
 

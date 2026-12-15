@@ -66,6 +66,7 @@ Already using Jasna? See [how to update](docs/en/gui.md#updates).
 
 - **BasicVSR++** is free and fast. Start here.
 - **LTX** adds more detail and takes longer. Supporters can use it for all mosaics or just the larger ones.
+  Start with [**v2 Standard**](docs/en/models.md#ltx-options).
 - **Trial mode** lets you check LTX speed for free. It skips restoration.
 
 [Compare models and processing times](docs/en/models.md#how-long-it-takes) · [Check LTX requirements](docs/en/models.md#what-ltx-needs)

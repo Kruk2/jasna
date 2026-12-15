@@ -15,6 +15,8 @@ from jasna.gui.ltx_models import (
     card_unavailable_reason,
     ltx_entry,
     ltx_entry_choice,
+    ltx_is_v1,
+    ltx_model_columns,
     ltx_model_option,
     ltx_model_tooltip,
     reason_text,
@@ -164,11 +166,10 @@ class RestorationModelSection:
             lambda _entry: self._on_ltx_entry_changed(),
             width=260,
             background=Colors.BG_PANEL,
+            dropdown_font=(Fonts.FAMILY, Fonts.SIZE_NORMAL),
         )
         self._ltx_model.pack(side="right", padx=12, pady=8)
-        Tooltip(
-            self._ltx_model, "\n".join(ltx_model_tooltip(*ltx_entry_choice(entry)) for entry in _LTX_ENTRY_VIEWS)
-        )
+        self._ltx_model_tooltip = Tooltip(self._ltx_model, "")
         self._ltx_model.set_value(ltx_entry(LTX_DEFAULT_MODEL, False))
 
         seed_row = ctk.CTkFrame(self._ltx_options, fg_color="transparent")
@@ -394,6 +395,26 @@ class RestorationModelSection:
             trial=settings.ltx_trial, gpu_runs_ltx=self._ltx_models.gpu_runs_ltx,
         )
 
+    def _refresh_ltx_menu(self) -> None:
+        chosen = self._ltx_model.get_value()
+        entries = offered_ltx_entries(self._level, chosen)
+        self._ltx_model.offer(entries)
+        self._ltx_model_tooltip.set_text(ltx_model_tooltip(*self._ltx_choice()))
+        # CustomTkinter rebuilds the Tk menu on offer. Only change how its commands are displayed.
+        popup = self._ltx_model._dropdown_menu
+        v2_count = 0
+        for index, entry in enumerate(entries):
+            choice = ltx_entry_choice(entry)
+            name, speed = ltx_model_columns(*choice)
+            popup.entryconfigure(
+                index, label=f"  {name}   ", accelerator=f"{speed}  ",
+                background=Colors.BORDER_LIGHT if entry == chosen else Colors.BG_PANEL,
+            )
+            if not ltx_is_v1(*choice):
+                v2_count += 1
+        if v2_count < len(entries):
+            popup.insert_separator(v2_count)
+
     def _refresh_widgets(self) -> None:
         state = self._ltx_models.state
         editable = self._enabled and not self._ltx_models.downloading
@@ -413,7 +434,7 @@ class RestorationModelSection:
         if locked:
             self._widgets["ltx_trial"].select()
         self._widgets["ltx_trial"].configure(state="normal" if editable and not locked else "disabled")
-        self._ltx_model.offer(offered_ltx_entries(self._level, self._ltx_model.get_value()))
+        self._refresh_ltx_menu()
         hidden = []
         if not self._blackwell:
             hidden.append(self._fast_row)
