@@ -4,8 +4,9 @@ from unittest.mock import MagicMock
 import av
 import pytest
 import torch
+from av.video.reformatter import Colorspace as AvColorspace
 
-from factories import write_dated_source
+from factories import write_dated_source, yuv_to_rgb
 from jasna.accelerator import AcceleratorVendor
 from jasna.media import video_decoder
 from jasna.media.probe import get_video_meta_data
@@ -13,6 +14,7 @@ from jasna.media.video_decoder import (
     CORRUPT_PACKET_TOLERANCE,
     VideoDecodeError,
 )
+from jasna.media.yuv_to_rgb import YuvToRgbConverter
 
 
 def _source(tmp_path) -> video_decoder._PyAvFrameSource:
@@ -89,3 +91,48 @@ def test_other_ffmpeg_errors_raise_video_decode_error(tmp_path):
 )
 def test_pts_after_the_last_frame(last, before, expected):
     assert video_decoder._pts_after_last_frame(last, before, frame_interval=1800) == expected
+
+
+class _HostStream:
+    device = torch.device("cpu")
+
+    def synchronize(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize(
+    ("frame_count", "expected_batch_sizes"),
+    [
+        (0, []),
+        (8, [4, 4]),
+        (5, [4, 1]),
+    ],
+)
+def test_rgb_batches_allocate_only_for_frames_that_arrive(frame_count, expected_batch_sizes):
+    height, width = 4, 6
+    converter = YuvToRgbConverter(height, width, AvColorspace.ITU709, False, False, torch.device("cpu"))
+    planes = [
+        (
+            torch.full((height, width), 16 + 20 * index, dtype=torch.uint8),
+            torch.full((height // 2, width), 128, dtype=torch.uint8),
+            100 * index,
+        )
+        for index in range(frame_count)
+    ]
+    allocated: list[int] = []
+
+    def new_batch(frames, batch_height, batch_width, device, stream):
+        allocated.append(frames)
+        return torch.empty((frames, 3, batch_height, batch_width), device=device, dtype=torch.uint8)
+
+    batches = list(
+        video_decoder._rgb_batches(iter(planes), converter, 4, torch.device("cpu"), _HostStream(), new_batch)
+    )
+
+    assert allocated == [4] * len(expected_batch_sizes)
+    assert [len(pts) for _, pts in batches] == expected_batch_sizes
+    assert [frame_pts for _, pts in batches for frame_pts in pts] == [100 * index for index in range(frame_count)]
+    frames = [frame for batch, _ in batches for frame in batch]
+    assert len(frames) == frame_count
+    for frame, (y, uv, _) in zip(frames, planes):
+        assert torch.equal(frame, yuv_to_rgb(converter, y, uv.view(height // 2, width // 2, 2)))

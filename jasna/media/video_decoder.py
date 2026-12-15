@@ -312,17 +312,20 @@ def _rgb_batches(
     stream,
     new_batch,
 ) -> Iterator[tuple[torch.Tensor, list[int]]]:
-    """``planes`` converted into RGB batches on ``stream``, each synced before it leaves."""
+    """``planes`` converted into RGB batches on ``stream``, each synced before it leaves. A batch
+    is allocated only once its first frame is there: at the end of a video no frame is left for it."""
     height, width = converter.height, converter.width
     while True:
+        with stream_context(stream):
+            first = next(planes, None)
+        if first is None:
+            return
         batch = new_batch(batch_size, height, width, device, stream)
         pts: list[int] = []
         with stream_context(stream):
-            for y, uv, frame_pts in itertools.islice(planes, batch_size):
+            for y, uv, frame_pts in itertools.chain((first,), itertools.islice(planes, batch_size - 1)):
                 converter.convert_into(y, uv.view(height // 2, width // 2, 2), batch[len(pts)])
                 pts.append(frame_pts)
-        if not pts:
-            return
         stream.synchronize()
         yield batch[: len(pts)], pts
 
