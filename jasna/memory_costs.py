@@ -212,7 +212,8 @@ def page_lock_budget(ram: int) -> int:
 
 
 OFFLOADER_HEADROOM = Cost(750 * MIB, Provenance("assumed", "no measurement behind it"))
-"""VRAM under the card's size from which a restoration pass moves its held frames and crops to RAM."""
+"""VRAM under the card's size from which a restoration pass moves its held frames and crops to RAM, and the LTX
+encode pass its window pixels."""
 
 SCAN_VRAM_RESERVE = Cost(750 * MIB, Provenance("assumed", "no measurement behind it"))
 """Free VRAM the Segment Editor's mosaic scan leaves on the card: under it, the scan keeps its masks

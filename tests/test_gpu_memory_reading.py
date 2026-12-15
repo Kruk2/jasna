@@ -129,6 +129,19 @@ def test_a_reading_keeps_its_figures_apart_and_uses_the_smallest(reading, usable
     assert reading.usable == usable
 
 
+@pytest.mark.parametrize(("reading", "low"), [
+    (GpuReading(total=15909 * MIB, view=12263 * MIB), False),
+    # #1011: the LTX worker beside the encode pass filled the card until the video reader's next batch failed
+    (GpuReading(total=15909 * MIB, view=23 * MIB), True),
+    # Windows NVIDIA: CUDA sees room, other programs hold the rest of the card
+    (GpuReading(total=16 * GIB, view=12 * GIB, device_free=100 * MIB), True),
+    # Windows AMD: past the budget Windows moves VRAM to system RAM
+    (GpuReading(total=16 * GIB, view=12 * GIB, budget_left=100 * MIB), True),
+], ids=["room", "card-full", "nvml-full", "amd-budget-spent"])
+def test_the_card_runs_low_when_the_whole_card_has_little_free(reading, low):
+    assert gpu_memory.gpu_runs_low(reading) is low
+
+
 @pytest.mark.parametrize(
     ("adapters", "expected"),
     [

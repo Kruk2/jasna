@@ -24,7 +24,7 @@ from jasna.ltx.model_files import LtxModelFiles
 from jasna.ltx.plan import plan_video
 from jasna.ltx.tracks import MAX_GAP
 from jasna.ltx.windows import WINDOW_HOP, Window, latent_frames, window_hop
-from jasna.memory_costs import ENCODE_GPU_RESERVE, GPU_WINDOWS_MIN_FREE
+from jasna.memory_costs import ENCODE_GPU_RESERVE, GIB, GPU_WINDOWS_MIN_FREE
 from jasna.os_utils import atomic_write
 from jasna.tensor_utils import half_dtype
 
@@ -1534,6 +1534,24 @@ def test_window_buffers_stay_on_the_gpu_up_to_their_budget():
 
 
 @requires_gpu
+def test_window_buffers_leave_the_gpu_once_the_card_runs_low(monkeypatch, memory_records):
+    """#1011: the LTX worker filled the card while the encode pass kept spare window buffers on it, and the video
+    reader's next batch failed. A window that finds the card low gives them back; later windows use RAM."""
+    free = {"now": 12 * GIB}
+    monkeypatch.setattr(encode_pass, "read_gpu_memory", lambda device: gpu_reading(free["now"]))
+    buffers = encode_pass._WindowBuffers(torch.device("cuda"), 1 << 30)
+    spare, encoding = buffers.take(WINDOW_FRAMES, 8), buffers.take(WINDOW_FRAMES, 8)
+    buffers.give_back(spare)
+    free["now"] = 23 * MIB
+    later = buffers.take(WINDOW_FRAMES, 8)
+    buffers.give_back(encoding)
+    last = buffers.take(WINDOW_FRAMES, 8)
+
+    assert [buffer.device.type for buffer in (spare, encoding, later, last)] == ["cuda", "cuda", "cpu", "cpu"]
+    assert [dict(record.inputs)["free"] for record in memory_records("encode windows")] == [23 * MIB]
+
+
+@requires_gpu
 def test_consecutive_jobs_hold_no_more_gpu_memory_than_the_first(ltx_model_fakes, monkeypatch, tmp_path):
     """cuBLAS keeps a workspace (32 MiB on an RTX 50) for every thread and stream it ran on until
     the process ends: passes on fresh threads and streams left more VRAM taken after every job of
@@ -2380,6 +2398,7 @@ def test_encode_can_continue_in_ram_when_the_gpu_refuses_another_window(monkeypa
         return empty(*args, **kwargs)
 
     monkeypatch.setattr(torch, "empty", refuse_device)
+    monkeypatch.setattr(encode_pass, "read_gpu_memory", lambda device: gpu_reading(12 * GIB))
     buffers = encode_pass._WindowBuffers(torch.device("cuda:0"), 512 << 20)
     pixels = buffers.take(121, 8)
     assert pixels.device.type == "cpu"

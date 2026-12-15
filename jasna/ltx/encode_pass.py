@@ -12,7 +12,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import torch
 
-from jasna.gpu_memory import gpu_refused_allocation, log_memory_decision, read_gpu_memory
+from jasna.gpu_memory import gpu_refused_allocation, gpu_runs_low, log_memory_decision, read_gpu_memory
 from jasna.ltx.compose import crop_to_canvas
 from jasna.ltx.inference import (
     PendingReply,
@@ -24,7 +24,7 @@ from jasna.ltx.windows import Window, latent_frames, window_work
 from jasna.ltx.progress import StageBar
 from jasna.ltx.resume_files import LatentStore
 from jasna.ltx.spans import LtxSpan, check_cancel, segment_batches
-from jasna.memory_costs import ENCODE_GPU_RESERVE
+from jasna.memory_costs import ENCODE_GPU_RESERVE, OFFLOADER_HEADROOM
 from jasna.models.ltx_vae.loader import encoder_has_a_graph_per_window_length
 from jasna.vr_projection import RegionProjector
 
@@ -119,15 +119,33 @@ class _WindowBuffers:
     """``[3, frames, canvas, canvas]`` uint8 pixels for the open windows, reused once a
     window is encoded, so no window stacks its frames or faults in fresh pages. The first ones up
     to ``gpu_bytes`` live on ``device``, where the frame loop queues its crops without waiting for
-    each to reach host memory behind the encoder's kernels; the rest live in host memory."""
+    each to reach host memory behind the encoder's kernels; the rest live in host memory. Each window
+    reads the card as it takes its buffer: once the whole card runs low (``gpu_runs_low``; the LTX
+    worker beside it grows while the pass runs), the GPU buffers go back and later windows use host memory."""
 
     def __init__(self, device: torch.device, gpu_bytes: int) -> None:
         self._device = device
         self._gpu_bytes_left = gpu_bytes
+        self._on_gpu = gpu_bytes > 0
         self._free: dict[tuple[int, ...], list[torch.Tensor]] = {}
         self._host: list[torch.Tensor] = []
 
+    def _leave_the_gpu_when_low(self) -> None:
+        reading = read_gpu_memory(self._device)
+        if not gpu_runs_low(reading):
+            return
+        spare = sum(pixels.nbytes for spares in self._free.values() for pixels in spares)
+        self._free.clear()
+        self._on_gpu = False
+        self._gpu_bytes_left = 0
+        # Hands the spares to the driver: the LTX worker that filled the card cannot use this process's cache.
+        torch.cuda.empty_cache()
+        log_memory_decision("encode windows", "using RAM, GPU low", **reading.figures(),
+                            headroom=OFFLOADER_HEADROOM.bytes, spare=spare)
+
     def take(self, frames: int, canvas: int) -> torch.Tensor:
+        if self._on_gpu:
+            self._leave_the_gpu_when_low()
         shape = (3, frames, canvas, canvas)
         free = self._free.setdefault(shape, [])
         if free:
@@ -151,7 +169,8 @@ class _WindowBuffers:
 
     def give_back(self, pixels: torch.Tensor) -> None:
         if pixels.is_cuda:
-            self._free[tuple(pixels.shape)].append(pixels)
+            if self._on_gpu:
+                self._free[tuple(pixels.shape)].append(pixels)
         else:
             # Keep enough spares for the pipeline, not a set for every length and canvas.
             self._host.append(pixels)
