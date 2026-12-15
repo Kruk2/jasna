@@ -888,6 +888,28 @@ def test_a_decode_caches_at_most_its_budget_less_the_safety_beside_another_proce
     torch.empty(3 * GIB, dtype=torch.uint8, device=device)
 
 
+@requires_gpu
+def test_a_lowered_decode_share_keeps_the_cache_limit_of_the_whole_budget(monkeypatch):
+    """#1021: tiles planned for a lowered share still decode beside the memory the GPU has. A cache limit that
+    shrinks with the share refuses a decode the GPU has room for, and each such refusal lowers the share again."""
+    device = torch.device("cuda:0")
+    decoder = _tiny_decoder()
+    decoder.budget_share = diffusion_tiling.DecodeShare(lowered=2, refused_windows=1)
+
+    def decode_over_the_tile_estimate(decoder, latent, pixels, tiling, generator):
+        torch.empty(2 * GIB, dtype=torch.uint8, device=device)
+        return torch.zeros(1, 3, *pixels)
+
+    monkeypatch.setattr(loader, "_decode_in_tiles", decode_over_the_tile_estimate)
+    torch.empty(1, device=device)
+    torch.cuda.empty_cache()
+
+    loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4, device=device), DECODE_TILE_SAFETY.bytes + 3 * GIB, None,
+                         limit_cache=True)
+
+    assert decoder.budget_share.lowered == 2
+
+
 def _least_budget_with_a_tile_plan(decoder: DiffusionVideoDecoder, frames: int, height: int, width: int) -> int:
     low, high = 0, 8 << 30
     while high - low > 1:

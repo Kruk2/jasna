@@ -315,13 +315,16 @@ def decode_latent(
     refusal raise it again (``decode_share_after``), so a GPU that needs more than the tile estimate
     is refused ever more rarely and a one-time squeeze costs a few windows (#997). With
     ``limit_cache`` (another process works on the GPU beside the decode) and a tile layout that
-    fits, this process's allocator caches at most the budget less ``DECODE_TILE_SAFETY``, which
-    stays free for the other process.
+    fits, this process's allocator caches at most ``free_bytes`` less ``DECODE_TILE_SAFETY``, which
+    stays free for the other process. That limit keeps the whole budget whatever share the tiles are
+    planned for: a decode takes more than its tile estimate, so a limit as small as the estimate refuses
+    a decode the GPU has room for (#1021).
     """
     _b, _c, frames, height, width = latent.shape
     scale = decoder.video_downscale_factors
     pixels = (frames - 1) * scale.time + 1, height * scale.height, width * scale.width
     noise = generator.get_state() if generator is not None else None
+    cache_limit = free_bytes - DECODE_TILE_SAFETY.bytes
     free_bytes = int(free_bytes * decoder.budget_share.fraction)
     tiling = _decode_tiling(decoder, pixels, free_bytes)
     limited = limit_cache and tiling is not None
@@ -331,8 +334,7 @@ def decode_latent(
     fp32 = not has_fast_fp16(latent.device)
     refusals = 0
     while True:
-        cache = (reserving_at_most(latent.device, free_bytes - DECODE_TILE_SAFETY.bytes) if limited
-                 else contextlib.nullcontext())
+        cache = reserving_at_most(latent.device, cache_limit) if limited else contextlib.nullcontext()
         try:
             with cublas_fp16_sums(fp16_sums), fp32_math(fp32), cache:
                 video = _decode_in_tiles(decoder, latent, pixels, tiling, generator)
