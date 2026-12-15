@@ -18,6 +18,7 @@ from collections.abc import Callable, Collection, Sequence
 from contextlib import ExitStack, closing
 from pathlib import Path
 
+import psutil
 import torch
 
 from jasna._frozen import is_frozen
@@ -155,6 +156,7 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
     system can still commit."""
     store = OpaqueBlockStore if _opaque_blocks(reader) else BlockStore
     resident = resident_that_fits()
+    paging_warned = False
     while True:
         ram_left = committable_bytes()
         budget = stream_budget(ram_left, sys.platform)
@@ -167,6 +169,13 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
             raise NotEnoughRamError(
                 f"LTX needs {math.ceil(missing / 2**30 * 10) / 10:.1f} GB more free RAM to load the model. "
                 f"Close other programs{page_file} or free GPU memory and try again")
+        streamed, ram_free = sum(sizes[resident:]), psutil.virtual_memory().available
+        if streamed > ram_free and not paging_warned:
+            # The commit check above passes on a page file alone; blocks that land there take minutes to load.
+            paging_warned = True
+            logger.warning(
+                "LTX keeps %.1f GB of the model in RAM but only %.1f GB of RAM is free: this step will be very "
+                "slow. Close other programs", streamed / 2**30, ram_free / 2**30)
         try:
             return store.from_reader(reader, names, device, resident=resident)
         except Exception as error:
