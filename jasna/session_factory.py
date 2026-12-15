@@ -796,7 +796,7 @@ def job_memory_plan(
         )
         passes += [
             PassPlan("scan", usable, (*on_card, *video_decoder), None),
-            PassPlan("encode", usable, (*on_card, Holder("encoder", None)), None),
+            PassPlan("encode", usable, (*on_card, *video_decoder, Holder("encoder", None)), None),
             denoise,
             compose,
         ]

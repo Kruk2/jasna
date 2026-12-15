@@ -39,6 +39,17 @@ def test_a_job_plans_the_passes_of_the_models_it_runs(models, passes):
     assert [plan_pass.name for plan_pass in plan.passes] == passes
 
 
+@pytest.mark.parametrize(("decode_backend", "reading_passes"), [
+    ("auto", ["scan", "encode", "compose"]),
+    ("pyav-sw", []),
+])
+def test_the_passes_that_read_the_video_count_its_decoder_on_the_gpu(decode_backend, reading_passes):
+    plan = _plan(gpu_reading(16 * GIB), decode_backend=decode_backend)
+
+    assert [plan_pass.name for plan_pass in plan.passes
+            if "video_decoder" in [holder.name for holder in plan_pass.holders]] == reading_passes
+
+
 def test_a_pass_logs_its_holders_and_what_they_leave_the_decode(memory_records):
     _plan(gpu_reading(12 * GIB), encoder_bytes=512 * MIB).log()
 
