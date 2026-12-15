@@ -333,6 +333,15 @@ within the FP32 error tolerance. The encode benchmark and this verification
 use `model_weights/ltx-restore/vae.safetensors` and the checked-in
 `assets/test_clip1_1080p.mp4` by default.
 
+`scripts/memory_report.py` lists what in a Jasna log took a slower or smaller
+path because of memory: reduced memory decisions, checks or plans that came out
+over, and out-of-memory warnings. On a PC with plenty of VRAM and RAM the list
+must be empty; `--expect-roomy` exits with status 1 when it is not.
+
+```bash
+python scripts/memory_report.py jasna.log --expect-roomy
+```
+
 `scripts/bench_common.py` holds what the benchmark scripts share: the RAM/VRAM
 sampler (VRAM through `nvidia-smi`, so AMD runs report 0), frame counts, GPU
 kernel timing and the measured commit.
