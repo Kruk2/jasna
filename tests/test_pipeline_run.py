@@ -262,7 +262,7 @@ def test_a_job_logs_the_memory_free_at_its_start_once(memory_readings, monkeypat
 
 
 def test_a_job_logs_its_memory_plan(memory_records):
-    _run(_pipeline(encoder_vendor="cpu"), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
+    _run(_pipeline(encoder_vendor="cpu", decode_backend="pyav-sw"), frames=torch.zeros((2, 3, 8, 8), dtype=torch.uint8))
 
     assert [(record.kind, record.outcome) for record in memory_records("restore")] == [("plan", "within")]
 

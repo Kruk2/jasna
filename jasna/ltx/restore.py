@@ -700,9 +700,11 @@ def restore_video(
     scene_detection: bool,
     speed_key: str,
     runtime: ModelRuntime,
+    decode_grant: int,
 ) -> None:
     """Restore every mosaic of the video ``frames`` yields as one segment. ``large_canvas``
-    is ``whole_video_large_canvas``'s decision; the decode tiles follow the free VRAM."""
+    is ``whole_video_large_canvas``'s decision; the decode tiles follow the free VRAM, at most
+    ``decode_grant``, what the job's memory plan gives a window decode."""
     span = LtxSpan(frames, (LtxSegment(*WHOLE_VIDEO_PTS, seed),), open_writer)
     restore_spans(
         [span],
@@ -715,7 +717,7 @@ def restore_video(
             batch_size=batch_size,
             large_canvas=large_canvas,
             window_hop=window_hop,
-            budget=free_vram_budget(device),
+            budget=free_vram_budget(device, decode_grant),
             speed_key=speed_key,
             device=device,
             speed_profile=speed_profile,

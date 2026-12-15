@@ -185,6 +185,49 @@ still leave every later decode one tile, no tile layout changes, and each frame 
 canvases. From it on, an allocator's cached blocks stay cached between decodes: freeing them could
 change neither."""
 
+VIDEO_DECODER_SURFACES = Count(21, Provenance(
+    "assumed",
+    "VALI's NVDEC options: 20 surfaces plus one extra frame, each an 8-bit NV12 frame of the video; not measured, "
+    "and the FFmpeg GPU decoder was not checked",
+))
+"""Frames the GPU video decoder keeps while it reads a video."""
+
+
+def video_decoder_vram(width: int, height: int) -> Cost:
+    """VRAM the GPU video decoder holds reading a ``width`` x ``height`` video."""
+    return Cost(VIDEO_DECODER_SURFACES.value * width * height * 3 // 2, VIDEO_DECODER_SURFACES.provenance)
+
+
+READER_BATCHES_IN_FLIGHT = Count(3, Provenance(
+    "derived", "video_decoder.BatchPrefetcher: one batch queued, one being decoded, one in the compose frame loop",
+))
+ENCODER_FRAMES_IN_FLIGHT = Count(12, Provenance(
+    "derived", "video_encoder: ENCODE_BUFFER_SIZE (8) frames queued plus the 4 its EncodeOrder holds back",
+))
+
+
+def compose_frames_in_flight(source: tuple[int, int], output: tuple[int, int], batch_size: int) -> Cost:
+    """RGB frames the compose pass holds on the GPU between its video reader (``batch_size`` frames a batch of the
+    ``source`` size) and the video encoder's queue (frames of the ``output`` size), at most."""
+    source_frame, output_frame = source[0] * source[1] * 3, output[0] * output[1] * 3
+    return Cost(
+        READER_BATCHES_IN_FLIGHT.value * batch_size * source_frame + ENCODER_FRAMES_IN_FLIGHT.value * output_frame,
+        Provenance("derived", "READER_BATCHES_IN_FLIGHT and ENCODER_FRAMES_IN_FLIGHT uint8 RGB frames"),
+    )
+
+
+_COMPOSE_EFFECTS = Provenance(
+    "assumed",
+    "#997 (8 GB, 4K, 2026-12-14): the compose side took 2785 MiB after the first decode budget, ~500 MiB beyond "
+    "the encoder, video decoder and frames in flight figures, for frame generation and RTX Super Resolution "
+    "together; split evenly, neither measured alone",
+)
+FRAME_GENERATION_VRAM = Cost(256 * MIB, _COMPOSE_EFFECTS)
+"""VRAM frame generation holds beside the video encoder."""
+
+SUPER_RESOLUTION_VRAM = Cost(256 * MIB, _COMPOSE_EFFECTS)
+"""VRAM RTX Super Resolution of LTX windows holds in the compose pass."""
+
 SEED_PREVIEW_DECODE_HEADROOM = Cost(2 * GIB, Provenance("assumed", "no measurement behind it"))
 """VRAM a seed preview wants free beyond its decode budget to keep the transformer loaded."""
 

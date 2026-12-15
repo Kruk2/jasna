@@ -267,9 +267,11 @@ class LtxJob:
         work_dir: Path,
         resume_dir: Path,
         progress_callback: ProgressCallback | None,
+        decode_grant: int,
     ) -> None:
         """Restore the whole video: its decoded ``frames``, every ``frame_stride``-th of the
-        source, into the writer ``open_writer`` gives when compose starts."""
+        source, into the writer ``open_writer`` gives when compose starts; a window decode takes
+        at most ``decode_grant``."""
         from jasna.ltx.tracks import track_max_gap
         from jasna.ltx.inference import Cancelled
         from jasna.ltx.restore import restore_video
@@ -308,6 +310,7 @@ class LtxJob:
                 scene_detection=video.config.scene_detection,
                 speed_key=model_profile_key(video.device, video.config, FREE_VRAM_BUDGET),
                 runtime=self._runtime,
+                decode_grant=decode_grant,
             )
         except Cancelled:
             log.info("LTX restoration cancelled")

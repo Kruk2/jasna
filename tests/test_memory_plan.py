@@ -1,6 +1,7 @@
 import sys
 
 import pytest
+import torch
 
 from factories import gpu_reading, parsed_memory_record, session_config
 from jasna.accelerator import AcceleratorVendor
@@ -54,8 +55,8 @@ def test_a_pass_logs_its_holders_and_what_they_leave_the_decode(memory_records):
     _plan(gpu_reading(12 * GIB), encoder_bytes=512 * MIB).log()
 
     assert [format_record(record) for record in memory_records("compose")] == [
-        "memory plan compose: usable=12288MiB detector=unmeasured video_decoder=unmeasured decoder=1024MiB "
-        "video_encoder=512MiB decode=10752MiB -> within"
+        "memory plan compose: usable=12288MiB detector=unmeasured video_decoder=62MiB decoder=1024MiB "
+        "video_encoder=512MiB frames_in_flight=142MiB decode=10547MiB -> within"
     ]
 
 
@@ -78,9 +79,10 @@ def _segment_decisions(total: int) -> list[int | bool]:
     return [large, compose_pass._decode_free_bytes(budget, 768 if large else 512, lambda: None)]
 
 
-@pytest.mark.parametrize("card_gib", [6, 8, 12, 16, 24])
+@pytest.mark.parametrize("card_gib", [8, 12, 16, 24])
 def test_a_segment_decode_budget_fits_what_the_card_has_free_beside_the_desktop(memory_records, card_gib):
-    """The card is read with the desktop's share of it held, as segments count it."""
+    """The card is read with the desktop's share of it held, as segments count it. A 6 GB card's budget leaves
+    nothing for the video decoder and the frames in flight."""
     total = card_gib * GIB - 256 * MIB
     plan = _plan(GpuReading(total=total, view=total - 5 * GIB // 2), encoder_bytes=None)
     plain = _segment_decisions(total)
@@ -102,7 +104,7 @@ def test_a_plan_checks_only_the_decisions_taken_while_its_job_runs(memory_record
     _segment_decisions(total)
 
     assert _check_lines(memory_records, "decode budget") == [
-        "memory check decode budget: granted=1792MiB taken=2304MiB pass=compose -> over"
+        "memory check decode budget: granted=1587MiB taken=2304MiB pass=compose -> over"
     ]
 
 
@@ -161,3 +163,24 @@ def test_basicvsrpp_beside_a_segment_decode_on_an_8_gb_card_is_flagged(memory_re
         _segment_decisions(total)
 
     assert _check_lines(memory_records, "decode budget") != []
+
+
+@pytest.mark.parametrize("started", ["none", "the encoder", "all"])
+@pytest.mark.parametrize("size", [(1920, 1080), (3840, 2160), (8192, 4096)], ids=["1080p", "4K", "8K"])
+@pytest.mark.parametrize("effects", [{}, {"frame_generation": "2x", "secondary_restoration": "rtx-super-res"}],
+                         ids=["no effects", "frame generation and super resolution"])
+def test_a_window_decode_leaves_the_compose_holders_not_started_yet_their_share(monkeypatch, started, size, effects):
+    """#997, #1014: the first windows are read before the compose pass's writer side takes its memory. Whichever of
+    its holders already run, a window gets the budget it gets once they all do, and never more than the card has."""
+    plan = _plan(gpu_reading(16 * GIB), source_size=size, encoder_bytes=_nvenc_bytes(*size), **effects)
+    (compose,) = [plan_pass for plan_pass in plan.passes if plan_pass.name == "compose"]
+    sizes = {holder.name: holder.size or 0 for holder in compose.holders}
+    running = {"none": {"decoder"}, "the encoder": {"decoder", "video_encoder"}, "all": set(sizes)}[started]
+    free = {"now": compose.usable - sum(sizes[name] for name in running)}
+    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(free["now"]))
+    budget = vram_budget.free_vram_budget(torch.device("cuda"), plan.grants["decode budget"].size)
+
+    first = budget(512)
+    free["now"] = compose.usable - sum(sizes.values())
+
+    assert 0 < first == budget(512) <= free["now"]

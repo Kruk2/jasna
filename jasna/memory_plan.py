@@ -11,7 +11,9 @@ that took more logs a check::
 
     memory check <decision>: granted=<size> taken=<size> pass=<pass> -> over
 
-No decision reads the plan."""
+One decision follows the plan: a whole video's window decode takes no more than the compose pass's ``decode``
+grant (``vram_budget.FreeVramBudget``), so the holders that start only once compose writes are left their share
+before they run."""
 
 from __future__ import annotations
 

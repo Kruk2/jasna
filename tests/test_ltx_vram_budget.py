@@ -54,7 +54,7 @@ def test_a_free_vram_budget_holds_still_within_a_step_and_stays_exact_where_roun
     a small figure stays exact, so the step never drops a decode the smallest tiles would fit."""
     free = {"now": 0}
     monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(free["now"]))
-    budget = vram_budget.free_vram_budget(torch.device("cuda"))
+    budget = vram_budget.free_vram_budget(torch.device("cuda"), 1 << 50)
 
     def budget_at(reading):
         free["now"] = reading

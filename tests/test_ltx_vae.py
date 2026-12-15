@@ -626,7 +626,7 @@ def test_a_free_vram_decode_budget_never_rounds_a_fitting_reading_under_the_smal
     least = _least_budget_with_a_tile_plan(_meta_ltx25_decoder(), frames=WINDOW_FRAMES, height=canvas, width=canvas)
     free = {"now": 0}
     monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(free["now"]))
-    budget = vram_budget.free_vram_budget(torch.device("cuda"))
+    budget = vram_budget.free_vram_budget(torch.device("cuda"), 1 << 50)
 
     def budget_at(reading):
         free["now"] = reading

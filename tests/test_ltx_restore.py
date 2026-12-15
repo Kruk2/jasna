@@ -109,7 +109,7 @@ def _restore_video(
         work_dir=tmp_path, resume_dir=_new_dir(tmp_path), speed_profile=tmp_path / "speed.json", progress=progress,
         cancel=threading.Event(), max_gap=MAX_GAP, min_duration=0, super_res=None, vr_projector=None, routing=routing,
         frame_numbers=TEN_PTS_PER_FRAME, scene_detection=True,
-        speed_key=speed.profile_key("Test GPU", "t", VAES, "free VRAM"), runtime=_runtime(),
+        speed_key=speed.profile_key("Test GPU", "t", VAES, "free VRAM"), runtime=_runtime(), decode_grant=1 << 50,
     )
 
 
@@ -395,6 +395,8 @@ class _WorkerDecodes:
         self._windows = windows
         self._sent = [threading.Event() for _ in range(windows)]
         self.running: int | None = None
+        self.answered = 0
+        self.budgets: list[int] = []
         self.readings_while_decoding = 0
         self.next_sent_before_frames_read: list[bool] = []
 
@@ -405,12 +407,14 @@ class _WorkerDecodes:
     def send(self, op, params, tensors):
         index = int(tensors[0])
         self.running = index
+        self.budgets.append(params["free_bytes"])
         self._sent[index].set()
         worker = self
 
         class Reply:
             def answered(self):
                 worker.running = None
+                worker.answered += 1
 
             def tensors(self):
                 if index + 1 < worker._windows:
@@ -420,31 +424,58 @@ class _WorkerDecodes:
         return Reply()
 
 
-def test_worker_decodes_the_next_window_while_the_last_frames_cross_the_pipe(tmp_path, monkeypatch):
-    """The next window goes to the worker before the last one's frames are read, its budget read
-    only once the last decode was answered, and windows still reach the frames in start order."""
+def _composed_in_worker(tmp_path, monkeypatch, worker: _WorkerDecodes, budget) -> list[int]:
+    """The first pixel of each of 19 frames composited from three windows starting at 0, 3 and 6 that ``worker``
+    decodes, the brightest window winning."""
     crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
     windows = tuple(Window(index, 0, start, 13, (crop,) * 13) for index, start in enumerate((0, 3, 6)))
-    plan = track_plan(windows)
     monkeypatch.setattr(
         compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: torch.stack(
             [c.canvas for c in candidates]).max(0).values
     )
-    worker = _WorkerDecodes(len(windows))
     decodes, receives, latent_reads = (ThreadPoolExecutor(max_workers=1) for _ in range(3))
     composer = compose_pass._SegmentComposer(
-        [plan], inference.WorkerDecoder(worker), _window_latents(tmp_path, len(windows)), resume_files.LatentStore(tmp_path, "reference"), seed=0, feather=1,
-        budget=worker.free_bytes, device=torch.device("cpu"), bar=NullProgressBar(), decodes=decodes, receives=receives,
-        latent_reads=latent_reads, stream=None, super_res=None, projector=None,
+        [track_plan(windows)], inference.WorkerDecoder(worker), _window_latents(tmp_path, len(windows)),
+        resume_files.LatentStore(tmp_path, "reference"), seed=0, feather=1, budget=budget, device=torch.device("cpu"),
+        bar=NullProgressBar(), decodes=decodes, receives=receives, latent_reads=latent_reads, stream=None,
+        super_res=None, projector=None,
     )
     try:
-        out = [int(composer.frame(torch.zeros((3, 4, 4), dtype=torch.uint8))[0, 0, 0]) for _ in range(19)]
+        return [int(composer.frame(torch.zeros((3, 4, 4), dtype=torch.uint8))[0, 0, 0]) for _ in range(19)]
     finally:
         for executor in (decodes, receives, latent_reads):
             executor.shutdown()
+
+
+def test_worker_decodes_the_next_window_while_the_last_frames_cross_the_pipe(tmp_path, monkeypatch):
+    """The next window goes to the worker before the last one's frames are read, its budget read
+    only once the last decode was answered, and windows still reach the frames in start order."""
+    worker = _WorkerDecodes(3)
+
+    out = _composed_in_worker(tmp_path, monkeypatch, worker, worker.free_bytes)
+
     assert out == [0] * 3 + [1] * 3 + [2] * 13
     assert worker.next_sent_before_frames_read == [True, True]
     assert worker.readings_while_decoding == 0
+
+
+def test_each_window_decodes_with_a_reading_taken_after_the_last_decode_and_within_the_plan_grant(
+    tmp_path, monkeypatch, memory_records
+):
+    """#997, #1014: the first window was read before the video encoder and the frames in flight took their memory,
+    and decoded with it. Each window's budget is read once the window before it was decoded, and never exceeds what
+    the job's memory plan grants a decode beside those holders."""
+    worker = _WorkerDecodes(3)
+    free_after_decodes = [12 << 30, 7 << 30, 3 << 30]
+    monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: gpu_reading(free_after_decodes[worker.answered]))
+
+    _composed_in_worker(tmp_path, monkeypatch, worker, vram_budget.free_vram_budget(torch.device("cpu"), 8 << 30))
+
+    assert worker.budgets == [8 << 30, 7 << 30, 3 << 30]
+    assert [(dict(record.inputs)["free"], dict(record.inputs)["plan"], record.outcome)
+            for record in memory_records("decode budget")] == [
+        (12 << 30, 8 << 30, 8 << 30), (7 << 30, 8 << 30, 7 << 30), (3 << 30, 8 << 30, 3 << 30)
+    ]
 
 
 class _FramesReadLater:
@@ -639,7 +670,7 @@ def test_a_free_vram_decode_budget_logs_the_reading_it_was_rounded_from(monkeypa
     reading = GpuReading(total=16 << 30, view=(14 << 30) + 300 * MIB, device_free=21 << 30)
     monkeypatch.setattr(vram_budget, "read_gpu_memory", lambda device: reading)
 
-    budget = compose_pass._decode_free_bytes(vram_budget.free_vram_budget(torch.device("cuda")), 512, lambda: None)
+    budget = compose_pass._decode_free_bytes(vram_budget.free_vram_budget(torch.device("cuda"), 1 << 50), 512, lambda: None)
 
     (record,) = memory_records("decode budget")
     assert (budget, record.outcome) == (14 << 30, 14 << 30)
@@ -1567,7 +1598,7 @@ def test_consecutive_jobs_hold_no_more_gpu_memory_than_the_first(ltx_model_fakes
     monkeypatch.setattr(inference, "decode_latent", lambda decoder, latent, free_bytes, generator, limit_cache: on_gpu(
         torch.zeros(1, 3, WINDOW_FRAMES, 2, 2, device=device)))
     monkeypatch.setattr(compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: on_gpu(source))
-    render = replace(_render(tmp_path), device=device, budget=vram_budget.free_vram_budget(device))
+    render = replace(_render(tmp_path), device=device, budget=vram_budget.free_vram_budget(device, 1 << 50))
     video = [(frame.to(device), pts) for frame, pts in _video(30, range(3, 28))]
     allocated = []
     for _job in range(3):

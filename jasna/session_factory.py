@@ -766,18 +766,24 @@ def job_memory_plan(
     ``reading`` and the ``ram`` it starts from: who holds memory in each pass and how much, from the
     memory cost table. ``video_encoder_bytes`` is the output encoder's VRAM (0 for none on the GPU), None
     where it is not measured. A segment render is planned from the reading too, though its decisions follow
-    the card's size, so the plan shows where those fixed budgets exceed what the card has free."""
-    from jasna.memory_costs import DENOISE_ACTIVATION_RESERVE, SEGMENT_DECODER_WEIGHTS, page_lock_budget
+    the card's size, so the plan shows where those fixed budgets exceed what the card has free. A whole video's
+    window decodes take no more than the compose pass's ``decode budget`` grant."""
+    from jasna.memory_costs import (
+        DENOISE_ACTIVATION_RESERVE, FRAME_GENERATION_VRAM, SEGMENT_DECODER_WEIGHTS, SUPER_RESOLUTION_VRAM,
+        compose_frames_in_flight, page_lock_budget, video_decoder_vram,
+    )
     from jasna.memory_plan import Grant, Holder, MemoryPlan, PassPlan
 
     restores = models - {"none"}
     on_card = (Holder("detector", None),) if restores else ()
-    video_decoder = () if config.decode_backend == "pyav-sw" else (Holder("video_decoder", None),)
+    video_decoder = (
+        () if config.decode_backend == "pyav-sw" else (Holder("video_decoder", video_decoder_vram(*source_size).bytes),)
+    )
+    upscale_size = frame_upscale_size(config, *source_size)
     writer = (
         (Holder("video_encoder", video_encoder_bytes),)
-        + ((Holder("frame_generation", None),) if config.frame_generation != "none" else ())
-        + ((Holder(f"upscaler_{config.upscale_model}", None),)
-           if frame_upscale_size(config, *source_size) is not None else ())
+        + ((Holder("frame_generation", FRAME_GENERATION_VRAM.bytes),) if config.frame_generation != "none" else ())
+        + ((Holder(f"upscaler_{config.upscale_model}", None),) if upscale_size is not None else ())
     )
     usable = reading.usable
     passes = []
@@ -785,13 +791,16 @@ def job_memory_plan(
     if "ltx" in models:
         beside_ltx = (
             ((Holder("basicvsrpp", None),) if config.ltx_auto_split_percent is not None else ())
-            + ((Holder("super_resolution", None),) if config.secondary_restoration == "rtx-super-res" else ())
+            + ((Holder("super_resolution", SUPER_RESOLUTION_VRAM.bytes),)
+               if config.secondary_restoration == "rtx-super-res" else ())
         )
+        frames_in_flight = compose_frames_in_flight(source_size, upscale_size or source_size, config.batch_size)
         denoise = PassPlan("denoise", usable, (*on_card, Holder("activations", DENOISE_ACTIVATION_RESERVE.bytes)),
                            "resident_blocks")
         compose = PassPlan(
             "compose", usable,
-            (*on_card, *video_decoder, *beside_ltx, Holder("decoder", SEGMENT_DECODER_WEIGHTS.bytes), *writer),
+            (*on_card, *video_decoder, *beside_ltx, Holder("decoder", SEGMENT_DECODER_WEIGHTS.bytes), *writer,
+             Holder("frames_in_flight", frames_in_flight.bytes)),
             "decode",
         )
         passes += [

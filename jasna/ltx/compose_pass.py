@@ -58,10 +58,10 @@ def _decode_free_bytes(budget: DecodeBudget, canvas: int, empty_caches: Callable
 
 
 def _granted(budget: DecodeBudget, canvas: int) -> tuple[int, dict[str, int]]:
-    """``budget`` for a ``canvas`` window, with the figures of the reading a free-VRAM budget took."""
+    """``budget`` for a ``canvas`` window, with the figures of the reading a free-VRAM budget took and its plan grant."""
     if isinstance(budget, FreeVramBudget):
         granted, reading = budget.granted(canvas)
-        return granted, reading.figures()
+        return granted, {**reading.figures(), "plan": budget.grant}
     return budget(canvas), {}
 
 

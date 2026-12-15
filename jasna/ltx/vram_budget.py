@@ -37,14 +37,17 @@ class FixedDecodeBudget:
 
 @dataclass(frozen=True)
 class FreeVramBudget:
-    """A decode budget read from the free VRAM at each window."""
+    """A decode budget read from the free VRAM at each window, never above the job's memory plan ``grant``
+    for it: a reading taken before the compose pass's video encoder, reader, effects and frames in flight
+    took their memory would give a decode what they are about to claim."""
 
     device: torch.device
+    grant: int
 
     def granted(self, canvas: int) -> tuple[int, GpuReading]:
         """The budget for a ``canvas`` window and the reading it came from."""
         reading = read_gpu_memory(self.device)
-        free = reading.usable
+        free = max(0, min(reading.usable, self.grant))
         rounded = free // DECODE_BUDGET_STEP.bytes * DECODE_BUDGET_STEP.bytes
         return (rounded if rounded >= DECODE_BUDGET_EXACT_BELOW.bytes else free), reading
 
@@ -52,12 +55,12 @@ class FreeVramBudget:
         return self.granted(canvas)[0]
 
 
-def free_vram_budget(device: torch.device) -> FreeVramBudget:
-    """Free VRAM rounded down to ``DECODE_BUDGET_STEP``: decode tiling follows the budget and each
-    tile shape is a compiled graph, so an exact figure that wanders (8 GB cards) runs past the
-    compile limit (#690). Under ``DECODE_BUDGET_EXACT_BELOW`` the exact figure stays, so the step
-    never drops a decode that the smallest tiles would fit."""
-    return FreeVramBudget(device)
+def free_vram_budget(device: torch.device, grant: int) -> FreeVramBudget:
+    """Free VRAM, at most ``grant``, rounded down to ``DECODE_BUDGET_STEP``: decode tiling follows the
+    budget and each tile shape is a compiled graph, so an exact figure that wanders (8 GB cards) runs
+    past the compile limit (#690). Under ``DECODE_BUDGET_EXACT_BELOW`` the exact figure stays, so the
+    step never drops a decode that the smallest tiles would fit."""
+    return FreeVramBudget(device, grant)
 
 
 def segment_decode_budget(total_bytes: int, *, encoder_bytes: int) -> FixedDecodeBudget:
