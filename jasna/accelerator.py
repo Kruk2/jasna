@@ -273,6 +273,11 @@ def cuda_gpu_uuid(device: torch.device | str) -> str:
     return f"GPU-{torch.cuda.get_device_properties(device).uuid}"
 
 
+def gpu_pci_address(properties) -> str:
+    """The PCI address (``domain:bus:device.0``) of the GPU torch describes with ``properties``."""
+    return f"{properties.pci_domain_id:04x}:{properties.pci_bus_id:02x}:{properties.pci_device_id:02x}.0"
+
+
 def amd_gpu_architecture(device: torch.device | str) -> str:
     """The AMD GPU's architecture without target features, e.g. ``gfx1201``."""
     return torch.cuda.get_device_properties(device).gcnArchName.split(":")[0]
@@ -289,7 +294,7 @@ def limit_amf_to_gpu(device: torch.device | str) -> None:
         return
     properties = torch.cuda.get_device_properties(device)
     try:
-        gpu = _PCI_DEVICES / f"{properties.pci_domain_id:04x}:{properties.pci_bus_id:02x}:{properties.pci_device_id:02x}.0"
+        gpu = _PCI_DEVICES / gpu_pci_address(properties)
         vendor, model = (int((gpu / name).read_text(), 16) for name in ("vendor", "device"))
     except (AttributeError, OSError, ValueError):
         log.debug("No PCI ids for %s; AMF picks its own GPU", device)
