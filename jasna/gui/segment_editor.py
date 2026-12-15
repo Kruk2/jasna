@@ -18,6 +18,7 @@ from jasna.gui.components import Tooltip, grab_modal
 from jasna.gui.ltx_models import ltx_model_name, ltx_model_tooltip
 from jasna import __version__
 from jasna.gui.components import Toast
+from jasna.gui.icons import CompactSwitch
 from jasna.gui.mask_feedback import (
     FeedbackUploadFinished,
     MaskFeedbackWorker,
@@ -425,6 +426,22 @@ class SegmentEditor(ctk.CTkToplevel):
             Tooltip(button, t(tip))
             self._timeline_zoom_buttons.append(button)
 
+        drag_select_control = ctk.CTkFrame(timeline_header, fg_color="transparent")
+        drag_select_control.pack(side="right", padx=(0, 12))
+        self._drag_select_toggle = CompactSwitch(
+            drag_select_control,
+            self._toggle_drag_select,
+            Colors.BG_MAIN,
+        )
+        self._drag_select_toggle.pack(side="right")
+        ctk.CTkLabel(
+            drag_select_control,
+            text=t("segments_drag_select"),
+            text_color=Colors.TEXT_PRIMARY,
+            font=(Fonts.FAMILY, Fonts.SIZE_SMALL),
+        ).pack(side="right", padx=(0, 6))
+        Tooltip(self._drag_select_toggle, t("segments_drag_select_hint"))
+
         self._timeline.pack(fill="x", padx=16)
 
         legend = ctk.CTkFrame(self, fg_color="transparent")
@@ -658,10 +675,14 @@ class SegmentEditor(ctk.CTkToplevel):
         self._set_playing(False)
         self._set_preview_gpu_busy(self._scan_panel, True)
 
+    def _toggle_drag_select(self) -> None:
+        self._timeline.set_drag_select(bool(self._drag_select_toggle.get()))
+
     def _lockable_widgets(self) -> tuple:
         return (
             self._apply_btn,
             self._cancel_btn,
+            self._drag_select_toggle,
             *self._ranges.lockable_widgets(),
             *self._preview_card.lockable_widgets(),
             *self._inspector.lockable_widgets(),

@@ -170,6 +170,8 @@ EN = {
         "segments_scan_model_changed": "Model changed — scan again to update detections",
         "segments_timeline_title": "Timeline",
         "segments_timeline_hint": "Detailed view · full-video overview below",
+        "segments_drag_select": "Drag to select",
+        "segments_drag_select_hint": "When off, dragging on the timeline scrubs frames instead of creating a new range.",
         "segments_legend_detected": "Detected by scan",
         "segments_legend_playhead": "Current frame",
         "segments_restore_with": "Restore with",

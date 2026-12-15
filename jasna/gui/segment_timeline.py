@@ -68,6 +68,7 @@ class SegmentTimeline(ctk.CTkFrame):
         on_create: Callable[[float, float], None],
         on_select: Callable[[int], None],
         on_adjust: Callable[[int, float, float], None],
+        drag_select: bool = False,
         **kwargs,
     ) -> None:
         super().__init__(master, fg_color=Colors.BG_CARD, corner_radius=6, **kwargs)
@@ -84,11 +85,13 @@ class SegmentTimeline(ctk.CTkFrame):
         self._view_start = 0.0
         self._view_end = self.duration
         self._enabled = True
+        self._drag_select = bool(drag_select)
         self._drag_kind: str | None = None
         self._drag_index: int | None = None
         self._drag_anchor = 0.0
         self._drag_segment: SegmentRange | None = None
         self._draft: tuple[float, float] | None = None
+        self._last_scrub: float | None = None
 
         self._canvas = tk.Canvas(
             self,
@@ -96,7 +99,7 @@ class SegmentTimeline(ctk.CTkFrame):
             background=Colors.BG_CARD,
             borderwidth=0,
             highlightthickness=0,
-            cursor="crosshair",
+            cursor=self._cursor(),
         )
         self._canvas.pack(fill="x", expand=True, padx=4, pady=2)
         self._canvas.bind("<Configure>", lambda _event: self._redraw_timeline())
@@ -123,15 +126,33 @@ class SegmentTimeline(ctk.CTkFrame):
         self._detections = tuple(runs)
         self._redraw_timeline()
 
+    @property
+    def drag_select(self) -> bool:
+        return self._drag_select
+
+    def set_drag_select(self, enabled: bool) -> None:
+        self._drag_select = bool(enabled)
+        self._canvas.configure(cursor=self._cursor())
+        if not self._drag_select and self._drag_kind == "create":
+            self._drag_kind = None
+            self._draft = None
+            self._redraw_timeline()
+
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = bool(enabled)
-        self._canvas.configure(cursor="crosshair" if self._enabled else "")
+        self._canvas.configure(cursor=self._cursor())
         if not self._enabled:
             self._drag_kind = None
             self._drag_index = None
             self._drag_segment = None
             self._draft = None
+            self._last_scrub = None
             self._redraw_timeline()
+
+    def _cursor(self) -> str:
+        if not self._enabled:
+            return ""
+        return "crosshair" if self._drag_select else "hand2"
 
     def zoom_in(self) -> None:
         self._zoom(0.6, self._playhead)
@@ -360,8 +381,18 @@ class SegmentTimeline(ctk.CTkFrame):
         if hit is not None:
             self._selected_index = hit
             self._on_select(hit)
+            if not self._drag_select:
+                self._drag_kind = "scrub"
+                self._last_scrub = self._snap(seconds)
             self._on_seek(seconds)
             self._redraw_timeline()
+            return
+
+        if not self._drag_select:
+            snapped = self._snap(seconds)
+            self._drag_kind = "scrub"
+            self._last_scrub = snapped
+            self._on_seek(snapped)
             return
 
         self._drag_kind = "create"
@@ -373,6 +404,11 @@ class SegmentTimeline(ctk.CTkFrame):
         if not self._enabled or self._drag_kind is None:
             return
         seconds = self._snap(self._x_to_time(event.x, self._canvas.winfo_width()))
+        if self._drag_kind == "scrub":
+            if seconds != self._last_scrub:
+                self._last_scrub = seconds
+                self._on_seek(seconds)
+            return
         if self._drag_kind == "create":
             self._draft = (self._drag_anchor, seconds)
         elif self._drag_segment is not None:
@@ -395,7 +431,10 @@ class SegmentTimeline(ctk.CTkFrame):
         self._drag_index = None
         self._drag_segment = None
         self._draft = None
+        self._last_scrub = None
 
+        if kind == "scrub":
+            return
         if kind == "create" and draft is not None:
             start, end = sorted((self._snap(draft[0]), self._snap(draft[1])))
             if end - start >= 1 / self.fps - 1e-9:

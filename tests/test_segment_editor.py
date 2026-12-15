@@ -1180,3 +1180,19 @@ def test_closing_the_editor_drops_a_waiting_scan_and_joins_the_old_worker(build_
 @pytest.mark.parametrize(("waited", "given_up"), [(0.0, False), (9.9, False), (10.0, True)])
 def test_new_scan_stops_waiting_for_an_old_worker_after_ten_seconds(waited, given_up) -> None:
     assert segment_scan_panel.old_scan_given_up(100.0, 100.0 + waited) is given_up
+
+
+def test_drag_select_toggle_defaults_off_and_controls_timeline(build_editor) -> None:
+    editor = build_editor()
+
+    assert editor._drag_select_toggle.get() == 0
+    assert not editor._timeline.drag_select
+    assert editor._drag_select_toggle in editor._lockable_widgets()
+
+    editor._drag_select_toggle._toggle()
+    assert editor._drag_select_toggle.get() == 1
+    assert editor._timeline.drag_select
+
+    editor._drag_select_toggle._toggle()
+    assert editor._drag_select_toggle.get() == 0
+    assert not editor._timeline.drag_select

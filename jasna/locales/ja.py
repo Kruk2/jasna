@@ -170,6 +170,8 @@ JA = {
         "segments_scan_model_changed": "モデルを変更しました — 検出結果を更新するには再スキャンしてください",
         "segments_timeline_title": "タイムライン",
         "segments_timeline_hint": "詳細表示 · 下段は動画全体の概要",
+        "segments_drag_select": "ドラッグ選択",
+        "segments_drag_select_hint": "オフの場合、タイムラインをドラッグすると新規区間を作成せずフレームをプレビューします。",
         "segments_legend_detected": "スキャン検出",
         "segments_legend_playhead": "現在のフレーム",
         "segments_restore_with": "復元方法",

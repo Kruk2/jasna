@@ -170,6 +170,8 @@ TH = {
         "segments_scan_model_changed": "เปลี่ยนโมเดลแล้ว — สแกนอีกครั้งเพื่ออัปเดตผลการตรวจจับ",
         "segments_timeline_title": "ไทม์ไลน์",
         "segments_timeline_hint": "มุมมองละเอียด · ภาพรวมวิดีโอทั้งหมดด้านล่าง",
+        "segments_drag_select": "ลากเพื่อเลือกช่วง",
+        "segments_drag_select_hint": "เมื่อปิดอยู่ การลากบนไทม์ไลน์จะเลื่อนดูเฟรมวิดีโอแทนการสร้างช่วงใหม่",
         "segments_legend_detected": "ตรวจพบจากการสแกน",
         "segments_legend_playhead": "เฟรมปัจจุบัน",
         "segments_restore_with": "ฟื้นฟูด้วย",

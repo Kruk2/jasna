@@ -170,6 +170,8 @@ KO = {
         "segments_scan_model_changed": "모델이 변경되었습니다 — 감지 결과를 갱신하려면 다시 스캔하세요",
         "segments_timeline_title": "타임라인",
         "segments_timeline_hint": "상세 보기 · 아래는 전체 비디오 개요",
+        "segments_drag_select": "드래그 구간 선택",
+        "segments_drag_select_hint": "꺼져 있을 때는 타임라인을 드래그해도 새 구간을 만들지 않고 프레임을 미리 봅니다.",
         "segments_legend_detected": "스캔 감지 결과",
         "segments_legend_playhead": "현재 프레임",
         "segments_restore_with": "복원 방식",

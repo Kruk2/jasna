@@ -170,6 +170,8 @@ ZH = {
         "segments_scan_model_changed": "模型已更改 — 请重新扫描以更新检测结果",
         "segments_timeline_title": "时间线",
         "segments_timeline_hint": "详细视图 · 下方为完整视频概览",
+        "segments_drag_select": "拖动区选",
+        "segments_drag_select_hint": "关闭时，在时间线上拖动鼠标将预览视频帧，不会新增区间。",
         "segments_legend_detected": "扫描检测结果",
         "segments_legend_playhead": "当前帧",
         "segments_restore_with": "修复方式",
