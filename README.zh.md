@@ -25,6 +25,8 @@ LTX 和静态图片修复功能供支持者使用。
 - NVIDIA：你的 GPU 在 NVIDIA 的 [GPU 表格](https://developer.nvidia.com/cuda/gpus)
   中需要计算能力 7.5 或更高。A100、H100、B200 等数据中心 GPU 无法使用。
 - AMD：见下表。支持 UNet 4x 二次修复。
+- CPU：需要支持 AES 指令（AES-NI）。近十年的 CPU 基本都支持。在虚拟机中，请把 CPU 类型
+  设为 `host`。
 - 磁盘格式：Windows 用 NTFS；Linux 用 ext4、Btrfs、XFS 或 ZFS。不支持网络磁盘。请使用
   固态硬盘（SSD）；在机械硬盘（HDD）上 Jasna 启动和加载模型都很慢。
 - LTX 支持 NVIDIA GTX 16 系列（非常慢）、RTX、DGX Spark 和 AMD Radeon RX 7000/9000。

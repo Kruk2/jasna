@@ -29,6 +29,8 @@ with BasicVSR++ is free. LTX and still images are for supporters.
   [GPU table](https://developer.nvidia.com/cuda/gpus). Data-center GPUs like
   A100, H100 and B200 don't work.
 - AMD: see the table below. UNet 4x secondary restoration is supported.
+- CPU: needs AES instructions (AES-NI). Almost every CPU from the last 10 years
+  has them. In a virtual machine, set the CPU type to `host`.
 - Disk format: NTFS on Windows; ext4, Btrfs, XFS or ZFS on Linux. Network disks
   are not supported. Use an SSD; on a hard disk (HDD) Jasna starts and loads
   models slowly.
