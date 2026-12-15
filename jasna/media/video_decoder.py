@@ -112,6 +112,16 @@ def _create_blocking_cuda_stream(device: torch.device) -> tuple[int, torch.cuda.
     return handle, torch.cuda.ExternalStream(handle, device=device)
 
 
+def _destroy_decode_stream(raw_stream: int, error_in_flight: bool) -> None:
+    # A lost CUDA context fails the teardown too; that failure must not hide the error that lost it.
+    try:
+        destroy_stream(raw_stream)
+    except RuntimeError:
+        if not error_in_flight:
+            raise
+        log.warning("Could not destroy the decode stream while handling another error", exc_info=True)
+
+
 def _empty_batch(frames: int, height: int, width: int, device: torch.device, writer) -> torch.Tensor:
     """A uint8 RGB batch that ``writer`` fills. Its memory comes from the caller's stream, whose
     queued work may still use it, so ``writer`` waits for that work first."""
@@ -470,7 +480,7 @@ class _ValiFrameSource:
             self._pkt_data = vali.PacketData()
             self._first_pts = self._decode_next(None)
         except BaseException:
-            self.close()
+            self.close(error_in_flight=True)
             raise
 
     def _decode_next(self, seek_ctx) -> int | None:
@@ -556,13 +566,13 @@ class _ValiFrameSource:
             seek_ctx = None
             yield frame_pts
 
-    def close(self) -> None:
+    def close(self, error_in_flight: bool) -> None:
         self.decoder = None
         self.surface = None
         if self._raw_stream is None:
             return
         raw_stream, self._raw_stream = self._raw_stream, None
-        destroy_stream(raw_stream)
+        _destroy_decode_stream(raw_stream, error_in_flight)
 
 
 class _PyAvFrameSource:
@@ -723,12 +733,7 @@ class _PyAvFrameSource:
         self._decoder_ctx = None
         if self._raw_stream is None:
             return
-        try:
-            destroy_stream(self._raw_stream)
-        except RuntimeError:
-            if not error_in_flight:
-                raise
-            log.warning("Could not destroy the decode stream while handling another error", exc_info=True)
+        _destroy_decode_stream(self._raw_stream, error_in_flight)
 
     def _decode_packet(self, packet, consecutive_errors: int) -> tuple[list, int]:
         try:
@@ -1013,9 +1018,7 @@ class VideoReader:
     def __exit__(self, exc_type, exc_value, traceback):
         if isinstance(self._source, _PyAvFrameSource):
             self._close_prefetcher()
-            self._source.close(error_in_flight=exc_type is not None)
-        else:
-            self._source.close()
+        self._source.close(error_in_flight=exc_type is not None)
 
     def _close_prefetcher(self) -> None:
         if self._prefetcher is not None:

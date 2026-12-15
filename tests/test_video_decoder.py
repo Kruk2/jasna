@@ -83,6 +83,29 @@ def test_other_ffmpeg_errors_raise_video_decode_error(tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("decode_error", "expected", "warnings"),
+    [
+        (VideoDecodeError("decode failed"), "decode failed", ["Could not destroy the decode stream while handling another error"]),
+        (None, "CUDA_ERROR_ILLEGAL_ADDRESS", []),
+    ],
+)
+def test_failed_stream_teardown_keeps_the_error_in_flight(monkeypatch, caplog, decode_error, expected, warnings):
+    def lost_context(_stream):
+        raise RuntimeError("cuStreamDestroy failed: CUDA_ERROR_ILLEGAL_ADDRESS: an illegal memory access was encountered")
+
+    monkeypatch.setattr(video_decoder, "destroy_stream", lost_context)
+
+    with caplog.at_level(logging.WARNING), pytest.raises(RuntimeError, match=expected):
+        try:
+            if decode_error is not None:
+                raise decode_error
+        finally:
+            video_decoder._destroy_decode_stream(1, error_in_flight=decode_error is not None)
+
+    assert [record.getMessage() for record in caplog.records] == warnings
+
+
+@pytest.mark.parametrize(
     ("last", "before", "expected"),
     [
         (7200, 3600, 10800),  # one more step of the last interval
