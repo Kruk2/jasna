@@ -67,13 +67,9 @@ def _segment_decisions(total: int) -> list[int | bool]:
     return [large, compose_pass._decode_free_bytes(budget, 768 if large else 512, lambda: None)]
 
 
-@pytest.mark.parametrize(("card_gib", "checks"), [
-    (6, ["memory check decode budget: granted=2304MiB taken=3072MiB pass=compose -> over"]),
-    (8, []), (12, []), (16, []), (24, []),
-])
-def test_a_segment_decode_budget_over_what_the_card_has_free_is_flagged(memory_records, card_gib, checks):
-    """The card is read with the desktop's share of it held, as segments count it; the 6 GB tier's fixed budget is
-    more than the decode has beside the decoder's weights."""
+@pytest.mark.parametrize("card_gib", [6, 8, 12, 16, 24])
+def test_a_segment_decode_budget_fits_what_the_card_has_free_beside_the_desktop(memory_records, card_gib):
+    """The card is read with the desktop's share of it held, as segments count it."""
     total = card_gib * GIB - 256 * MIB
     plan = _plan(GpuReading(total=total, view=total - 5 * GIB // 2), encoder_bytes=None)
     plain = _segment_decisions(total)
@@ -82,18 +78,21 @@ def test_a_segment_decode_budget_over_what_the_card_has_free_is_flagged(memory_r
         followed = _segment_decisions(total)
 
     assert followed == plain
-    assert _check_lines(memory_records, "decode budget") == checks
+    assert _check_lines(memory_records, "decode budget") == []
 
 
 def test_a_plan_checks_only_the_decisions_taken_while_its_job_runs(memory_records):
+    """Another program holds 512 MiB beyond the desktop's share, so the 6 GB tier's budget is over the plan."""
     total = 6 * GIB - 256 * MIB
-    plan = _plan(GpuReading(total=total, view=total - 5 * GIB // 2), encoder_bytes=None)
+    plan = _plan(GpuReading(total=total, view=total - 3 * GIB), encoder_bytes=None)
     with memory_plan_followed(plan.check):
         _segment_decisions(total)
 
     _segment_decisions(total)
 
-    assert len(_check_lines(memory_records, "decode budget")) == 1
+    assert _check_lines(memory_records, "decode budget") == [
+        "memory check decode budget: granted=1792MiB taken=2304MiB pass=compose -> over"
+    ]
 
 
 @pytest.mark.parametrize(("free_gib", "checks"), [
