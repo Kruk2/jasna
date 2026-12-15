@@ -310,8 +310,7 @@ def decode_latent(
     the window decodes in the smallest tiles anyway (#973: on Windows the driver can lend system
     memory, slowly). After an allocation failure, restore the generator state and reduce the tile
     budget in steps of a quarter (#839). Each step lowers the share used to plan later windows
-    until clean decodes raise it again (``decode_share_after``, #997), so the next window starts in
-    the tiles this one reached.
+    on this canvas until clean decodes on the same canvas raise it again (``decode_share_after``, #997).
 
     With ``limit_cache`` the allocator leaves ``DECODE_TILE_SAFETY`` for the other process whenever
     the smallest tiles fit the full window budget, even if they exceed the lowered share. If the
@@ -323,7 +322,9 @@ def decode_latent(
     pixels = (frames - 1) * scale.time + 1, height * scale.height, width * scale.width
     noise = generator.get_state() if generator is not None else None
     cache_limit = free_bytes - DECODE_TILE_SAFETY.bytes
-    tile_budget = int(free_bytes * decoder.budget_share.fraction)
+    canvas = pixels[1:]
+    share = decoder.budget_shares[canvas]
+    tile_budget = int(free_bytes * share.fraction)
     tiling = _decode_tiling(decoder, pixels, tile_budget)
     if (limit_cache and tiling is None and tile_budget < free_bytes
             and _decode_tiling(decoder, pixels, free_bytes) is not None):
@@ -333,7 +334,7 @@ def decode_latent(
     fp16_sums = latent.is_cuda and is_geforce_rtx_20(
         torch.cuda.get_device_name(latent.device), torch.cuda.get_device_capability(latent.device))
     fp32 = not has_fast_fp16(latent.device)
-    refusals = 0
+    budget_steps = 0
     while True:
         cache = reserving_at_most(latent.device, cache_limit) if limited else contextlib.nullcontext()
         try:
@@ -352,7 +353,7 @@ def decode_latent(
             else:
                 # The same tiles under the same limit can hit the same allocation failure.
                 while True:
-                    refusals += 1
+                    budget_steps += 1
                     tile_budget = REFUSAL_RETRY_SHARE.of(tile_budget)
                     planned = _decode_tiling(decoder, pixels, tile_budget)
                     if not limited or planned != tiling:
@@ -362,11 +363,11 @@ def decode_latent(
         _free_compile_garbage()
         if noise is not None:
             generator.set_state(noise)
-    share = decode_share_after(decoder.budget_share, refusals)
-    if share.fraction != decoder.budget_share.fraction:
-        log_memory_decision("decode share", f"{share.fraction:.2f}", refused=str(refusals),
-                            refused_windows=str(share.refused_windows))
-    decoder.budget_share = share
+    updated = decode_share_after(share, budget_steps)
+    if updated.lowered != share.lowered:
+        log_memory_decision("decode share", f"{updated.fraction:.2f}", canvas=f"{canvas[0]}x{canvas[1]}",
+                            budget_steps=str(budget_steps), refused_windows=str(updated.refused_windows))
+    decoder.budget_shares[canvas] = updated
     return video
 
 

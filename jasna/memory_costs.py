@@ -251,8 +251,13 @@ DECODE_SHARE_RAISE_AFTER = Count(4, Provenance(
     "tile layout (LTX 2.5 decoder, budgets 2.2-9 GiB, 2026-12-15); a refused raise wastes at most one "
     "window's decode, so trying one every 4 windows costs at most 25 % (#997)",
 ))
-"""Windows a decoder decodes without a refusal before its decode budget share goes back up one
-``REFUSAL_RETRY_SHARE`` step; twice as many after each further window the GPU refused."""
+"""Windows on the same canvas before its decode budget share first goes back up one step."""
+
+DECODE_SHARE_MAX_DOUBLINGS = Count(2, Provenance(
+    "assumed",
+    "wait 4, then 8, then at most 16 windows between raises to limit repeated retries without leaving "
+    "a canvas in small tiles for hundreds of windows after temporary memory pressure (#997)",
+))
 
 PAGE_LOCK_RAM_SHARE = Share(1, 2, Provenance(
     "assumed", "Windows refuses to page-lock much more than about half the RAM (#495); the cap was not measured",

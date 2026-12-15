@@ -819,6 +819,36 @@ def test_the_decode_share_comes_back_a_step_after_clean_windows_and_waits_longer
     assert after == shares
 
 
+def test_repeated_refusals_never_leave_the_decoder_waiting_hundreds_of_windows_to_recover():
+    share = diffusion_tiling.DecodeShare(lowered=2, refused_windows=8)
+    for expected in (0.75, 1.0):
+        before = share.fraction
+        for _ in range(15):
+            share = diffusion_tiling.decode_share_after(share, 0)
+        assert share.fraction == before
+        share = diffusion_tiling.decode_share_after(share, 0)
+        assert share.fraction == expected
+
+
+@pytest.mark.parametrize(("refused_side", "other_side"), [(4, 3), (3, 4)])
+def test_a_refusal_and_recovery_only_affect_windows_on_the_same_canvas(monkeypatch, refused_side, other_side):
+    decoder = _tiny_decoder()
+    refused = torch.randn(1, 8, 3, refused_side, refused_side)
+    other = torch.randn(1, 8, 3, other_side, other_side)
+    monkeypatch.setattr(loader, "reserving_at_most", lambda device, budget: nullcontext())
+
+    def decode(latent):
+        return loader.decode_latent(decoder, latent, 1280 * MIB, torch.Generator().manual_seed(1), limit_cache=True)
+
+    full, other_full = decode(refused), decode(other)
+    _refuse_tiled_decodes(monkeypatch, decoder, refusals=1)
+    smaller = decode(refused)
+    assert not torch.equal(smaller, full)
+    for _ in range(4):
+        assert torch.equal(decode(other), other_full)
+    assert torch.equal(decode(refused), smaller)
+
+
 @pytest.mark.parametrize(("refuses", "first_budgets_gib", "logged_shares"), [
     (lambda window, budget: window == 0 and budget > 6 << 30, [8, 6, 6, 6, 6, 8], ["0.75", "1.00"]),
     (lambda window, budget: budget > 6 << 30, [8, 6, 6, 6, 6, 8, 6, 6, 6, 6, 6, 6, 6, 6, 8],
@@ -859,7 +889,7 @@ def test_smallest_tiles_keep_the_window_limit_until_it_refuses_them(monkeypatch,
     latent = torch.randn(1, 8, 3, 3, 4)
     reference = loader.decode_latent(decoder, latent, GIB, torch.Generator().manual_seed(1), limit_cache=False)
     if lowered:
-        decoder.budget_share = diffusion_tiling.DecodeShare(lowered=lowered, refused_windows=1)
+        decoder.budget_shares[96, 128] = diffusion_tiling.DecodeShare(lowered=lowered, refused_windows=1)
 
     @contextmanager
     def refuse_under_limit(device, budget):
@@ -871,7 +901,7 @@ def test_smallest_tiles_keep_the_window_limit_until_it_refuses_them(monkeypatch,
     video = loader.decode_latent(decoder, latent, 2 * GIB, torch.Generator().manual_seed(1), limit_cache=True)
 
     assert torch.equal(video, reference)
-    assert decoder.budget_share.lowered == after
+    assert decoder.budget_shares[96, 128].lowered == after
 
 
 @pytest.mark.parametrize(("free_bytes", "limit_cache", "refusals"), [
@@ -929,7 +959,7 @@ def test_a_lowered_decode_share_keeps_the_cache_limit_of_the_whole_budget(monkey
     shrinks with the share refuses a decode the GPU has room for, and each such refusal lowers the share again."""
     device = torch.device("cuda:0")
     decoder = _tiny_decoder()
-    decoder.budget_share = diffusion_tiling.DecodeShare(lowered=2, refused_windows=1)
+    decoder.budget_shares[96, 128] = diffusion_tiling.DecodeShare(lowered=2, refused_windows=1)
 
     def decode_over_the_tile_estimate(decoder, latent, pixels, tiling, generator):
         torch.empty(2 * GIB, dtype=torch.uint8, device=device)
@@ -942,7 +972,7 @@ def test_a_lowered_decode_share_keeps_the_cache_limit_of_the_whole_budget(monkey
     loader.decode_latent(decoder, torch.randn(1, 8, 3, 3, 4, device=device), DECODE_TILE_SAFETY.bytes + 3 * GIB, None,
                          limit_cache=True)
 
-    assert decoder.budget_share.lowered == 2
+    assert decoder.budget_shares[96, 128].lowered == 2
 
 
 def _least_budget_with_a_tile_plan(decoder: DiffusionVideoDecoder, frames: int, height: int, width: int) -> int:

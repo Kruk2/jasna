@@ -13,7 +13,9 @@ from typing import List, Literal, Sequence, Tuple
 import torch
 
 from jasna.gpu_memory import log_memory_decision
-from jasna.memory_costs import DECODE_SHARE_RAISE_AFTER, DECODE_TILE_SAFETY, REFUSAL_RETRY_SHARE
+from jasna.memory_costs import (
+    DECODE_SHARE_MAX_DOUBLINGS, DECODE_SHARE_RAISE_AFTER, DECODE_TILE_SAFETY, REFUSAL_RETRY_SHARE,
+)
 from jasna.models.ltx_vae.tiling import (
     VIDEO_SCALE_FACTORS,
     DimensionInterval,
@@ -40,9 +42,9 @@ _ELEMENT_SIZE: int = 2
 
 @dataclass(frozen=True)
 class DecodeShare:
-    """Share of each window's decode budget the tiles are chosen from: ``REFUSAL_RETRY_SHARE`` to the power
-    ``lowered``. ``clean`` counts the windows decoded without a refusal since the share last moved,
-    ``refused_windows`` the windows the GPU refused."""
+    """Tile budget history for one canvas. ``lowered`` counts budget steps below the full share,
+    ``clean`` counts windows since the last change and ``refused_windows`` counts windows that
+    needed a smaller tile budget."""
 
     lowered: int = 0
     clean: int = 0
@@ -53,17 +55,16 @@ class DecodeShare:
         return REFUSAL_RETRY_SHARE.fraction**self.lowered
 
 
-def decode_share_after(share: DecodeShare, refusals: int) -> DecodeShare:
-    """``share`` after a window the GPU refused ``refusals`` times: a step lower per refusal; back up a step
-    after ``DECODE_SHARE_RAISE_AFTER`` clean windows, twice as many after each further refused window. A GPU
-    that needs more than the tile estimate is asked again ever more rarely; a one-time squeeze by another
-    holder is undone within a few windows."""
-    if refusals:
-        return DecodeShare(share.lowered + refusals, 0, share.refused_windows + 1)
+def decode_share_after(share: DecodeShare, budget_steps: int) -> DecodeShare:
+    """Keep the tile budget reached on retry. Repeated refusals double the wait for each
+    recovery step up to a fixed maximum."""
+    if budget_steps:
+        return DecodeShare(share.lowered + budget_steps, 0, share.refused_windows + 1)
     if not share.lowered:
         return share
     clean = share.clean + 1
-    if clean >= DECODE_SHARE_RAISE_AFTER.value << (share.refused_windows - 1):
+    doublings = min(share.refused_windows - 1, DECODE_SHARE_MAX_DOUBLINGS.value)
+    if clean >= DECODE_SHARE_RAISE_AFTER.value << doublings:
         return replace(share, lowered=share.lowered - 1, clean=0)
     return replace(share, clean=clean)
 
