@@ -17,6 +17,7 @@ _MAIN_BOTTOM = 58
 _OVERVIEW_TOP = 78
 _OVERVIEW_BOTTOM = 90
 _HANDLE_HIT_PX = 8
+_DRAG_START_PX = 4
 _PLAYHEAD_TAG = "playhead"
 
 
@@ -25,6 +26,11 @@ def segment_fill(segment: SegmentRange) -> str:
     if segment.restoration is not None and segment.restoration.model == "ltx":
         return Colors.MODEL_LTX
     return Colors.PRIMARY
+
+
+def is_timeline_drag(press_x: float, release_x: float) -> bool:
+    """A press that moved less than the drag distance is a click."""
+    return abs(release_x - press_x) >= _DRAG_START_PX
 
 
 def timeline_seconds_to_x(
@@ -87,6 +93,7 @@ class SegmentTimeline(ctk.CTkFrame):
         self._drag_kind: str | None = None
         self._drag_index: int | None = None
         self._drag_anchor = 0.0
+        self._drag_press_x = 0
         self._drag_segment: SegmentRange | None = None
         self._draft: tuple[float, float] | None = None
 
@@ -366,15 +373,15 @@ class SegmentTimeline(ctk.CTkFrame):
 
         self._drag_kind = "create"
         self._drag_anchor = seconds
-        self._draft = (seconds, seconds)
-        self._redraw_timeline()
+        self._drag_press_x = event.x
 
     def _on_motion(self, event) -> None:
         if not self._enabled or self._drag_kind is None:
             return
         seconds = self._snap(self._x_to_time(event.x, self._canvas.winfo_width()))
         if self._drag_kind == "create":
-            self._draft = (self._drag_anchor, seconds)
+            dragging = is_timeline_drag(self._drag_press_x, event.x)
+            self._draft = (self._drag_anchor, seconds) if dragging else None
         elif self._drag_segment is not None:
             if self._drag_kind == "start":
                 start = min(seconds, self._drag_segment.end - 1 / self.fps)
@@ -390,14 +397,16 @@ class SegmentTimeline(ctk.CTkFrame):
         kind = self._drag_kind
         index = self._drag_index
         dragged = self._drag_segment
-        draft = self._draft
         self._drag_kind = None
         self._drag_index = None
         self._drag_segment = None
         self._draft = None
 
-        if kind == "create" and draft is not None:
-            start, end = sorted((self._snap(draft[0]), self._snap(draft[1])))
+        if kind == "create":
+            release = self._x_to_time(event.x, self._canvas.winfo_width())
+            if not is_timeline_drag(self._drag_press_x, event.x):
+                release = self._drag_anchor
+            start, end = sorted((self._snap(self._drag_anchor), self._snap(release)))
             if end - start >= 1 / self.fps - 1e-9:
                 self._on_create(start, end)
             else:

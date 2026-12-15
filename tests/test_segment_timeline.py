@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from jasna.gui.segment_timeline import SegmentTimeline, segment_fill, timeline_seconds_to_x, timeline_x_to_seconds
+from jasna.gui.segment_editor_state import snap_to_frame
+from jasna.gui.segment_timeline import (
+    SegmentTimeline,
+    is_timeline_drag,
+    segment_fill,
+    timeline_seconds_to_x,
+    timeline_x_to_seconds,
+)
 from jasna.gui.theme import Colors
 from jasna.segments import SegmentRange, SegmentRestoration
 
@@ -41,13 +48,15 @@ def test_timeline_x_mapping_clamps_to_visible_range() -> None:
     ) == 40
 
 
-def _timeline(tk_root) -> SegmentTimeline:
+def _timeline(tk_root, *, seeks: list | None = None, created: list | None = None) -> SegmentTimeline:
+    seeks = [] if seeks is None else seeks
+    created = [] if created is None else created
     timeline = SegmentTimeline(
         tk_root,
         duration=10.0,
         fps=30.0,
-        on_seek=lambda _seconds: None,
-        on_create=lambda _start, _end: None,
+        on_seek=seeks.append,
+        on_create=lambda start, end: created.append((start, end)),
         on_select=lambda _index: None,
         on_adjust=lambda _index, _start, _end: None,
     )
@@ -92,3 +101,48 @@ def test_ranges_are_coloured_by_their_model() -> None:
     assert segment_fill(SegmentRange(0, 1, SegmentRestoration("ltx", 3))) == Colors.MODEL_LTX
     assert segment_fill(SegmentRange(0, 1, SegmentRestoration("basicvsrpp", None))) == Colors.PRIMARY
     assert segment_fill(SegmentRange(0, 1)) == Colors.PRIMARY
+
+
+@pytest.mark.parametrize(
+    ("press_x", "release_x", "is_drag"),
+    [
+        (100, 100, False),
+        (100, 103, False),
+        (100, 97, False),
+        (100, 104, True),
+        (100, 96, True),
+        (100, 140, True),
+        (100, 60, True),
+    ],
+)
+def test_a_press_is_a_drag_from_four_pixels_of_movement(press_x, release_x, is_drag) -> None:
+    assert is_timeline_drag(press_x, release_x) is is_drag
+
+
+def _press_move_release(timeline: SegmentTimeline, press_x: int, release_x: int) -> None:
+    canvas = timeline._canvas
+    y = 44
+    canvas.event_generate("<ButtonPress-1>", x=press_x, y=y)
+    canvas.event_generate("<B1-Motion>", x=release_x, y=y)
+    canvas.event_generate("<ButtonRelease-1>", x=release_x, y=y)
+
+
+def _frame_at(x: int, width: int) -> float:
+    seconds = timeline_x_to_seconds(x, view_start=0.0, view_end=10.0, width=width)
+    return snap_to_frame(seconds, duration=10.0, fps=30.0)
+
+
+def test_a_click_that_moves_two_pixels_seeks_to_the_press_and_a_long_drag_creates_a_range(tk_root) -> None:
+    seeks: list[float] = []
+    created: list[tuple[float, float]] = []
+    timeline = _timeline(tk_root, seeks=seeks, created=created)
+    width = timeline._canvas.winfo_width()
+    press_x = round(timeline_seconds_to_x(7.0, view_start=0.0, view_end=10.0, width=width))
+
+    _press_move_release(timeline, press_x, press_x + 2)
+
+    assert (seeks, created) == ([_frame_at(press_x, width)], [])
+
+    _press_move_release(timeline, press_x, press_x + 20)
+
+    assert created == [(_frame_at(press_x, width), _frame_at(press_x + 20, width))]
