@@ -2,7 +2,7 @@ import json
 import tempfile
 import threading
 import weakref
-from concurrent.futures import Future, ThreadPoolExecutor, wait as futures_wait
+from concurrent.futures import Executor, Future, ThreadPoolExecutor, wait as futures_wait
 from pathlib import Path
 from dataclasses import replace
 from fractions import Fraction
@@ -524,6 +524,61 @@ def test_compose_frees_each_basicvsrpp_window_on_the_thread_that_read_it(tmp_pat
     )
     assert len(made_on) == 3 and threading.main_thread() not in made_on
     assert freed_on == made_on
+
+
+class _InlineExecutor(Executor):
+    """Runs each task as it is submitted, so a window dropped on another thread is gone by the next frame."""
+
+    def __init__(self, max_workers, thread_name_prefix):
+        pass
+
+    def submit(self, fn, /, *args, **kwargs):
+        future = Future()
+        future.set_result(fn(*args, **kwargs))
+        return future
+
+
+@pytest.mark.parametrize("restorer", ["ltx", "basicvsrpp"])
+@pytest.mark.parametrize(
+    "segments", [(ltx_spans.LtxSegment(0, 9, 0),), (ltx_spans.LtxSegment(0, 9, 0), ltx_spans.LtxSegment(9, 10, 1))],
+    ids=["back from outside the ranges", "back from the next range"],
+)
+def test_compose_keeps_a_segment_windows_when_decode_order_leaves_it_and_comes_back(
+    tmp_path, monkeypatch, restorer, segments
+):
+    """A frame stamped 8 decoded after 9 leaves the range 0-8 and comes back to it (#1013)."""
+    crop = CropFrame((0, 0, 4, 4), (4, 4), (0, 0, 0, 0))
+    plan = track_plan([Window(0, 0, 0, 9, (crop,) * 9)], restorer=restorer)
+    references = resume_files.LatentStore(tmp_path, "reference")
+    references.put(0, torch.full((9, 3, 4, 4), 7, dtype=torch.uint8))
+    decode_order = [0, 1, 2, 3, 4, 5, 6, 7, 9, 8, 10]
+
+    def source():
+        frames = torch.tensor(decode_order, dtype=torch.uint8).add(100).view(-1, 1, 1, 1).expand(-1, 3, 4, 4)
+        yield frames.clone(), decode_order
+
+    writers = []
+
+    def open_writer():
+        writers.append(_Writer())
+        return writers[-1]
+
+    monkeypatch.setattr(compose_pass, "ThreadPoolExecutor", _InlineExecutor)
+    monkeypatch.setattr(
+        compose_pass, "_decode_window",
+        lambda decoder, latent, seed, canvas, budget, device: torch.full((9, 3, 4, 4), 7, dtype=torch.uint8),
+    )
+    monkeypatch.setattr(
+        compose_pass, "composite_frame",
+        lambda source, candidates, *, feather, projector: candidates[0].canvas if candidates else source,
+    )
+    compose_pass.compose_span(
+        ltx_spans.LtxSpan(source, segments, open_writer), [[plan], []][: len(segments)], None,
+        [_window_latents(tmp_path, 1)] * len(segments), [references] * len(segments), frame_h=64, batch_size=4,
+        budget=lambda canvas: 0, device=torch.device("cpu"), bar=NullProgressBar(), cancel=threading.Event(),
+        super_res=None, projector=None, decode_stream=None, frame_stream=None,
+    )
+    assert writers[0].frames == [(pts, 7) for pts in range(8)] + [(9, 109), (8, 7), (10, 110)]
 
 
 @pytest.mark.parametrize(

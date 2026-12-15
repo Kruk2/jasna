@@ -249,9 +249,15 @@ class _SegmentComposer:
     def _drop_window(self, index: int) -> None:
         del self._decoded[index]
 
+    @property
+    def done(self) -> bool:
+        """Every window has covered its last frame: the segment's frames left need none."""
+        return self._upcoming is None and all(window.stop <= self._frame_idx for window in self._covering)
+
     def release_windows(self) -> None:
         """Drop every window still held, on the thread that made them, once the windows queued there are
         done; decodes in this process that have not started never run."""
+        self._covering.clear()
         if not isinstance(self._decoder, WorkerDecoder):
             for decoding in self._decoding.values():
                 decoding.cancel()
@@ -351,7 +357,8 @@ def compose_span(
                     for owner, batch, pts in segment_batches(iter(frames), span.segments, batch_size):
                         check_cancel(cancel)
                         composer = None if owner is None else composers[owner]
-                        if active is not None and active is not composer:
+                        # frames come in decode order, which can leave a segment and come back to it
+                        if active is not None and active is not composer and active.done:
                             active.release_windows()
                         active = composer
                         for frame, frame_pts in zip(batch, pts):
@@ -361,8 +368,8 @@ def compose_span(
             finally:
                 writer.close()
     finally:
-        if active is not None:
-            active.release_windows()
+        for composer in composers:
+            composer.release_windows()
         # sends to the worker not yet out are cancelled; decodes here were, and the drops behind them must run
         decodes.shutdown(cancel_futures=isinstance(decoder, WorkerDecoder))
         # every window sent to the worker is read to its end: the replies behind it wait for that
