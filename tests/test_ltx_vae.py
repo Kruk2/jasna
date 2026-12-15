@@ -849,10 +849,12 @@ def test_a_refused_decode_lowers_the_later_windows_budgets_until_clean_windows_r
     assert [record.outcome for record in memory_records("decode share")] == logged_shares
 
 
-@pytest.mark.parametrize(("lowered", "after"), [(0, 2), (3, 4)], ids=("large_tile_refused", "share_below_minimum"))
+@pytest.mark.parametrize(("lowered", "after"), [(0, 3), (3, 3)], ids=("large_tile_refused", "share_below_minimum"))
 def test_smallest_tiles_keep_the_window_limit_until_it_refuses_them(monkeypatch, lowered, after):
     """#1021: the full budget fits a whole window. A lowered share can fall below even the smallest tiles.
-    Only the final uncapped decode succeeds, with the original noise and one share step per failed layout."""
+    Only the final uncapped decode succeeds, with the original noise. The share falls a step per quarter taken
+    off the tile budget, so the next window starts in the tiles this one reached; the uncapped try, which no
+    share avoids, leaves it alone."""
     decoder = _tiny_decoder()
     latent = torch.randn(1, 8, 3, 3, 4)
     reference = loader.decode_latent(decoder, latent, GIB, torch.Generator().manual_seed(1), limit_cache=False)

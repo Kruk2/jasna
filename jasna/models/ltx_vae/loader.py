@@ -309,12 +309,14 @@ def decode_latent(
     is chosen from ``free_bytes`` (activation budget); when even the minimum tile does not fit,
     the window decodes in the smallest tiles anyway (#973: on Windows the driver can lend system
     memory, slowly). After an allocation failure, restore the generator state and reduce the tile
-    budget in steps of a quarter (#839). Each refusal lowers the share used to plan later windows
-    until clean decodes raise it again (``decode_share_after``, #997).
+    budget in steps of a quarter (#839). Each step lowers the share used to plan later windows
+    until clean decodes raise it again (``decode_share_after``, #997), so the next window starts in
+    the tiles this one reached.
 
     With ``limit_cache`` the allocator leaves ``DECODE_TILE_SAFETY`` for the other process whenever
     the smallest tiles fit the full window budget, even if they exceed the lowered share. If the
-    limit refuses those tiles too, try them once without it (#1021).
+    limit refuses those tiles too, try them once without it (#1021); no share avoids that try, so
+    it lowers none.
     """
     _b, _c, frames, height, width = latent.shape
     scale = decoder.video_downscale_factors
@@ -341,7 +343,6 @@ def decode_latent(
         except (torch.OutOfMemoryError, torch.AcceleratorError) as refused:
             if not gpu_refused_allocation(refused):
                 raise
-            refusals += 1
             smallest = decoder.smallest_tiling_config()
             if tiling == smallest:
                 if not limited:
@@ -351,6 +352,7 @@ def decode_latent(
             else:
                 # The same tiles under the same limit can hit the same allocation failure.
                 while True:
+                    refusals += 1
                     tile_budget = REFUSAL_RETRY_SHARE.of(tile_budget)
                     planned = _decode_tiling(decoder, pixels, tile_budget)
                     if not limited or planned != tiling:
