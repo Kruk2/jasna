@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import threading
 import time
@@ -78,13 +79,27 @@ def vae_pixels(pixels: torch.Tensor, device: torch.device) -> torch.Tensor:
     return pixels.to(device).float().div_(127.5).sub_(1.0).to(half_dtype(device))
 
 
+def _all_finite(tensor: torch.Tensor) -> bool:
+    # aminmax propagates NaNs without allocating a mask the size of the decoded window.
+    return all(map(math.isfinite, torch.stack(torch.aminmax(tensor)).tolist()))
+
+
 def decoded_frames(
     decoder, latent: torch.Tensor, seed: int, free_bytes: int, device: torch.device, *, limit_cache: bool
 ) -> torch.Tensor:
     """One window's latent decoded within ``free_bytes`` with noise from ``seed``, as uint8 ``[F, 3, S, S]``
     on ``device``."""
     generator = torch.Generator(device=device).manual_seed(seed)
-    video = decode_latent(decoder, latent.to(device), free_bytes, generator, limit_cache=limit_cache)
+    latent = latent.to(device)
+    video = decode_latent(decoder, latent, free_bytes, generator, limit_cache=limit_cache)
+    if not _all_finite(video):
+        if not _all_finite(latent):
+            detail = "non-finite decoder input"
+        elif any(not _all_finite(weight) for weight in decoder.state_dict().values() if weight.numel()):
+            detail = "non-finite decoder weights"
+        else:
+            detail = "input and weights are finite"
+        raise RuntimeError(f"LTX decoder produced non-finite pixels ({detail}).")
     return to_uint8(((video + 1.0) / 2.0)[0].float()).permute(1, 0, 2, 3).contiguous()
 
 

@@ -2235,6 +2235,25 @@ def test_a_license_refusal_while_denoising_stops_the_run_with_the_first_track_sa
     assert finals.has_track(first) and not finals.has_track(second)
 
 
+@pytest.mark.parametrize("pixel", [float("nan"), float("inf"), -float("inf")])
+def test_invalid_decoded_pixels_stop_compose_and_keep_denoised_windows(ltx_model_fakes, monkeypatch, tmp_path, pixel):
+    spans = _two_tracks()
+    pixels = torch.zeros(1, 3, WINDOW_FRAMES, 2, 2, dtype=torch.bfloat16)
+    pixels[0, 1, 0, 0, 0] = pixel
+    with monkeypatch.context() as broken:
+        broken.setattr(inference, "load_video_decoder", lambda *_args: torch.nn.Identity())
+        broken.setattr(inference, "decode_latent", lambda *args, **kwargs: pixels)
+        with pytest.raises(RuntimeError, match="LTX decoder produced non-finite pixels"):
+            _resume_spans(tmp_path, spans)
+
+    plans = resume_files.saved_plans(spans[0], tmp_path / "saved").plans[0]
+    (finals,) = resume_files.span_stores(spans[0], tmp_path / "saved", "final")
+    assert len(plans) == 2 and all(finals.has_track(plan) for plan in plans)
+    writer = _Writer()
+    _resume_spans(tmp_path, [replace(span, open_writer=lambda: writer) for span in spans])
+    assert [pts for pts, _ in writer.frames] == list(range(0, 500, 10))
+
+
 @pytest.mark.parametrize("failure", [RuntimeError, MemoryError])
 def test_resume_after_compose_failure_loads_only_decoder(ltx_model_fakes, monkeypatch, tmp_path, caplog, failure):
     spans = _two_tracks()

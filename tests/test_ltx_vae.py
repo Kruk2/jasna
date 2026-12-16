@@ -16,6 +16,7 @@ from jasna.gpu_memory import MIB
 from jasna.ltx import vram_budget
 from jasna.ltx.camera import WINDOW_FRAMES
 from jasna.ltx.compose_pass import GPU_DECODE_AHEAD
+from jasna.ltx.inference import decoded_frames
 from jasna.memory_costs import DECODE_TILE_SAFETY, GIB, GPU_WINDOWS_MIN_FREE
 from jasna.models.ltx_vae import diffusion_tiling, load_video_encoder, loader, video_encoder
 from jasna.models.ltx_vae import transformer as T
@@ -743,6 +744,23 @@ def test_load_video_decoder_builds_in_the_devices_half_dtype(tmp_path, monkeypat
     decoder = loader.load_video_decoder(base, tuned, torch.device("cpu"))
 
     assert {p.dtype for p in decoder.parameters()} == {torch.float16}
+
+
+@pytest.mark.parametrize(("damage", "reason"), [
+    ("input", "non-finite decoder input"),
+    ("weight", "non-finite decoder weights"),
+    ("overflow", "input and weights are finite"),
+])
+def test_invalid_pixels_identify_what_was_non_finite_at_decode(damage, reason):
+    decoder = _tiny_decoder()
+    latent = torch.randn(1, 8, 2, 2, 2)
+    with torch.inference_mode():
+        if damage == "input":
+            latent.flatten()[0] = float("nan")
+        else:
+            decoder.conv_in.weight.flatten()[0] = float("nan") if damage == "weight" else 3e38
+        with pytest.raises(RuntimeError, match=f"LTX decoder produced non-finite pixels.*{reason}"):
+            decoded_frames(decoder, latent, 7, 4 << 30, latent.device, limit_cache=False)
 
 
 def test_decode_latent_computes_in_the_decoder_dtype_and_returns_the_latent_dtype(monkeypatch):
