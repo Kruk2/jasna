@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import logging
 import subprocess
 import sys
@@ -238,6 +239,21 @@ def test_ensure_popen_stdin_is_devnull(monkeypatch) -> None:
     req = EngineCompilationRequest(device="cuda:0", fp16=True, basicvsrpp=True, basicvsrpp_model_path="x")
     ensure_engines_compiled(req)
     assert popen_kwargs.get("stdin") == subprocess.DEVNULL
+
+
+def test_compiler_reports_the_detector_before_exit(monkeypatch, tmp_path: Path) -> None:
+    output = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(output, encoding="utf-8"))
+    request = EngineCompilationRequest(
+        device="cuda:0", fp16=True, detection=True, detection_model_name="rfdetr-v6",
+        detection_model_path=str(tmp_path / "missing.onnx"),
+    )
+    try:
+        with warnings.catch_warnings(), pytest.raises(FileNotFoundError, match=r"missing\.onnx"):
+            compile_missing_engines(request)
+        assert b"rfdetr-v6" in output.getvalue()
+    finally:
+        logging.disable(logging.NOTSET)
 
 
 def test_compiling_missing_engines_patches_frozen_torch(monkeypatch) -> None:
