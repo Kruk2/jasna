@@ -164,8 +164,8 @@ CLI_HELP: dict[str, str] = {
         'use the template extension when provided.'
     ),
     "scan_output": (
-        "Only find the mosaics and write where they are to this JSON file; nothing is restored. "
-        "With a folder as --input, a folder that gets one <video name>.scan.json per video."
+        "Write mosaic times, scores, sizes and bounding boxes to JSON without restoring the video. "
+        "For folder input, specify an output folder for one <video name>.scan.json per video."
     ),
     "device": "GPU to use, e.g. cuda:1. On NVIDIA, Jasna hides the other cards from everything it runs.",
     "working_directory": (

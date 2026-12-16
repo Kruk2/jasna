@@ -281,26 +281,33 @@ def mosaic_boxes(mask: np.ndarray, *, aspect: float) -> list[MosaicBox]:
     ]
 
 
-def mosaic_sizes(
+@dataclass(frozen=True)
+class MosaicRegions:
+    """One sample's boxes in full-frame coordinates and the largest size in eye heights."""
+
+    size: float
+    boxes: tuple[MosaicBox, ...]
+
+
+def mosaic_regions(
     masks: np.ndarray, *, frame_width: int, frame_height: int, stereo: StereoLayout | None
-) -> tuple[float, ...]:
-    """Per scan mask (uint8 [N, H, W] covering the whole frame), the size of its biggest
-    mosaic as a fraction of the eye height (the frame height for flat video); 0.0 when it
-    holds none."""
+) -> Iterator[MosaicRegions]:
+    """Keep the connected regions of each scan mask, longest side first."""
     aspect = frame_width / frame_height
     scale = frame_height / stereo.eye_h if stereo is not None else 1.0
-    return tuple(
-        scale * max((box.size for box in mosaic_boxes(mask, aspect=aspect)), default=0.0) for mask in masks
-    )
+    for mask in masks:
+        boxes = mosaic_boxes(mask, aspect=aspect)
+        boxes.sort(key=lambda box: box.size, reverse=True)
+        yield MosaicRegions(scale * boxes[0].size if boxes else 0.0, tuple(boxes))
 
 
 @dataclass(frozen=True)
 class MosaicSamples:
-    """One scan: sample times (seconds), best detection score and biggest mosaic size per sample."""
+    """Sample times in seconds, best detection scores and mosaic regions."""
 
     times: tuple[float, ...]
     scores: tuple[float, ...]
-    sizes: tuple[float, ...]
+    regions: tuple[MosaicRegions, ...]
     stride: float
 
 
@@ -330,7 +337,7 @@ def scan_mosaic_sizes(
     frame_stride = scan_sample_stride(metadata.video_fps)
     times: list[float] = []
     scores: list[float] = []
-    sizes: list[float] = []
+    regions: list[MosaicRegions] = []
     total = max(1, int(metadata.num_frames) // frame_stride)
     reader = VideoReader(
         str(path),
@@ -345,8 +352,8 @@ def scan_mosaic_sizes(
         for batch_times, batch_scores, batch_masks in scan_batches(detector, reader):
             times.extend(batch_times)
             scores.extend(batch_scores)
-            sizes.extend(
-                mosaic_sizes(
+            regions.extend(
+                mosaic_regions(
                     batch_masks.to(torch.uint8).cpu().numpy(),
                     frame_width=int(metadata.video_width),
                     frame_height=int(metadata.video_height),
@@ -355,7 +362,7 @@ def scan_mosaic_sizes(
             )
             bar.update(len(batch_times))
             on_progress(min(1.0, len(times) / total))
-    return MosaicSamples(tuple(times), tuple(scores), tuple(sizes), frame_stride / float(metadata.video_fps))
+    return MosaicSamples(tuple(times), tuple(scores), tuple(regions), frame_stride / float(metadata.video_fps))
 
 
 def scan_frame_scores(
@@ -427,7 +434,16 @@ def scan_report(
 ) -> dict:
     """The JSON of ``--scan-output``: every sample, and the ranges the segment editor marks
     for ``threshold``, each with the size of its biggest mosaic."""
-    rows = list(zip(samples.times, samples.scores, samples.sizes, strict=True))
+    rows = list(zip(samples.times, samples.scores, samples.regions, strict=True))
+    sample_rows = []
+    for t, score, regions in rows:
+        row: dict = {"t": round(t, 3), "score": round(score, 3), "size": round(regions.size, 3)}
+        if regions.boxes:
+            row["boxes"] = [
+                [round(box.left, 5), round(box.top, 5), round(box.width, 5), round(box.height, 5)]
+                for box in regions.boxes
+            ]
+        sample_rows.append(row)
     ranges = segments_from_scores(
         samples.times, samples.scores, threshold=threshold, stride=samples.stride, duration=metadata.duration
     )
@@ -441,12 +457,12 @@ def scan_report(
         "detection_model": detection_model,
         "detection_score_threshold": threshold,
         "interval": round(samples.stride, 3),
-        "samples": [{"t": round(t, 3), "score": round(score, 3), "size": round(size, 3)} for t, score, size in rows],
+        "samples": sample_rows,
         "ranges": [
             {
                 "start": round(span.start, 3),
                 "end": round(span.end, 3),
-                "max_size": round(max((size for t, _, size in rows if span.start <= t < span.end), default=0.0), 3),
+                "max_size": round(max((r.size for t, _, r in rows if span.start <= t < span.end), default=0.0), 3),
             }
             for span in ranges
         ],

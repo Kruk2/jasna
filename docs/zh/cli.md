@@ -95,6 +95,15 @@ jasna --input video.mp4 --scan-output video.scan.json
 和 `ranges`（以秒为单位的 `start` 和 `end`，与 `--segments` 的格式相同，以及 `max_size`）。
 低于阈值的样本也会保留，因此无需重新扫描就能试用其他阈值。
 
+检测到马赛克的样本还包含 `boxes`，按边界框的最长边从大到小排列。
+每个框的 `[左边距, 上边距, 宽度, 高度]` 都以整个画面的宽度或高度为基准，
+用比例表示。VR 视频以包含双眼的完整画面为准。边界框来自 160×90 的扫描遮罩，
+位置为近似值，相接的区域可能合并到同一个框中。
+
+```json
+{"t": 13.013, "score": 0.93, "size": 0.2, "boxes": [[0.4, 0.5, 0.1, 0.2]]}
+```
+
 当 `--input` 是文件夹时，`--scan-output` 也是文件夹，每个视频写一个
 `<视频名>.scan.json`；图片会被跳过。不能与 `--output` 或 `--codec`、`--segments`、
 `--restoration-model-name` 等修复选项一起使用。

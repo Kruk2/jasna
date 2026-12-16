@@ -449,22 +449,33 @@ def _scan_args(tmp_path, *extra):
     return ["--input", str(source), "--detection-model-path", str(detector), *extra]
 
 
-def test_scan_output_writes_the_scan_and_restores_nothing(tmp_path):
-    from jasna.mosaic_scan import MosaicSamples
+@pytest.mark.parametrize("vr_mode,expected_size", [("off", 0.25), ("tb", 0.5)])
+def test_scan_output_writes_the_scan_and_restores_nothing(tmp_path, vr_mode, expected_size):
+    import torch
 
-    samples = MosaicSamples(times=(0.0, 1.0, 2.0), scores=(0.1, 0.9, 0.1), sizes=(0.0, 0.25, 0.0), stride=1.0)
+    masks = torch.zeros((3, 90, 160), dtype=torch.uint8)
+    masks[1, 9:27, :32] = 1
+    masks[1, 54:63, 120:] = 1
+    batches = [([0.0], [0.1], masks[:1]), ([1.0, 2.0], [0.9, 0.2], masks[1:])]
     with (
         _h264_source(),
         patch("jasna.mosaic.detection_registry.build_detection_model"),
-        patch("jasna.mosaic_scan.scan_mosaic_sizes", return_value=samples),
+        patch("jasna.media.video_decoder.VideoReader"),
+        patch("jasna.mosaic_scan.scan_batches", return_value=batches),
     ):
         pipeline_cls = run_cli(_scan_args(tmp_path, "--scan-output", str(tmp_path / "scan.json"),
-                                          "--detection-score-threshold", "0.5"))
+                                          "--detection-score-threshold", "0.5", "--vr-mode", vr_mode))
 
     report = json.loads((tmp_path / "scan.json").read_text(encoding="utf-8"))
     assert pipeline_cls.call_count == 0
     assert (report["width"], report["detection_score_threshold"]) == (H264_SOURCE.video_width, 0.5)
-    assert report["ranges"] == [{"start": 0.5, "end": 2.5, "max_size": 0.25}]
+    assert report["samples"][0] == {"t": 0.0, "score": 0.1, "size": 0.0}
+    assert report["samples"][1] == {
+        "t": 1.0, "score": 0.9, "size": expected_size,
+        "boxes": [[0.75, 0.6, 0.25, 0.1], [0.0, 0.1, 0.2, 0.2]],
+    }
+    assert "boxes" not in report["samples"][2]
+    assert report["ranges"] == [{"start": 0.5, "end": 2.5, "max_size": expected_size}]
 
 
 @pytest.mark.parametrize(

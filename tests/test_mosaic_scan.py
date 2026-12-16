@@ -11,9 +11,10 @@ import numpy as np
 from jasna.gui.models import AppSettings
 from jasna.gui.mosaic_scan import MosaicScanResult, MosaicScanWorker, ScanCompleted, ScanProgress, _ScanTensorCollector
 from jasna.mosaic_scan import (
+    MosaicRegions,
     MosaicSamples,
     mosaic_boxes,
-    mosaic_sizes,
+    mosaic_regions,
     scan_report,
     scan_sample_stride,
     segments_from_scores,
@@ -198,10 +199,11 @@ def test_mosaic_size_is_the_longest_side_of_the_biggest_mosaic_in_frame_heights(
     masks[1, 10:19, 10:15] = 1
     masks[1, 50:56, 100:150] = 1
     masks[2, 0:45, 0:2] = 1
-    sizes = mosaic_sizes(masks, frame_width=1920, frame_height=1080, stereo=None)
-    assert sizes[0] == 0.0
-    assert sizes[1] == pytest.approx(50 / 160 * 16 / 9)
-    assert sizes[2] == pytest.approx(0.5)
+    regions = list(mosaic_regions(masks, frame_width=1920, frame_height=1080, stereo=None))
+    assert regions[0] == MosaicRegions(0.0, ())
+    assert regions[1].size == pytest.approx(50 / 160 * 16 / 9)
+    assert [box.left for box in regions[1].boxes] == [100 / 160, 10 / 160]
+    assert regions[2].size == pytest.approx(0.5)
 
 
 def test_top_bottom_vr_mosaic_size_counts_in_eye_heights():
@@ -209,8 +211,9 @@ def test_top_bottom_vr_mosaic_size_counts_in_eye_heights():
 
     masks = np.zeros((1, 100, 50), dtype=np.uint8)
     masks[0, 60:85, 10:20] = 1
-    sizes = mosaic_sizes(masks, frame_width=1920, frame_height=3840, stereo=StereoLayout("tb", 1920, 3840))
-    assert sizes == pytest.approx((0.5,))
+    (regions,) = mosaic_regions(masks, frame_width=1920, frame_height=3840, stereo=StereoLayout("tb", 1920, 3840))
+    assert regions.size == pytest.approx(0.5)
+    assert regions.boxes[0].top == 0.6
 
 
 LTX = SegmentRestoration("ltx", 7)
@@ -272,10 +275,14 @@ def test_scan_batches_time_each_frame_and_drop_the_padding():
 
 
 def test_scan_report_keeps_every_sample_and_merges_hits_into_ranges():
+    masks = np.zeros((7, 90, 160), dtype=np.uint8)
+    masks[1, 1:12, -1:] = 1
+    masks[2, :27, :10] = 1
+    masks[5, -18:, :5] = 1
     samples = MosaicSamples(
         times=(0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0),
         scores=(0.1, 0.9, 0.8, 0.2, 0.1, 0.95, 0.1),
-        sizes=(0.0, 0.12345, 0.3, 0.0, 0.0, 0.2, 0.0),
+        regions=tuple(mosaic_regions(masks, frame_width=1920, frame_height=1080, stereo=None)),
         stride=1.0,
     )
     metadata = video_metadata(fps=30, num_frames=300, video_width=1920, video_height=1080)
@@ -295,7 +302,9 @@ def test_scan_report_keeps_every_sample_and_merges_hits_into_ranges():
         "detection_score_threshold": 0.5,
         "interval": 1.0,
     }
-    assert report["samples"][1] == {"t": 1.0, "score": 0.9, "size": 0.123}
+    assert report["samples"][1] == {
+        "t": 1.0, "score": 0.9, "size": 0.122, "boxes": [[0.99375, 0.01111, 0.00625, 0.12222]],
+    }
     assert len(report["samples"]) == 7
     assert report["ranges"] == [
         {"start": 0.5, "end": 3.5, "max_size": 0.3},

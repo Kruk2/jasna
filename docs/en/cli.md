@@ -86,8 +86,8 @@ The `--ltx-*` options need an LTX model: `--restoration-model-name ltx-basic`, `
 
 ### Find mosaics without restoring
 
-`--scan-output` only looks for mosaics and writes where they are to a JSON file;
-nothing is restored. It checks one frame a second with your detection model and
+`--scan-output` writes mosaic times and positions to JSON without restoring
+the video. It checks one frame a second with your detection model and
 `--detection-score-threshold`.
 
 ```bash
@@ -100,6 +100,15 @@ checks), `samples` (each checked frame: time `t`, best `score`, and `size` of it
 biggest mosaic as a share of the video height, one eye's height for VR) and `ranges` (`start` and `end` in
 seconds, as `--segments` takes them, and `max_size`). Samples below the threshold
 are kept, so you can try another threshold without scanning again.
+
+Samples with detections also have `boxes`, ordered by longest side, largest
+first. Each box is `[left, top, width, height]` as fractions of the full
+frame, including both eyes in VR. The boxes come from a 160×90 scan mask,
+so positions are approximate and touching areas can share a box.
+
+```json
+{"t": 13.013, "score": 0.93, "size": 0.2, "boxes": [[0.4, 0.5, 0.1, 0.2]]}
+```
 
 With a folder as `--input`, `--scan-output` is a folder that gets one
 `<video name>.scan.json` per video; images are skipped. Not with `--output` or
