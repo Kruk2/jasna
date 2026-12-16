@@ -65,7 +65,8 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
 - **System RAM**: 16 GB minimum (LTX uses about 10 GB).
 - **Linux**: kernel 5.8 or newer (`uname -r` shows it). Older systems, such as
   some NAS systems, can't run LTX.
-  Jasna doesn't support LTX restoration on WSL2, even if Trial mode works.
+- **WSL2**: experimental on NVIDIA GPUs. Extract Jasna to the Linux filesystem,
+  for example `~/jasna`. Trial mode can work even if LTX restoration fails.
 - **Disk**: the model is not bundled. Jasna asks before downloading it the
   first time you start an LTX job, and downloads only the model you picked:
 

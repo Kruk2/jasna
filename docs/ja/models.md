@@ -64,7 +64,8 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
 - **システム RAM**: 最低 16 GB（LTX は約 10 GB 使います）。
 - **Linux**: カーネル 5.8 以降（`uname -r` で確認できます）。一部の NAS など、
   古いシステムでは LTX を使えません。
-  WSL2 では、お試しモードが動作しても、LTX による復元はサポート対象外です。
+- **WSL2**: NVIDIA GPU で実験的に対応しています。Jasna は Linux 側のファイルシステム
+  （例：`~/jasna`）に展開してください。お試しモードが動作しても、LTX による復元に失敗することがあります。
 - **ディスク**: モデルは同梱されていません。初めて LTX のジョブを始めるとき、
   Jasna はダウンロード前に確認し、選んだモデルだけをダウンロードします。
 

@@ -58,7 +58,8 @@ jasna --input input.mp4 --output output.mkv --restoration-model-name ltx
   内存中。
 - **系统内存**：至少 16 GB（LTX 约占用 10 GB）。
 - **Linux**：内核 5.8 或更新（用 `uname -r` 查看）。较旧的系统（例如部分 NAS）无法运行 LTX。
-  在 WSL2 下，即使试用模式可以运行，也不支持用 LTX 修复视频。
+- **WSL2**：仅对 NVIDIA 显卡提供实验性支持。请把 Jasna 解压到 Linux 文件系统中，
+  例如 `~/jasna`。即使试用模式可以运行，LTX 修复仍可能失败。
 - **磁盘**：模型不随 Jasna 附带。第一次开始 LTX 任务时，Jasna 会先询问再下载，只下载你选的模型：
 
   | 模型 | 下载大小 |

@@ -37,7 +37,7 @@ with BasicVSR++ is free. LTX and still images are for supporters.
 - LTX runs on NVIDIA GTX 16-series (very slow), RTX, DGX Spark and AMD Radeon
   RX 7000/9000. AMD integrated GPUs are untested. You need at least 6 GB of
   VRAM and 16 GB of RAM. On Linux, use kernel 5.8 or newer.
-  LTX restoration is unsupported on WSL2.
+  LTX on WSL2 with NVIDIA GPUs is experimental.
   See [What LTX needs](docs/en/models.md#what-ltx-needs).
 
 | AMD GPU | Jasna | LTX |

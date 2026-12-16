@@ -31,7 +31,7 @@ LTX 和静态图片修复功能供支持者使用。
   固态硬盘（SSD）；在机械硬盘（HDD）上 Jasna 启动和加载模型都很慢。
 - LTX 支持 NVIDIA GTX 16 系列（非常慢）、RTX、DGX Spark 和 AMD Radeon RX 7000/9000。
   AMD 核显尚未测试。至少需要 6 GB 显存和 16 GB 内存。Linux 上需要 5.8 或更新的内核。
-  WSL2 下不支持用 LTX 修复视频。见
+  WSL2 下的 LTX 仅对 NVIDIA 显卡提供实验性支持。见
   [LTX 需要什么](docs/zh/models.md#ltx-需要什么)。
 
 | AMD 显卡 | Jasna | LTX |

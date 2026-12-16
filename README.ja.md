@@ -34,7 +34,7 @@ LTX と静止画の復元は支援者向けです。
   モデルの読み込みが遅くなります。
 - LTX は NVIDIA GTX 16 シリーズ（とても遅い）、RTX、DGX Spark、AMD Radeon RX 7000/9000 で動作します。
   AMD 内蔵 GPU は未検証です。VRAM 6 GB 以上、RAM 16 GB 以上、Linux ではカーネル 5.8 以降が必要です。
-  WSL2 での LTX による復元はサポート対象外です。
+  NVIDIA GPU を使った WSL2 での LTX の動作は実験段階です。
   [LTX に必要なもの](docs/ja/models.md#ltx-に必要なもの)をご覧ください。
 
 | AMD GPU | Jasna | LTX |
