@@ -13,7 +13,7 @@ import pytest
 import torch
 
 from conftest import requires_nvidia
-from factories import FakeLtxTransformer, MarkedFrameDetector, make_pipeline, video_metadata, write_scene_source
+from factories import FakeLtxTransformer, MarkedFrameDetector, block_file_opens, make_pipeline, video_metadata, write_scene_source
 from jasna.accelerator import AcceleratorVendor
 from jasna.job_resume import ResumeJob
 from jasna.ltx_job import ltx_estimate_seconds
@@ -21,7 +21,6 @@ from jasna.media.frames import SpanCut
 from jasna.media.splice import KeyframeIndex, SmartRenderCompatibilityError, SplicePlan, SpliceSpan
 from jasna.pipeline import Pipeline
 from jasna.segments import SegmentRange, SegmentRestoration, job_restoration
-from jasna import os_utils
 from jasna.smart_render import _FragmentDir, _reencode_span, run_smart_render, smart_render_steps, without_rejected_b_frames
 
 LTX = SegmentRestoration("ltx", 42)
@@ -502,17 +501,7 @@ def test_fragment_commit_waits_for_another_program_only_on_windows(monkeypatch, 
     fragments.partial(0).write_bytes(b"first")
     fragments.commit(0)
     fragments.partial(1).write_bytes(b"second")
-    real_open = Path.open
-    busy = iter(range(busy_opens))
-
-    def open_while_busy(self, mode="r", *args, **kwargs):
-        if mode == "r+b" and next(busy, None) is not None:
-            raise PermissionError(13, "The file is being used by another process")
-        return real_open(self, mode, *args, **kwargs)
-
-    monkeypatch.setattr(os_utils.sys, "platform", platform)
-    monkeypatch.setattr(os_utils.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(Path, "open", open_while_busy)
+    block_file_opens(monkeypatch, fragments.partial(1), busy_opens, platform)
     if committed:
         fragments.commit(1)
         assert fragments.final(1).read_bytes() == b"second"

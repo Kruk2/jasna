@@ -10,11 +10,12 @@ import time
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
-from typing import NamedTuple
+from typing import NamedTuple, TypeVar
 
 from jasna._frozen import is_frozen
 
 logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 # A100, H100, B200. TensorRT builds engines only with its builder resource for the GPU's own SM,
 # and releases may leave these out.
@@ -520,17 +521,15 @@ _BUSY_FILE_ATTEMPTS = 40
 _BUSY_FILE_RETRY_SECONDS = 0.25
 
 
-def _while_file_busy(action: Callable[[], None]) -> None:
-    """Run ``action``; on Windows retries it for up to 10 s while another program (a virus
-    scanner, the search indexer, a sync client) still has the file open."""
-    for attempt in range(1, _BUSY_FILE_ATTEMPTS + 1):
+def retry_while_file_busy(action: Callable[[], T]) -> T:
+    """On Windows, retry for up to 10 s while another program has the file open."""
+    attempts = _BUSY_FILE_ATTEMPTS if sys.platform == "win32" else 1
+    for _ in range(attempts - 1):
         try:
-            action()
-            return
+            return action()
         except PermissionError:
-            if sys.platform != "win32" or attempt == _BUSY_FILE_ATTEMPTS:
-                raise
             time.sleep(_BUSY_FILE_RETRY_SECONDS)
+    return action()
 
 
 def flush_file(path: Path) -> None:
@@ -540,11 +539,11 @@ def flush_file(path: Path) -> None:
         with path.open("r+b") as stream:
             os.fsync(stream.fileno())
 
-    _while_file_busy(flush)
+    retry_while_file_busy(flush)
 
 
 def commit_file(partial: Path, path: Path) -> None:
-    _while_file_busy(lambda: partial.replace(path))
+    retry_while_file_busy(lambda: partial.replace(path))
     if os.name == "posix":
         descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:

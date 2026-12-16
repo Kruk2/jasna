@@ -23,6 +23,7 @@ import numpy as np
 import torch
 from av.video.reformatter import Colorspace as AvColorspace, ColorRange as AvColorRange
 
+from jasna import os_utils
 from jasna.blend_buffer import BlendBuffer
 from jasna.frame_queue import FrameQueue
 from jasna.gpu_memory import MIB, GpuReading, MemoryRecord, Value
@@ -36,6 +37,20 @@ from jasna.pipeline_threads import PassContext
 from jasna.os_utils import resolve_executable
 from jasna.session_config import SessionConfig
 from jasna.session_factory import RestorationSession, build_pipeline, build_restoration_session
+
+
+def block_file_opens(monkeypatch, path: Path, count: int, platform: str) -> None:
+    real_open = Path.open
+    busy = iter(range(count))
+
+    def open_while_busy(self, mode="r", *args, **kwargs):
+        if self == path and mode in ("r+b", "ab") and next(busy, None) is not None:
+            raise PermissionError(13, "The file is being used by another process")
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os_utils, "sys", MagicMock(wraps=sys, platform=platform))
+    monkeypatch.setattr(os_utils.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(Path, "open", open_while_busy)
 
 
 def double_onnx(path: Path, shape: list) -> Path:

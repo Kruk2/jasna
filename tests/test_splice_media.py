@@ -35,6 +35,7 @@ from jasna.segments import SegmentRange
 from jasna.smart_render import span_decoding
 
 from factories import (
+    block_file_opens,
     creation_times,
     decoded_audio,
     write_dated_source,
@@ -1002,6 +1003,17 @@ def test_restored_fragment_with_long_multibyte_title_splices_and_keeps_title(tmp
 def _packet_count(path: Path) -> int:
     with av.open(str(path)) as container:
         return sum(1 for packet in container.demux(container.streams.video[0]) if packet.size)
+
+
+def test_normalization_waits_for_a_busy_ts_on_windows(monkeypatch, tmp_path: Path) -> None:
+    raw, expected, busy = tmp_path / "raw.nut", tmp_path / "expected.ts", tmp_path / "busy.ts"
+    _ffmpeg("-f", "lavfi", "-i", "color=size=32x32:rate=12", "-frames:v", "2", "-c:v", "libx264", str(raw))
+    normalize_fragment(raw, expected, codec="h264")
+
+    block_file_opens(monkeypatch, busy, 3, "win32")
+    normalize_fragment(raw, busy, codec="h264")
+
+    assert busy.read_bytes() == expected.read_bytes()
 
 
 def test_concatenation_keeps_a_fragment_of_a_few_tiny_frames(tmp_path: Path) -> None:

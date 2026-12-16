@@ -32,7 +32,7 @@ from jasna.media.container_utils import (
     source_stream_plan,
     video_start_delay,
 )
-from jasna.os_utils import find_executable, resolve_executable, subprocess_no_window_kwargs
+from jasna.os_utils import find_executable, resolve_executable, retry_while_file_busy, subprocess_no_window_kwargs
 from jasna.segments import SegmentRange, normalize_segments
 from jasna.settings_tag import with_source_comment
 
@@ -781,7 +781,7 @@ def normalize_fragment(source: Path, destination: Path, *, codec: str) -> None:
     if muxer == "mpegts":
         # ffmpeg can't recognize a TS shorter than ~11 packets, so concat would skip a span of a few
         # tiny frames (#733). Null packets (PID 0x1FFF) carry nothing and every demuxer drops them.
-        with destination.open("ab") as fragment:
+        with retry_while_file_busy(lambda: destination.open("ab")) as fragment:
             fragment.write(_MPEGTS_NULL_PACKET * 16)
 
 
