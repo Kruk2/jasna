@@ -96,7 +96,7 @@ TH = {
         "btn_clear_history": "ล้างประวัติ",
         "history_clear_confirm": "ลบทุกรายการออกจากประวัติหรือไม่? ไฟล์วิดีโอจะยังอยู่ที่เดิม",
         "output_location": "ตำแหน่งเอาต์พุต",
-        "output_pattern": "รูปแบบชื่อไฟล์เอาต์พุต",
+        "output_pattern": "รูปแบบชื่อไฟล์เริ่มต้น",
         "same_as_input": "เหมือนกับอินพุต",
         "select_video_files": "เลือกไฟล์วิดีโอ",
         "select_folder": "เลือกโฟลเดอร์",
@@ -422,6 +422,10 @@ TH = {
         "detection_threshold": "เกณฑ์การตรวจจับ",
         "fp16_mode": "โหมด FP16",
         "compile_basicvsrpp": "คอมไพล์ BasicVSR++",
+        "preset_output_pattern": "รูปแบบชื่อไฟล์ของพรีเซ็ต",
+        "preset_output_pattern_placeholder": "ใช้รูปแบบของคิว",
+        "tip_preset_output_pattern": "บันทึกรูปแบบ เช่น {original}_good.mp4 ไว้กับพรีเซ็ตนี้ เว้นว่างเพื่อใช้รูปแบบของคิว โฟลเดอร์เอาต์พุตจะยังคงเดิม",
+        "error_preset_output_pattern": "ในแท็บเอาต์พุต ให้กรอกรูปแบบชื่อไฟล์ของพรีเซ็ตโดยไม่ใส่ชื่อโฟลเดอร์หรือไดรฟ์",
         "file_conflict": "ไฟล์ซ้ำ",
         "file_conflict_auto_rename": "เปลี่ยนชื่ออัตโนมัติ",
         "file_conflict_overwrite": "เขียนทับ",
@@ -729,7 +733,7 @@ TH = {
         "tip_post_export_action": "การทำงานเสริมหลังคิวทั้งหมดเสร็จ\n\nไม่มี: ไม่ทำอะไร\nปิดเครื่อง PC: ปิดคอมพิวเตอร์หลังนับถอยหลัง {seconds} วินาที ซึ่งยกเลิกได้\nคำสั่งกำหนดเอง: เรียกใช้คำสั่งด้านล่างใน system shell\n\nเปลี่ยนได้แม้ขณะที่งานกำลังทำงานอยู่",
         "tip_post_export_video_command": "เรียกใช้ใน system shell หลังส่งออกวิดีโอแต่ละไฟล์สำเร็จ และรอจนคำสั่งเสร็จ เว้นว่างไว้เพื่อปิดใช้งาน เส้นทางถูกใส่เครื่องหมายคำพูดไว้แล้ว\n\nตัวยึดตำแหน่ง: {input}, {output}, {output_dir}, {output_stem}, {output_suffix}, {log}\n\n{log} คือไฟล์บันทึกของวิดีโอนี้ ซึ่งอยู่ข้างไฟล์ผลลัพธ์",
         "tip_output_location": "โฟลเดอร์ที่ใช้บันทึกวิดีโอที่ประมวลผลแล้ว\nเว้นว่างเพื่อบันทึกไว้ข้างไฟล์ต้นฉบับ",
-        "tip_output_pattern": "รูปแบบชื่อไฟล์เอาต์พุต\nใช้ {original} เป็นตัวแทนชื่อไฟล์อินพุต (ไม่รวมนามสกุล)\n\nตัวอย่าง: {original}_restored.mp4 → my_video_restored.mp4",
+        "tip_output_pattern": "ใช้เมื่อเว้นรูปแบบชื่อไฟล์ของพรีเซ็ตว่างไว้ {original} คือชื่อไฟล์ต้นฉบับที่ไม่รวมนามสกุล\n\n{original}_restored.mp4 → Sample 1_restored.mp4",
 
         # Preset button tooltips
         "tip_preset_reset": "รีเซ็ตเป็นค่าที่บันทึกไว้",

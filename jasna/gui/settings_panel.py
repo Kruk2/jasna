@@ -147,7 +147,7 @@ class SettingsPanel(ctk.CTkFrame):
         image_section = ImageRestorationSection(
             self._scroll, on_modified, self._show_toast, self._open_interactive_image_restore
         )
-        self._encoding_section = EncodingSection(self._scroll, on_modified)
+        self._encoding_section = EncodingSection(self._scroll, on_modified, self._on_pattern_edited)
         post_export_section = PostExportSection(self._scroll, on_modified)
         self._tab_sections = {
             "model": [self._model_section, self._processing_section],
@@ -209,8 +209,12 @@ class SettingsPanel(ctk.CTkFrame):
         self._on_interactive_image_restore = callback
 
     def set_on_presets_changed(self, callback: callable):
-        """``callback()`` runs after a preset is created or deleted."""
+        """Refresh queue choices and conflicts when saved presets or the current pattern change."""
         self._on_presets_changed = callback
+
+    def _on_pattern_edited(self):
+        self._preset_bar.refresh_modified()
+        self._presets_changed()
 
     def _presets_changed(self):
         if self._on_presets_changed:

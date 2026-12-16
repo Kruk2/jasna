@@ -76,7 +76,7 @@ Already using Jasna? See [how to update](docs/en/gui.md#updates).
 
 - [Choose scenes to restore](docs/en/segments.md), [scan a selected range](docs/en/segments.md#mosaic-scanning) or [let Jasna find scenes automatically](docs/en/segments.md#only-the-scenes-with-mosaics).
   Jasna can copy long stretches without mosaics at their original quality.
-- [Queue videos](docs/en/gui.md#the-queue) and pick a preset for each one.
+- [Queue videos](docs/en/gui.md#the-queue) and pick a preset for each one. Each preset can have its own [filename pattern](docs/en/gui.md#output-settings).
 - [Pause and continue](docs/en/models.md#pause-and-continue) long LTX jobs. For whole videos, step 4 restarts if interrupted.
 - [Upscale, sharpen or adjust colors](docs/en/advanced_processing.md), even without mosaic restoration.
 - [Double the frame rate](docs/en/gui.md#frame-generation) for smoother motion on RTX 40 and 50 cards.

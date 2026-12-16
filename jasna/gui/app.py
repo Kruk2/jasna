@@ -50,7 +50,7 @@ from jasna.gui.start_flow import (
     read_ltx_license,
     start_blocker,
 )
-from jasna.gui.validation import any_job_uses_ltx, job_is_resumable
+from jasna.gui.validation import any_job_uses_ltx, job_is_resumable, valid_preset_output_pattern
 from jasna.locales import get_locale, t
 from jasna.media.media_files import IMAGE_EXTENSIONS, file_dialog_patterns
 from jasna.gui.font_backend import (
@@ -531,7 +531,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _offer_presets(self):
         factory, user = self._preset_manager.get_all_preset_names()
-        self._queue_panel.set_preset_names(factory + user)
+        patterns = {name: self._preset_manager.get_preset(name).output_pattern for name in factory + user}
+        self._queue_panel.set_presets(patterns, self._settings_panel.get_settings().output_pattern)
 
     def _save_queue(self):
         if self._queue_restored:
@@ -554,7 +555,12 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self._processor is not None and self._processor.is_running()
         ):
             return
-        from tkinter import filedialog
+        from tkinter import filedialog, messagebox
+
+        settings = self._settings_panel.get_settings()
+        if not valid_preset_output_pattern(settings.output_pattern):
+            messagebox.showerror(t("preset_output_pattern"), t("error_preset_output_pattern"), parent=self)
+            return
 
         files = filedialog.askopenfilenames(
             title=t("interactive_select_images"),
@@ -573,7 +579,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             InteractiveImageRestoreDialog(
                 self,
                 [Path(f) for f in files],
-                self._settings_panel.get_settings(),
+                settings,
                 self._queue_panel.get_output_folder(),
                 self._queue_panel.get_output_pattern(),
                 on_log=lambda level, message: self._log_panel.add_log(level, message),
@@ -753,7 +759,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         
         self._log_panel.info("Processing started by user")
         self._log_panel.info(f"Output folder: {output_folder}")
-        self._log_panel.info(f"Output pattern: {output_pattern}")
+        self._log_panel.info(f"Default output pattern: {output_pattern}")
         self._log_panel.info(f"Files queued: {len(jobs)}")
 
         self._processing_start_time = time.time()

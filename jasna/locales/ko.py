@@ -96,7 +96,7 @@ KO = {
         "btn_clear_history": "기록 지우기",
         "history_clear_confirm": "기록의 모든 항목을 지울까요? 동영상 파일은 그대로 남습니다.",
         "output_location": "출력 위치",
-        "output_pattern": "출력 파일명 템플릿",
+        "output_pattern": "기본 출력 파일명 패턴",
         "same_as_input": "입력과 동일",
         "select_video_files": "비디오 파일 선택",
         "select_folder": "폴더 선택",
@@ -422,6 +422,10 @@ KO = {
         "detection_threshold": "감지 임계값",
         "fp16_mode": "FP16 모드",
         "compile_basicvsrpp": "BasicVSR++ 컴파일",
+        "preset_output_pattern": "프리셋 파일명 패턴",
+        "preset_output_pattern_placeholder": "대기열 패턴 사용",
+        "tip_preset_output_pattern": "{original}_good.mp4 같은 패턴을 이 프리셋에 저장합니다. 비워 두면 대기열의 패턴을 사용합니다. 출력 폴더는 그대로 유지됩니다.",
+        "error_preset_output_pattern": "출력 탭의 프리셋 파일명 패턴에 폴더나 드라이브를 제외한 파일명을 입력하세요.",
         "file_conflict": "파일 충돌",
         "file_conflict_auto_rename": "자동 이름 변경",
         "file_conflict_overwrite": "덮어쓰기",
@@ -729,7 +733,7 @@ KO = {
         "tip_post_export_action": "전체 대기열이 완료된 뒤 실행할 선택 작업입니다.\n\n없음: 아무 작업도 하지 않습니다.\nPC 종료: {seconds}초 카운트다운 후 컴퓨터 전원을 끕니다. 카운트다운 중에 취소할 수 있습니다.\n사용자 정의 명령: 아래 명령을 시스템 셸에서 실행합니다.\n\n작업이 실행 중일 때도 변경할 수 있습니다.",
         "tip_post_export_video_command": "각 비디오 내보내기가 성공한 뒤 시스템 셸에서 실행하고 완료될 때까지 기다립니다. 비워 두면 사용하지 않습니다. 경로는 이미 따옴표로 보호됩니다.\n\n자리표시자: {input}, {output}, {output_dir}, {output_stem}, {output_suffix}, {log}\n\n{log}는 출력 파일 옆에 저장되는 이 비디오의 로그 파일입니다.",
         "tip_output_location": "처리된 비디오를 저장할 폴더.\n비워두면 원본 파일 옆에 저장됩니다.",
-        "tip_output_pattern": "출력 파일의 이름 템플릿.\n{original}은 입력 파일명(확장자 제외)의 자리 표시자입니다.\n\n예: {original}_restored.mp4 → my_video_restored.mp4",
+        "tip_output_pattern": "프리셋 파일명 패턴이 비어 있을 때 사용합니다. {original}은 확장자를 제외한 입력 파일명입니다.\n\n{original}_restored.mp4 → Sample 1_restored.mp4",
 
         # Preset button tooltips
         "tip_preset_reset": "저장된 값으로 초기화",

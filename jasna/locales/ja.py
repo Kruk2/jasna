@@ -96,7 +96,7 @@ JA = {
         "btn_clear_history": "履歴を消去",
         "history_clear_confirm": "履歴のすべての項目を消去しますか？動画ファイルは削除されません。",
         "output_location": "出力先",
-        "output_pattern": "出力ファイル名テンプレート",
+        "output_pattern": "既定の出力ファイル名テンプレート",
         "same_as_input": "入力と同じ",
         "select_video_files": "動画ファイルを選択",
         "select_folder": "フォルダーを選択",
@@ -422,6 +422,10 @@ JA = {
         "detection_threshold": "検出しきい値",
         "fp16_mode": "FP16 モード",
         "compile_basicvsrpp": "BasicVSR++ コンパイル",
+        "preset_output_pattern": "プリセットのファイル名テンプレート",
+        "preset_output_pattern_placeholder": "キューの設定を使用",
+        "tip_preset_output_pattern": "{original}_良好.mp4 などのテンプレートをプリセットに保存します。空欄の場合はキューの設定を使います。出力フォルダーは変わりません。",
+        "error_preset_output_pattern": "「出力」の「プリセットのファイル名テンプレート」には、フォルダーやドライブを含めずにファイル名を入力してください。",
         "file_conflict": "ファイル競合",
         "file_conflict_auto_rename": "自動リネーム",
         "file_conflict_overwrite": "上書き",
@@ -729,7 +733,7 @@ JA = {
         "tip_post_export_action": "キュー全体が完了した後に実行する任意のアクションです。\n\nなし：何もしません。\nPC をシャットダウン：{seconds} 秒のカウントダウン後に電源を切ります。カウントダウン中はキャンセルできます。\nカスタムコマンド：下のコマンドをシステムシェルで実行します。\n\nジョブの実行中でも変更できます。",
         "tip_post_export_video_command": "各動画の書き出しが正常に完了した後、システムシェルで実行し、終了するまで待機します。空欄にすると無効です。パスは引用符で保護されています。\n\nプレースホルダー：{input}, {output}, {output_dir}, {output_stem}, {output_suffix}, {log}\n\n{log} は出力の隣に保存される、この動画のログファイルです。",
         "tip_output_location": "処理済み動画の保存先フォルダー。\n空欄の場合、元のファイルと同じ場所に保存されます。",
-        "tip_output_pattern": "出力ファイルの名前テンプレート。\n{original} は入力ファイル名（拡張子なし）のプレースホルダーです。\n\n例：{original}_restored.mp4 → my_video_restored.mp4",
+        "tip_output_pattern": "プリセットのファイル名テンプレートが空欄の場合に使います。{original} は拡張子を除いた入力ファイル名です。\n\n{original}_restored.mp4 → Sample 1_restored.mp4",
 
         # Preset button tooltips
         "tip_preset_reset": "保存済みの値にリセット",

@@ -51,12 +51,13 @@ def test_preset_manager_preserves_other_settings_keys(windows_settings) -> None:
     [
         AppSettings(lut_path=r"C:\luts\film.cube"),
         AppSettings(working_directory=r"D:\scratch"),
+        AppSettings(output_pattern="{original}_良好.mp4"),
         AppSettings(retarget_high_fps="on"),
         AppSettings(sharpen_strength=0.45),
         AppSettings(post_export_action="command", post_export_command="echo done", post_export_video_command="remux {output}"),
         AppSettings(restoration_model="ltx", ltx_seed=42, ltx_fast=True, ltx_large_canvas=True, ltx_overlap=25),
     ],
-    ids=["lut", "working-directory", "frame-rate", "sharpen", "post-export", "ltx"],
+    ids=["lut", "working-directory", "output-pattern", "frame-rate", "sharpen", "post-export", "ltx"],
 )
 def test_preset_manager_persists_user_preset(windows_settings, settings) -> None:
     assert PresetManager().create_preset("Mine", settings)
@@ -120,6 +121,16 @@ def test_settings_keep_non_ascii_preset_names(windows_settings) -> None:
     assert PresetManager().create_preset("Ostrość ゆ", AppSettings())
 
     assert PresetManager().get_preset("Ostrość ゆ") == AppSettings()
+
+
+@pytest.mark.parametrize("old", [{}, {"output_pattern": None}, {"output_pattern": 12}])
+def test_old_or_invalid_preset_pattern_keeps_the_queue_default(windows_settings, old):
+    windows_settings.parent.mkdir(parents=True)
+    data = {"last_output_pattern": "{original}_done.mkv", "user_presets": {"Night": old}}
+    windows_settings.write_text(json.dumps(data), encoding="utf-8")
+    manager = PresetManager()
+    assert manager.get_preset("Night").output_pattern == ""
+    assert manager.get_last_output_pattern() == "{original}_done.mkv"
 
 
 @pytest.mark.parametrize(

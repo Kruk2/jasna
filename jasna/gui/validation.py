@@ -53,8 +53,15 @@ def option_errors(settings: AppSettings, jobs: list[JobItem]) -> list[str]:
     return errors
 
 
+def valid_preset_output_pattern(pattern: str) -> bool:
+    """A preset may change the filename, never the queue's output folder."""
+    return not any(char in pattern for char in ("/", "\\", ":", "\0"))
+
+
 def validate_gui_start(settings: AppSettings, jobs: list[JobItem], *, ltx_available: bool) -> list[str]:
     errors: list[str] = []
+    if not valid_preset_output_pattern(settings.output_pattern):
+        errors.append(t("error_preset_output_pattern"))
 
     from jasna.post_export_action import validate_post_export_action
     try:

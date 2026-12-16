@@ -12,6 +12,7 @@ from tkinterdnd2 import DND_FILES
 
 from jasna.gui.theme import Colors, Fonts, Sizing
 from jasna.gui.models import JobItem, JobStatus
+from jasna.gui.validation import valid_preset_output_pattern
 from jasna.gui.components import AutoHidingScrollableFrame, Tooltip
 from jasna.gui.job_list_item import JobListItem
 from jasna.gui.job_queue import FINISHED_STATUSES, JobQueue
@@ -61,7 +62,8 @@ class QueuePanel(ctk.CTkFrame):
         self._processing_job_id: int | None = None
         self._on_edit_segments: callable = None
         self._on_show_history: callable = None
-        self._preset_names: list[str] = []
+        self._preset_patterns: dict[str, str] = {}
+        self._current_pattern = ""
         self._preset_check: Callable[[list[JobItem], str | None], bool] = lambda _jobs, _preset: True
         
         self._build_toolbar()
@@ -313,7 +315,7 @@ class QueuePanel(ctk.CTkFrame):
             on_copy_path=lambda j=job: self._copy_job_path(j),
             on_open_restored_output=lambda j=job: self._open_restored_output(j),
             on_requeue=lambda j=job: self._requeue_job(j),
-            preset_names=self._preset_names,
+            preset_names=list(self._preset_patterns),
             on_preset_picked=lambda preset, j=job: self._set_job_preset(j, preset),
             on_preset_for_all_pending=self._set_pending_presets,
         )
@@ -334,8 +336,7 @@ class QueuePanel(ctk.CTkFrame):
         self._unpin_unknown_presets(added)
         first_index = len(self._queue) - len(added)
         for index, job in enumerate(added, first_index):
-            output_path = self._get_output_path(job.path)
-            job.has_conflict = output_path.exists() if output_path else False
+            self._refresh_conflict(job, None)
             self._job_widgets.append(None)
             if self._page * _PAGE_SIZE <= index < (self._page + 1) * _PAGE_SIZE:
                 self._create_job_widget(index)
@@ -394,20 +395,25 @@ class QueuePanel(ctk.CTkFrame):
             requeueable=job.status in FINISHED_STATUSES,
         )
 
-    def set_preset_names(self, names: list[str]) -> None:
-        """Offer these presets on every row; rows pinned to a preset that is gone follow the
-        settings panel again."""
-        self._preset_names = list(names)
-        orphaned = self._unpin_unknown_presets(self._queue)
-        self._render_page()
-        if orphaned and self._on_jobs_changed:
-            self._on_jobs_changed()
+    def set_presets(self, patterns: dict[str, str], current_pattern: str) -> None:
+        """Pinned rows use their saved pattern. Other rows follow edits in the settings panel."""
+        if self._preset_patterns == patterns and self._current_pattern == current_pattern:
+            return
+        names_changed = self._preset_patterns.keys() != patterns.keys()
+        self._preset_patterns = patterns
+        self._current_pattern = current_pattern
+        if names_changed:
+            orphaned = self._unpin_unknown_presets(self._queue)
+            self._render_page()
+            if orphaned and self._on_jobs_changed:
+                self._on_jobs_changed()
+        self._refresh_conflicts()
 
     def _unpin_unknown_presets(self, jobs: Iterable[JobItem]) -> int:
         """Jobs pinned to a preset that is gone follow the settings panel again; returns how many."""
         orphaned = [
             job for job in jobs
-            if job.preset is not None and job.preset not in self._preset_names and job.try_set_preset(None)
+            if job.preset is not None and job.preset not in self._preset_patterns and job.try_set_preset(None)
         ]
         if orphaned:
             logger.info("%d queued videos use the current settings again: their preset is gone", len(orphaned))
@@ -423,15 +429,19 @@ class QueuePanel(ctk.CTkFrame):
         widget = None if index is None else self._job_widgets[index]
         if widget is not None:
             widget.set_preset(job.preset, editable=job.status is JobStatus.PENDING)
-        if pinned and self._on_jobs_changed:
-            self._on_jobs_changed()
+        if pinned:
+            self._refresh_conflict(job, widget)
+            if self._on_jobs_changed:
+                self._on_jobs_changed()
 
     def _set_pending_presets(self, preset: str | None) -> None:
         if not self._preset_check([job for job in self._queue if job.status is JobStatus.PENDING], preset):
             return
         for job, widget in zip(self._queue, self._job_widgets):
-            if job.status is JobStatus.PENDING and job.try_set_preset(preset) and widget is not None:
-                widget.set_preset(preset, editable=True)
+            if job.status is JobStatus.PENDING and job.try_set_preset(preset):
+                self._refresh_conflict(job, widget)
+                if widget is not None:
+                    widget.set_preset(preset, editable=True)
         if self._on_jobs_changed:
             self._on_jobs_changed()
 
@@ -462,9 +472,13 @@ class QueuePanel(ctk.CTkFrame):
             return t("segments_summary", count=len(job.segments), seconds=duration)
         return t("segments_full_video")
             
-    def _get_output_path(self, input_path: Path) -> Path | None:
-        """Get the output path for a given input file based on current settings."""
-        return folder_output_path(self.get_output_folder() or input_path.parent, input_path, self.get_output_pattern())
+    def _get_output_path(self, input_path: Path, preset: str | None = None) -> Path | None:
+        pattern = self._current_pattern if preset is None else self._preset_patterns.get(preset, self._current_pattern)
+        if not valid_preset_output_pattern(pattern):
+            return None
+        return folder_output_path(
+            self.get_output_folder() or input_path.parent, input_path, pattern or self.get_output_pattern()
+        )
             
     def _remove_job(self, job: JobItem):
         index = self._queue.remove(job)
@@ -564,14 +578,17 @@ class QueuePanel(ctk.CTkFrame):
         widget.set_preset(job.preset, editable=status is JobStatus.PENDING)
         self._set_widget_action_options(job, widget)
                 
+    def _refresh_conflict(self, job: JobItem, widget: JobListItem | None):
+        output_path = self._get_output_path(job.path, job.preset)
+        job.has_conflict = output_path is not None and output_path.exists()
+        if widget is not None:
+            widget.set_conflict(job.has_conflict)
+
     def _refresh_conflicts(self):
         """Re-check all jobs for output file conflicts."""
         for job, widget in zip(self._queue, self._job_widgets):
             if job.status == JobStatus.PENDING:
-                output_path = self._get_output_path(job.path)
-                job.has_conflict = output_path.exists() if output_path else False
-                if widget is not None:
-                    widget.set_conflict(job.has_conflict)
+                self._refresh_conflict(job, widget)
     
     def set_output_enabled(self, enabled: bool):
         """Enable or disable output location controls (but not queue add/remove)."""

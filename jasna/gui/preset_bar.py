@@ -98,6 +98,7 @@ class PresetBar(ctk.CTkFrame):
         )
         self._show_name()
         self._loading = False
+        self._on_presets_changed()
 
     def _show_name(self) -> None:
         factory = self._presets.is_factory_preset(self._name)
@@ -130,6 +131,7 @@ class PresetBar(ctk.CTkFrame):
         if self._presets.update_preset(self._name, settings):
             self._saved = settings
             self._dropdown.set(self._name)
+            self._on_presets_changed()
             self._show_toast(t("toast_preset_saved", name=self._name), "success")
 
     def _on_create(self) -> None:
@@ -154,7 +156,6 @@ class PresetBar(ctk.CTkFrame):
             if self._presets.delete_preset(name):
                 self._dropdown.configure(values=self._dropdown_values())
                 self.load("Default")
-                self._on_presets_changed()
                 self._show_toast(t("toast_preset_deleted", name=name), "success")
 
         ConfirmDialog(self.winfo_toplevel(), t("dialog_delete_preset"), t("confirm_delete", name=self._name), delete)

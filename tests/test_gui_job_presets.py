@@ -7,17 +7,18 @@ from tkinter import messagebox
 
 import pytest
 
-from factories import pick
+from factories import gui_processor, job_queue, pick
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui import engine_preflight, preset_bar
 from jasna.gui.engine_preflight import EnginePreflightResult
 from jasna.gui.gpu_support import GpuSupport, fit_to_gpu
 from jasna.gui.job_list_item import shorten_to_width
 from jasna.locales import t
-from jasna.gui.models import AppSettings, JobItem, JobStatus, job_settings
+from jasna.gui.models import AppSettings, JobItem, JobStatus, PresetManager, job_settings
 from jasna.gui.queue_panel import QueuePanel
 from jasna.gui.saved_queue import load_queue
 from jasna.gui.start_flow import jobs_by_preset
+from jasna.gui.validation import validate_gui_start
 from jasna.gui.video_session import restorer_session_key
 from jasna.segments import SegmentRange
 
@@ -48,12 +49,73 @@ def test_start_checks_group_videos_by_the_settings_they_run_with() -> None:
     ]
 
 
+def test_queue_uses_each_jobs_output_pattern_before_checking_for_conflicts(tmp_path, fake_job_pipelines):
+    output = tmp_path / "out"
+    output.mkdir()
+    (output / "a_良好.mp4").touch()
+    jobs = [
+        JobItem(tmp_path / "a.mkv", preset="Night"),
+        JobItem(tmp_path / "b.mkv"),
+        JobItem(tmp_path / "c.mkv", preset="Default"),
+    ]
+    for job in jobs:
+        job.path.touch()
+    presets = {"Night": AppSettings(output_pattern="{original}_良好.mp4"), "Default": AppSettings()}
+    processor = gui_processor()
+    processor.start(
+        job_queue(jobs), AppSettings(output_pattern="{original}_preview.mkv"),
+        str(output), "{original}_queue.mp4", presets=presets,
+    )
+    processor.join()
+    assert [job.status for job in jobs] == [JobStatus.COMPLETED] * 3
+    assert [job.output_path for job in jobs] == [
+        output / "a_良好 (1).mp4", output / "b_preview.mkv", output / "c_queue.mp4",
+    ]
+
+
+@pytest.mark.parametrize("pattern", ["../elsewhere/{original}.mp4", r"C:\out\{original}.mp4"])
+def test_preset_filename_cannot_redirect_the_output_folder(pattern):
+    errors = validate_gui_start(AppSettings(output_pattern=pattern), [], ltx_available=True)
+    assert t("error_preset_output_pattern") in errors
+
+
+def test_conflict_mark_follows_the_saved_pattern_for_pinned_rows_and_the_panel_for_others(jasna_app, tmp_path):
+    panel = jasna_app._queue_panel
+    settings = jasna_app._settings_panel
+    bar = settings._preset_bar
+    jasna_app._preset_manager.create_preset("Night", AppSettings(output_pattern="{original}_night.mp4"))
+    jasna_app._offer_presets()
+    source = tmp_path / "clip.mp4"
+    source.touch()
+    (tmp_path / "clip_night.mp4").touch()
+    job = JobItem(source)
+    panel.add_jobs([job])
+    assert not job.has_conflict
+    bar.load("Night")
+    assert job.has_conflict
+    bar.load("Default")
+    assert not job.has_conflict
+    pick(panel._job_widgets[0]._preset_menu, "Night")
+    assert job.has_conflict
+    panel._set_pending_presets("Default")
+    assert not job.has_conflict
+    panel._set_pending_presets("Night")
+    bar.load("Night")
+    settings._encoding_section._widgets["output_pattern"].delete(0, "end")
+    assert job.has_conflict
+    bar._on_save()
+    assert not job.has_conflict
+    bar._on_reset()
+    assert PresetManager().get_preset("Night").output_pattern == ""
+
+
 @pytest.mark.parametrize(
     ("changes", "same_session"),
     [
         ({"detection_model": "lada-yolo-v2", "detection_score_threshold": 0.6}, True),
         ({"restoration_model": "none"}, False),
         ({"max_clip_size": 60}, False),
+        ({"output_pattern": "{original}_night.mp4"}, True),
     ],
 )
 def test_processor_keeps_its_restoration_session_only_while_the_restorer_settings_match(
@@ -65,7 +127,7 @@ def test_processor_keeps_its_restoration_session_only_while_the_restorer_setting
 def _queue(tk_root, *paths: str) -> QueuePanel:
     panel = QueuePanel(tk_root)
     panel.pack(fill="both", expand=True)
-    panel.set_preset_names(["Default", "Night"])
+    panel.set_presets({"Default": "", "Night": ""}, "")
     panel.add_jobs(JobItem(path=Path(path)) for path in paths)
     tk_root.update()
     return panel

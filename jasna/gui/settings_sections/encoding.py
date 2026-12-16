@@ -38,7 +38,7 @@ CODEC_CANONICAL_TO_LABEL = {
     "ffv1": "FFV1 (lossless)",
     "prores": "ProRes 422 HQ",
 }
-_PATH_ENTRIES = ("lut_path", "encoder_custom_args", "working_directory")
+_TEXT_ENTRIES = ("lut_path", "encoder_custom_args", "working_directory", "output_pattern")
 
 
 def _cq_vendor(video_encoder: str) -> AcceleratorVendor:
@@ -47,7 +47,7 @@ def _cq_vendor(video_encoder: str) -> AcceleratorVendor:
 
 
 class EncodingSection:
-    def __init__(self, parent, on_modified):
+    def __init__(self, parent, on_modified, on_pattern_edited):
         self._widgets = {}
         self._on_modified = on_modified
 
@@ -202,14 +202,22 @@ class EncodingSection:
         folder_button(
             working_dir_input_row, self._browse_working_directory, background=Colors.BG_CARD, height=28
         ).pack(side="right")
-        for key in _PATH_ENTRIES:
-            bind_edits(self._widgets[key], self._on_modified)
+        pattern_row = ctk.CTkFrame(inner, fg_color="transparent")
+        add_setting_label(pattern_row, "preset_output_pattern")
+        self._widgets["output_pattern"] = ctk.CTkEntry(
+            inner, fg_color=Colors.BG_CARD, border_color=Colors.BORDER,
+            text_color=Colors.TEXT_PRIMARY, placeholder_text=t("preset_output_pattern_placeholder"),
+        )
+        for key in _TEXT_ENTRIES:
+            bind_edits(self._widgets[key], on_pattern_edited if key == "output_pattern" else self._on_modified)
 
         row_gap = dict(fill="x", pady=(0, Sizing.PADDING_SMALL))
         label_gap = dict(fill="x", pady=(Sizing.PADDING_SMALL, 0))
         input_gap = dict(fill="x", pady=(4, 0))
         # File conflict, codec and quality above are always shown.
         self._rows = [
+            Row(pattern_row, label_gap, "simple"),
+            Row(self._widgets["output_pattern"], input_gap, "simple"),
             Row(video_encoder_row, row_gap, "advanced"),
             Row(progress_conflict_row, row_gap, "advanced"),
             Row(sharpen_row, row_gap, "advanced"),
@@ -234,7 +242,7 @@ class EncodingSection:
         set_widgets_enabled(
             (self._widgets[key] for key in (
                 "file_conflict", "saved_progress_conflict", "codec", "video_encoder", "encoder_cq", "sharpen_strength",
-                "retarget_high_fps", "fmp4", "split_encode", *_PATH_ENTRIES,
+                "retarget_high_fps", "fmp4", "split_encode", *_TEXT_ENTRIES,
             )),
             enabled,
         )
@@ -344,7 +352,7 @@ class EncodingSection:
                 raise ValueError(f"GUI CQ must be an integer (got {cq!r})")
             self._cq_values[self._active_codec] = cq
         self._show_cq(cq)
-        for key in _PATH_ENTRIES:
+        for key in _TEXT_ENTRIES:
             set_entry_text(self._widgets[key], getattr(preset, key) or "")
         self._widgets["sharpen_strength"].set(preset.sharpen_strength)
         self._widgets["sharpen_strength_val"].configure(
@@ -357,6 +365,7 @@ class EncodingSection:
 
     def collect(self) -> dict:
         return {
+            "output_pattern": self._widgets["output_pattern"].get().strip(),
             "file_conflict": self._widgets["file_conflict"].get_value(),
             "saved_progress_conflict": self._widgets["saved_progress_conflict"].get_value(),
             "codec": self._widgets["codec"].get_value(),

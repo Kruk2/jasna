@@ -104,6 +104,7 @@ _NON_DEFAULT_SETTINGS = AppSettings(
     post_export_action="command",
     post_export_command="echo done",
     post_export_video_command="remux {output}",
+    output_pattern="{original}_night.mkv",
     file_conflict="skip",
     saved_progress_conflict="start_over",
     working_directory="/scratch",
@@ -977,7 +978,7 @@ _USER_CHANGES = {
             "tvai_ffmpeg_path", "tvai_model", "tvai_scale", "tvai_workers",
             "rtx_scale", "rtx_quality", "rtx_denoise", "rtx_deblur",
             "detection_score_threshold", "sharpen_strength", "lut_path", "encoder_custom_args",
-            "working_directory", "image_restore_strength", "image_restore_seed",
+            "working_directory", "output_pattern", "image_restore_strength", "image_restore_seed",
         )
     },
 }

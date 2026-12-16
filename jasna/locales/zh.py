@@ -96,7 +96,7 @@ ZH = {
         "btn_clear_history": "清除历史",
         "history_clear_confirm": "要删除历史中的所有记录吗？视频文件不会被删除。",
         "output_location": "输出位置",
-        "output_pattern": "输出文件名模板",
+        "output_pattern": "默认输出文件名模板",
         "same_as_input": "与输入相同",
         "select_video_files": "选择视频文件",
         "select_folder": "选择文件夹",
@@ -422,6 +422,10 @@ ZH = {
         "detection_threshold": "检测阈值",
         "fp16_mode": "FP16 模式",
         "compile_basicvsrpp": "编译 BasicVSR++",
+        "preset_output_pattern": "预设文件名模板",
+        "preset_output_pattern_placeholder": "使用队列的模板",
+        "tip_preset_output_pattern": "将 {original}_良好.mp4 等模板保存到此预设。留空时使用队列的模板。输出文件夹不变。",
+        "error_preset_output_pattern": "请在“输出”中的“预设文件名模板”里输入文件名，不要包含文件夹或盘符。",
         "file_conflict": "文件冲突",
         "file_conflict_auto_rename": "自动重命名",
         "file_conflict_overwrite": "覆盖",
@@ -729,7 +733,7 @@ ZH = {
         "tip_post_export_action": "整个队列完成后的可选操作。\n\n无：不执行任何操作。\n关闭电脑：{seconds} 秒倒计时后关闭计算机，倒计时期间可取消。\n自定义命令：在系统 shell 中运行下方命令。\n\n任务运行时也可以更改此项。",
         "tip_post_export_video_command": "每个视频成功导出后在系统 shell 中运行，并等待命令完成。留空即可禁用。路径已自动加引号。\n\n占位符：{input}, {output}, {output_dir}, {output_stem}, {output_suffix}, {log}\n\n{log} 是保存在输出文件旁边的此视频日志文件。",
         "tip_output_location": "处理后视频的保存文件夹。\n留空则保存在原始文件旁边。",
-        "tip_output_pattern": "输出文件的命名模板。\n使用 {original} 作为输入文件名（不含扩展名）的占位符。\n\n示例：{original}_restored.mp4 → my_video_restored.mp4",
+        "tip_output_pattern": "预设文件名模板留空时使用此模板。{original} 代表不含扩展名的输入文件名。\n\n{original}_restored.mp4 → Sample 1_restored.mp4",
 
         # Preset button tooltips
         "tip_preset_reset": "重置为保存的值",

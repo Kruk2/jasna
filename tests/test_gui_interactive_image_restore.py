@@ -106,12 +106,12 @@ def open_image_dialog(tk_root, tmp_path, monkeypatch):
     monkeypatch.setattr(video_session, "build_image_session", missing_model)
     dialogs = []
 
-    def open_dialog(image_path):
+    def open_dialog(image_path, *, pattern=""):
         logs: list[tuple[str, str]] = []
         dialog = InteractiveImageRestoreDialog(
             tk_root,
             [image_path],
-            AppSettings(),
+            AppSettings(output_pattern=pattern),
             str(tmp_path / "out"),
             "",
             on_log=lambda level, message: logs.append((level, message)),
@@ -158,8 +158,9 @@ def test_dialog_shows_an_unreadable_first_image_error(open_image_dialog, tmp_pat
     assert logs[0][0] == "ERROR"
 
 
-def test_save_writes_on_a_background_thread_and_reports_the_path(open_image_dialog, tmp_path) -> None:
-    dialog, logs = open_image_dialog(_image(tmp_path))
+@pytest.mark.parametrize("pattern,filename", [("", "input_restored.png"), ("{original}_night.mp4", "input_night.png")])
+def test_save_writes_on_a_background_thread_and_reports_the_path(open_image_dialog, tmp_path, pattern, filename) -> None:
+    dialog, logs = open_image_dialog(_image(tmp_path), pattern=pattern)
     _run_next_worker_event(dialog)
     _run_next_worker_event(dialog)
     image = np.zeros((3, 6, 8), dtype=np.uint8)
@@ -171,7 +172,7 @@ def test_save_writes_on_a_background_thread_and_reports_the_path(open_image_dial
             thread.join()
     _run_next_worker_event(dialog)
 
-    saved = tmp_path / "out" / "input_restored.png"
+    saved = tmp_path / "out" / filename
     assert Image.open(saved).size == (8, 6)
     assert dialog._status.cget("text") == t("interactive_saved", path=str(saved))
     assert logs[-1] == ("INFO", f"Wrote {saved}")

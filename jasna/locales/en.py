@@ -96,7 +96,7 @@ EN = {
         "btn_clear_history": "Clear history",
         "history_clear_confirm": "Remove every entry from the history? Your videos stay where they are.",
         "output_location": "OUTPUT LOCATION",
-        "output_pattern": "OUTPUT PATTERN",
+        "output_pattern": "DEFAULT OUTPUT PATTERN",
         "same_as_input": "Same as input",
         "select_video_files": "Select Video Files",
         "select_folder": "Select Folder",
@@ -422,6 +422,10 @@ EN = {
         "detection_threshold": "Detection Threshold",
         "fp16_mode": "FP16 Mode",
         "compile_basicvsrpp": "Compile BasicVSR++",
+        "preset_output_pattern": "Preset filename pattern",
+        "preset_output_pattern_placeholder": "Use the queue pattern",
+        "tip_preset_output_pattern": "Save a pattern such as {original}_good.mp4 with this preset. Leave it blank to use the queue pattern. The output folder stays the same.",
+        "error_preset_output_pattern": "Enter a filename pattern without a folder or drive in Output → Preset filename pattern.",
         "file_conflict": "File Conflict",
         "file_conflict_auto_rename": "Auto-Rename",
         "file_conflict_overwrite": "Overwrite",
@@ -729,7 +733,7 @@ EN = {
         "tip_post_export_action": "Optional action after the whole queue finishes.\n\nNone: do nothing.\nShutdown PC: powers off the computer after a {seconds}-second countdown you can cancel.\nCustom Command: runs the command below in the system shell.\n\nYou can change this while jobs are running.",
         "tip_post_export_video_command": "Runs in the system shell after each successful video export and waits for it to finish. Leave empty to disable. Paths are already quoted.\n\nPlaceholders: {input}, {output}, {output_dir}, {output_stem}, {output_suffix}, {log}\n\n{log} is a file next to the output with this video's log.",
         "tip_output_location": "Folder where processed videos are saved.\nLeave empty to save next to the original file.",
-        "tip_output_pattern": "Filename template for output files.\nUse {original} as a placeholder for the input filename (without extension).\n\nExample: {original}_restored.mp4 → my_video_restored.mp4",
+        "tip_output_pattern": "Used when the preset filename pattern is blank. {original} is the input name without its extension.\n\n{original}_restored.mp4 → Sample 1_restored.mp4",
         
         # Preset button tooltips
         "tip_preset_reset": "Reset to saved values",

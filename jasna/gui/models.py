@@ -280,6 +280,7 @@ class AppSettings:
     post_export_video_command: str = ""
     
     # Output
+    output_pattern: str = ""  # empty = use the queue's pattern
     file_conflict: str = "auto_rename"  # auto_rename, overwrite, skip
     saved_progress_conflict: str = "ask"  # ask, start_over, skip
     working_directory: str = ""  # empty = same directory as the output video
@@ -318,6 +319,7 @@ _OLD_FULL_LTX_OVERLAP = 33
 def _migrate_preset_dict(preset_dict: dict) -> dict:
     known_fields = {f.name for f in fields(AppSettings)}
     migrated = {k: v for k, v in preset_dict.items() if k in known_fields}
+    migrated["output_pattern"] = setting(preset_dict, "output_pattern", "").strip()
     custom_args = migrated.get("encoder_custom_args")
     if custom_args:
         from jasna.media.encoder_settings import CQ_CONTROLS, parse_encoder_settings

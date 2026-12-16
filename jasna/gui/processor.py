@@ -292,7 +292,9 @@ class Processor:
             if overrides:
                 settings = replace(settings, **overrides)
 
-        output_path = folder_output_path(self._output_folder or input_path.parent, input_path, self._output_pattern)
+        output_path = folder_output_path(
+            self._output_folder or input_path.parent, input_path, settings.output_pattern or self._output_pattern
+        )
         
         try:
             resumed_output = None
