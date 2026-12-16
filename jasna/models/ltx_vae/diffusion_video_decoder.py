@@ -153,6 +153,7 @@ class DiffusionVideoDecoder(nn.Module):
         return diffusion_tiling.recommended_decode_tiling_config(
             tile_halos=self.tile_halos,
             pixel_scale=diffusion_tiling.stage4_to_pixel_scale_factors(tuple(self.upsamples[3].stride), self.patch_size),
+            min_latent_shape=self.stage_min_tile_sizes,
             min_tile_size_s4=self.tile_min_sizes,
             patch_size=self.patch_size,
             height=height,

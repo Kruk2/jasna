@@ -66,9 +66,9 @@ def _vae_config(encoder: dict, decoder: dict) -> dict:
     return {"_class_name": "CausalDiffusionVAE", "encoder": encoder, "decoder": decoder, "model_output_type": "x0"}
 
 
-def _meta_ltx25_decoder() -> DiffusionVideoDecoder:
+def _meta_ltx25_decoder(config=LTX25_DECODER_CONFIG) -> DiffusionVideoDecoder:
     with torch.device("meta"):
-        decoder = DiffusionVideoDecoder(**decoder_kwargs(_vae_config(TINY_ENCODER_CONFIG, LTX25_DECODER_CONFIG)))
+        decoder = DiffusionVideoDecoder(**decoder_kwargs(_vae_config(TINY_ENCODER_CONFIG, config)))
     return decoder.to(torch.bfloat16)
 
 
@@ -640,6 +640,20 @@ def test_ltx25_tiling_fits_when_free_bytes_already_excludes_the_resident_decoder
     """An 8 GB card's free VRAM once the decoder loaded (RTX 3070 Ti) decodes a 512 px window in full-size tiles."""
     config = _ltx25_layout(_meta_ltx25_decoder(), 512, 3_465_125_888)
     assert (config.height.tile_size, config.width.tile_size) == (512, 512)
+
+
+@pytest.mark.parametrize("budget_mib", [5632, 1336])
+def test_basic_plans_short_windows_for_the_padded_decode(budget_mib, memory_records):
+    """#1035: Basic pads nine frames to seventeen. A 16-frame tile splits even a roomy decode in two."""
+    decoder = _meta_ltx25_decoder({**LTX25_DECODER_CONFIG, "stage_depths": [4, 6, 4, 2, 2]})
+
+    def plan(frames):
+        return decoder.recommended_tiling_config(height=512, width=512, num_frames=frames, free_bytes=budget_mib * MIB)
+
+    assert plan(9) == plan(17)
+    short, padded = [dict(record.inputs) for record in memory_records("decode tiles")]
+    assert short["window"] == "9x512x512"
+    assert short["stage4"] == padded["stage4"]
 
 
 def test_ltx25_tile_schedule_masks_partition_unity():

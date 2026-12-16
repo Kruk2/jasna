@@ -115,6 +115,7 @@ def recommended_decode_tiling_config(
     *,
     tile_halos: Tuple[Tuple[int, int, int], Tuple[int, int, int]],
     pixel_scale: SpatioTemporalScaleFactors,
+    min_latent_shape: Tuple[int, int, int],
     min_tile_size_s4: Tuple[int, int, int],
     patch_size: int,
     height: int,
@@ -141,6 +142,12 @@ def recommended_decode_tiling_config(
     min_t_px, min_h_px, min_w_px = smallest.frames.tile_size, smallest.height.tile_size, smallest.width.tile_size
     step_t, step_h, step_w = _decode_tile_steps(pixel_scale)
 
+    # tiled_decode pads the latent before both stage 4 and the tile split.
+    window = f"{num_frames}x{height}x{width}"
+    min_t, min_h, min_w = min_latent_shape
+    num_frames = max(num_frames, (min_t - 1) * VIDEO_SCALE_FACTORS.time + 1)
+    height = max(height, min_h * VIDEO_SCALE_FACTORS.height)
+    width = max(width, min_w * VIDEO_SCALE_FACTORS.width)
     s4_feat_bytes = stage4_feature_bytes(
         height=height,
         width=width,
@@ -176,7 +183,7 @@ def recommended_decode_tiling_config(
     scored = tiles_fitting(usable)
 
     def decided(outcome: str) -> None:
-        log_memory_decision("decode tiles", outcome, window=f"{num_frames}x{height}x{width}", budget=free_bytes,
+        log_memory_decision("decode tiles", outcome, window=window, budget=free_bytes,
                             safety=DECODE_TILE_SAFETY.bytes, stage4=s4_feat_bytes)
 
     if not scored:
