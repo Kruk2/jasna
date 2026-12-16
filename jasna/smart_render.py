@@ -172,17 +172,16 @@ def without_rejected_b_frames(
     """``options``, or the same without B-frames when the encoder opens only without them: some
     GPUs cannot make the source's B-frames (#975), and a part without B-frames still splices
     between copied ones. ``failure_of(options)`` is why a short encode fails, None when it works."""
-    fewer = without_b_frames(options)
-    if fewer is None:
-        return options
     failure = failure_of(options)
     if failure is None:
         return options
+    error = f"Cannot encode the restored ranges ({failure})."
+    fewer = without_b_frames(options)
+    if fewer is None:
+        raise RuntimeError(error)
     fallback_failure = failure_of(fewer)
     if fallback_failure is not None:
-        raise RuntimeError(
-            f"Cannot encode the restored ranges ({failure}). Also failed without B-frames ({fallback_failure})."
-        )
+        raise RuntimeError(f"{error} Also failed without B-frames ({fallback_failure}).")
     log.warning(
         "This GPU's video encoder cannot make B-frames like the source video (%s); the restored parts are "
         "encoded without them, which looks the same and can make them a little larger",

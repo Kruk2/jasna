@@ -297,7 +297,7 @@ def test_everything_is_encoded_again_only_when_h264_exceeds_the_encoder_b_frame_
 
 def _rejects_b_frames(options: dict[str, str]) -> str | None:
     """An encoder that opens only without B-frames, like AMF on some Radeons (#975)."""
-    return "encoder->Init() failed with error 4" if options["bf"] != "0" else None
+    return "encoder->Init() failed with error 4" if options.get("bf", "0") != "0" else None
 
 
 @pytest.mark.parametrize(
@@ -592,6 +592,7 @@ def _job_run():
         patch("jasna.pipeline.run_restoration_pass", _basicvsrpp_pass),
         patch("jasna.pipeline.VideoEncoder", encoder_into(whole)),
         patch("jasna.smart_render.VideoEncoder", encoder_into(fragments)),
+        patch("jasna.smart_render.fragment_encode_failure", return_value=None),
         patch(
             "jasna.smart_render.create_copy_fragment",
             side_effect=lambda _source, _span, _index, path, **_kwargs: path.write_bytes(b"copy"),
@@ -655,6 +656,13 @@ def test_a_range_job_encodes_the_whole_video_when_its_b_frames_rule_out_copied_p
     assert pipeline.completed
 
 
-def test_unusable_fragment_encoder_fails_before_restoration():
-    with pytest.raises(RuntimeError, match="AMF failed to initialise"):
-        without_rejected_b_frames({"bf": "2", "bf_ref": "0"}, lambda _options: "AMF failed to initialise")
+@pytest.mark.parametrize(
+    ("options", "retries_without_b_frames"),
+    [({"bf": "2", "bf_ref": "0"}, True), ({"bf": "0", "bf_ref": "0"}, False), ({"rc": "cqp"}, False)],
+    ids=["with-b-frames", "no-b-frames", "no-b-frame-option"],
+)
+def test_unusable_fragment_encoder_fails_before_restoration(options, retries_without_b_frames):
+    with pytest.raises(RuntimeError, match="AMF failed to initialise") as error:
+        without_rejected_b_frames(options, lambda _options: "AMF failed to initialise")
+
+    assert ("Also failed without B-frames" in str(error.value)) == retries_without_b_frames
