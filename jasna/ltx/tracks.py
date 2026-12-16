@@ -7,11 +7,9 @@ one mosaic glued to its neighbour) is cut between them by nearest outline
 (``share_groups``) instead of widening one track and ending or swapping the other.
 
 A continuation stays its own track when folding it would cost its camera
-``SEPARATE_GAIN`` sharpness for at least a window (``worth_separating``), and a track is
-cut where its size changes for good (``restart_cameras``). A track starting inside
-another hands over from it: it starts ``LEAD_IN_FRAMES`` early on its first outline and
-takes the area over during the last ``BLEND_FRAMES`` of them; a track ending inside
-another hands the area back over ``BLEND_FRAMES``."""
+``SEPARATE_GAIN`` sharpness for at least a window (``worth_separating``). At a split or
+merge the continuing camera covers both moving outlines while the other fades in or out.
+Other lasting size changes can restart the camera with a one-way handover."""
 
 from __future__ import annotations
 
@@ -55,6 +53,9 @@ LEAD_IN_FRAMES = 25
 
 
 BLEND_FRAMES = 16
+
+
+SPLIT_FADE_FRAMES = 12
 
 
 SHARE_COVER = 0.3
@@ -105,6 +106,9 @@ class RegionGroup:
 class Track:
     track_id: int
     frames: dict[int, RegionGroup] = field(default_factory=dict)  # in ascending frame order
+    fade_in: int = 0
+    fade_out: int = 0
+    coverage: dict[int, RegionGroup] = field(default_factory=dict)
 
     @property
     def first(self) -> int:
@@ -355,7 +359,8 @@ def build_tracks(
                 for gi in range(len(groups))
                 if iou[ti, gi] >= LINK_IOU
             ]
-            candidates.sort(reverse=True)
+            # At equal overlap keep the older track through a merge.
+            candidates.sort(key=lambda pair: pair[0], reverse=True)
         used_tracks: set[int] = set()
         used_groups: set[int] = set()
         for _, ti, gi in candidates:
@@ -384,15 +389,15 @@ def box_cover(outer: Box, inner: Box) -> float:
     return _intersection(outer, inner) / area if area > 0 else 0.0
 
 
+def _joined(a: RegionGroup, b: RegionGroup) -> RegionGroup:
+    return RegionGroup(_union_box([a.box, b.box]), a.polygons + b.polygons)
+
+
 def _fold(into: dict[int, RegionGroup], frames: dict[int, RegionGroup]) -> dict[int, RegionGroup]:
     out = dict(into)
     for idx, group in frames.items():
         other = out.get(idx)
-        out[idx] = (
-            group
-            if other is None
-            else RegionGroup(_union_box([other.box, group.box]), other.polygons + group.polygons)
-        )
+        out[idx] = group if other is None else _joined(other, group)
     return dict(sorted(out.items()))
 
 
@@ -455,32 +460,82 @@ def _size_runs(frames: dict[int, RegionGroup], frame_w: int, frame_h: int) -> li
     return [(first + a, first + b) for a, b in runs]
 
 
+def _separate_parts(whole: RegionGroup, kept: RegionGroup, piece: RegionGroup) -> bool:
+    """Both outlines belonged to the same mosaic and now occupy distinct areas."""
+    if box_cover(whole.box, piece.box) < CONTINUATION_COVER:
+        return False
+    grid = OutlineRaster([whole.extent, kept.extent, piece.extent])
+    joined, remaining, branch = (grid.mask(g.polygons) for g in (whole, kept, piece))
+    return (
+        covered_share(joined, branch) >= CONTINUATION_COVER
+        and covered_share(joined, remaining) >= CONTINUATION_COVER
+        and covered_share(remaining, branch) < CONTINUATION_COVER
+    )
+
+
+def _fade_pieces(tracks: Sequence[Track]) -> None:
+    """Keep the other piece under the continuing camera while it fades. Its added
+    coverage is for rendering only and must not affect other track matches."""
+    by_frame = _tracks_by_frame(tracks)
+    for piece in tracks:
+        shared = set()
+        for edge, step in ((piece.first, 1), (piece.last, -1)):
+            whole = edge - step
+            for base in by_frame.get(whole, ()):
+                if edge not in base.frames or not _separate_parts(
+                    base.frames[whole], base.frames[edge], piece.frames[edge]
+                ):
+                    continue
+                length = min(SPLIT_FADE_FRAMES, min(base.last, piece.last) - max(base.first, piece.first) + 1)
+                if step == 1:
+                    piece.fade_in = length
+                else:
+                    piece.fade_out = length
+                for idx in range(edge, edge + step * length, step):
+                    if (base.track_id, idx) not in shared:
+                        current = base.coverage.get(idx, base.frames[idx])
+                        base.coverage[idx] = _joined(current, piece.frames[idx])
+                        shared.add((base.track_id, idx))
+                break
+
+
 def restart_cameras(tracks: Sequence[Track], *, frame_w: int, frame_h: int) -> list[Track]:
     """Cut a track between two lasting size runs (``_size_runs``) when either run alone
     gets a sharper camera (``_gains``, judged on the two runs); the later part hands over
     from the earlier one like a separated continuation."""
+    tracks = [Track(track.track_id, filled_frames(track)) for track in tracks]
+    _fade_pieces(tracks)
     out = []
     for track in tracks:
-        frames = filled_frames(track)
+        frames = track.frames
         runs = _size_runs(frames, frame_w, frame_h)
-        start = runs[0][0]
+        starts = [track.first]
         for (left_a, left_b), (right_a, right_b) in zip(runs, runs[1:]):
+            if right_a in track.coverage or right_a - 1 in track.coverage:
+                continue
             left = {idx: frames[idx] for idx in range(left_a, left_b)}
             right = {idx: frames[idx] for idx in range(right_a, right_b)}
             if _gains(left | right, left, frame_w, frame_h) or _gains(left | right, right, frame_w, frame_h):
-                out.append(Track(track.track_id, {idx: frames[idx] for idx in range(start, right_a)}))
-                start = right_a
-        out.append(Track(track.track_id, {idx: frames[idx] for idx in range(start, runs[-1][1])}))
+                starts.append(right_a)
+        if len(starts) == 1:
+            out.append(track)
+            continue
+        for start, stop in itertools.pairwise([*starts, track.last + 1]):
+            part = {idx: frames[idx] for idx in range(start, stop)}
+            out.append(Track(
+                track.track_id, part,
+                fade_in=track.fade_in if start == track.first else 0,
+                fade_out=track.fade_out if stop == track.last + 1 else 0,
+                coverage={idx: group for idx, group in track.coverage.items() if idx in part},
+            ))
     return out
 
 
 def merge_continuations(
     tracks: Sequence[Track], cuts: set[int], *, frame_w: int, frame_h: int, max_gap: int
 ) -> list[Track]:
-    """Fold a track whose first box lies >= ``CONTINUATION_COVER`` inside an earlier
-    track's box from <= ``max_gap`` frames before (no cut between) into that track:
-    a mosaic the detector split in two, or a link lost for a few frames. A continuation
-    whose own camera would be much sharper stays a track (``worth_separating``)."""
+    """Fold brief fragments and recovered links into the covering track. Keep distinct
+    pieces long enough to fade, and continuations that benefit from a sharper camera."""
     sorted_cuts = sorted(cuts)
     merged: list[Track] = []
     continuable: list[Track] = []
@@ -497,7 +552,14 @@ def merge_continuations(
             if cover >= best:
                 parent, best = candidate, cover
         frames = filled_frames(track)
-        if parent is None or worth_separating(parent.frames, frames, frame_w, frame_h):
+        split = (
+            parent is not None
+            and len(frames) >= SPLIT_FADE_FRAMES
+            and head_idx - 1 in parent.frames
+            and head_idx in parent.frames
+            and _separate_parts(parent.frames[head_idx - 1], parent.frames[head_idx], head)
+        )
+        if parent is None or split or worth_separating(parent.frames, frames, frame_w, frame_h):
             merged.append(Track(track_id=track.track_id, frames=frames))
             continuable.append(merged[-1])
             continue
@@ -570,7 +632,7 @@ def handover_leads(
         first, last = track.first, track.last
         lead_in = lead_out = 0
         for idx in range(first - 1, max(first - 2 - max_gap, -1), -1):
-            if idx + 1 in cuts:
+            if track.fade_in or idx + 1 in cuts:
                 break
             parent = _covered_at(by_frame, track, track.frames[first].box, idx)
             if parent is not None:
@@ -578,10 +640,16 @@ def handover_leads(
                 lead_in = min(LEAD_IN_FRAMES, first - max(parent.first, since_cut))
                 break
         for idx in range(last + 1, min(last + 2 + max_gap, frame_count)):
-            if idx in cuts:
+            if track.fade_out or idx in cuts:
                 break
             heir = _covered_at(by_frame, track, track.frames[last].box, idx)
             if heir is not None:
+                # When a replacement already fades in over us, fading back out would
+                # give us the same pixels back on its first full frame.
+                if heir.first == last + 1 and box_cover(
+                    track.frames[last].box, heir.frames[heir.first].box
+                ) >= CONTINUATION_COVER:
+                    break
                 next_cut = _first_cut_after(sorted_cuts, last, frame_count)
                 lead_out = min(BLEND_FRAMES, heir.last - last, next_cut - 1 - last)
                 break

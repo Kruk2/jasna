@@ -6,8 +6,8 @@ import pytest
 import torch
 
 from jasna.crop_buffer import extract_crop, prepare_crops_for_restoration
-from jasna.ltx.camera import PLAN_CANVAS, ZOOM_PER_WINDOW, CropFrame, letterbox, track_camera, zoom_crop_sides
-from jasna.ltx.compose import crop_to_canvas
+from jasna.ltx.camera import PLAN_CANVAS, ZOOM_PER_WINDOW, CropFrame, feather_pixels, letterbox, track_camera, zoom_crop_sides
+from jasna.ltx.compose import Candidate, composite_frame, crop_to_canvas
 from jasna.ltx.plan import BASICVSRPP_CANVAS, LARGE_CANVAS, TrackPlan, handover_presence, plan_summary, plan_video, plan_window_lines, track_restorer
 from jasna.ltx.tracks import BLEND_FRAMES, LEAD_IN_FRAMES, MAX_GAP, Region, RegionGroup, Track, build_tracks, filled_frames, group_regions, handover_leads, merge_continuations, rejoin_across_cover, restart_cameras, track_max_gap
 from jasna.ltx.windows import (
@@ -80,6 +80,12 @@ def test_handover_leads_look_max_gap_frames_past_a_track():
     assert handover_leads([track, heir], set(), 300, 6)[0] == (0, BLEND_FRAMES)
 
 
+def test_replacement_across_a_gap_keeps_the_outgoing_coverage():
+    before = Track(0, {i: _group(100, 100, 200) for i in range(100)})
+    after = Track(1, {i: _group(100, 100, 220) for i in range(103, 200)})
+    assert handover_leads([before, after], set(), 200, MAX_GAP) == [(0, BLEND_FRAMES), (LEAD_IN_FRAMES, 0)]
+
+
 def test_merge_continuations_folds_a_split_mosaic():
     parent = Track(0, {i: _group(100, 100, 200) for i in range(10)})
     child = Track(1, {i: _group(150, 150, 60) for i in range(5, 15)})
@@ -110,14 +116,11 @@ def _split_video() -> list[list[Region]]:
 
 def test_a_lasting_split_gets_its_own_camera_with_a_handover():
     plans = plan_video(_split_video(), set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
-    assert [(p.start, p.stop) for p in plans] == [(0, 130), (100 - LEAD_IN_FRAMES, 500)]
+    assert [(p.start, p.stop) for p in plans] == [(0, 130), (100, 500)]
     piece = plans[1]
     assert len(piece.presence) == len(piece.polygons) == piece.stop - piece.start
-    blend = piece.presence[LEAD_IN_FRAMES - BLEND_FRAMES : LEAD_IN_FRAMES]
-    assert set(piece.presence[: LEAD_IN_FRAMES - BLEND_FRAMES]) == {0.0}
-    assert 0.0 < blend[0] and all(a < b for a, b in zip(blend, blend[1:])) and blend[-1] < 1.0
-    assert set(piece.presence[LEAD_IN_FRAMES:]) == {1.0}
-    assert piece.polygons[0] is piece.polygons[LEAD_IN_FRAMES]
+    assert 0 < piece.presence[0] < piece.presence[1] < 1
+    assert piece.presence[-1] == 1
     window = piece.windows[1]
     assert window.crops[200 - window.start].side <= PLAN_CANVAS
 
@@ -192,12 +195,70 @@ def test_a_mosaic_breaking_up_beside_another_keeps_both_tracks():
         assert _widest_crop(plan) <= 1.02 * _widest_crop(alone)
 
 
-def test_a_lasting_merge_still_hands_over():
-    plans = _plan([[_LEFT, _RIGHT] for _ in range(150)] + [[_BOTH] for _ in range(200)])
-    assert [(p.start, p.stop) for p in plans] == [(0, 150 + BLEND_FRAMES), (0, 150 + BLEND_FRAMES), (150, 350)]
-    assert plans[0].presence[-1] < 1.0 and plans[1].presence[-1] < 1.0
-    assert set(plans[2].presence) == {1.0}
-    assert _widest_crop(plans[1]) < _widest_crop(plans[2])
+@pytest.mark.parametrize("merge", [False, True])
+def test_split_and_merge_keep_one_camera_and_fade_the_moving_piece_once(merge):
+    whole = _rectangle(200, 230, 1720, 850)
+    right = _rectangle(940, 230, 1720, 850)
+    apart = [[_rectangle(200 - min(i, 12) * 5, 230, 930, 850), right] for i in range(400)]
+    frames = [[whole]] * 200 + apart
+    plans = _plan(frames[::-1] if merge else frames)
+    base, piece = sorted(plans, key=lambda p: p.stop - p.start, reverse=True)
+    assert (base.start, base.stop) == (0, 600)
+    assert set(base.presence) == {1.0}
+    assert (piece.start, piece.stop) == ((0, 400) if merge else (200, 600))
+    assert _widest_crop(piece) < _widest_crop(base)
+
+    source = torch.zeros((3, 1080, 1920), dtype=torch.uint8)
+    colours = {p.track_id: torch.zeros((3, 512, 512), dtype=torch.uint8) for p in plans}
+    colours[base.track_id][0] = 255
+    colours[piece.track_id][1] = 255
+    levels = []
+    for i in (-1, 0, 5, 11, 12):
+        frame = 399 - i if merge else 200 + i
+        candidates = [
+            Candidate(colours[p.track_id], w.crops[frame - w.start], float(weights[frame - w.start]),
+                      p.track_id, p.polygons[frame - p.start], p.presence[frame - p.start])
+            for p in plans for w, weights in zip(p.windows, crossfade_weights(p.windows))
+            if w.start <= frame < w.stop
+        ]
+        out = composite_frame(source, candidates, feather=feather_pixels(1080), projector=None)
+        red, green, _ = out[:, 520, 500].tolist()
+        assert red + green >= 63
+        levels.append(green)
+        if i == 5:
+            assert _mask(base.polygons[frame])[520, 176]
+    assert all(a < b for a, b in zip(levels, levels[1:]))
+
+
+def test_distinct_piece_can_split_and_merge_inside_one_window():
+    frames = [[_BOTH]] * 90 + [[_LEFT, _RIGHT]] * 40 + [[_BOTH]] * 90
+    base, piece = _plan(frames)
+    assert (base.start, base.stop) == (0, 220)
+    assert (piece.start, piece.stop) == (90, 130)
+    assert 0 < piece.presence[0] < piece.presence[1] < piece.presence[19] == 1
+    assert 0 < piece.presence[-1] < piece.presence[-2] < piece.presence[20] == 1
+    assert len(base.polygons[90]) == len(base.polygons[129]) == 2
+    assert len(base.polygons[110]) == 1
+
+
+def test_brief_split_stays_covered_even_when_both_fades_overlap():
+    def split(length):
+        return _plan([[_BOTH]] * 90 + [[_LEFT, _RIGHT]] * length + [[_BOTH]] * 90)
+
+    (folded,) = split(11)
+    assert all(len(polygons) == 2 for polygons in folded.polygons[90:101])
+    base, piece = split(12)
+    assert all(len(polygons) == 2 for polygons in base.polygons[90:102])
+    assert piece.presence == pytest.approx([k / 13 for k in (1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1)])
+
+
+def test_camera_replacement_never_fades_back_to_the_previous_track():
+    before = _rectangle(400, 200, 920, 600)
+    after = _rectangle(200, 200, 1100, 600)
+    old, new = _plan([[before]] * 400 + [[after]] * 400)
+    assert old.stop == 400
+    assert new.start < old.stop and 0 < new.presence[399 - new.start] < 1
+    assert new.presence[400 - new.start] == 1
 
 
 def test_a_mosaic_seen_for_a_few_frames_gets_no_part_of_a_spanning_detection():
@@ -224,13 +285,14 @@ def test_handover_leads_stop_at_cuts_and_hand_back_to_a_covering_track():
 
 
 def test_handover_presence_ramps_in_and_out():
-    presence = handover_presence(5, LEAD_IN_FRAMES, BLEND_FRAMES)
+    track = Track(0, {i: _group(100, 100, 200) for i in range(5)})
+    presence = handover_presence(track, LEAD_IN_FRAMES, BLEND_FRAMES)
     ramp_in = presence[LEAD_IN_FRAMES - BLEND_FRAMES : LEAD_IN_FRAMES]
     ramp_out = presence[LEAD_IN_FRAMES + 5 :]
     assert len(presence) == LEAD_IN_FRAMES + 5 + BLEND_FRAMES
     assert presence[LEAD_IN_FRAMES : LEAD_IN_FRAMES + 5] == (1.0,) * 5
     assert ramp_in == pytest.approx(tuple(1.0 - v for v in ramp_out))
-    assert handover_presence(3, 0, 0) == (1.0, 1.0, 1.0)
+    assert handover_presence(track, 0, 0) == (1.0,) * 5
 
 
 def test_rejoin_across_cover_bridges_a_brief_join_only_while_covered():
@@ -591,7 +653,7 @@ def _plan_digest(plans) -> str:
 def test_plan_video_output_matches_the_recorded_plan():
     regions, cuts = _random_video(0, 4000)
     plans = plan_video(regions, cuts, frame_w=1920, frame_h=1080, stereo=None, large_canvas=True, window_hop=window_hop(17), max_gap=MAX_GAP, min_duration=0, basicvsrpp_below=None)
-    assert _plan_digest(plans) == "2d1fe101f7c695ff5dd5ba6addc88ca6db307fcaec3448e0175e5c5f5fa0c5df"
+    assert _plan_digest(plans) == "a5f14430e5977b3fb3697e059206a240b6763047a36ce3e025fa4527fd02c0f2"
 
 
 def test_gap_fill_keeps_outlines_inside_the_frame_when_boxes_leave_it():

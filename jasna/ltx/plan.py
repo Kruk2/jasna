@@ -32,7 +32,6 @@ from jasna.ltx.tracks import (
     Region,
     Track,
     build_tracks,
-    filled_frames,
     group_regions,
     handover_leads,
     merge_continuations,
@@ -122,13 +121,18 @@ def _smoothstep(u: float) -> float:
     return u * u * (3.0 - 2.0 * u)
 
 
-def handover_presence(frames: int, lead_in: int, lead_out: int) -> tuple[float, ...]:
-    """1 on the track's own frames; over a lead-in 0, then a smoothstep up across the
-    last ``BLEND_FRAMES``; over a lead-out a smoothstep down."""
+def handover_presence(track: Track, lead_in: int, lead_out: int) -> tuple[float, ...]:
+    """Fade moving pieces on their own frames. Camera replacements use the extra
+    lead frames outside the track instead."""
+    own = [1.0] * len(track.frames)
+    for k in range(track.fade_in):
+        own[k] = (k + 1) / (track.fade_in + 1)
+    for k in range(track.fade_out):
+        own[-1 - k] = min(own[-1 - k], (k + 1) / (track.fade_out + 1))
     blend_in = min(BLEND_FRAMES, lead_in)
     ramp_in = [_smoothstep((k + 1) / (blend_in + 1)) for k in range(blend_in)]
     ramp_out = [1.0 - _smoothstep((k + 1) / (lead_out + 1)) for k in range(lead_out)]
-    return tuple([0.0] * (lead_in - blend_in) + ramp_in + [1.0] * frames + ramp_out)
+    return tuple([0.0] * (lead_in - blend_in) + ramp_in + own + ramp_out)
 
 
 def basicvsrpp_crops(crop_boxes: Sequence[tuple[int, int, int, int]]) -> tuple[CropFrame, ...]:
@@ -163,7 +167,7 @@ def plan_track(
     restorer: Restorer,
 ) -> TrackPlan:
     lead_in, lead_out = lead
-    own = list(filled_frames(track).values())
+    own = [track.coverage.get(idx, group) for idx, group in track.frames.items()]
     groups = [own[0]] * lead_in + own + [own[-1]] * lead_out
     polygons = [group.polygons for group in groups]
     start = track.first - lead_in
@@ -193,7 +197,7 @@ def plan_track(
         track_id=track.track_id,
         start=start,
         polygons=tuple(polygons),
-        presence=handover_presence(len(own), lead_in, lead_out),
+        presence=handover_presence(track, lead_in, lead_out),
         windows=tuple(windows),
         window_hop=window_hop,
         restorer=restorer,
@@ -222,10 +226,9 @@ def _plan_eye(
         cuts,
     )
     tracks = [track for track in tracks if not shorter_than_min_duration(track.last - track.first + 1, min_duration)]
-    tracks = [
-        Track(first_track + track_id, track.frames)
-        for track_id, track in enumerate(restart_cameras(tracks, frame_w=frame_w, frame_h=frame_h))
-    ]
+    tracks = restart_cameras(tracks, frame_w=frame_w, frame_h=frame_h)
+    for track_id, track in enumerate(tracks, first_track):
+        track.track_id = track_id
     plans = []
     for track, lead in zip(tracks, handover_leads(tracks, cuts, len(regions_per_frame), max_gap)):
         plan = plan_track(
