@@ -347,9 +347,11 @@ def cuda_total_memory(monkeypatch):
     """Report a GPU with the given bytes of VRAM, e.g. ``use(24 << 30)``."""
     import torch
 
+    # Initialize with real properties before tests simulate CUDA availability.
+    if torch.cuda.is_available():
+        torch.cuda.init()
+
     def use(total_bytes: int) -> None:
-        if torch.cuda.is_available():
-            torch.cuda.init()  # torch's own start-up reads the real properties, so it runs first
         monkeypatch.setattr(
             torch.cuda, "get_device_properties", lambda device=None: SimpleNamespace(total_memory=total_bytes)
         )

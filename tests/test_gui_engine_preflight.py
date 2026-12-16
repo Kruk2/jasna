@@ -23,6 +23,7 @@ def _nvidia_preflight_in_an_empty_model_folder(monkeypatch, tmp_path, cuda_capab
     cuda_capability((8, 9))
     cuda_total_memory(24 << 30)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr("jasna.media.video_encoder.gpu_encoder_failure", lambda device, codec: None)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "model_weights").mkdir()
     for name in (DEFAULT_DETECTION_MODEL_NAME, "rfdetr-v5", "lada-yolo-v4"):
