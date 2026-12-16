@@ -36,6 +36,9 @@ jasna --input input.mp4 --output output.mkv --detection-model rfdetr-v6
 | GPU | 所有支持的 GPU | NVIDIA 或兼容的 AMD 显卡（Windows AMD LTX 为测试版） |
 | 费用 | 免费 | 支持者专享（[支持本项目](../../README.zh.md#支持本项目)） |
 
+LTX 会推测马赛克遮住的内容，因此细节和短暂的动作可能与原画面不同，甚至消失。
+要检查 Jasna 检测到了哪些区域，请先[扫描视频](segments.md#马赛克扫描)，再开启**在预览中显示遮罩**。
+
 把 LTX 用在你最在意的视频或场景上。选择之前，先运行**试用模式（速度测试）**，看看你的电脑能不能运行它、需要多长时间。
 在**模型**标签页选择它，或使用：
 

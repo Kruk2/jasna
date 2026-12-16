@@ -40,6 +40,10 @@ for each video.
 | GPU | Every supported GPU | NVIDIA or supported AMD GPUs (Windows AMD LTX: beta) |
 | Cost | Free | For supporters ([Supporting the project](../../README.md#supporting-the-project)) |
 
+LTX estimates what the mosaic hides, so fine details and brief movements can
+look different or disappear. To check which areas Jasna detected,
+[scan the video](segments.md#mosaic-scanning) and turn on **Show masks in preview**.
+
 Use LTX for the videos or scenes you care about most. Before you choose it, run
 **Trial mode** to see if your PC can run it and how long it takes. Pick it in the
 **Model** tab, or:
