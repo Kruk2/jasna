@@ -183,7 +183,7 @@ class SegmentEditor(ctk.CTkToplevel):
         self._job.duration_seconds = self._state.duration
 
         self._build_header(metadata)
-        body = ctk.CTkFrame(self, fg_color="transparent")
+        body = ctk.CTkFrame(self, fg_color="transparent", height=1)
         body.pack(fill="both", expand=True, padx=16)
         body.grid_columnconfigure(0, weight=7, uniform="editor")
         body.grid_columnconfigure(1, weight=4, uniform="editor")
@@ -746,6 +746,7 @@ class SegmentEditor(ctk.CTkToplevel):
         if self._state is None:
             return
         self._ranges.refresh()
+        self._scan_panel.refresh_selection()
         self._apply_btn.configure(text=t("segments_apply"))
         self._inspector.refresh()
         self._refresh_timeline()

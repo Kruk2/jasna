@@ -95,6 +95,7 @@ class ScanPanel(ctk.CTkFrame):
         self._active = False
         self._low_vram = False
         self._was_stopped = False
+        self._scan_range: SegmentRange | None = None
         self._result: MosaicScanResult | None = None
         self._proposals: tuple[SegmentRange, ...] = ()
         self._overlay = True
@@ -128,6 +129,7 @@ class ScanPanel(ctk.CTkFrame):
     def lockable_widgets(self) -> tuple:
         return (
             self._scan_btn,
+            self._range_btn,
             self._info_btn,
             self._model,
             self._interval,
@@ -168,6 +170,18 @@ class ScanPanel(ctk.CTkFrame):
         )
         self._info_btn.pack(side="right")
         Tooltip(self._info_btn, t("segments_scan_help_hint"))
+
+        self._range_btn = ctk.CTkButton(
+            header,
+            text=t("segments_scan_selected"),
+            height=26,
+            fg_color=Colors.BG_PANEL,
+            hover_color=Colors.BORDER_LIGHT,
+            state="disabled",
+            command=lambda: self._start(selected_only=True),
+        )
+        self._range_btn.pack(side="right", padx=(0, 8))
+        Tooltip(self._range_btn, t("tip_segments_scan_selected"))
 
         from jasna.mosaic.detection_registry import detection_model_choices
 
@@ -313,7 +327,7 @@ class ScanPanel(ctk.CTkFrame):
             state="disabled",
             command=self._add_detected_ranges,
         )
-        Tooltip(self._add_btn, t("segments_scan_add_hint"))
+        self._add_hint = Tooltip(self._add_btn, t("segments_scan_add_hint"))
 
         self._overlay_box = ctk.CTkFrame(activity_row, fg_color="transparent")
         self._overlay_toggle = CompactSwitch(
@@ -401,30 +415,44 @@ class ScanPanel(ctk.CTkFrame):
             self._progress.pack(fill="x", padx=10, pady=(0, 8))
             return
 
-        self._scan_btn.configure(
-            text=t("segments_scan_again") if self._result is not None else t("segments_scan")
-        )
+        repeat = self._result is not None and self._scan_range is None
+        self._scan_btn.configure(text=t("segments_scan_again") if repeat else t("segments_scan"))
         if state == "results":
             if self._proposals:
                 self._add_btn.pack(side="right", padx=(10, 0))
             self._overlay_box.pack(side="right", padx=(12, 0))
 
-    def _start(self) -> None:
-        if self._active:
+    def refresh_selection(self) -> None:
+        selected = self._state.selected_segment
+        self._range_btn.configure(state="normal" if selected and not self._active else "disabled")
+        if self._scan_range is not None and self._scan_range != selected and not self._active:
+            self._clear_results()
+            self._set_ui_state("idle")
+            self._on_preview_changed()
+
+    def _clear_results(self) -> None:
+        self._retire_worker()
+        self._result = None
+        self._scan_range = None
+        self._proposals = ()
+        self._mask_cache.clear()
+        self._mask_requested_key = None
+        self._timeline.set_detections(())
+        self._add_btn.configure(state="disabled")
+
+    def _start(self, *, selected_only: bool = False) -> None:
+        selected = self._state.selected_segment if selected_only else None
+        if self._active or (selected_only and selected is None):
             return
         if self._is_gpu_busy():
             self._set_status(t("segments_restore_gpu_busy"), color=Colors.STATUS_ERROR)
             self._set_ui_state("message")
             return
-        self._retire_worker()
+        self._clear_results()
         self._claim_gpu()
-        self._result = None
+        self._scan_range = selected
         self._low_vram = False
         self._was_stopped = False
-        self._proposals = ()
-        self._mask_cache.clear()
-        self._mask_requested_key = None
-        self._timeline.set_detections(())
         self._progress.set(0.0)
         self._set_status(t("segments_scan_loading_model"), dot_color=Colors.STATUS_PROCESSING)
         self._set_locked(True)
@@ -444,6 +472,7 @@ class ScanPanel(ctk.CTkFrame):
                 self._metadata,
                 self.video_settings(),
                 stride_seconds=float(self._interval.get_value()),
+                scan_range=self._scan_range,
                 on_stopped=self._release_gpu,
             )
             worker.start()
@@ -531,6 +560,7 @@ class ScanPanel(ctk.CTkFrame):
             stride=result.stride,
             duration=state.duration,
             pad=0.0,
+            scan_range=self._scan_range,
         )
         self._timeline.set_detections(runs)
         proposals = segments_from_scores(
@@ -539,17 +569,26 @@ class ScanPanel(ctk.CTkFrame):
             threshold=self._threshold,
             stride=result.stride,
             duration=state.duration,
+            scan_range=self._scan_range,
         )
-        self._proposals = state.uncovered(proposals)
-        count = len(self._proposals)
+        partial = self._scan_range is not None and self._was_stopped
+        if self._scan_range is None:
+            self._proposals = state.uncovered(proposals)
+            action = t("segments_scan_add", count=len(self._proposals))
+            self._add_hint.set_text(t("segments_scan_add_hint"))
+        else:
+            whole = (replace(self._scan_range, restoration=None),)
+            self._proposals = () if partial or proposals == whole else proposals
+            action = t("segments_scan_keep")
+            self._add_hint.set_text(t("tip_segments_scan_keep"))
         self._add_btn.configure(
-            text=t("segments_scan_add", count=count),
-            state="normal" if count and not self._active else "disabled",
+            text=action,
+            state="normal" if self._proposals and not self._active else "disabled",
         )
         total_seconds = sum(proposal.duration for proposal in proposals)
-        if not proposals:
+        if not proposals and not partial:
             self._set_status(t("segments_scan_none"), dot_color=Colors.STATUS_PENDING)
-        elif not count:
+        elif not self._proposals and not partial:
             self._set_status(t("segments_scan_all_added"), dot_color=Colors.STATUS_COMPLETED)
         else:
             summary_key = "segments_scan_result_partial" if self._was_stopped else "segments_scan_result"
@@ -578,7 +617,11 @@ class ScanPanel(ctk.CTkFrame):
     def _add_detected_ranges(self) -> None:
         if not self._proposals:
             return
-        self._on_ranges_added(self._state.add_many(self._proposals))
+        if self._scan_range is None:
+            added = self._state.add_many(self._proposals)
+        else:
+            added = self._state.keep_detected_ranges(self._scan_range, self._proposals)
+        self._on_ranges_added(added)
         self.refresh_view()
 
     def _toggle_overlay(self) -> None:
@@ -590,6 +633,8 @@ class ScanPanel(ctk.CTkFrame):
         if not self._overlay or result is None:
             return image
         seconds = self._current_seconds()
+        if self._scan_range and not self._scan_range.start <= seconds < self._scan_range.end:
+            return image
         sample = result.sample_at(seconds, tolerance=0.51 / self._state.fps)
         if sample is None:
             sample = self._cached_mask(seconds)
@@ -659,13 +704,7 @@ class ScanPanel(ctk.CTkFrame):
         self._threshold = clamp_scan_threshold(recommended_score_threshold(str(model)))
         self._threshold_slider.set(self._threshold)
         self._threshold_label.configure(text=f"{self._threshold:.2f}")
-        self._retire_worker()
-        self._result = None
-        self._proposals = ()
-        self._mask_cache.clear()
-        self._mask_requested_key = None
-        self._timeline.set_detections(())
-        self._add_btn.configure(text=t("segments_scan_add", count=0), state="disabled")
+        self._clear_results()
         self._set_status(t("segments_scan_model_changed"), dot_color=Colors.STATUS_PENDING)
         self._set_ui_state("message")
         self._on_preview_changed()

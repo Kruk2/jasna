@@ -136,15 +136,15 @@ def _load_keyframes(editor: SegmentEditor, index: KeyframeIndex = KeyframeIndex(
     editor._poll_workers()
 
 
-def _scan_result(scores: tuple[float, ...], *, masks=None) -> MosaicScanResult:
-    """A scan sampled once a second from 0 s with ``scores``."""
+def _scan_result(scores: tuple[float, ...], *, masks=None, start=0.0) -> MosaicScanResult:
+    """A scan sampled once a second from ``start`` with ``scores``."""
     count = len(scores)
     return MosaicScanResult(
-        times=tuple(float(second) for second in range(count)),
+        times=tuple(start + second for second in range(count)),
         scores=scores,
         masks=torch.zeros((count, 90, 160), dtype=torch.uint8) if masks is None else masks,
         stride=1.0,
-        completed_until=float(count - 1),
+        completed_until=start + count - 1,
     )
 
 
@@ -152,11 +152,12 @@ def _scan_result(scores: tuple[float, ...], *, masks=None) -> MosaicScanResult:
 def finish_scan(monkeypatch):
     """Press the editor's scan button and let a fake scan worker finish with ``result``."""
 
-    def finish(editor: SegmentEditor, result: MosaicScanResult) -> MagicMock:
+    def finish(editor: SegmentEditor, result: MosaicScanResult, *, selected=False, stopped=False) -> MagicMock:
         worker = MagicMock(events=queue.Queue())
         monkeypatch.setattr(segment_scan_panel, "MosaicScanWorker", MagicMock(return_value=worker))
-        editor._scan_panel._scan_btn.invoke()
-        worker.events.put(ScanCompleted(result, stopped=False))
+        panel = editor._scan_panel
+        (panel._range_btn if selected else panel._scan_btn).invoke()
+        worker.events.put(ScanCompleted(result, stopped=stopped))
         editor._poll_workers()
         return worker
 
@@ -390,6 +391,7 @@ def test_previous_frame_uses_exact_decoder_predecessor(build_editor) -> None:
 
 def test_scan_bar_builds_with_editor(build_editor) -> None:
     editor = build_editor()
+    assert editor._scan_panel._range_btn.cget("state") == "disabled"
     assert editor._scan_panel._scan_btn.cget("text") == t("segments_scan")
     assert editor._scan_panel._stop_btn.cget("state") == "disabled"
     assert editor._scan_panel._add_btn.cget("state") == "disabled"
@@ -441,7 +443,7 @@ def test_source_codec_notice_only_shows_for_selected_ranges(build_editor) -> Non
     assert not editor._codec_notice.winfo_ismapped()
 
 
-def test_scan_card_stays_compact_and_visible_at_minimum_size(build_editor) -> None:
+def test_scan_card_stays_compact_and_visible_at_minimum_size(build_editor, finish_scan) -> None:
     editor = build_editor()
     editor.geometry("900x640")
     editor.update()
@@ -459,10 +461,11 @@ def test_scan_card_stays_compact_and_visible_at_minimum_size(build_editor) -> No
         editor._scan_panel._scan_btn.winfo_rootx() + editor._scan_panel._scan_btn.winfo_width()
         <= editor._scan_panel.winfo_rootx() + editor._scan_panel.winfo_width()
     )
-    assert (
-        editor._apply_btn.winfo_rooty() + editor._apply_btn.winfo_height()
-        <= editor.winfo_rooty() + editor.winfo_height()
-    )
+    editor._ranges.create(10, 20)
+    finish_scan(editor, _scan_result((1, 0), start=10), selected=True)
+    editor.update()
+    for button in (editor._scan_panel._range_btn, editor._scan_panel._add_btn, editor._apply_btn):
+        assert _visible_in(button, editor)
 
 
 def test_scan_lock_disables_everything_but_stop(build_editor) -> None:
@@ -510,6 +513,58 @@ def test_scan_completed_populates_detections_and_add_button(build_editor, finish
     assert editor._state.segments[0].end == pytest.approx(3.5)
     assert editor._scan_panel._add_btn.cget("state") == "disabled"
     assert not editor._scan_panel._add_btn.winfo_ismapped()
+
+
+def test_scan_selected_range_clips_padding_and_keeps_model_and_seed_in_one_edit(build_editor, finish_scan):
+    ltx = SegmentRestoration("ltx", 7)
+    original = SegmentRange(10, 15.25, ltx)
+    other = SegmentRange(30, 40, SegmentRestoration("basicvsrpp", None))
+    editor = build_editor(job=JobItem(Path("video.mp4"), segments=(original, other)))
+    panel = editor._scan_panel
+    finish_scan(editor, _scan_result((0.9, 0, 0, 0, 0, 0.9), start=10), selected=True)
+    assert editor._state.segments == (original, other)
+    assert [(r.start, r.end) for r in editor._timeline._detections] == [(10, 11), (15, 15.25)]
+    assert panel._add_btn.cget("state") == "normal"
+    panel._add_btn.invoke()
+    assert editor._state.segments == (SegmentRange(10, 11.5, ltx), SegmentRange(14.5, 15.25, ltx), other)
+    editor._ranges.undo()
+    assert editor._state.segments == (original, other)
+    assert editor._state.selected_segment == original
+
+
+def test_range_scan_mask_near_the_end_stays_inside_the_range(build_editor, finish_scan):
+    editor = build_editor()
+    editor._ranges.create(10, 11)
+    masks = torch.ones((1, 90, 160), dtype=torch.uint8)
+    finish_scan(editor, _scan_result((1.0,), start=10.99, masks=masks), selected=True)
+    assert editor._timeline._detections
+    editor._seek(11)
+    image = Image.new("RGB", (160, 90), "black")
+    assert editor._scan_panel.apply_overlay(image) is image
+
+
+@pytest.mark.parametrize("scores,stopped", [((0, 0), False), ((1, 0), True), ((1,) * 10, False)])
+def test_range_scan_only_offers_to_replace_a_narrowed_complete_result(build_editor, finish_scan, scores, stopped):
+    editor = build_editor()
+    editor._ranges.create(10, 20)
+    original = editor._state.segments
+    finish_scan(editor, _scan_result(scores, start=10), selected=True, stopped=stopped)
+    panel = editor._scan_panel
+    assert panel._result is not None
+    assert panel._add_btn.cget("state") == "disabled"
+    assert editor._state.segments == original
+
+
+def test_range_scan_does_not_follow_the_selection_to_another_range(build_editor, finish_scan):
+    editor = build_editor()
+    editor._ranges.create(1, 5)
+    editor._ranges.create(10, 20)
+    finish_scan(editor, _scan_result((1, 0), start=10), selected=True)
+    assert editor._timeline._detections
+    editor._ranges.select(0)
+    assert not editor._timeline._detections
+    assert not editor._scan_panel._proposals
+    assert editor._scan_panel._range_btn.cget("state") == "normal"
 
 
 def test_scan_threshold_updates_ranges_and_add_button(build_editor, finish_scan) -> None:

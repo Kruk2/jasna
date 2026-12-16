@@ -1,4 +1,4 @@
-"""Whole-video mosaic sampling for the segment editor's scan, ``--scan-output`` and jobs that
+"""Mosaic sampling for the segment editor's scan, ``--scan-output`` and jobs that
 restore only the scenes with mosaics.
 
 A scan samples one frame every ``stride`` seconds and keeps, per sample, the best
@@ -96,7 +96,8 @@ def segment_sample_indices(
     """Indices of samples a segment owns: ``start <= t < end`` (last segment
     keeps everything from ``start``)."""
 
-    return [i for i, t in enumerate(times) if t >= start and (is_last or t < end)]
+    # A decoded PTS and the same frame snapped by FPS can differ by a rounding error.
+    return [i for i, t in enumerate(times) if t >= start - 1e-9 and (is_last or t < end - 1e-9)]
 
 
 def split_sampled_batches(
@@ -110,20 +111,23 @@ def split_sampled_batches(
     decode_backend: DecodeBackendName,
     deinterlace: DeinterlaceName,
     stop: threading.Event,
+    scan_range: SegmentRange | None = None,
 ) -> Iterator[tuple[int, object, list[float]]]:
-    """The sampled batches of the video at ``path``, read by ``decoders`` decoder threads that each
-    take an equal time part of it: ``(part, batch, times)`` in arrival order, each batch holding only
+    """Split the selected range or whole video equally across decoder threads.
+    Yield ``(part, batch, times)`` in arrival order, each batch holding only
     the frames its part owns (``segment_sample_indices``). Setting ``stop`` ends the decoders after
     their current batch; an error, or closing the generator, stops and drains them before it leaves."""
     from jasna.media.video_decoder import VideoReader
 
-    duration = float(metadata.duration)
-    bounds = [duration * index / decoders for index in range(decoders + 1)]
+    start = scan_range.start if scan_range else 0.0
+    end = scan_range.end if scan_range else float(metadata.duration)
+    bounds = [start + (end - start) * index / decoders for index in range(decoders)] + [end]
     batches: queue.Queue = queue.Queue(maxsize=decoders + 1)
 
     def decode_part(index: int) -> None:
         start_s, end_s = bounds[index], bounds[index + 1]
-        is_last = index == decoders - 1
+        # Only a whole-video scan can read past a rounded container duration.
+        is_last = scan_range is None and index == decoders - 1
         try:
             reader = VideoReader(
                 str(path),
@@ -135,7 +139,7 @@ def split_sampled_batches(
                 deinterlace=deinterlace,
             )
             with reader:
-                for batch, sample_times in sampled_batches(reader, seek_ts=start_s if index else None):
+                for batch, sample_times in sampled_batches(reader, seek_ts=start_s or None):
                     if stop.is_set():
                         break
                     keep = segment_sample_indices(sample_times, start_s, end_s, is_last=is_last)
@@ -186,6 +190,7 @@ def segments_from_scores(
     stride: float,
     duration: float,
     pad: float | None = None,
+    scan_range: SegmentRange | None = None,
 ) -> tuple[SegmentRange, ...]:
     """Merge above-threshold samples into padded, normalized time ranges."""
 
@@ -196,12 +201,14 @@ def segments_from_scores(
         raise ValueError("stride must be greater than zero")
     if pad is None:
         pad = stride / 2
+    lower = scan_range.start if scan_range else 0.0
+    upper = scan_range.end if scan_range else duration
     hits = []
     for seconds, score in zip(times, scores):
         if score < threshold:
             continue
-        start = max(0.0, float(seconds) - pad)
-        end = min(float(duration), float(seconds) + stride + pad)
+        start = max(lower, float(seconds) - pad)
+        end = min(upper, float(seconds) + stride + pad)
         if end > start:
             hits.append(SegmentRange(start, end))
     return normalize_segments(hits, duration=duration)

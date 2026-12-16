@@ -69,12 +69,17 @@ Open it with the scissors button on a video in the queue.
 
 The editor can find the mosaic scenes for you.
 
-1. Choose a detection model and how often to check: every frame (most
-   accurate) or every 0.25–2 seconds (faster).
-2. Click **Scan video**. Found ranges show in amber on the timeline.
-3. Move the **Detection threshold** slider to change what counts as found.
-4. **Add all ranges** turns the amber ranges into purple ranges, which are
-   restored.
+1. Choose a detection model. Check every frame for the most accuracy or
+   every 0.25–2 seconds for a faster scan.
+2. To check one scene, select its purple range on the timeline and click
+   **Scan selected range**. To check the whole video, click **Scan video**.
+3. Review the amber marks. Move **Detection threshold** to adjust the results.
+4. After a range scan, **Keep detected parts** replaces only the selected
+   range. Each part keeps the original model and seed. Press **Ctrl+Z** to
+   undo the change. After a whole-video scan, **Add all ranges** adds the
+   detected scenes to your selection.
+
+Stopping a range scan or finding no mosaics leaves the selected range intact.
 
 - **Show masks in preview** draws the found mosaics in red, with their size
   (longest side as % of the video height).

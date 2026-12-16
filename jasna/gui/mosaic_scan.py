@@ -31,6 +31,7 @@ from jasna.mosaic_scan import (
     scan_sample_stride,
     split_sampled_batches,
 )
+from jasna.segments import SegmentRange
 
 SCAN_SCORE_FLOOR = 0.05
 SCAN_SPILL_CHUNK_BYTES = 64 * 1024**2
@@ -251,7 +252,7 @@ class _ScanTensorCollector:
 
 
 class MosaicScanWorker(CommandWorker):
-    """One-shot background scan of a whole video with the detection model.
+    """One-shot background scan of a range or a whole video with the detection model.
 
     Decodes with ``VideoReader(frame_stride=N)``, runs the configured
     detector on every sampled frame at the ``SCAN_SCORE_FLOOR`` threshold, and
@@ -267,6 +268,7 @@ class MosaicScanWorker(CommandWorker):
         settings: AppSettings,
         *,
         stride_seconds: float,
+        scan_range: SegmentRange | None = None,
         on_stopped: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(f"mosaic-scan-{Path(path).name}")
@@ -274,6 +276,7 @@ class MosaicScanWorker(CommandWorker):
         self.metadata = metadata
         self.settings = settings
         self.stride_seconds = float(stride_seconds)
+        self.scan_range = scan_range
         self._on_stopped = on_stopped
         self.events: queue.Queue[ScanEvent] = queue.Queue()
         self._stop_scan = threading.Event()
@@ -350,16 +353,16 @@ class MosaicScanWorker(CommandWorker):
 
         metadata = self.metadata
         device = torch.device(GUI_DEVICE)
-        duration = float(metadata.duration)
+        duration = self.scan_range.duration if self.scan_range else float(metadata.duration)
         frame_stride = scan_sample_stride(metadata.video_fps, seconds=self.stride_seconds)
         sample_stride_seconds = frame_stride / float(metadata.video_fps)
         batch_size = default_detection_batch_size(device)
         frame_count = int(metadata.num_frames)
-        if frame_count > 0:
+        if self.scan_range is None and frame_count > 0:
             capacity = math.ceil(frame_count / frame_stride) + batch_size
         else:
             estimated_rate = max(float(metadata.average_fps), float(metadata.video_fps))
-            capacity = math.ceil(duration * estimated_rate / frame_stride) + batch_size
+            capacity = math.ceil(round(duration * estimated_rate) / frame_stride) + batch_size
 
         decoders = scan_decoder_count(
             int(metadata.video_width),
@@ -386,6 +389,7 @@ class MosaicScanWorker(CommandWorker):
             decode_backend=self.settings.decode_backend,
             deinterlace=self.settings.deinterlace,
             stop=self._stop_scan,
+            scan_range=self.scan_range,
         )
         with closing(batches):
             for index, batch, sample_times in batches:
@@ -411,7 +415,7 @@ class MosaicScanWorker(CommandWorker):
                     elapsed = max(1e-6, time.monotonic() - started)
                     fps = total_samples * frame_stride / elapsed
                     sample_rate = total_samples / elapsed
-                    eta = (expected_samples - total_samples) / sample_rate
+                    eta = max(0, expected_samples - total_samples) / sample_rate
                     self.events.put(ScanProgress(fraction, fps, eta))
         stopped = self._stop_scan.is_set()
 

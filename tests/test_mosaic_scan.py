@@ -8,7 +8,8 @@ from factories import BrightnessDetector, video_metadata, write_scene_source
 
 import numpy as np
 
-from jasna.gui.mosaic_scan import MosaicScanResult, _ScanTensorCollector
+from jasna.gui.models import AppSettings
+from jasna.gui.mosaic_scan import MosaicScanResult, MosaicScanWorker, ScanCompleted, ScanProgress, _ScanTensorCollector
 from jasna.mosaic_scan import (
     MosaicSamples,
     mosaic_boxes,
@@ -361,7 +362,32 @@ def test_an_every_frame_scan_scores_each_frame_in_time_order(tmp_path):
 
 
 @requires_gpu
-def test_split_decoders_read_each_frame_once_in_their_own_part(tmp_path):
+@pytest.mark.parametrize("fps,stride,expected", [
+    (10, 0, range(17, 43)), (10, 0.5, range(17, 43, 5)), (30, 0, range(46, 124)),
+])
+def test_range_scan_keeps_video_times_and_only_scores_the_selection(tmp_path, fps, stride, expected):
+    from jasna.media.probe import get_video_meta_data
+
+    scenes = [("black", 2), ("white", 2), ("black", 2)]
+    source = write_scene_source(tmp_path / "scenes.mp4", scenes, fps=fps)
+    worker = MosaicScanWorker(
+        source, get_video_meta_data(str(source)), AppSettings(), stride_seconds=stride,
+        scan_range=SegmentRange(expected.start / fps, expected.stop / fps),
+    )
+    worker._scan(BrightnessDetector())
+    events = []
+    while not worker.events.empty():
+        events.append(worker.events.get_nowait())
+    finished = events[-1]
+    assert isinstance(finished, ScanCompleted) and not finished.stopped
+    assert finished.result.times == pytest.approx([frame / fps for frame in expected])
+    assert [score > 0.5 for score in finished.result.scores] == [2 <= frame / fps < 4 for frame in expected]
+    assert [event.fraction for event in events if isinstance(event, ScanProgress)][-1] == 1
+
+
+@requires_gpu
+@pytest.mark.parametrize("scan_range,expected", [(None, range(60)), (SegmentRange(1.7, 4.3), range(17, 43))])
+def test_split_decoders_read_each_frame_once_in_their_own_part(tmp_path, scan_range, expected):
     import threading
 
     import torch
@@ -381,9 +407,10 @@ def test_split_decoders_read_each_frame_once_in_their_own_part(tmp_path):
         decode_backend="auto",
         deinterlace="off",
         stop=threading.Event(),
+        scan_range=scan_range,
     ))
 
     times = [[t for part, _batch, part_times in batches if part == index for t in part_times] for index in (0, 1)]
-    assert times[0] + times[1] == pytest.approx([frame / 10 for frame in range(60)])
+    assert times[0] + times[1] == pytest.approx([frame / 10 for frame in expected])
     assert max(times[0]) < 3.0 <= min(times[1])
     assert all(len(batch) == len(part_times) for _part, batch, part_times in batches)

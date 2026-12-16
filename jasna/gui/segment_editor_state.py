@@ -179,6 +179,21 @@ class SegmentEditorState:
             if not any(existing.start <= candidate.start and existing.end >= candidate.end for existing in self.segments)
         )
 
+    def keep_detected_ranges(self, scanned: SegmentRange, ranges: tuple[SegmentRange, ...]) -> int:
+        """Narrow the scanned selection in one edit, keeping its model and seed."""
+        index = self.selected_index
+        if index is None or self.selected_segment != scanned or not ranges:
+            return 0
+        if any(part.start < scanned.start or part.end > scanned.end for part in ranges):
+            raise ValueError("detected ranges must stay inside the scanned range")
+        kept = tuple(replace(part, restoration=scanned.restoration) for part in ranges)
+        if kept == (scanned,):
+            return 0
+        self._record_change()
+        self.segments = self.segments[:index] + kept + self.segments[index + 1:]
+        self.clear_marks()
+        return len(kept)
+
     def set_selected_restoration(self, restoration: SegmentRestoration) -> bool:
         """Give the selected range ``restoration``; returns whether anything changed."""
         selected = self.selected_segment
