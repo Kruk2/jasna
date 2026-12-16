@@ -95,8 +95,12 @@ If you see **■** instead, stopping means starting over. This includes some
 
 When you resume, Jasna checks the saved LTX results first. **Checking saved work** shows how far this check has progressed. On long videos it can take a few minutes.
 
-The last unfinished part may be restored again. If you changed the input or
-settings, or updated Jasna, it asks before starting over (in the app, see
+If you pause during **step 4 (Saving)**, Jasna keeps the results of steps 1–3.
+For a whole video, step 4 restarts from the first frame. With ranges, Jasna
+keeps finished parts and starts the unfinished part over.
+
+If you changed the input or settings, or updated Jasna, it asks before
+starting over (in the app, see
 **Outdated Progress** in [the queue](gui.md#the-queue)). Changing only codec,
 quality, color LUT or sharpening keeps the saved LTX work and redoes the rest.
 BasicVSR++ jobs without ranges do not resume.

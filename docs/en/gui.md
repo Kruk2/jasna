@@ -58,7 +58,8 @@ models slowly, and it warns you at startup.
 - **▶** (start) continues a paused queue from its pending items. Finished items
   stay finished. After the queue finishes, press ▶ to process everything again
   with your current settings.
-- **Ⅱ** pauses LTX and most range jobs and saves progress. Press **▶** to continue.
+- **Ⅱ** pauses LTX and most range jobs. Press **▶** to continue.
+  If you pause during [step 4 of LTX](models.md#pause-and-continue), the confirmation shows which part will restart.
   If the video, settings or Jasna version changed, Jasna asks before it starts
   over (set a fixed answer with **Outdated Progress** in the **Output** tab,
   Advanced view).

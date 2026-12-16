@@ -295,6 +295,8 @@ EN = {
         "ltx_download_close_confirm": "A download is still running. Stop it and close?",
         "pause_confirm_title": "Pause processing",
         "pause_confirm": "Pause processing? Finished work will be kept. Press Start to continue. The unfinished part may need to run again.",
+        "pause_saving_video": "Pause saving? When you resume, step 4 will restart from the beginning of the video. Jasna keeps the results of steps 1–3.",
+        "pause_saving_ranges": "Pause saving? When you resume, Jasna will restart the unfinished part of step 4. Finished parts and the results of steps 1–3 are saved.",
         "resume_restart_title": "Replace saved progress?",
         "resume_restart_confirm": "The input, settings or Jasna version changed. Replace the saved work and start over? Choose No to keep it and skip this video.",
         "stop_confirm_title": "Stop processing",

@@ -70,7 +70,7 @@ LTX 和静态图片修复功能供支持者使用。
 - [手动选择修复区间](docs/zh/segments.md)，或[自动查找有马赛克的场景](docs/zh/segments.md#只修复有马赛克的场景)。
   长时间没有马赛克的片段可以直接复制，保留原始画质。
 - [将视频加入队列](docs/zh/gui.md#队列)，为每个视频选择预设。
-- 处理较长的 LTX 任务时，可以[暂停后继续](docs/zh/models.md#暂停与继续)。
+- 处理较长的 LTX 任务时，可以[暂停后继续](docs/zh/models.md#暂停与继续)。处理整个视频时，如果在第 4 步暂停，继续时会重做第 4 步。
 - [放大、锐化或调色](docs/zh/advanced_processing.md)，也可以跳过马赛克修复。
 - 使用 RTX 40 或 50 系列显卡[将帧率加倍](docs/zh/gui.md#补帧)，让动作更流畅。
 - 修复 [VR180 视频](docs/zh/vr180.md)和[静态图片](docs/zh/models.md#静态图片修复sd-15)。

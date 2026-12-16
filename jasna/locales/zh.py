@@ -295,6 +295,8 @@ ZH = {
         "ltx_download_close_confirm": "仍在下载。停止并关闭？",
         "pause_confirm_title": "暂停处理",
         "pause_confirm": "暂停处理？已保存的进度会保留。点击开始可继续。未完成的部分可能需要重新处理。",
+        "pause_saving_video": "要暂停保存吗？继续时，第 4 步会从视频开头重新开始。第 1 至 3 步的结果会保留。",
+        "pause_saving_ranges": "要暂停保存吗？继续时，第 4 步中尚未保存完的片段会从头开始。已保存的片段和第 1 至 3 步的结果会保留。",
         "resume_restart_title": "替换已保存的进度？",
         "resume_restart_confirm": "输入、设置或 Jasna 版本已更改。要替换已保存的进度并重新开始吗？选择“否”可保留进度并跳过此视频。",
         "stop_confirm_title": "停止处理",

@@ -873,8 +873,10 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         if update.status == JobStatus.PROCESSING:
             if update.resumable is not None:
                 self._control_bar.set_resumable(update.resumable)
+            job = next((job for job in jobs if job.id == job_id), None)
             self._control_bar.update_progress(
-                filename=next((job.filename for job in jobs if job.id == job_id), ""),
+                filename=job.filename if job else "",
+                has_ranges=bool(job and job.snapshot_segments()),
                 percent=update.progress,
                 fps=update.fps,
                 eta_seconds=update.eta_seconds,

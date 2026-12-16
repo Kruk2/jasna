@@ -214,7 +214,7 @@ class ControlBar(ctk.CTkFrame):
         self._on_toggle_logs: callable = None
         self._start_disabled_tooltip = None
         self._trial = False
-        self._resumable = False
+        self._pause_message: str | None = None
 
         self._build_controls()
         self._build_progress()
@@ -365,7 +365,10 @@ class ControlBar(ctk.CTkFrame):
             self._on_start()
             
     def _handle_stop(self):
-        title, message = ("pause_confirm_title", "pause_confirm") if self._resumable else ("stop_confirm_title", "stop_confirm")
+        if self._pause_message is not None:
+            title, message = "pause_confirm_title", self._pause_message
+        else:
+            title, message = "stop_confirm_title", "stop_confirm"
         if not messagebox.askyesno(t(title), t(message), parent=self):
             return
         if self._on_stop:
@@ -402,7 +405,7 @@ class ControlBar(ctk.CTkFrame):
         self._trial = trial
 
     def set_resumable(self, resumable: bool) -> None:
-        self._resumable = resumable
+        self._pause_message = "pause_confirm" if resumable else None
         self._stop_btn.configure(
             text="Ⅱ" if resumable else "■",
             fg_color=Colors.PRIMARY if resumable else Colors.STATUS_ERROR,
@@ -411,7 +414,6 @@ class ControlBar(ctk.CTkFrame):
         self._stop_tooltip.set_text(t("pause_confirm_title" if resumable else "stop_confirm_title"))
 
     def set_running(self, running: bool):
-        
         if running:
             self._start_btn.pack_forget()
             self._stop_btn.pack(side="left")
@@ -426,7 +428,13 @@ class ControlBar(ctk.CTkFrame):
         fps: float = 0.0,
         eta_seconds: float = 0.0,
         stage: StageProgress | None = None,
+        has_ranges: bool = False,
     ):
+        if self._pause_message is not None:
+            if stage is not None and stage.name == "compose":
+                self._pause_message = "pause_saving_ranges" if has_ranges else "pause_saving_video"
+            else:
+                self._pause_message = "pause_confirm"
         self._filename_label.configure(text=filename or t("no_file_processing"))
         self._progress_bar.set(percent / 100.0)
         self._percent_label.configure(text=f"{int(percent)}%")
