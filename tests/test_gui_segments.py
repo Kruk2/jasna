@@ -11,7 +11,7 @@ from jasna.segments import SegmentRange
 
 from factories import gui_processor, job_queue
 
-pytestmark = pytest.mark.usefixtures("nvidia_vendor", "no_gpu_cleanup", "user_config_dir")
+pytestmark = pytest.mark.usefixtures("nvidia_vendor", "stub_processor_gpu", "user_config_dir")
 
 
 def test_pending_job_segments_can_be_replaced() -> None:

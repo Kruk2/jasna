@@ -9,7 +9,7 @@ from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, AppSettings, JobItem, JobSt
 from jasna.gui.processor import ProgressUpdate
 from factories import gpu_reading, gui_processor, job_queue, video_metadata
 
-pytestmark = pytest.mark.usefixtures("no_gpu_cleanup", "user_config_dir")
+pytestmark = pytest.mark.usefixtures("stub_processor_gpu", "user_config_dir")
 
 
 def _run_queue(processor, jobs, tmp_path, settings, output_pattern="{original}_restored.mp4"):

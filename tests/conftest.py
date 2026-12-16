@@ -372,13 +372,14 @@ def linux_bundled_library_path(monkeypatch) -> str:
 
 
 @pytest.fixture
-def no_gpu_cleanup(monkeypatch):
-    """Skip the per-job torch cleanup: it initializes CUDA, which can outlast thread joins in a busy run."""
+def stub_processor_gpu(monkeypatch):
+    """Keep simulated queue jobs from initializing CUDA during the encoder probe or cleanup."""
+    monkeypatch.setattr("jasna.media.video_encoder.gpu_encoder_failure", lambda device, codec: None)
     monkeypatch.setattr("jasna.gui.processor.release_session_memory", lambda device: None)
 
 
 @pytest.fixture
-def fake_job_pipelines(monkeypatch, tmp_path, no_gpu_cleanup, user_config_dir):
+def fake_job_pipelines(monkeypatch, tmp_path, stub_processor_gpu, user_config_dir):
     """Run the real GUI ``Processor`` without models, in ``tmp_path`` (which holds the default
     detection weights and the job history). Video jobs run a ``factories.FakeJobPipeline``; set ``restore`` on the
     returned ``FakeJobPipelines`` to act inside each run. Image jobs write the input image back."""
