@@ -34,7 +34,7 @@ import numpy as np
 import torch
 
 from jasna.accelerator import release_blas_workspaces
-from jasna.gpu_memory import gpu_refused_allocation, stall_memory
+from jasna.gpu_memory import gpu_refused_allocation, log_process_memory, stall_memory
 from jasna.ltx import speed
 from jasna.ltx.compose_pass import compose_span
 from jasna.ltx.encode_pass import encode_spans, encoded_frames, encoder_graphs, graph_sharing_window_seconds
@@ -430,6 +430,7 @@ def _scan_spans(
                 with atomic_write(plan_path(span, directory), "wb") as stream:
                     np.savez(stream, frames=np.array(count), **plans_to_arrays(span_plans))
                 plans.append(span_plans)
+        log_process_memory("app after scan")
     prepared = [
         PreparedSpan(span, tuple(span_plans), span_stores(span, directory, "reference"))
         for span, span_plans in zip(spans, plans)
@@ -640,6 +641,7 @@ def _run_passes(
             try:
                 # after a restart this skips the tracks already saved, as a resume does
                 denoise_spans(prepared, finals, transformer, keep_references=False, progress=progress, cancel=cancel)
+                log_process_memory("app after denoise")
                 break
             except Exception as error:
                 if not isinstance(error, BrokenResultError) and not gpu_refused_allocation(error):

@@ -136,6 +136,10 @@ def test_protected_runtime_never_loads_models_in_parent(monkeypatch, allocator, 
     assert torch.equal(reply.tensors()[0], torch.full((121, 3, 2, 2), 255, dtype=torch.uint8)) and free == 123
     runtime.unload_decoder()
     runtime.close()
+    assert [record.outcome for record in memory_records("process RAM") if record.outcome.startswith("worker")] == [
+        "worker after encoder load", "worker during encode",
+        "worker before transformer", "worker before transformer unload",
+    ]
 
 
 class _LoadClock:

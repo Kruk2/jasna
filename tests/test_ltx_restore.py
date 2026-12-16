@@ -1179,6 +1179,30 @@ def test_restore_spans_logs_the_run_summary(ltx_model_fakes, tmp_path, caplog):
     assert profile.endswith(speed.profile_key("Test GPU", "t", VAES, "segment"))
 
 
+def test_consecutive_jobs_report_ram_and_release_their_encode_buffers(
+    ltx_model_fakes, tmp_path, monkeypatch, memory_records
+):
+    buffers = []
+
+    class ObservedBuffers(encode_pass._WindowBuffers):
+        def take(self, frames, canvas):
+            pixels = super().take(frames, canvas)
+            buffers.append(weakref.ref(pixels))
+            return pixels
+
+    monkeypatch.setattr(encode_pass, "_WindowBuffers", ObservedBuffers)
+    for _ in range(2):
+        _run_spans(tmp_path, _two_tracks())
+        assert buffers and all(ref() is None for ref in buffers)
+        buffers.clear()
+
+    samples = memory_records("process RAM")
+    assert [sample.outcome for sample in samples] == [
+        "app after scan", "app during encode", "app during encode", "app before transformer", "app after denoise",
+    ] * 2
+    assert all(dict(sample.inputs)["rss"] > 0 for sample in samples)
+
+
 def test_restore_spans_saves_the_speed_profile(ltx_model_fakes, monkeypatch, tmp_path):
     monkeypatch.setattr(restore, "SPEED_TEST_MIN_FRAMES", 0)
     (tmp_path / "speed.json").unlink()

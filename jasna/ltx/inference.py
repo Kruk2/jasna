@@ -596,12 +596,15 @@ class WorkerBackend:
         if op == "load_encoder":
             if self.encoder is None:
                 self.encoder = load_video_encoder(self.files.vae, self.device, self.files.encoder)
+                log_process_memory("worker after encoder load")
         elif op == "unload_encoder":
             self._unload_module("encoder")
         elif op == "encode":
             if self.encoder is None:
                 raise RuntimeError("LTX encoder is not loaded")
-            return {}, [self.encoder(vae_pixels(tensors[0], self.device)).to("cpu").contiguous()]
+            latent = self.encoder(vae_pixels(tensors[0], self.device)).to("cpu").contiguous()
+            log_process_memory("worker during encode")
+            return {}, [latent]
         elif op == "prepare_transformer":
             if self.transformer is None and self._prepared is None:
                 self._prepared = self._preparer.submit(TransformerSource, self.files.transformer)
@@ -615,6 +618,7 @@ class WorkerBackend:
                     "count": self.transformer.blocks.count}, []
         elif op == "unload_transformer":
             if self.transformer is not None:
+                log_process_memory("worker before transformer unload")
                 self.transformer.close()
                 self.transformer = None
                 torch.cuda.empty_cache()

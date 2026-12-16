@@ -12,7 +12,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import torch
 
-from jasna.gpu_memory import gpu_refused_allocation, gpu_runs_low, log_memory_decision, read_gpu_memory
+from jasna.gpu_memory import gpu_refused_allocation, gpu_runs_low, log_memory_decision, log_process_memory, read_gpu_memory
 from jasna.ltx.compose import crop_to_canvas
 from jasna.ltx.inference import (
     PendingReply,
@@ -228,6 +228,8 @@ class _WindowEncodes:
             self._writes.append(self._writer.submit(store.put, window.index, value))
 
     def submit(self, store: LatentStore, window: Window, window_pixels: torch.Tensor, *, basicvsrpp: bool) -> None:
+        # Sample while the filled window and its queued predecessors are still live.
+        log_process_memory("app during encode")
         queued, ahead = (self._restoring, RESTORE_AHEAD) if basicvsrpp else (self._encoding, ENCODE_AHEAD)
         while len(queued) >= ahead:
             self._finish_oldest(queued)
