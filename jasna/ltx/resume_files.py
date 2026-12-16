@@ -105,6 +105,15 @@ def saved_frames(span: LtxSpan, directory: Path) -> int:
         return int(arrays["frames"])
 
 
+def saved_pts(span: LtxSpan, directory: Path) -> np.ndarray | None:
+    """Only unique, increasing scan timestamps identify a frame after seeking. Older plans have none."""
+    with np.load(plan_path(span, directory), allow_pickle=False) as arrays:
+        pts = arrays.get("pts")
+        if pts is None or pts.shape != (int(arrays["frames"]),) or np.any(pts[1:] <= pts[:-1]):
+            return None
+        return pts
+
+
 def span_stores(span: LtxSpan, directory: Path, kind: str) -> tuple[LatentStore, ...]:
     return tuple(LatentStore(directory, f"{span_key(span)}-{g}.{kind}") for g in range(len(span.segments)))
 

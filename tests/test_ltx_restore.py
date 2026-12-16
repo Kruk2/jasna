@@ -2,7 +2,9 @@ import json
 import tempfile
 import threading
 import weakref
+from collections.abc import Collection
 from concurrent.futures import Executor, Future, ThreadPoolExecutor, wait as futures_wait
+from contextlib import nullcontext
 from pathlib import Path
 from dataclasses import replace
 from fractions import Fraction
@@ -35,7 +37,7 @@ REAL_BAR = ltx_progress.Progress.bar
 
 
 
-def _video(frames: int, mosaic: range, pts_step: int = 10) -> list[tuple[torch.Tensor, int]]:
+def _video(frames: int, mosaic: Collection[int], pts_step: int = 10) -> list[tuple[torch.Tensor, int]]:
     out = []
     for i in range(frames):
         frame = torch.zeros(3, 64, 64, dtype=torch.uint8)
@@ -1049,6 +1051,21 @@ def test_compose_rates_are_learned_only_without_writer_frame_work(monkeypatch, w
     assert {name.split("/")[0] for name in progress.learned_rates()} == learned_passes
 
 
+def test_skipped_frames_advance_encode_without_changing_the_decode_rate(monkeypatch):
+    clock = _Clock(monkeypatch)
+    progress = _progress(100)
+    progress.expect(_RATES)
+    progress.plan(speed.Work(frames=100, megapixels=2.0, windows={512: 10}, crop_megapixels=40.0))
+    with progress.bar("encode", 100) as bar:
+        bar.update(10)
+        bar.skip_frames(80)
+        clock.now += 2.0
+        bar.update(10)
+    assert progress.position == (100, 100)
+    assert "encode/frame" not in progress.learned_rates()
+    assert "encode/fixed" not in progress.learned_rates()
+
+
 def test_run_fraction_never_goes_back_when_the_pace_drops(monkeypatch):
     clock = _Clock(monkeypatch)
     reports = []
@@ -1939,6 +1956,78 @@ def _two_tracks():
     for index in [*range(2, 10), *range(30, 38)]:
         video[index][0][0, 0, 0] = 1
     return [ltx_spans.LtxSpan(_source(video), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)]
+
+
+@pytest.mark.parametrize("seek", ["exact", "late", "failed", "short read", "duplicate pts", "double rate", "older plan"])
+def test_whole_video_encode_skips_gaps_and_keeps_the_scanned_frames(ltx_model_fakes, monkeypatch, tmp_path, seek):
+    from jasna.media import video_decoder
+    from jasna.media.frames import video_frames
+
+    _, bars = ltx_model_fakes
+    video = _video(200, [*range(40, 48), *range(150, 158)])
+    pts = [700 + 10 * i + i // 3 for i in range(len(video))]
+    if seek == "duplicate pts":
+        pts[40] = pts[39]
+    video = [(frame, p) for (frame, _), p in zip(video, pts)]
+    metadata = video_metadata(
+        num_frames=len(video), fps=2, start_pts=700, time_base=Fraction(1, 20), field_rate=seek == "double rate"
+    )
+    decoded = []
+
+    class Reader:
+        start_pts = metadata.start_pts
+
+        def frames(self, seconds):
+            first = 0
+            if seconds is not None:
+                if seek == "failed":
+                    raise video_decoder.VideoDecodeError("cannot seek")
+                target = self.start_pts + round(seconds / metadata.time_base)
+                first = next(i for i, p in enumerate(pts) if p >= target) + (seek == "late")
+            for batch, times in _source(video, first, batch=3)():
+                decoded.extend(times)
+                yield batch, times
+                if seconds is not None and seek == "short read":
+                    return
+
+    monkeypatch.setattr(video_decoder, "VideoReader", lambda *a, **kw: nullcontext(Reader()))
+    monkeypatch.setattr(encode_pass, "crop_to_canvas", lambda frame, *_: frame[1:2, :1, :1])
+    monkeypatch.setattr(encode_pass, "vae_pixels", lambda pixels, device: pixels[0, :, 0, 0].clone())
+    monkeypatch.setattr(inference, "load_video_encoder", lambda *args: lambda pixels: pixels)
+    frames = video_frames(
+        tmp_path / "input.mp4", metadata, batch_size=3, device=torch.device("cpu"), frame_stride=1,
+        decode_backend="auto", deinterlace="off", seek_ts=None, cut=None,
+    )
+    span = ltx_spans.LtxSpan(frames, (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)
+
+    def prepare():
+        return restore.prepare_spans(
+            [span], _render(tmp_path), tmp_path, progress=_progress(len(video)), cancel=threading.Event(), runtime=_runtime()
+        )[0]
+
+    if seek == "older plan":
+        # A scan made before the plan stored timestamps.
+        restore._scan_spans(
+            [replace(span, frames=_source(video))], _render(tmp_path), tmp_path,
+            progress=_progress(len(video)), cancel=threading.Event(), worker_ready=None,
+        )
+    saved = prepare().references[0]
+    assert decoded[: len(video)] == pts
+    assert bars[-1].n == len(video)
+    assert saved.get(0).flatten()[:8].tolist() == list(range(40, 48))
+    assert saved.get(1).flatten()[:8].tolist() == list(range(150, 158))
+    if seek == "exact":
+        assert not set(decoded[len(video) :]).intersection(pts[60:140])
+        assert len(decoded) - len(video) < 30
+        decoded.clear()
+        saved.delete(1)
+        assert prepare().references[0].get(1).flatten()[:8].tolist() == list(range(150, 158))
+        assert len(decoded) < 15
+        assert bars[-1].n == len(video)
+    elif seek == "older plan":
+        assert decoded == pts
+    elif seek in ("double rate", "duplicate pts"):
+        assert decoded == pts * 2
 
 
 def _tracks_of(window_counts, *, canvas: int = 4, hops=None) -> list:

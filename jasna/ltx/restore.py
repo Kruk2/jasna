@@ -12,8 +12,8 @@ and compose blends them like decoded windows.
 The unit of work is a segment: the frames of one pts range, planned on their own with
 frame indices from the segment's first frame, so a segment restores the same way whatever
 surrounds it. A whole video is one segment. Spans are the decoded stretches holding the
-segments; every pass decodes each span again (the camera and fusion need a whole track
-before its first window can be denoised). Per-window latents (1-2 MB) are kept in a
+segments. Scan and compose read the full span. Whole-video encode can seek across
+long gaps between planned windows. Per-window latents (1-2 MB) are kept in a
 disk directory between passes, so memory does not grow with length. Offline jobs keep
 that directory to resume; previews and speed tests use temporary directories.
 """
@@ -23,6 +23,7 @@ from __future__ import annotations
 import itertools
 import logging
 import threading
+from array import array
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -75,6 +76,7 @@ from jasna.ltx.super_res import LtxSuperRes
 from jasna.ltx.tracks import Region
 from jasna.ltx.vram_budget import DecodeBudget, FixedDecodeBudget, free_vram_budget
 from jasna.ltx.windows import WINDOW_HOP
+from jasna.media.frames import SeekableFrames
 from jasna.mosaic.detections import Detections
 from jasna.os_utils import atomic_write, scratch_folder
 from jasna.tracking.scene_detector import SceneCutDetector
@@ -314,7 +316,7 @@ def prepare_spans(
                 bar.runs_graphs(encoder_graphs(render.device, window_frames))
                 encode_spans(
                     ((p.span, p.plans, p.references) for p, encode in zip(pending, encoded) if encode),
-                    encoder, device=render.device, bar=bar, cancel=cancel,
+                    encoder, directory=directory, device=render.device, bar=bar, cancel=cancel,
                     projector=render.vr_projector,
                     basicvsrpp=render.routing.restore if render.routing is not None else None,
                     encoded_frames=window_frames,
@@ -407,6 +409,7 @@ def _scan_spans(
                     bar.reuse(saved.frames, saved.frames, Counter())
                     continue
                 count = 0
+                timestamps = array("q") if isinstance(span.frames, SeekableFrames) else None
 
                 def counted_frames():
                     nonlocal count
@@ -416,6 +419,8 @@ def _scan_spans(
                             if worker_ready is not None and worker_ready.done():
                                 worker_ready.result()
                             count += len(pts)
+                            if timestamps is not None:
+                                timestamps.extend(pts)
                             yield batch, pts
 
                 span_plans = scan_span(
@@ -427,8 +432,11 @@ def _scan_spans(
                     scene_detection=render.scene_detection,
                 )
                 check_cancel(cancel)
+                arrays = plans_to_arrays(span_plans)
+                if timestamps is not None:
+                    arrays["pts"] = np.asarray(timestamps)
                 with atomic_write(plan_path(span, directory), "wb") as stream:
-                    np.savez(stream, frames=np.array(count), **plans_to_arrays(span_plans))
+                    np.savez(stream, frames=np.array(count), **arrays)
                 plans.append(span_plans)
         log_process_memory("app after scan")
     prepared = [

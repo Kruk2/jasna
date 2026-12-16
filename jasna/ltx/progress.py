@@ -311,6 +311,7 @@ class StageBar:
         self._marks = marks
         self._done = 0
         self._frames_done = 0
+        self._skipped_frames = 0
         self._windows_done: Counter[int] = Counter()
         self._warm_from: tuple[float, int, float] | None = None
         self._windows: list[tuple[int, int, TimingMark, TimingMark]] = []
@@ -321,6 +322,11 @@ class StageBar:
     def update(self, n: int) -> None:
         self._frames_done += n
         self._count(n)
+
+    def skip_frames(self, n: int) -> None:
+        """Advance over a gap without teaching the speed profile that decoding it was free."""
+        self._skipped_frames += n
+        self.update(n)
 
     def reuse(self, done: int, frames: int, windows: Counter[int]) -> None:
         """Count saved work a resumed run skips: ``done`` units holding ``frames`` frames and
@@ -415,8 +421,8 @@ class StageBar:
 
     def close(self) -> None:
         self._bar.close()
-        timing = speed.PassTiming(units=self._done)
-        if self._warm_from is not None:
+        timing = speed.PassTiming(units=self._done, skipped_frames=self._skipped_frames)
+        if self._warm_from is not None and not self._skipped_frames:
             started, done, _ = self._warm_from
             timing.warm_seconds = time.monotonic() - started
             timing.warm_frames = self._done - done

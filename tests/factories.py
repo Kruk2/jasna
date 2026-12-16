@@ -1395,6 +1395,9 @@ class NullProgressBar:
     def update(self, n):
         self.n += n
 
+    def skip_frames(self, n):
+        self.n += n
+
     def reuse(self, done, frames, windows):
         self.n += done
 

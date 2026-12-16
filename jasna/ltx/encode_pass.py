@@ -4,12 +4,16 @@ restored there instead and stored in place of their latents."""
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
 
+import numpy as np
 import torch
 
 from jasna.gpu_memory import gpu_refused_allocation, gpu_runs_low, log_memory_decision, log_process_memory, read_gpu_memory
@@ -22,11 +26,17 @@ from jasna.ltx.inference import (
 from jasna.ltx.plan import TrackPlan
 from jasna.ltx.windows import Window, latent_frames, window_work
 from jasna.ltx.progress import StageBar
-from jasna.ltx.resume_files import LatentStore
-from jasna.ltx.spans import LtxSpan, check_cancel, segment_slices
+from jasna.ltx.resume_files import LatentStore, saved_pts
+from jasna.ltx.spans import WHOLE_VIDEO_PTS, LtxSpan, check_cancel, segment_slices
+from jasna.media.frames import SeekableFrames
 from jasna.memory_costs import ENCODE_GPU_RESERVE, OFFLOADER_HEADROOM
 from jasna.models.ltx_vae.loader import encoder_has_a_graph_per_window_length
 from jasna.vr_projection import RegionProjector
+
+logger = logging.getLogger(__name__)
+
+SEEK_GAP_SECONDS = 10
+"""Avoid reopening the decoder and reading from a previous keyframe for short gaps."""
 
 ENCODE_AHEAD = 2
 """Filled LTX windows an encode pass keeps encoding or queued while its frame loop fills the next
@@ -345,6 +355,59 @@ class _SegmentEncoder:
                 del self._active[index]
         self._frame_idx += 1
 
+    def _next_frame(self, pts: np.ndarray, gap_ticks: int) -> int:
+        if self._active:
+            return self._frame_idx
+        if self._upcoming is None:
+            return len(pts)
+        start = self._upcoming.start
+        if start > self._frame_idx and int(pts[start]) - int(pts[self._frame_idx]) >= gap_ticks:
+            return start
+        return self._frame_idx
+
+    def encode_video(self, frames: SeekableFrames, pts: np.ndarray, bar: StageBar, cancel: threading.Event) -> None:
+        """Read through short gaps and overlapping windows. After a seek, check the scan timestamps
+        before accepting each batch, including when a high frame rate input is read with a stride."""
+        import av
+        from jasna.media.video_decoder import VideoDecodeError
+
+        gap_ticks = math.ceil(SEEK_GAP_SECONDS / frames.time_base)
+        allow_seek = True
+        while self._frame_idx < len(pts):
+            check_cancel(cancel)
+            start = self._next_frame(pts, gap_ticks) if allow_seek else 0
+            if start > self._frame_idx:
+                bar.skip_frames(start - self._frame_idx)
+                self._frame_idx = start
+                if start == len(pts):
+                    return
+            index = start
+            try:
+                with closing(frames.from_pts(int(pts[start]) if start else None)) as batches:
+                    for batch, times in batches:
+                        check_cancel(cancel)
+                        if start and times != pts[index : index + len(batch)].tolist():
+                            raise VideoDecodeError("timestamps after seek differ from scan")
+                        # A failed seek restarts at zero. Keep the windows already filled.
+                        offset = max(0, self._frame_idx - index)
+                        index += len(batch)
+                        if offset >= len(batch):
+                            continue
+                        for frame in batch[offset:]:
+                            self.frame(frame)
+                        bar.update(len(batch) - offset)
+                        if allow_seek and self._next_frame(pts, gap_ticks) > self._frame_idx:
+                            break
+                    else:
+                        if start and self._frame_idx < len(pts):
+                            raise VideoDecodeError("video ended before the scanned frames")
+                        return
+            except (av.FFmpegError, VideoDecodeError) as error:
+                if not start:
+                    raise
+                logger.warning("Cannot seek during LTX encode (%s). Reading sequentially.", error)
+                allow_seek = False
+
     def finish(self) -> None:
         if self._active or self._upcoming is not None:
             raise RuntimeError("the video ended before every planned window was filled")
@@ -354,6 +417,7 @@ def encode_spans(
     spans: Iterable[tuple[LtxSpan, Sequence[list[TrackPlan]], Sequence[LatentStore]]],
     encoder,
     *,
+    directory: Path,
     device: torch.device,
     bar: StageBar,
     cancel: threading.Event,
@@ -370,12 +434,16 @@ def encode_spans(
             encoders = [
                 _SegmentEncoder(p, store, buffers, encodes, projector, encoded_frames) for p, store in zip(plans, stores)
             ]
-            for owner, batch, _pts in segment_slices(span.frames(), span.segments):
-                check_cancel(cancel)
-                bar.update(len(batch))
-                if owner is not None:
-                    for frame in batch:
-                        encoders[owner].frame(frame)
+            whole = len(span.segments) == 1 and (span.segments[0].start_pts, span.segments[0].end_pts) == WHOLE_VIDEO_PTS
+            if whole and isinstance(span.frames, SeekableFrames) and (pts := saved_pts(span, directory)) is not None:
+                encoders[0].encode_video(span.frames, pts, bar, cancel)
+            else:
+                for owner, batch, _pts in segment_slices(span.frames(), span.segments):
+                    check_cancel(cancel)
+                    bar.update(len(batch))
+                    if owner is not None:
+                        for frame in batch:
+                            encoders[owner].frame(frame)
             encodes.finish()
             for segment_encoder in encoders:
                 segment_encoder.finish()
