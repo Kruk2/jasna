@@ -163,14 +163,14 @@ lists the FFmpeg revision and ARM64 change. Check the installed codecs with
 
 ## Windows on Arm (ARM64)
 
-The official installers are x86_64 only; on Windows 11 on Arm, run from source.
-The GPU path is verified on NVIDIA GB10 hardware (RTX Spark class, `sm_121`)
-using native `win_arm64` CUDA wheels. Snapdragon X has no CUDA path and is
-untested.
+Jasna ships Windows builds for x86_64 only. A
+[native Windows ARM64 build](https://github.com/Kruk2/jasna/issues/1018#issuecomment-7733505443)
+is not planned. You can test individual components from source on Windows 11
+on Arm, but mosaic detection is unavailable. The results below are from an
+NVIDIA GB10 (RTX Spark class, `sm_121`). Snapdragon X is untested.
 
-Prerequisites: Python 3.13 through [uv](https://docs.astral.sh/uv/) (python.org
-ships no ARM64 installers; the CUDA wheels below are built for cp313) and a
-native ARM64 FFmpeg 8 on `PATH` (e.g. the `winarm64` builds from
+Use Python 3.13 through [uv](https://docs.astral.sh/uv/) for the `cp313` CUDA
+wheels. Put a native ARM64 build of FFmpeg 8 on `PATH` (e.g. `winarm64` from
 [BtbN's FFmpeg builds](https://github.com/BtbN/FFmpeg-Builds/releases)).
 
 ```powershell
@@ -180,11 +180,11 @@ uv venv --python 3.13 .venv
 uv pip install -e .[nvidia] --extra-index-url https://pypi.nvidia.com/nvtorch_oot
 ```
 
-The `nvidia` extra carries `win_arm64` markers: `torch`/`torchvision` resolve to
-the `+cu134` builds from NVIDIA's index above and `triton-windows` to
-3.8.0.post29; `tensorrt`, `torch-tensorrt`, `nvidia-vfx` and `python_vali` are
-excluded because they have no `win_arm64` wheels at all. OpenCV stays on 5.1
-everywhere; 5.1.0.95 is the first release with a `win_arm64` wheel. Check:
+On Windows ARM64 the `nvidia` extra selects the `+cu134` builds of `torch` and
+`torchvision` from NVIDIA's index and `triton-windows==3.8.0.post29`. It skips
+`tensorrt`, `torch-tensorrt`, `nvidia-vfx` and `python_vali`.
+
+Check that PyTorch recognizes the GPU.
 
 ```powershell
 python -c "import torch; print(torch.cuda.get_device_name(0), torch.cuda.get_device_capability(0))"
@@ -197,12 +197,9 @@ On GB10 this prints
 | --- | --- | --- |
 | PyTorch CUDA | works | native `win_arm64` wheels from [NVIDIA's index](https://pypi.nvidia.com/nvtorch_oot/), `sm_121` |
 | Restoration inference (torch path, e.g. BasicVSR++ checkpoints) | works | model forward passes verified on GB10 hardware |
-| Mosaic detection (RF-DETR / YOLO) | does not work yet | the NVIDIA path builds TensorRT engines; `tensorrt==10.16.1.11` has no `win_arm64` wheel, and engine builds with the 11.x ARM64 wheels fail |
+| Mosaic detection (RF-DETR / YOLO) | unavailable | Both NVIDIA detectors require TensorRT. Engine builds also failed with the 11.x ARM64 wheels. |
 | Output encoding | works on the CPU | PyAV `win_arm64` wheels ship without NVENC (`hevc_nvenc` missing in `av==18.1.0`), so Jasna falls back to the CPU encoder; `--video-encoder cpu`, FFV1 and ProRes verified on GB10 |
 | LTX | not verified | `comfy-kitchen==0.2.38` does ship a `win_arm64` wheel; the Triton kernels have not been exercised on `sm_121` |
-
-The detection gap is being worked on as a separate small PR, tracked in
-[#641](https://github.com/Kruk2/jasna/issues/641).
 
 ## Run
 
