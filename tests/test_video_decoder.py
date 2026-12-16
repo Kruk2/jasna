@@ -124,14 +124,17 @@ class _HostStream:
 
 
 @pytest.mark.parametrize(
-    ("frame_count", "expected_batch_sizes"),
+    ("frame_count", "second_batch_limit", "expected_batch_sizes"),
     [
-        (0, []),
-        (8, [4, 4]),
-        (5, [4, 1]),
+        (0, 4, []),
+        (8, 4, [4, 4]),
+        (5, 4, [4, 1]),
+        (5, 1, [4, 1]),
+        (9, 2, [4, 2, 2, 1]),
+        (7, 1, [4, 1, 1, 1]),
     ],
 )
-def test_rgb_batches_allocate_only_for_frames_that_arrive(frame_count, expected_batch_sizes):
+def test_rgb_batches_allocate_only_for_frames_that_arrive(frame_count, second_batch_limit, expected_batch_sizes):
     height, width = 4, 6
     converter = YuvToRgbConverter(height, width, AvColorspace.ITU709, False, False, torch.device("cpu"))
     planes = [
@@ -145,6 +148,8 @@ def test_rgb_batches_allocate_only_for_frames_that_arrive(frame_count, expected_
     allocated: list[int] = []
 
     def new_batch(frames, batch_height, batch_width, device, stream):
+        if len(allocated) == 1 and frames > second_batch_limit:
+            raise torch.OutOfMemoryError("RGB batch")
         allocated.append(frames)
         return torch.empty((frames, 3, batch_height, batch_width), device=device, dtype=torch.uint8)
 
@@ -152,10 +157,23 @@ def test_rgb_batches_allocate_only_for_frames_that_arrive(frame_count, expected_
         video_decoder._rgb_batches(iter(planes), converter, 4, torch.device("cpu"), _HostStream(), new_batch)
     )
 
-    assert allocated == [4] * len(expected_batch_sizes)
+    assert allocated == [4 if i == 0 else second_batch_limit for i in range(len(batches))]
     assert [len(pts) for _, pts in batches] == expected_batch_sizes
     assert [frame_pts for _, pts in batches for frame_pts in pts] == [100 * index for index in range(frame_count)]
     frames = [frame for batch, _ in batches for frame in batch]
     assert len(frames) == frame_count
     for frame, (y, uv, _) in zip(frames, planes):
         assert torch.equal(frame, yuv_to_rgb(converter, y, uv.view(height // 2, width // 2, 2)))
+
+
+@pytest.mark.parametrize(("error", "size"), [(torch.OutOfMemoryError, 1), (RuntimeError, 4)])
+def test_rgb_batches_raise_when_a_smaller_batch_cannot_help(error, size):
+    device = torch.device("cpu")
+    converter = YuvToRgbConverter(4, 6, AvColorspace.ITU709, False, False, device)
+    planes = iter([(torch.zeros(4, 6), torch.zeros(2, 6), 0)])
+
+    def refused(frames, height, width, device, stream):
+        raise error(f"cannot allocate batch of {frames}")
+
+    with pytest.raises(error, match=f"cannot allocate batch of {size}"):
+        next(video_decoder._rgb_batches(planes, converter, 4, device, _HostStream(), refused))

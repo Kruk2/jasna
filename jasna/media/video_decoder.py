@@ -22,6 +22,7 @@ from jasna.accelerator import (
     stream_context,
     vendor_for_device,
 )
+from jasna.gpu_memory import gpu_refused_allocation, log_memory_decision
 from jasna.media.container_utils import demux_video, idle_decoder_threads, keyframe_seek_pts
 from jasna.media.deinterlace import Deinterlacer
 from jasna.media.probe import NATIVE_420_FORMATS, FieldOrder, VideoMetadata, resolve_video_start_pts
@@ -330,7 +331,16 @@ def _rgb_batches(
             first = next(planes, None)
         if first is None:
             return
-        batch = new_batch(batch_size, height, width, device, stream)
+        while True:
+            try:
+                batch = new_batch(batch_size, height, width, device, stream)
+                break
+            except RuntimeError as error:
+                if batch_size <= 1 or not gpu_refused_allocation(error):
+                    raise
+                refused = batch_size
+                batch_size //= 2
+                log_memory_decision("RGB batch", str(batch_size), refused=str(refused))
         pts: list[int] = []
         with stream_context(stream):
             for y, uv, frame_pts in itertools.chain((first,), itertools.islice(planes, batch_size - 1)):

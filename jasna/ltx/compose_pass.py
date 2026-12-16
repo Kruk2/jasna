@@ -23,7 +23,7 @@ from jasna.ltx.plan import TrackPlan
 from jasna.ltx.windows import Window, crossfade_weights
 from jasna.ltx.progress import StageBar
 from jasna.ltx.resume_files import LatentStore
-from jasna.ltx.spans import LtxSpan, check_cancel, segment_batches
+from jasna.ltx.spans import LtxSpan, check_cancel, segment_slices
 from jasna.ltx.super_res import LtxSuperRes, enlarged_windows, upscaled_crop
 from jasna.ltx.vram_budget import DecodeBudget, FixedDecodeBudget, FreeVramBudget
 from jasna.memory_costs import GPU_WINDOWS_MIN_FREE
@@ -321,7 +321,6 @@ def compose_span(
     decode_stream: torch.cuda.Stream | None,
     frame_stream: torch.cuda.Stream | None,
     frame_h: int,
-    batch_size: int,
     budget: DecodeBudget,
     device: torch.device,
     bar: StageBar,
@@ -354,7 +353,7 @@ def compose_span(
             writer = span.open_writer()
             try:
                 with closing(BatchPrefetcher(span.frames(), device)) as frames:
-                    for owner, batch, pts in segment_batches(iter(frames), span.segments, batch_size):
+                    for owner, batch, pts in segment_slices(iter(frames), span.segments):
                         check_cancel(cancel)
                         composer = None if owner is None else composers[owner]
                         # frames come in decode order, which can leave a segment and come back to it

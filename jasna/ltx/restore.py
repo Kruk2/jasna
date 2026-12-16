@@ -314,7 +314,7 @@ def prepare_spans(
                 bar.runs_graphs(encoder_graphs(render.device, window_frames))
                 encode_spans(
                     ((p.span, p.plans, p.references) for p, encode in zip(pending, encoded) if encode),
-                    encoder, batch_size=render.batch_size, device=render.device, bar=bar, cancel=cancel,
+                    encoder, device=render.device, bar=bar, cancel=cancel,
                     projector=render.vr_projector,
                     basicvsrpp=render.routing.restore if render.routing is not None else None,
                     encoded_frames=window_frames,
@@ -515,7 +515,6 @@ def compose_spans(
                 decode_stream=decode_stream,
                 frame_stream=frame_stream,
                 frame_h=render.frame_h,
-                batch_size=render.batch_size,
                 budget=render.budget,
                 device=render.device,
                 bar=bar,

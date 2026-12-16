@@ -138,12 +138,28 @@ def test_segment_batches_count_batches_from_each_segment_start():
     ]
 
 
-def test_a_whole_video_segment_passes_decoded_batches_through():
-    batches = list(_source(_video(10, range(0)))())
+@pytest.mark.parametrize("reader_batch", [1, 2, 4])
+def test_detection_batches_stay_the_same_when_the_reader_shrinks(reader_batch):
+    video = _video(10, range(0))
+    expected = _source(video, batch=4)()
     whole = ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, seed=0)
-    out = list(ltx_spans.segment_batches(iter(batches), [whole], 4))
+    out = list(ltx_spans.segment_batches(_source(video, batch=reader_batch)(), [whole], 4))
     assert [owner for owner, _, _ in out] == [0, 0, 0]
-    assert all(torch.equal(frames, batch) and pts == batch_pts for (_, frames, pts), (batch, batch_pts) in zip(out, batches))
+    for (_, frames, pts), (batch, batch_pts) in zip(out, expected, strict=True):
+        assert torch.equal(frames, batch) and pts == batch_pts
+
+
+def test_segment_slices_keep_smaller_reader_batches_without_copying():
+    video = _video(7, range(0))
+    batches = list(_source(video[:4])()) + list(_source(video, first=4, batch=2)())
+    segment = ltx_spans.LtxSegment(20, 70, seed=0)
+    out = list(ltx_spans.segment_slices(iter(batches), [segment]))
+    assert [(owner, pts) for owner, _, pts in out] == [
+        (None, [0, 10]), (0, [20, 30]), (0, [40, 50]), (0, [60]),
+    ]
+    assert [frame.data_ptr() for _, chunk, _ in out for frame in chunk] == [
+        frame.data_ptr() for batch, _ in batches for frame in batch
+    ]
 
 
 def test_a_segment_plans_the_same_wherever_decoding_starts(ltx_model_fakes):
@@ -518,7 +534,7 @@ def test_compose_frees_each_host_window_on_the_thread_that_made_it(tmp_path, mon
     span = ltx_spans.LtxSpan(source, segments, _Writer)
     compose_pass.compose_span(
         span, [[plan]] * 2, inference.WorkerDecoder(Runtime()) if in_worker else None, [_window_latents(tmp_path, 3)] * 2,
-        [resume_files.LatentStore(tmp_path, "reference")] * 2, frame_h=64, batch_size=19, budget=lambda canvas: 0,
+        [resume_files.LatentStore(tmp_path, "reference")] * 2, frame_h=64, budget=lambda canvas: 0,
         device=torch.device("cpu"), bar=NullProgressBar(),
         cancel=threading.Event(), super_res=None, projector=None,
         decode_stream=None, frame_stream=None,
@@ -548,7 +564,7 @@ def test_compose_frees_each_basicvsrpp_window_on_the_thread_that_read_it(tmp_pat
     monkeypatch.setattr(compose_pass, "composite_frame", lambda source, candidates, *, feather, projector: source)
     span = ltx_spans.LtxSpan(source, (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 0),), _Writer)
     compose_pass.compose_span(
-        span, [[plan]], None, [_window_latents(tmp_path, 0)], [Restored()], frame_h=64, batch_size=19,
+        span, [[plan]], None, [_window_latents(tmp_path, 0)], [Restored()], frame_h=64,
         budget=lambda canvas: 0, device=torch.device("cpu"), bar=NullProgressBar(), cancel=threading.Event(),
         super_res=None, projector=None,
         decode_stream=None, frame_stream=None,
@@ -605,7 +621,7 @@ def test_compose_keeps_a_segment_windows_when_decode_order_leaves_it_and_comes_b
     )
     compose_pass.compose_span(
         ltx_spans.LtxSpan(source, segments, open_writer), [[plan], []][: len(segments)], None,
-        [_window_latents(tmp_path, 1)] * len(segments), [references] * len(segments), frame_h=64, batch_size=4,
+        [_window_latents(tmp_path, 1)] * len(segments), [references] * len(segments), frame_h=64,
         budget=lambda canvas: 0, device=torch.device("cpu"), bar=NullProgressBar(), cancel=threading.Event(),
         super_res=None, projector=None, decode_stream=None, frame_stream=None,
     )

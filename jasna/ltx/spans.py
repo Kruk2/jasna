@@ -60,6 +60,22 @@ def check_cancel(cancel: threading.Event) -> None:
         raise Cancelled()
 
 
+def segment_slices(
+    batches: FrameBatches, segments: Sequence[LtxSegment]
+) -> Iterator[tuple[int | None, torch.Tensor, list[int]]]:
+    """Split reader batches at segment boundaries without copying frames. Encode and compose
+    work frame by frame, so they can keep a smaller batch when the reader runs low on VRAM."""
+    for frames, pts in batches:
+        owners = [next((i for i, s in enumerate(segments) if s.contains(int(p))), None) for p in pts]
+        start = 0
+        while start < len(pts):
+            stop = start + 1
+            while stop < len(pts) and owners[stop] == owners[start]:
+                stop += 1
+            yield owners[start], frames[start:stop], pts[start:stop]
+            start = stop
+
+
 def segment_batches(
     batches: FrameBatches, segments: Sequence[LtxSegment], batch_size: int
 ) -> Iterator[tuple[int | None, torch.Tensor, list[int]]]:
@@ -86,20 +102,13 @@ def segment_batches(
         if whole < len(pts):
             pending.append((frames[whole:], pts[whole:]))
 
-    for frames, pts in batches:
-        owners = [next((i for i, s in enumerate(segments) if s.contains(int(p))), None) for p in pts]
-        start = 0
-        while start < len(pts):
-            stop = start + 1
-            while stop < len(pts) and owners[stop] == owners[start]:
-                stop += 1
-            if owners[start] != owner:
-                yield from full_batches(flush=True)
-                owner = owners[start]
-            if owner is None:
-                yield None, frames[start:stop], list(pts[start:stop])
-            else:
-                pending.append((frames[start:stop], list(pts[start:stop])))
-                yield from full_batches(flush=False)
-            start = stop
+    for segment, frames, pts in segment_slices(batches, segments):
+        if segment != owner:
+            yield from full_batches(flush=True)
+            owner = segment
+        if owner is None:
+            yield None, frames, pts
+        else:
+            pending.append((frames, pts))
+            yield from full_batches(flush=False)
     yield from full_batches(flush=True)

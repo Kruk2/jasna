@@ -23,7 +23,7 @@ from jasna.ltx.plan import TrackPlan
 from jasna.ltx.windows import Window, latent_frames, window_work
 from jasna.ltx.progress import StageBar
 from jasna.ltx.resume_files import LatentStore
-from jasna.ltx.spans import LtxSpan, check_cancel, segment_batches
+from jasna.ltx.spans import LtxSpan, check_cancel, segment_slices
 from jasna.memory_costs import ENCODE_GPU_RESERVE, OFFLOADER_HEADROOM
 from jasna.models.ltx_vae.loader import encoder_has_a_graph_per_window_length
 from jasna.vr_projection import RegionProjector
@@ -352,7 +352,6 @@ def encode_spans(
     spans: Iterable[tuple[LtxSpan, Sequence[list[TrackPlan]], Sequence[LatentStore]]],
     encoder,
     *,
-    batch_size: int,
     device: torch.device,
     bar: StageBar,
     cancel: threading.Event,
@@ -369,7 +368,7 @@ def encode_spans(
             encoders = [
                 _SegmentEncoder(p, store, buffers, encodes, projector, encoded_frames) for p, store in zip(plans, stores)
             ]
-            for owner, batch, _pts in segment_batches(span.frames(), span.segments, batch_size):
+            for owner, batch, _pts in segment_slices(span.frames(), span.segments):
                 check_cancel(cancel)
                 bar.update(len(batch))
                 if owner is not None:
