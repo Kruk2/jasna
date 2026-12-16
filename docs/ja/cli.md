@@ -87,12 +87,17 @@ $env:TEMP = 'Z:\Temp'
 ### 復元せずにモザイクを探す
 
 `--scan-output` はモザイクを探して、その位置を JSON ファイルに書くだけです。
-復元はしません。検出モデルと `--detection-score-threshold` で 1 秒に 1 フレームを
-調べます。
+復元はしません。検出モデルと `--detection-score-threshold` を使い、既定では 1 秒に
+1 フレームを調べます。短い場面も拾うには、`--scan-interval 0.25` で 0.25 秒ごとに、
+`0` で全フレームを調べられます。
 
 ```bash
-jasna --input video.mp4 --scan-output video.scan.json
+jasna --input video.mp4 --scan-output video.scan.json --scan-interval 0.25
 ```
+
+`--scan-interval` は `--scan-output` と一緒に使います。動画ごとに指定した秒数を
+最も近い整数のフレーム数（最小 1 フレーム）に丸め、実際の間隔を秒単位で
+JSON の `interval` に記録します。
 
 ファイルの中身：`jasna`（バージョン）、`input`、`duration`、`fps`、`width`、`height`、
 `detection_model`、`detection_score_threshold`、`interval`（調べる間隔、秒）、

@@ -497,6 +497,23 @@ def test_scan_output_refuses_restoration_options(tmp_path, capsys, args, error):
     assert error in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("seconds", ["-0.1", "nan", "inf"])
+def test_scan_interval_rejects_invalid_seconds(tmp_path, capsys, seconds):
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(_scan_args(tmp_path, "--scan-output", str(tmp_path / "scan.json"), "--scan-interval", seconds))
+
+    assert exit_info.value.code == 2
+    assert "--scan-interval must be a finite number of seconds" in capsys.readouterr().err
+
+
+def test_scan_interval_needs_scan_output_even_for_one_second(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(cli_args(tmp_path, "--scan-interval", "1"))
+
+    assert exit_info.value.code == 2
+    assert "--scan-interval needs --scan-output" in capsys.readouterr().err
+
+
 def test_scan_output_needs_a_video_not_an_image(tmp_path, capsys):
     image = tmp_path / "in.png"
     image.touch()

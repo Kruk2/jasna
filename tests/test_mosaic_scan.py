@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-import pytest
-
+import json
 from fractions import Fraction
-from conftest import requires_gpu
-from factories import BrightnessDetector, video_metadata, write_scene_source
+from unittest.mock import patch
 
 import numpy as np
+import pytest
+
+from conftest import requires_gpu
+from factories import BrightnessDetector, run_cli, video_metadata, write_scene_source
 
 from jasna.gui.models import AppSettings
 from jasna.gui.mosaic_scan import MosaicScanResult, MosaicScanWorker, ScanCompleted, ScanProgress, _ScanTensorCollector
@@ -26,11 +28,11 @@ STANDARD = SegmentRestoration("basicvsrpp", None)
 
 
 def test_stride_follows_fps():
-    assert scan_sample_stride(29.97) == 30
+    assert scan_sample_stride(29.97, seconds=1.0) == 30
     assert scan_sample_stride(60.0, seconds=0.5) == 30
     assert scan_sample_stride(30.0, seconds=0.0) == 1
-    assert scan_sample_stride(1.0) == 1
-    assert scan_sample_stride(0.1) == 1
+    assert scan_sample_stride(1.0, seconds=1.0) == 1
+    assert scan_sample_stride(0.1, seconds=1.0) == 1
 
 
 def test_consecutive_hits_merge_into_one_range():
@@ -338,6 +340,32 @@ def test_scene_scan_consumes_scores_before_the_detector_reuses_its_buffer(monkey
     )
     assert times == (0.0, 0.1, 0.2)
     assert scores == (0.0, 0.0, 1.0)
+
+
+@requires_gpu
+@pytest.mark.parametrize("options,interval,frames,hits", [
+    ([], 1.0, [0, 8, 16], []),
+    (["--scan-interval", "0.25"], 0.25, range(0, 20, 2), [0.5]),
+    (["--scan-interval", "0.3"], 0.25, range(0, 20, 2), [0.5]),
+    (["--scan-interval", "0"], 0.125, range(20), [0.5]),
+    (["--scan-interval", "2"], 2.0, [0, 16], []),
+])
+def test_cli_scan_interval_can_catch_a_single_bright_frame(tmp_path, options, interval, frames, hits):
+    source = write_scene_source(
+        tmp_path / "flash.mp4", [("black", 0.5), ("white", 0.125), ("black", 1.875)], fps=8,
+    )
+    weights = tmp_path / "det.onnx"
+    weights.touch()
+    output = tmp_path / "scan.json"
+    with patch("jasna.mosaic.detection_registry.build_detection_model", return_value=BrightnessDetector()):
+        run_cli([
+            "--input", str(source), "--scan-output", str(output), "--detection-model-path", str(weights), *options,
+        ])
+
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["interval"] == interval
+    assert [row["t"] for row in report["samples"]] == [frame / 8 for frame in frames]
+    assert [row["t"] for row in report["samples"] if row["score"] > 0.5] == hits
 
 
 @requires_gpu

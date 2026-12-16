@@ -575,9 +575,10 @@ def scan_video(
     input_video: Path,
     metadata: "VideoMetadata",
     *,
+    interval: float,
     on_progress: Callable[[float], None],
 ) -> "MosaicSamples":
-    """The mosaic scan of ``--scan-output``: one sample a second, per eye for stereo VR."""
+    """Scan at the requested interval for ``--scan-output``, per eye for stereo VR."""
     from jasna.mosaic_scan import scan_mosaic_sizes
     from jasna.vr180 import resolve_vr_mode
 
@@ -585,6 +586,7 @@ def scan_video(
         session.detection_model_for(config),
         input_video,
         metadata,
+        interval=interval,
         stereo=resolve_vr_mode(config.vr_mode, metadata, input_video).layout(metadata),
         batch_size=config.batch_size,
         device=session.device,

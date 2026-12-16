@@ -1,5 +1,6 @@
 import argparse
 import logging
+import math
 import signal
 import sys
 from contextlib import contextmanager
@@ -541,6 +542,11 @@ class _CliPaths:
 def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> _CliPaths:
     """Option checks that need no GPU or runtime setup; each mistake is a usage error."""
     scanning = args.scan_output is not None
+    if args.scan_interval is not None:
+        if not scanning:
+            parser.error("--scan-interval needs --scan-output")
+        if not math.isfinite(args.scan_interval) or args.scan_interval < 0:
+            parser.error("--scan-interval must be a finite number of seconds, zero or greater")
     if scanning:
         if args.output is not None:
             parser.error("--scan-output only scans and writes no video; leave out --output")
@@ -667,6 +673,7 @@ def _scan_videos(parser: argparse.ArgumentParser, args: argparse.Namespace, path
     from jasna.session_factory import RestorationSession, scan_video
 
     scan_output = Path(args.scan_output)
+    interval = args.scan_interval if args.scan_interval is not None else 1.0
     if paths.input_is_dir:
         videos = classify_folder(paths.input)[1]
         if not videos:
@@ -698,7 +705,9 @@ def _scan_videos(parser: argparse.ArgumentParser, args: argparse.Namespace, path
                     print(f"[{index}/{len(jobs)}] Scanning {video.name} -> {report_path.name}")
                 try:
                     metadata = restoration_metadata(str(video), config.deinterlace)
-                    samples = scan_video(config, session, video, metadata, on_progress=lambda _fraction: None)
+                    samples = scan_video(
+                        config, session, video, metadata, interval=interval, on_progress=lambda _fraction: None
+                    )
                 except UnsupportedVideoError as e:
                     print(f"Error processing {video.name}: {e}")
                     if not paths.input_is_dir:

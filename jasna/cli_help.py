@@ -167,6 +167,10 @@ CLI_HELP: dict[str, str] = {
         "Write mosaic times, scores, sizes and bounding boxes to JSON without restoring the video. "
         "For folder input, specify an output folder for one <video name>.scan.json per video."
     ),
+    "scan_interval": (
+        "Seconds between checks with --scan-output (default: 1). "
+        "Use 0.25 for brief appearances or 0 to check every frame."
+    ),
     "device": "GPU to use, e.g. cuda:1. On NVIDIA, Jasna hides the other cards from everything it runs.",
     "working_directory": (
         "Directory for temporary files created while assembling segment output (default: the output video's "

@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 SCAN_MASK_HW = (90, 160)
 
 
-def scan_sample_stride(fps: float, *, seconds: float = 1.0) -> int:
+def scan_sample_stride(fps: float, *, seconds: float) -> int:
     """Frame stride for one detection sample roughly every ``seconds``."""
 
     return max(1, round(float(fps) * float(seconds)))
@@ -316,6 +316,7 @@ def scan_mosaic_sizes(
     path: Path,
     metadata,
     *,
+    interval: float,
     stereo: StereoLayout | None,
     batch_size: int,
     device,
@@ -324,9 +325,7 @@ def scan_mosaic_sizes(
     disable_progress: bool,
     on_progress: Callable[[float], None],
 ) -> MosaicSamples:
-    """Sample the video once a second with ``detector`` (per eye for stereo VR) for
-    ``--scan-output`` (the editor's scan runs in ``gui.mosaic_scan``); ``on_progress``
-    gets the fraction done."""
+    """Sample the video for ``--scan-output`` every ``interval`` seconds, or every frame at zero."""
     import torch
     from tqdm import tqdm
 
@@ -334,7 +333,7 @@ def scan_mosaic_sizes(
     from jasna.vr180 import stereo_detector
 
     detector = stereo_detector(detector, stereo)
-    frame_stride = scan_sample_stride(metadata.video_fps)
+    frame_stride = scan_sample_stride(metadata.video_fps, seconds=interval)
     times: list[float] = []
     scores: list[float] = []
     regions: list[MosaicRegions] = []

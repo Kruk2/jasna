@@ -87,12 +87,17 @@ The `--ltx-*` options need an LTX model: `--restoration-model-name ltx-basic`, `
 ### Find mosaics without restoring
 
 `--scan-output` writes mosaic times and positions to JSON without restoring
-the video. It checks one frame a second with your detection model and
-`--detection-score-threshold`.
+the video. It uses your detection model and `--detection-score-threshold`.
+By default, it checks one frame per second. For brief appearances, try
+`--scan-interval 0.25` to check every quarter second or `0` to check every frame.
 
 ```bash
-jasna --input video.mp4 --scan-output video.scan.json
+jasna --input video.mp4 --scan-output video.scan.json --scan-interval 0.25
 ```
+
+`--scan-interval` only works with `--scan-output`. Jasna rounds the interval
+to the nearest whole number of frames (at least one) for each video.
+The JSON field `interval` gives the resulting interval in seconds.
 
 The file holds `jasna` (version), `input`, `duration`, `fps`, `width`, `height`,
 `detection_model`, `detection_score_threshold`, `interval` (seconds between

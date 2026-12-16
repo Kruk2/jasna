@@ -70,7 +70,7 @@ LTX 和静态图片修复功能供支持者使用。
 
 - [手动选择修复区间](docs/zh/segments.md)、[只扫描所选区间](docs/zh/segments.md#马赛克扫描)，或[自动查找有马赛克的场景](docs/zh/segments.md#只修复有马赛克的场景)。
   长时间没有马赛克的片段可以直接复制，保留原始画质。
-- 用 `--scan-output` [将马赛克出现的时间和边界框导出为 JSON](docs/zh/cli.md#只查找马赛克不修复)。
+- 用 `--scan-output` [将马赛克出现的时间和边界框导出为 JSON](docs/zh/cli.md#只查找马赛克不修复)，用 `--scan-interval` 设置检查间隔。
 - [将视频加入队列](docs/zh/gui.md#队列)，为每个视频选择预设。每个预设都可以保存自己的[文件名模板](docs/zh/gui.md#输出设置)。
 - 处理较长的 LTX 任务时，可以[暂停后继续](docs/zh/models.md#暂停与继续)。处理整个视频时，如果在第 4 步暂停，继续时会重做第 4 步。
 - [放大、锐化或调色](docs/zh/advanced_processing.md)，也可以跳过马赛克修复。
