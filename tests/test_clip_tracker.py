@@ -177,6 +177,56 @@ def test_unmatched_track_is_ended_when_other_track_matches() -> None:
     assert active == {0}
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_mosaic_split_in_place_keeps_its_crop_and_both_moving_masks(reverse):
+    tracker = ClipTracker(max_clip_size=60)
+    whole = (200, 230, 1720, 850)
+    tracker.update(0, *_det(box=whole))
+    for frame in range(1, 21):
+        x = 920 - 10 * frame
+        boxes = np.array([[200, 230, x, 850], [x + 20, 230, 1720, 850]], dtype=np.float32)
+        masks = torch.zeros(2, 4, 4, dtype=torch.bool)
+        masks[0, frame % 4, 0] = masks[1, frame % 4, 3] = True
+        order = [1, 0] if reverse else [0, 1]
+        ended, active = tracker.update(frame, boxes[order], masks[order])
+        assert not ended and active == {0}
+        clip = tracker.active_clips[0]
+        np.testing.assert_array_equal(clip.bboxes[-1], whole)
+        assert torch.equal(clip.masks[-1], masks.any(dim=0))
+    tracker.update(21, *_det(box=whole))
+    assert [end.clip.frame_count for end in tracker.flush()] == [22]
+
+
+@pytest.mark.parametrize("pieces", [
+    [(0, 0, 62, 80), (138, 0, 200, 80)],
+    [(0, 0, 180, 80), (190, 0, 240, 80)],
+    [(0, 0, 200, 80), (70, 10, 100, 50)],
+], ids=["wide gap", "new neighbour", "nested detection"])
+def test_detections_that_do_not_split_the_previous_area_stay_separate(pieces):
+    tracker = ClipTracker(max_clip_size=60)
+    tracker.update(0, *_det(box=(0, 0, 200, 80)))
+    masks = torch.ones(2, 4, 4, dtype=torch.bool)
+    _, active = tracker.update(1, np.array(pieces, dtype=np.float32), masks)
+    assert len(active) == 2
+
+
+@pytest.mark.parametrize("boundary", ["gap", "cut", "other track"])
+def test_a_split_needs_one_unambiguous_track_on_the_previous_frame(boundary):
+    tracker = ClipTracker(max_clip_size=60, max_detection_gap=2)
+    whole = [(0, 0, 200, 80)]
+    if boundary == "other track":
+        whole.append((190, 0, 240, 80))
+    tracker.update(0, np.array(whole, dtype=np.float32), torch.ones(len(whole), 4, 4, dtype=torch.bool))
+    if boundary == "gap":
+        tracker.update(1, *_no_det())
+    elif boundary == "cut":
+        tracker.flush()
+    pieces = np.array([(0, 0, 100, 80), (110, 0, 200, 80)], dtype=np.float32)
+    tracker.update(2 if boundary == "gap" else 1, pieces, torch.ones(2, 4, 4, dtype=torch.bool))
+    boxes = [clip.bboxes[-1] for clip in tracker.active_clips.values() if not clip.coast_count]
+    np.testing.assert_array_equal(sorted(boxes, key=lambda box: box[0]), pieces)
+
+
 def test_one_mosaic_splits_into_two_detections_continues_best_and_starts_new_track() -> None:
     tracker = ClipTracker(max_clip_size=10, temporal_overlap=0, iou_threshold=0.3)
 

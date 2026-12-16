@@ -111,6 +111,26 @@ def merge_overlapping_boxes(
     return np.stack(merged_bboxes), torch.stack(merged_masks)
 
 
+def _split_crop(previous: np.ndarray, pieces: np.ndarray) -> np.ndarray | None:
+    """Keep one crop when two distinct parts still fill the previous mosaic's footprint."""
+    min_coverage = 2 / 3
+    lo, hi = pieces[:, :2], pieces[:, 2:]
+    inside_lo = np.maximum(lo, previous[:2])
+    inside_hi = np.minimum(hi, previous[2:])
+    inside = (inside_hi - inside_lo).prod(axis=1)
+    overlap = (inside_hi.min(axis=0) - inside_lo.max(axis=0)).clip(min=0).prod()
+    # Each part has to occupy its own space inside the old box.
+    if np.any(inside - overlap < (hi - lo).prod(axis=1) * min_coverage):
+        return None
+
+    # A wide gap should give each piece its own crop.
+    start, stop = lo.min(axis=0), hi.max(axis=0)
+    extent = np.maximum(stop, previous[2:]) - np.minimum(start, previous[:2])
+    if inside.sum() - overlap < extent.prod() * min_coverage:
+        return None
+    return np.concatenate((start, stop))
+
+
 @dataclass
 class EndedClip:
     """Wrapper for ended clips with metadata about why they ended."""
@@ -218,8 +238,17 @@ class ClipTracker:
         for det_idx, track_idx in det_to_track.items():
             track_id = self.track_ids[track_idx]
             clip = self.active_clips[track_id]
-            clip.bboxes.append(bboxes[det_idx])
-            clip.masks.append(masks[det_idx])
+            box, mask = bboxes[det_idx], masks[det_idx]
+            if not clip.coast_count and len(det_to_track) < n_detections:
+                # Only a one-to-two split. Never take a detection from another track.
+                pair = np.flatnonzero(iou_matrix[:, track_idx] > 0)
+                if len(pair) == 2 and np.count_nonzero(iou_matrix[pair]) == 2:
+                    crop = _split_crop(clip.bboxes[-1], bboxes[pair])
+                    if crop is not None:
+                        matched_det[pair] = True
+                        box, mask = crop, masks[pair[0]] | masks[pair[1]]
+            clip.bboxes.append(box)
+            clip.masks.append(mask)
             clip.coast_count = 0
             active_track_ids.add(track_id)
 
