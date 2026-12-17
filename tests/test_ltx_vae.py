@@ -773,7 +773,8 @@ def test_invalid_pixels_identify_what_was_non_finite_at_decode(damage, reason):
             latent.flatten()[0] = float("nan")
         else:
             decoder.conv_in.weight.flatten()[0] = float("nan") if damage == "weight" else 3e38
-        with pytest.raises(RuntimeError, match=f"LTX decoder produced non-finite pixels.*{reason}"):
+        next_step = "Start the same video again to continue from the saved work"
+        with pytest.raises(RuntimeError, match=f"LTX decoder produced non-finite pixels.*{reason}.*{next_step}"):
             decoded_frames(decoder, latent, 7, 4 << 30, latent.device, limit_cache=False)
 
 

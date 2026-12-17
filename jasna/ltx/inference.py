@@ -99,7 +99,10 @@ def decoded_frames(
             detail = "non-finite decoder weights"
         else:
             detail = "input and weights are finite"
-        raise RuntimeError(f"LTX decoder produced non-finite pixels ({detail}).")
+        raise RuntimeError(
+            f"LTX decoder produced non-finite pixels ({detail}). "
+            "Start the same video again to continue from the saved work."
+        )
     return to_uint8(((video + 1.0) / 2.0)[0].float()).permute(1, 0, 2, 3).contiguous()
 
 
