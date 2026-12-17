@@ -426,6 +426,8 @@ KO = {
         "preset_output_pattern_placeholder": "대기열 패턴 사용",
         "tip_preset_output_pattern": "{original}_good.mp4 같은 패턴을 이 프리셋에 저장합니다. 비워 두면 대기열의 패턴을 사용합니다. 출력 폴더는 그대로 유지됩니다.",
         "error_preset_output_pattern": "출력 탭의 프리셋 파일명 패턴에 폴더나 드라이브를 제외한 파일명을 입력하세요.",
+        "error_queue_output_pattern": "기본 출력 파일명 패턴에 폴더나 드라이브를 제외한 파일명을 입력하세요.",
+        "error_same_output": "{files} 파일이 모두 {output}(으)로 저장되어 뒤의 파일이 앞의 파일을 대체합니다. 파일명 패턴에 {{original}}을 넣거나 파일 충돌을 자동 이름 변경으로 설정하세요.",
         "file_conflict": "파일 충돌",
         "file_conflict_auto_rename": "자동 이름 변경",
         "file_conflict_overwrite": "덮어쓰기",

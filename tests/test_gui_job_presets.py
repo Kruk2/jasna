@@ -18,7 +18,7 @@ from jasna.gui.models import AppSettings, JobItem, JobStatus, PresetManager, job
 from jasna.gui.queue_panel import QueuePanel
 from jasna.gui.saved_queue import load_queue
 from jasna.gui.start_flow import jobs_by_preset
-from jasna.gui.validation import validate_gui_start
+from jasna.gui.validation import output_errors, validate_gui_start
 from jasna.gui.video_session import restorer_session_key
 from jasna.segments import SegmentRange
 
@@ -77,6 +77,58 @@ def test_queue_uses_each_jobs_output_pattern_before_checking_for_conflicts(tmp_p
 def test_preset_filename_cannot_redirect_the_output_folder(pattern):
     errors = validate_gui_start(AppSettings(output_pattern=pattern), [], ltx_available=True)
     assert t("error_preset_output_pattern") in errors
+
+
+@pytest.mark.parametrize("pattern", ["../elsewhere/{original}.mp4", r"C:\out\{original}.mp4"])
+def test_queue_filename_cannot_redirect_the_output_folder(pattern):
+    assert output_errors([], "", pattern) == [t("error_queue_output_pattern")]
+
+
+FIXED_NAME = AppSettings(output_pattern="restored.mp4", file_conflict="overwrite")
+
+
+@pytest.mark.parametrize(
+    ("names", "panel", "presets", "shared_output"),
+    [
+        (["a.mkv"], FIXED_NAME, [None], None),
+        (["a.mkv", "b.mkv"], FIXED_NAME, [None, None], "restored.mp4"),
+        (["a.mkv", "b.mkv"], replace(FIXED_NAME, file_conflict="auto_rename"), [None, None], None),
+        (["a.mkv", "b.mkv"], replace(FIXED_NAME, file_conflict="skip"), [None, None], None),
+        (["a.mkv", "a.mp4"], AppSettings(file_conflict="overwrite"), [None, None], "a_restored.mp4"),
+        (["a.mkv", "b.mkv"], AppSettings(file_conflict="overwrite"), [None, None], None),
+        (["a.mkv", "b.mkv"], replace(FIXED_NAME, file_conflict="auto_rename"), [None, "Fixed"], "restored.mp4"),
+    ],
+    ids=[
+        "one-video-fixed-name", "two-videos-fixed-name", "auto-rename", "skip", "same-name-other-extension",
+        "different-names", "one-of-them-overwrites",
+    ],
+)
+def test_start_refuses_videos_that_would_overwrite_each_others_output(tmp_path, names, panel, presets, shared_output):
+    jobs = [JobItem(tmp_path / name, preset=preset) for name, preset in zip(names, presets)]
+    runs = jobs_by_preset(panel, jobs, {"Fixed": FIXED_NAME}.get)
+
+    errors = output_errors(runs, str(tmp_path / "out"), "{original}_restored.mp4")
+
+    expected = [t("error_same_output", files=", ".join(names), output=shared_output)] if shared_output else []
+    assert errors == expected
+
+
+def test_start_reports_videos_that_would_overwrite_each_other_and_does_not_run(
+    jasna_app, fake_job_pipelines, tmp_path, monkeypatch
+):
+    errors: list[str] = []
+    monkeypatch.setattr(messagebox, "showerror", lambda _title, message, **_kwargs: errors.append(message))
+    jasna_app._preset_manager.create_preset("Fixed", FIXED_NAME)
+    jasna_app._offer_presets()
+    for name in ("a.mp4", "b.mp4"):
+        (tmp_path / name).write_bytes(b"")
+    jasna_app._queue_panel.add_jobs(JobItem(path=tmp_path / name, preset="Fixed") for name in ("a.mp4", "b.mp4"))
+
+    jasna_app._on_start()
+
+    assert len(errors) == 1 and t("error_same_output", files="a.mp4, b.mp4", output="restored.mp4") in errors[0]
+    assert not jasna_app._processor.is_running()
+    assert [job.status for job in jasna_app._queue_panel.get_jobs()] == [JobStatus.PENDING] * 2
 
 
 def test_conflict_mark_follows_the_saved_pattern_for_pinned_rows_and_the_panel_for_others(jasna_app, tmp_path):

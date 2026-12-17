@@ -426,6 +426,8 @@ JA = {
         "preset_output_pattern_placeholder": "キューの設定を使用",
         "tip_preset_output_pattern": "{original}_良好.mp4 などのテンプレートをプリセットに保存します。空欄の場合はキューの設定を使います。出力フォルダーは変わりません。",
         "error_preset_output_pattern": "「出力」の「プリセットのファイル名テンプレート」には、フォルダーやドライブを含めずにファイル名を入力してください。",
+        "error_queue_output_pattern": "「既定の出力ファイル名テンプレート」には、フォルダーやドライブを含めずにファイル名を入力してください。",
+        "error_same_output": "{files} はすべて {output} として保存され、後のファイルが前のファイルを置き換えます。ファイル名テンプレートに {{original}} を加えるか、「ファイル競合」を「自動リネーム」にしてください。",
         "file_conflict": "ファイル競合",
         "file_conflict_auto_rename": "自動リネーム",
         "file_conflict_overwrite": "上書き",

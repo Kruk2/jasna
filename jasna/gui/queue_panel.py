@@ -12,7 +12,7 @@ from tkinterdnd2 import DND_FILES
 
 from jasna.gui.theme import Colors, Fonts, Sizing
 from jasna.gui.models import JobItem, JobStatus
-from jasna.gui.validation import valid_preset_output_pattern
+from jasna.gui.validation import job_output_path, valid_output_pattern
 from jasna.gui.components import AutoHidingScrollableFrame, Tooltip
 from jasna.gui.job_list_item import JobListItem
 from jasna.gui.job_queue import FINISHED_STATUSES, JobQueue
@@ -29,7 +29,6 @@ from jasna.media.media_files import (
     VIDEO_EXTENSIONS,
     file_dialog_patterns,
     folder_media_in_processing_order,
-    folder_output_path,
     is_image,
 )
 from jasna.segments import SegmentRange
@@ -474,11 +473,9 @@ class QueuePanel(ctk.CTkFrame):
             
     def _get_output_path(self, input_path: Path, preset: str | None = None) -> Path | None:
         pattern = self._current_pattern if preset is None else self._preset_patterns.get(preset, self._current_pattern)
-        if not valid_preset_output_pattern(pattern):
+        if not (valid_output_pattern(pattern) and valid_output_pattern(self.get_output_pattern())):
             return None
-        return folder_output_path(
-            self.get_output_folder() or input_path.parent, input_path, pattern or self.get_output_pattern()
-        )
+        return job_output_path(self.get_output_folder(), input_path, pattern, self.get_output_pattern())
             
     def _remove_job(self, job: JobItem):
         index = self._queue.remove(job)

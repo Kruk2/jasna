@@ -78,6 +78,20 @@ def test_interactive_restore_does_not_open_while_a_job_runs(jasna_app, monkeypat
     assert asked == []
 
 
+def test_interactive_restore_refuses_a_queue_pattern_with_a_folder(jasna_app, monkeypatch) -> None:
+    from tkinter import filedialog, messagebox
+
+    asked: list[dict] = []
+    errors: list[str] = []
+    monkeypatch.setattr(filedialog, "askopenfilenames", lambda **options: asked.append(options) or ())
+    monkeypatch.setattr(messagebox, "showerror", lambda _title, message, **_kwargs: errors.append(message))
+    jasna_app._queue_panel._output_bar.set_pattern("../elsewhere/{original}.png")
+
+    jasna_app._open_interactive_image_restore()
+
+    assert (asked, errors) == ([], [t("error_queue_output_pattern")])
+
+
 def test_interactive_restore_holds_the_gpu_until_its_worker_stops(jasna_app, monkeypatch) -> None:
     from tkinter import filedialog
 

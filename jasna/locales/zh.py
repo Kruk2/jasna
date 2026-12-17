@@ -426,6 +426,8 @@ ZH = {
         "preset_output_pattern_placeholder": "使用队列的模板",
         "tip_preset_output_pattern": "将 {original}_良好.mp4 等模板保存到此预设。留空时使用队列的模板。输出文件夹不变。",
         "error_preset_output_pattern": "请在“输出”中的“预设文件名模板”里输入文件名，不要包含文件夹或盘符。",
+        "error_queue_output_pattern": "请在“默认输出文件名模板”里输入文件名，不要包含文件夹或盘符。",
+        "error_same_output": "{files} 都会保存为 {output}，后一个会替换前一个。请在文件名模板中加入 {{original}}，或把“文件冲突”设为“自动重命名”。",
         "file_conflict": "文件冲突",
         "file_conflict_auto_rename": "自动重命名",
         "file_conflict_overwrite": "覆盖",

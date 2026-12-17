@@ -50,7 +50,7 @@ from jasna.gui.start_flow import (
     read_ltx_license,
     start_blocker,
 )
-from jasna.gui.validation import any_job_uses_ltx, job_is_resumable, valid_preset_output_pattern
+from jasna.gui.validation import any_job_uses_ltx, job_is_resumable, output_errors, valid_output_pattern
 from jasna.locales import get_locale, t
 from jasna.media.media_files import IMAGE_EXTENSIONS, file_dialog_patterns
 from jasna.gui.font_backend import (
@@ -558,8 +558,11 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         from tkinter import filedialog, messagebox
 
         settings = self._settings_panel.get_settings()
-        if not valid_preset_output_pattern(settings.output_pattern):
+        if not valid_output_pattern(settings.output_pattern):
             messagebox.showerror(t("preset_output_pattern"), t("error_preset_output_pattern"), parent=self)
+            return
+        if not valid_output_pattern(self._queue_panel.get_output_pattern()):
+            messagebox.showerror(t("output_pattern"), t("error_queue_output_pattern"), parent=self)
             return
 
         files = filedialog.askopenfilenames(
@@ -713,6 +716,10 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         settings = self._settings_panel.get_settings()
         presets = self._presets_for_this_gpu()
         runs = jobs_by_preset(settings, jobs, presets.get)
+        errors = output_errors(runs, output_folder, output_pattern)
+        if errors:
+            self._resolve_start_block(StartBlocked(StartBlock.INVALID, tuple(errors)), settings)
+            return
 
         for preset, run_settings, run_jobs in runs:
             blocked = self._run_blocker(preset, run_settings, run_jobs)

@@ -426,6 +426,8 @@ EN = {
         "preset_output_pattern_placeholder": "Use the queue pattern",
         "tip_preset_output_pattern": "Save a pattern such as {original}_good.mp4 with this preset. Leave it blank to use the queue pattern. The output folder stays the same.",
         "error_preset_output_pattern": "Enter a filename pattern without a folder or drive in Output → Preset filename pattern.",
+        "error_queue_output_pattern": "Enter a filename pattern without a folder or drive in Default output pattern.",
+        "error_same_output": "{files} would all be saved as {output}, so each one replaces the one before. Add {{original}} to the filename pattern, or set File Conflict to Auto-Rename.",
         "file_conflict": "File Conflict",
         "file_conflict_auto_rename": "Auto-Rename",
         "file_conflict_overwrite": "Overwrite",

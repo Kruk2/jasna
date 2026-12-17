@@ -3,7 +3,7 @@ from pathlib import Path
 from jasna.gui.models import AppSettings, JobItem
 from jasna.locales import t
 from jasna.gui.video_session import SETTINGS_LEFT_OUT, job_option_problems, settings_left_out
-from jasna.media.media_files import is_image
+from jasna.media.media_files import folder_output_path, is_image, path_collision_key
 from jasna.os_utils import tvai_setup_problems
 from jasna.segments import job_models
 from jasna.session_config import UPSCALE_MAX_HEIGHT, UPSCALE_MIN_HEIGHT, is_valid_upscale_height
@@ -53,14 +53,39 @@ def option_errors(settings: AppSettings, jobs: list[JobItem]) -> list[str]:
     return errors
 
 
-def valid_preset_output_pattern(pattern: str) -> bool:
-    """A preset may change the filename, never the queue's output folder."""
+def valid_output_pattern(pattern: str) -> bool:
+    """A filename pattern names the file, never the queue's output folder."""
     return not any(char in pattern for char in ("/", "\\", ":", "\0"))
+
+
+def job_output_path(output_folder: str, input_path: Path, preset_pattern: str, queue_pattern: str) -> Path:
+    """Where a queued file is written: the queue's folder (blank: next to the input), named by its preset's
+    pattern or else the queue's."""
+    return folder_output_path(output_folder or input_path.parent, input_path, preset_pattern or queue_pattern)
+
+
+def output_errors(
+    runs: list[tuple[str | None, AppSettings, list[JobItem]]], output_folder: str, queue_pattern: str
+) -> list[str]:
+    """What stops ``runs`` (``jobs_by_preset``) from being written safely: a queue pattern that names a folder,
+    or files that resolve to the same output while one of them overwrites."""
+    if not valid_output_pattern(queue_pattern):
+        return [t("error_queue_output_pattern")]
+    shared: dict[str, list[tuple[JobItem, AppSettings, Path]]] = {}
+    for _preset, settings, jobs in runs:
+        for job in jobs:
+            output = job_output_path(output_folder, job.path, settings.output_pattern, queue_pattern)
+            shared.setdefault(path_collision_key(output), []).append((job, settings, output))
+    return [
+        t("error_same_output", files=", ".join(job.filename for job, _settings, _output in group), output=group[0][2].name)
+        for group in shared.values()
+        if len(group) > 1 and any(settings.file_conflict == "overwrite" for _job, settings, _output in group)
+    ]
 
 
 def validate_gui_start(settings: AppSettings, jobs: list[JobItem], *, ltx_available: bool) -> list[str]:
     errors: list[str] = []
-    if not valid_preset_output_pattern(settings.output_pattern):
+    if not valid_output_pattern(settings.output_pattern):
         errors.append(t("error_preset_output_pattern"))
 
     from jasna.post_export_action import validate_post_export_action

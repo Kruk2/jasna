@@ -14,6 +14,7 @@ from jasna.license_api import InstalledFileBlocked, LicenseCheckStopped
 from jasna.gui.job_history import add_to_history, entry_from_job
 from jasna.gui.job_log import JobLog, job_log_path
 from jasna.gui.job_queue import JobQueue
+from jasna.gui.validation import job_output_path
 from jasna.locales import t
 from jasna.gui.models import DEFAULT_OUTPUT_PATTERN, JobItem, JobProcessingSnapshot, JobStatus, AppSettings, job_settings
 from jasna.gui.video_session import (
@@ -29,7 +30,7 @@ from jasna.gui.video_session import (
 )
 from jasna.media.probe import UnsupportedVideoError
 from jasna.media import media_files
-from jasna.media.media_files import folder_output_path, unique_path
+from jasna.media.media_files import unique_path
 from jasna.os_utils import keep_system_awake
 from jasna.post_export_action import uses_log_placeholder
 from jasna.progressbar import StageProgress
@@ -292,9 +293,7 @@ class Processor:
             if overrides:
                 settings = replace(settings, **overrides)
 
-        output_path = folder_output_path(
-            self._output_folder or input_path.parent, input_path, settings.output_pattern or self._output_pattern
-        )
+        output_path = job_output_path(self._output_folder, input_path, settings.output_pattern, self._output_pattern)
         
         try:
             resumed_output = None
