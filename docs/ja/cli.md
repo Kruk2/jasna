@@ -103,8 +103,9 @@ JSON の `interval` に記録します。
 `detection_model`、`detection_score_threshold`、`interval`（調べる間隔、秒）、
 `samples`（調べた各フレームの時刻 `t`、最高の `score`、最大のモザイクの `size`
 （動画の高さに対する割合、VR は片目の高さ））、`ranges`（`--segments` と同じ秒単位の `start` と `end`、
-および `max_size`）。しきい値より低いサンプルも残るので、スキャンし直さずに別の
-しきい値を試せます。
+および `max_size`）。すべてのサンプルに `score` が残るので、スキャンし直さずに
+より高いしきい値を試せます。`size` と `boxes` はスキャン時の `detection_score_threshold`
+を超えたモザイクだけを数えるため、低いしきい値を試すときはスキャンし直してください。
 
 モザイクを検出したサンプルには `boxes` も含まれます。各矩形は長辺の長い順に並び、
 `[左端, 上端, 幅, 高さ]` をフレーム全体に対する割合で表します。VR では両目を含む

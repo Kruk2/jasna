@@ -103,8 +103,10 @@ The file holds `jasna` (version), `input`, `duration`, `fps`, `width`, `height`,
 `detection_model`, `detection_score_threshold`, `interval` (seconds between
 checks), `samples` (each checked frame: time `t`, best `score`, and `size` of its
 biggest mosaic as a share of the video height, one eye's height for VR) and `ranges` (`start` and `end` in
-seconds, as `--segments` takes them, and `max_size`). Samples below the threshold
-are kept, so you can try another threshold without scanning again.
+seconds, as `--segments` takes them, and `max_size`). Every sample keeps its
+`score`, so you can try a higher threshold without scanning again. `size` and
+`boxes` only count mosaics above the scan's `detection_score_threshold`, so scan
+again to try a lower one.
 
 Samples with detections also have `boxes`, ordered by longest side, largest
 first. Each box is `[left, top, width, height]` as fractions of the full

@@ -97,7 +97,8 @@ jasna --input video.mp4 --scan-output video.scan.json --scan-interval 0.25
 `detection_model`、`detection_score_threshold`、`interval`（检查间隔，秒）、
 `samples`（每个检查帧的时间 `t`、最高 `score`，以及最大马赛克的 `size`，即占视频高度的比例，VR 为单眼高度）
 和 `ranges`（以秒为单位的 `start` 和 `end`，与 `--segments` 的格式相同，以及 `max_size`）。
-低于阈值的样本也会保留，因此无需重新扫描就能试用其他阈值。
+每个样本都保留 `score`，因此无需重新扫描就能试用更高的阈值。`size` 和 `boxes`
+只统计高于扫描时 `detection_score_threshold` 的马赛克，要试用更低的阈值需要重新扫描。
 
 检测到马赛克的样本还包含 `boxes`，按边界框的最长边从大到小排列。
 每个框的 `[左边距, 上边距, 宽度, 高度]` 都以整个画面的宽度或高度为基准，
