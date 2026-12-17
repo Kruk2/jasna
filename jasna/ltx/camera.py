@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The LTX restoration crop camera: a smoothed follow crop with a slowly zooming side.
 
 A track gets one camera; its centre follows the track's crop boxes (``track_crop_boxes``),

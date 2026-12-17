@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Progress of an LTX run: one bar per pass, the run's fraction and seconds left (from the speed
 profile once the scan has planned the run), and each pass's timing for the profile."""
 

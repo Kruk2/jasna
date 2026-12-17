@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Core-owned typed settings model for pipeline composition.
 
 Holds every parameter the shared composition root (``jasna.session_factory``)

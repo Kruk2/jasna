@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """RF-DETR segmentation head on AMD with the fused, precompiled block kernel.
 
 Drop-in for the export form of rfdetr's ``SegmentationHead``. Each

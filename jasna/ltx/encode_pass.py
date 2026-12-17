@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The encode pass: every planned window's reference crops onto its canvas, VAE-encoded on a thread of
 its own while the frame loop decodes and crops the next windows. A BasicVSR++ track's windows are
 restored there instead and stored in place of their latents."""

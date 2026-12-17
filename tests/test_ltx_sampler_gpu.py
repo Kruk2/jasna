@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The sampler's per-step arithmetic on the GPU: no host syncs, same bits as device-side sigmas."""
 
 from __future__ import annotations

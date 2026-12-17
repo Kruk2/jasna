@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Startup checks of the PC Jasna runs on: GPU, drivers, ffprobe, install folder and disk. The CLI
 prints their English messages; the GUI wizard (``gui.system_checks``) translates the same results."""
 

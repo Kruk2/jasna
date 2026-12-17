@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Suppress noisy warnings and log messages from torch / torch_tensorrt.
 
 Call ``install()`` once before importing torch.  The function is idempotent.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """VR180 projection library — raw / fisheye / gnomonic, matched to FFmpeg v360.
 
 Reference oracle: FFmpeg 8.1.2 `v360` (input `hequirect`, output `flat` /

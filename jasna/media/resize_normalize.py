@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Fused detector preprocess: resize, letterbox and normalize in one pass.
 
 Detectors cast the whole frame to their input dtype and divide by 255 at source

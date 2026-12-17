@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Community mask-suggestion feature for the segment editor.
 
 Users draw polygon masks over the paused frame; the frame (full resolution),

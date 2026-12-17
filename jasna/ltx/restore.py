@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Restore video with the LTX model in four passes, one model on the GPU at a time.
 
 1. scan: decode, detect mosaics and scene cuts, plan tracks, cameras and windows;

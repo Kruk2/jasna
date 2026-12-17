@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """ASF stores only decode timestamps; FFmpeg filled VC-1 pts from the next
 packet, starting video one frame late."""
 from __future__ import annotations

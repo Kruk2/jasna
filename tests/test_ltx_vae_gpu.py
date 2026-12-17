@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The DiffVAE decoder's CUDA paths (Triton ``na3d``, compiled stage-5 slab, MLP and context inject)
 against the eager torch reference. Needs an NVIDIA GPU and Triton."""
 

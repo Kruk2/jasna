@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #include <stdint.h>
 
 // Fused spatial bilateral filter over a clip of [T, 3, H, W] float frames.

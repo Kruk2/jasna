@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """GPU-accelerated .cube color LUT parsing and application.
 
 Supports both 1D and 3D ``.cube`` LUTs as specified by Adobe / The Foundry:

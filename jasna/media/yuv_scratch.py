@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reusable working buffers for the eager RGB↔YUV conversions.
 
 GPUs with precompiled kernels convert with a fused kernel that writes straight

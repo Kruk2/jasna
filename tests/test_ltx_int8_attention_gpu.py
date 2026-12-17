@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """LTX self-attention through comfy-kitchen's INT8 attention against exact SDPA.
 Needs an NVIDIA GPU and comfy-kitchen."""
 

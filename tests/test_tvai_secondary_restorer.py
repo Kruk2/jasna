@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """TvaiSecondaryRestorer: argument handling, output bookkeeping, and whole runs through a stand-in
 for Topaz's ffmpeg (a script that echoes rawvideo frames with TVAI's output delay)."""
 from __future__ import annotations

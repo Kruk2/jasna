@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Tests for jasna.restorer.rtx_superres_secondary_restorer covering init, restore, and close."""
 from __future__ import annotations
 

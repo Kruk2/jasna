@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """LTX super resolution called from compose's own stream, with the real nvvfx (in a subprocess,
 since test_rtx_superres_restorer installs a fake nvvfx module)."""
 

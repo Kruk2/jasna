@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The LTX worker must not load OpenCV: the release LTX worker fails to start with it."""
 from __future__ import annotations
 

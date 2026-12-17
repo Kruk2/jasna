@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The model windows of a track and how neighbouring windows share frames: window starts and
 lengths, the compose crossfade and the latent frames fused while denoising."""
 

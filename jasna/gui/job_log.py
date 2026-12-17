@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """One video's log, saved next to its output for the post-export command's ``{log}``."""
 
 import logging

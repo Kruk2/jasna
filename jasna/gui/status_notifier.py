@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Linux tray icon over the StatusNotifierItem D-Bus protocol (KDE, Ubuntu, GNOME with AppIndicator).
 
 X11 XEmbed tray icons are not used: on Wayland, KDE forwards clicks to them through input

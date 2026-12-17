@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Pixel value conversions shared by the restorers and the whole-frame effects."""
 
 import torch

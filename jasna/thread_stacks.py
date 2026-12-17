@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """What every thread of this process is doing, for the log of a run that stopped advancing."""
 
 from __future__ import annotations

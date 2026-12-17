@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """CLI argument help strings for jasna.cli_parser.build_parser, keyed by argparse dest."""
 
 from jasna.memory_costs import LTX_LARGE_CANVAS_MIN_FREE

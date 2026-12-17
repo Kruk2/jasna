@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Release benchmark suite. Needs an exclusive GPU — anything else on the card
 # makes the numbers incomparable. Archive the CSVs in benchmarks/ as
 # <date>_<topic>.csv next to a short .md write-up (see benchmarks/*.md).

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """List what in a Jasna log took a slower or smaller path because of a memory figure: the memory
 decisions that took a reduced path, the checks and plans that came out over, and the warnings of a GPU
 refusal or a job that ran out of memory. On a PC with plenty of VRAM and RAM the list should be empty.

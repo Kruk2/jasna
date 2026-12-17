@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """2x frame generation: one frame made by NVIDIA RTX Video Frame Generation between each
 pair of finished frames, right before the encoder."""
 

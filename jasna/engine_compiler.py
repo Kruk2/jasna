@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Compile TensorRT engines in a subprocess to guarantee full VRAM release; UNet 4x compiles in this process."""
 from __future__ import annotations
 

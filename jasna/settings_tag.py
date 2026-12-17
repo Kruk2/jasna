@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The restoration settings Jasna writes into each output's ``comment`` tag.
 
 The tag is one line of JSON whose first key is ``"jasna"`` (the version), so readers can tell

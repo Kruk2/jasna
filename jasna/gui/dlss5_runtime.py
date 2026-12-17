@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The DLSS 5 runtime download, asked for when a job needs it. UI glue: it asks with a message
 box and runs the download on a worker thread, reporting back on the main thread."""
 

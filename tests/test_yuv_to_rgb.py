@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Unit tests for NV12/P010 -> planar RGB uint8 conversion (BT.709/BT.601, limited/full range)."""
 import numpy as np
 import pytest

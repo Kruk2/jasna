@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The pure parts of scripts/build_ltx_native.py (the prebuilt native LTX block of a source setup)."""
 import importlib.util
 import json

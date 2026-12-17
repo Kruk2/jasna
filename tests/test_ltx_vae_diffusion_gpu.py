@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The decoder's fused diffusion-block kernels (the ``diffusion_triton`` source, JIT here, and its ahead-of-time
 build ``diffusion_hip``) against the torch code they replace. Needs a GPU and Triton; the
 ahead-of-time tests an AMD GPU (the bundles are built for RDNA)."""

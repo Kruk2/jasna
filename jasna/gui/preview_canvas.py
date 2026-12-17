@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Image view fitted to its canvas with wheel zoom and drag pan, shared by the segment editor
 preview and the mask suggestion dialog."""
 

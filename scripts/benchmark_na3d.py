@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Benchmark the Triton 3D neighborhood attention against comfy-kitchen and NATTEN.
 
 Times the shipped Triton config for this GPU's vendor (``na_triton.config_for``), comfy-kitchen's and NATTEN's

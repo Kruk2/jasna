@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Tune ``conv_triton`` launches for the LTX VAE encoder's fp16 head on this GPU.
 
 For each conv shape of the head (one 121-frame window at ``--canvas``), times comfy-kitchen's

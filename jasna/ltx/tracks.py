@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Mosaic tracks for LTX restoration: detections grouped per frame, linked into cut-safe tracks,
 continuations folded into their track, and the handover between tracks.
 

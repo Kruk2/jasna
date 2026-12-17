@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Parity of the Triton ``na3d`` against the pure-torch ``eager_na.na3d``.
 
 Runs on CUDA, or on CPU through Triton's interpreter:

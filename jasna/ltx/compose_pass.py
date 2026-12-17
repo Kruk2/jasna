@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The compose pass: windows decoded ahead on a thread of their own while each frame composites the
 decoded windows covering it and goes to the span's writer. A BasicVSR++ track's windows are read
 back restored from the references and blended the same way."""

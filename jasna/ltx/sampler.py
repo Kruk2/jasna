@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The LTX restoration transformer and its fused-chain sampler.
 
 A track's windows are denoised in lockstep: every step runs all windows through each

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Build the fused RF-DETR segmentation-head kernel into committed AMD .hipfb bundles.
 
 One kernel (Triton source: ``scripts/rfdetr_triton.py``) runs a whole ``DepthwiseConvBlock``: 3x3 depthwise conv + bias,

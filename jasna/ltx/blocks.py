@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Transformer block weights, resident on the GPU or streamed from host memory.
 
 Each block is packed into one flat byte buffer so it moves in a single copy. As many

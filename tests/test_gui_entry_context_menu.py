@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Right-click clipboard menu on entries (license dialog paste support)."""
 
 from __future__ import annotations

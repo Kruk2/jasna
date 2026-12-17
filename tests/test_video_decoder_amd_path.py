@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """AMD decoding: batches decode on a prefetch thread, and AMF decodes like software."""
 from __future__ import annotations
 

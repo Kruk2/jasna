@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """AMD GPU check: the release encoder path encodes every short LTX window length.
 
 Short windows are not in the shipped MIOpen tuning, so their first encode runs MIOpen's find.

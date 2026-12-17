@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Build the LTX VAE decoder's Triton kernels into committed AMD .hipfb bundles.
 
 Compiled ahead of time, bf16:

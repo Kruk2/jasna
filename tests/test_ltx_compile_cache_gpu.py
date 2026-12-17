@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A second process reuses the first one's autotuned LTX block kernels, so a seed gives
 the same pixels on every run. Needs an NVIDIA GPU and Triton; compiles with autotuning
 (~1-2 min)."""

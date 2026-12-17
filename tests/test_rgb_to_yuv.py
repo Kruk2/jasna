@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """RGB to NV12 (8-bit) and P010 (10-bit) conversion on the Torch path, against the matrix formulas."""
 import pytest
 import torch

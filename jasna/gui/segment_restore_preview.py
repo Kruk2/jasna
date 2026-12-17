@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Restore preview of the segment editor: the restored frame at the playhead or a restored
 playback window outside LTX ranges, and the seed panel's frames over them."""
 

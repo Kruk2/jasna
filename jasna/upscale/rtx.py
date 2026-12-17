@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Whole-frame upscaling with NVIDIA RTX Video Super Resolution (nvvfx), NVIDIA only."""
 
 from __future__ import annotations

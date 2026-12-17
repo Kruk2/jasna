@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #include <stdint.h>
 
 // bwdif deinterlacing of one NV12/P010 frame: keeps one field and rebuilds the other.

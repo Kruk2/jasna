@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """rfdetr's export forward without host synchronization, for the AMD torch runner.
 
 ``LWDETR.forward_export`` is the graph the NVIDIA ONNX/TensorRT engine is built

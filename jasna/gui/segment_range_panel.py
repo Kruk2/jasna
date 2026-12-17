@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Range panel of the segment editor: the range list with undo/redo, new and clear, and the
 start/end editor; the restoration inspector grids itself into ``controls``."""
 

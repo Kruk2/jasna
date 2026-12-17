@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Parent-owned checkpoints for offline LTX and segment jobs: their storage and fingerprints.
 Which job a checkpoint belongs to is derived by ``jasna.session_factory``."""
 

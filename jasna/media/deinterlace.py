@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Deinterlacing of NV12/P010 frames on the GPU with bwdif.
 
 bwdif is FFmpeg's "Bob Weaver" deinterlacer (LGPL, by Thomas Mundt), ported here: each output

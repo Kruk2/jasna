@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Whole-frame upscaling with a super-resolution network: TensorRT on NVIDIA (one engine per
 network and input size), PyTorch on AMD. A network runs twice when one pass leaves the frame
 much smaller than the output."""

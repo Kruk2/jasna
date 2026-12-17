@@ -1,4 +1,7 @@
 #!/usr/bin/env python
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Interactive detection-model sample viewer.
 
 Classifies each sample image by resolution and runs the matching detector set:

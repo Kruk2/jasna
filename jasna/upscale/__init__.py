@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Whole-frame upscaling of offline exports: every finished frame is upscaled to the target
 height right before the encoder (and before frame generation), so the output video is
 larger than the source."""

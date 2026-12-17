@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A seed preview restores a range exactly as a segment job does.
 
 Needs an NVIDIA GPU, the LTX model in model_weights/ltx-restore and a video with a

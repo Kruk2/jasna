@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """GPU and system memory as Jasna's memory decisions see it: one reading of a GPU's memory, and every
 decision's log line in one format.
 

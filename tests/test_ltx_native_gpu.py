@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The native LTX block against ``transformer.block_forward`` on the same trial-shaped weights
 and inputs. Needs a GPU ``kernel_policy.supports`` (NVIDIA or AMD), Triton, comfy-kitchen and the
 toolchain that builds the native block; NVFP4 needs SM 12.x."""

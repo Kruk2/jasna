@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Where the LTX model files (``model_files.LTX_DOWNLOADS``) are downloaded from."""
 
 from jasna.downloads import HF_MIRROR_ENDPOINT

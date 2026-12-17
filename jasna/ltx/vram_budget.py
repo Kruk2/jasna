@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The VRAM decisions of an LTX run: the 768 px canvas and the window decode budget."""
 
 from __future__ import annotations

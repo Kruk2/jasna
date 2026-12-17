@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Measure the memory figures the cost table (``jasna/memory_costs.py``) has no measurement for, and
 print each as a ready ``Cost(..., Provenance("measured", ...))`` line to paste into the table.
 

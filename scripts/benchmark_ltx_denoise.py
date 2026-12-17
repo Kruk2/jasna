@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Benchmark the LTX denoise pass (the ~80 % of an LTX run) on this GPU.
 
 Runs ``LtxTransformer.denoise_chain`` on one track of overlapping windows with the

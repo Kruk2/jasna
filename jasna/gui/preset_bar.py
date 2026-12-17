@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Preset choice above the settings: pick, create, save, delete and reset presets, and mark
 the preset modified once the settings differ from it."""
 

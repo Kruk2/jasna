@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Queue-wide post-export action: read at queue end, shutdown behind a cancellable countdown."""
 
 from __future__ import annotations

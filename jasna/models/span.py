@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Inference-only SPAN (Swift Parameter-free Attention Network, Wan et al., CVPR 2024 NTIRE).
 
 Each re-parameterizable ``Conv3XC`` of the training network is stored already folded into

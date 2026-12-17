@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Localization: the language choice and the translated texts of the GUI and CLI."""
 
 from jasna.locales.en import EN

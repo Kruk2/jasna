@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """FFmpeg's own messages, routed into Python logging as ``libav.<component>`` loggers."""
 
 import av.logging

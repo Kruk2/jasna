@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Triton source of the fused BasicVSR++ propagation kernels, which ``scripts/build_basicvsrpp_hipfbs.py``
 builds ahead of time for AMD (``jasna.restorer.basicvsrpp_fused_body`` launches them)."""
 

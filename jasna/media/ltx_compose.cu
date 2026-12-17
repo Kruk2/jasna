@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #include <stdint.h>
 
 // The per-frame composite of LTX windows (jasna/ltx/compose.py composite_frame) in

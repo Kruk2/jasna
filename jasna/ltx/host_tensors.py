@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Model tensors read into host memory, and zeroed in place once released."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Regenerate jasna/ltx/trial_shapes.py from local LTX model files (dev only).
 
 Reads only the safetensors headers: tensor names, shapes and dtypes, the VAE architecture

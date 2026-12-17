@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """RTX Super Res for LTX windows whose crop is larger than the model canvas.
 
 Compose enlarges such a window back to its crop. With super resolution the window is

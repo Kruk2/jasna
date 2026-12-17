@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Loading and launching ahead-of-time compiled GPU kernels.
 
 Each ``.cu`` source next to this module is built twice (see

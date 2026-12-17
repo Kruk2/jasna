@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Software decode fallback: FFV1/non-NVDEC inputs must decode on CPU, normalize
 to NV12/P010, upload YUV, and return the unchanged CUDA uint8 RGB batch contract.
 Requires a CUDA GPU; fixtures are generated through PyAV (no ffmpeg CLI)."""

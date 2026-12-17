@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 import pytest
 
 from jasna.mosaic.yolo import _mask_hw_for_frame

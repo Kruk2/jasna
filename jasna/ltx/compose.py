@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Crops into the model canvas and the composite of restored windows back into frames.
 
 Frames are ``[3, H, W]`` uint8 RGB tensors. A window paints only its own track's

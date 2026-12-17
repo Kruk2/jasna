@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The NVIDIA GPU a launch runs on: the GUI's Options pick or the CLI's ``--device cuda:N``."""
 from __future__ import annotations
 

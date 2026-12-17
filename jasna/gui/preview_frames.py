@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Restored GPU frames as PIL images for the GUI previews and the video player."""
 
 from __future__ import annotations

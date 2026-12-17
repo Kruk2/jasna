@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Mosaic sampling for the segment editor's scan, ``--scan-output`` and jobs that
 restore only the scenes with mosaics.
 

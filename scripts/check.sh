@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Quick pre-commit check: lint, then the CPU-only fast tests.
 # Usage: scripts/check.sh   (PYTHON overrides the interpreter)
 set -eu

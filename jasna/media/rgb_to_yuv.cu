@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #include <stdint.h>
 
 // Inverse of yuv_to_rgb.cu: planar RGB -> packed NV12 / P010, 4:2:0.

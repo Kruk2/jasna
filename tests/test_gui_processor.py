@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 from jasna.gui.processor import ProgressGate
 from jasna.progressbar import StageProgress
 

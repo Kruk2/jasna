@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Dependency checks and the CUDA warm-up, run off the UI thread."""
 
 import logging

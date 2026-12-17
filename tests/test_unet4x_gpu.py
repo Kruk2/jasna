@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Optional numerical check against the real UNet export and TensorRT engine."""
 
 import pytest

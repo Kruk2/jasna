@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Conformance oracle: validate RGB->NV12/P010 against FFmpeg's swscale.
 
 Pipes a deterministic RGB field through real ``rgb24 -> nv12/p010le`` scaling at

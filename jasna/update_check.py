@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Whether a newer Jasna release is out: asked at most once a day, the answer remembered in settings.json."""
 
 import logging

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Whole-frame upscaling with NVIDIA DLSS 5 (draft, Windows only).
 
 NVIDIA has no public DLSS 5 SDK, so Jasna drives the video worker of the community DLSS 5

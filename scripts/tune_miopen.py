@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Tune MIOpen exhaustively for the LTX VAE encoder, the whole-video upscalers, BasicVSR++ and RF-DETR on
 this AMD GPU and store the results in Jasna.
 

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Build the native LTX block once and keep it where every later run loads it.
 
 A source run builds the native block (``jasna/ltx/native``) on first use, which on Windows works

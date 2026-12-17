@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Triton source of the fused RF-DETR segmentation-head kernel, which ``scripts/build_rfdetr_hipfbs.py``
 builds ahead of time for AMD (``jasna.mosaic.rfdetr_fused_head`` launches it)."""
 

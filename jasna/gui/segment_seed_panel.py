@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """LTX seed rendering of the segment editor: renders the LTX range under the playhead with a
 seed, keeps the frames of every tried seed and lets the user compare and pick one."""
 

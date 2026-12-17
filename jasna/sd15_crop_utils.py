@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """SD 1.5 crop geometry ported verbatim from the training code.
 
 This is the crop/paste pipeline the SD 1.5 model was trained and tuned with:

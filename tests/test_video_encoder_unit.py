@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Unit tests for VideoEncoder internals (options, color guard, buffer, worker, audio pump)."""
 from __future__ import annotations
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Planning of a job that restores ranges of a video and copies the rest."""
 
 from __future__ import annotations

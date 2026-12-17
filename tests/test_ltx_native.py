@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Native LTX block wiring that needs no GPU: launch policy, kernel variants, capability
 checks, the constants handed to the native side and the sampler's choice of block function."""
 

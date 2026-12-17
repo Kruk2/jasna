@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Resumable, sha256-verified downloads with source fallback: the LTX model files, updates and the
 DLSS 5 runtime."""
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The GUI queue restoring only the scenes with mosaics of each video."""
 
 from dataclasses import replace

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Fold a SPAN training checkpoint into the inference weights ``jasna.models.span`` loads.
 
 Every ``Conv3XC`` (1x1 -> 3x3 -> 1x1 convolutions plus a 1x1 skip) becomes the one 3x3

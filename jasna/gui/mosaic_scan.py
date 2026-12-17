@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Fast mosaic scan for the segment editor.
 
 Samples the video at a fixed stride, runs the configured detection model on

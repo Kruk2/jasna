@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Mosaic scan card of the segment editor: finds likely ranges and paints detections on the preview."""
 
 from __future__ import annotations

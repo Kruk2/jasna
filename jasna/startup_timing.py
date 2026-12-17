@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Process-start stopwatch for diagnosing launch latency.
 
 Imported as the first jasna module in ``__main__`` so ``PROCESS_START`` and ``ENTERED_AT`` are

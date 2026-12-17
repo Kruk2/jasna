@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Benchmark the GUI every-frame mosaic scan across decode backends.
 
 Runs ``MosaicScanWorker``'s scan (detection only, ``stride_seconds=0.0`` =

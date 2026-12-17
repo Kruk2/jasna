@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Contrast Adaptive Sharpening of the luma plane on GPU.
 
 Implements AMD's FidelityFX CAS (MIT):

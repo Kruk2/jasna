@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """MIOpen tuning that ships with Jasna: the LTX VAE convs' exhaustively tuned solvers per AMD architecture
 (``jasna/media/miopen/<arch>.HIP.fdb.txt`` and ``<arch>.db.txt``, written by ``scripts/tune_miopen.py``).
 

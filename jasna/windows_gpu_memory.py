@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """GPU memory figures only Windows can give: NVML's device-wide free VRAM (NVIDIA) and the
 VRAM budget Windows gives this process (DXGI). ``jasna.accelerator`` decides when to read them."""
 

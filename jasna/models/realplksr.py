@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Inference-only RealPLKSR (Partial Large Kernel CNNs for Efficient Super-Resolution, Lee et
 al. 2024), the neosr ``realplksr`` variant with GroupNorm and a pixel-shuffle output."""
 

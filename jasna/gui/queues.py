@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Command-queue helpers shared by the GUI background workers."""
 from __future__ import annotations
 

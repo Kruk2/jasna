@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The memory cost table: the sizes, reserves and shares Jasna's VRAM and RAM decisions take, each
 with its provenance, so a figure a card was measured on reads apart from one nothing backs yet."""
 

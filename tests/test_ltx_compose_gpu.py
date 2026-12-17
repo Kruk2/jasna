@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The LTX compose pass on the GPU: the colour-match histogram median against torch.quantile, the
 frame loop's streams and the compose kernels against the Torch path."""
 

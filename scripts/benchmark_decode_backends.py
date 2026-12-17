@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Benchmark full jasna e2e restoration across decode backends.
 
 Runs the jasna CLI once per (clip, backend) in a subprocess with

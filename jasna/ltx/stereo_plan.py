@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Stereo VR (side by side or top/bottom): the right eye restores each left-eye track as a twin
 shifted by its disparity and denoised with the same noise, so both eyes invent the same detail."""
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Conformance oracle: validate jasna.media.cas against FFmpeg's ``cas`` filter.
 
 Pipes a deterministic luma field through real ``cas=strength=<s>:planes=1`` at

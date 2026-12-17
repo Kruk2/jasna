@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Restoration model choice (BasicVSR++, LTX or none), restoring only the scenes with mosaics,
 and the LTX options."""
 

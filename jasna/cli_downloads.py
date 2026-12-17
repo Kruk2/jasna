@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Command-line prompts that download the LTX model files and the DLSS 5 runtime a job needs."""
 
 import sys

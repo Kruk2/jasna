@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """LTX seed preview for the segment editor.
 
 Restores one range with one seed the way a job restores it (the same render span,

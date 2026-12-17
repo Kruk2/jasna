@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The support entry points (Ko-fi, Unifans, and Xianyu for Chinese) point at the right pages."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Load NVIDIA TensorRT DLLs first when the active environment provides them."""
 import gc
 import hashlib

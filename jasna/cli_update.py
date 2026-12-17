@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The command line's updates: ``--update`` and the notice that a newer version is out."""
 
 import sys

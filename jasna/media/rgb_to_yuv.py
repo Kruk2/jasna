@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Planar RGB to packed NV12/P010 conversion for the encoder.
 
 GPUs with precompiled kernels run the fused kernel in ``rgb_to_yuv.cu``; others

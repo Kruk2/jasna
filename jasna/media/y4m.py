@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Uncompressed Y4M (YUV4MPEG2) video on stdout, for piping Jasna into another encoder."""
 from __future__ import annotations
 

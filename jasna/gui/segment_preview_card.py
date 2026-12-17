@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Preview card of the segment editor: the preview canvas with its transport, zoom controls and
 preview options (restore preview switch and VR projection choice)."""
 

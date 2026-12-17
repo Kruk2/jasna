@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Helpers shared by the benchmark scripts: child-process memory sampling, frame counts,
 GPU kernel timing and the commit a result was measured on."""
 

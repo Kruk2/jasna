@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """User encoder settings: supported keys per vendor/codec, parsing, validation, and CQ ranges."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Production VR180 region projectors (jasna/vr_projection.py).
 
 Parity is pinned against scripts/vr_projection_oracle.py — the numpy reference the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reaching lightweight restorer helpers must not drag in the torch stack.
 
 The GUI builds its Image Restoration section on startup and calls

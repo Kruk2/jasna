@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Everything an encoded output carries over from its source besides the video."""
 from __future__ import annotations
 

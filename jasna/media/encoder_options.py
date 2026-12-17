@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Which NVENC/AMF/CPU encoder and FFmpeg options an output gets: per-codec defaults, user
 overrides, the source-tied bitrate ceiling and NVENC VRAM estimates."""
 from __future__ import annotations

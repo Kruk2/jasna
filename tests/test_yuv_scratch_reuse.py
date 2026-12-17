@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The eager RGB↔YUV conversions must not allocate per frame.
 
 Issue #252: on ROCm the per-frame conversion temporaries were allocated on the

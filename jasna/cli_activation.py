@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The activation options of the command line: --license-code, --online, --activation-status and the
 license code environment variable."""
 

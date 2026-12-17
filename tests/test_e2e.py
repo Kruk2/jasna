@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """End-to-end tests using the real test clip assets/test_clip1_1080p.mp4."""
 from __future__ import annotations
 

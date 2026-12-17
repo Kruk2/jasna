@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """LTX speed learned from finished runs, so a later run knows its time left once it is planned.
 
 A profile (one JSON file) maps a key (Jasna version, GPU, transformer file, decode

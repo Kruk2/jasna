@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """VR180 region projection for restoration conditioning (raw / fisheye / gnomonic).
 
 Torch port of ``scripts/vr_projection_oracle.py``, matched to FFmpeg 8.1 ``v360``

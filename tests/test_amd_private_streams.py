@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """AMD decode and encode on private streams while another thread churns the
 default stream's allocator, as the restorer does (issue #252 showed up as
 whole frames of foreign activations)."""

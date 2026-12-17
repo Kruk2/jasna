@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Conformance oracle: validate scripts/vr_projection_oracle.py against FFmpeg v360.
 
 Encodes a linear coordinate ramp into a 16-bit half-equirect input, runs real

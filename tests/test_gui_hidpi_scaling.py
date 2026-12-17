@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Windows HiDPI regression tests for issue #241.
 
 CustomTkinter multiplies the width/height handed to geometry()/minsize() by the DPI

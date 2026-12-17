@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """BasicVSR++ propagation step on AMD with fused, precompiled kernels.
 
 Drop-in for ``_PropagateBodyWrapper`` on the AMD split forward. The second-order deformable conv (offset/mask activation, both flows,

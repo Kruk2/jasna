@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Opt-in driver check: fresh HIP allocations must not contain a killed process's marker.
 
 Run on an idle AMD GPU with JASNA_TEST_AMD_VRAM_CLEANUP=1. This checks the

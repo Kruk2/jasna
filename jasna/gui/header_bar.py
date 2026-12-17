@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The main window's header: title, status, language, player, support and license chips, update chip."""
 
 import logging

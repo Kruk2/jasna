@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Mosaic detections as LTX planning regions: the model box plus the outline of its mask.
 
 Each low-res mask is bilinearly upsampled to the frame and thresholded at 0.5, dilated

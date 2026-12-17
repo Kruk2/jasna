@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Restoration inspector of the segment editor: the model and LTX seed of the selected range,
 with the seed panel that renders and compares seeds."""
 

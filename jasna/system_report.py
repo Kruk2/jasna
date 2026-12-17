@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """PC details that bug reports need, written to the log so users don't have to collect them."""
 from __future__ import annotations
 

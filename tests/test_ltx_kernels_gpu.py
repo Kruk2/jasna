@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The Triton kernels for the LTX quantized linears against the torch path they replace.
 Needs a GPU architecture ``kernel_policy.supports`` (NVIDIA or AMD) and Triton; the NVFP4 tests
 need consumer Blackwell (SM 12.x)."""

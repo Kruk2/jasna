@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 import pytest
 import torch
 from av.video.reformatter import Colorspace as AvColorspace

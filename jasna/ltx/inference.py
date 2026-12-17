@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """LTX model ownership and the tensor-only protected inference boundary."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Sweep the launch configs of the LTX decoder's fused GEMM kernels (``diffusion_triton``) on this NVIDIA GPU.
 
 Records the kernel calls of one real 121-frame decode at the canvas (shapes and counts), then times every config

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Finished queue jobs, newest first, with their folder, log and a way to queue them again."""
 
 from collections.abc import Callable

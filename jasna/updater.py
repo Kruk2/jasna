@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Updates to the next release: a signed manifest plus a zip of the files that changed since the release before it.
 
 Release builds write both files (``update_asset_names``); the app downloads them, checks the signature and every file's

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Physical-pixel to CustomTkinter-logical-pixel conversion for window and widget sizing.
 
 On Windows, Jasna owns DPI handling: ``run_gui()`` calls :func:`activate_static_dpi` before

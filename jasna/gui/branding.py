@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Application branding assets shared by source and frozen GUI builds."""
 
 from __future__ import annotations

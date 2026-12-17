@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Which LTX models the GUI can run, and the one download that fetches a missing model."""
 
 from collections.abc import Callable, Mapping

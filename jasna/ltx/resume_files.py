@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """What an LTX run keeps on disk between passes and to resume: each span's track plans and each
 window's latents."""
 

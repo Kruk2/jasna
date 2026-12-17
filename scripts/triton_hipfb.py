@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Ahead-of-time build of Triton kernels into AMD ``.hipfb`` offload bundles.
 
 Shared by the ``build_*_hipfbs.py`` scripts. AMD ships Triton for Linux only, so

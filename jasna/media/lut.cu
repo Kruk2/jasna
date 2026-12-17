@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #include <stdint.h>
 
 // Fused .cube LUT application: uint8 planar RGB in, uint8 planar RGB out.

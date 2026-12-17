@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Decoded frame batches of a video file and the writer finished frames go to."""
 
 from __future__ import annotations

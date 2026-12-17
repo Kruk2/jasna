@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """One job's memory plan: who holds GPU memory and RAM in each pass of the job and how much each is
 expected to take, from the memory cost table and the one GPU reading the job starts from.
 

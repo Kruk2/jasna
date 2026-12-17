@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Benchmark the LTX DiffVAE decode (one 121-frame window per call) on this GPU.
 
 Decodes a random latent through ``decode_latent`` exactly as the compose pass does, for

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Rebuild every jasna/media/*.cu into its committed AMD .hipfb offload bundle.
 #
 # Usage: scripts/build_hipfbs.sh [kernel-name ...]

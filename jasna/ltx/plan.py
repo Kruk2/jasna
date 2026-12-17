@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The LTX restoration plan of a video: its mosaic tracks (``tracks.py``), each with one zooming
 camera sliced into 121-frame windows (a short track's window and a long track's last one
 run only the frames they hold, ``windows.py``) on a 512 px canvas, or 768 px for large mosaics when allowed. Windows of a

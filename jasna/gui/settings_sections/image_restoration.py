@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Image restoration (SD 1.5) settings section."""
 
 import customtkinter as ctk
