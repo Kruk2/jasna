@@ -221,7 +221,8 @@ def _plan_eye(
     groups = [group_regions(regions) for regions in regions_per_frame]
     tracks = rejoin_across_cover(
         merge_continuations(
-            build_tracks(groups, cuts, max_gap), cuts, frame_w=frame_w, frame_h=frame_h, max_gap=max_gap
+            build_tracks(groups, cuts, max_gap), cuts, frame_w=frame_w, frame_h=frame_h, max_gap=max_gap,
+            min_duration=min_duration,
         ),
         cuts,
     )

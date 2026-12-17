@@ -29,7 +29,7 @@ from jasna.ltx.camera import (
     track_camera,
     track_crop_boxes,
 )
-from jasna.tracking.clip_tracker import compute_iou_matrix, iou_groups
+from jasna.tracking.clip_tracker import compute_iou_matrix, iou_groups, shorter_than_min_duration
 
 Polygon = np.ndarray
 
@@ -532,10 +532,11 @@ def restart_cameras(tracks: Sequence[Track], *, frame_w: int, frame_h: int) -> l
 
 
 def merge_continuations(
-    tracks: Sequence[Track], cuts: set[int], *, frame_w: int, frame_h: int, max_gap: int
+    tracks: Sequence[Track], cuts: set[int], *, frame_w: int, frame_h: int, max_gap: int, min_duration: int
 ) -> list[Track]:
     """Fold brief fragments and recovered links into the covering track. Keep distinct
-    pieces long enough to fade, and continuations that benefit from a sharper camera."""
+    pieces long enough to fade and to pass ``min_duration``, and continuations that
+    benefit from a sharper camera."""
     sorted_cuts = sorted(cuts)
     merged: list[Track] = []
     continuable: list[Track] = []
@@ -555,6 +556,7 @@ def merge_continuations(
         split = (
             parent is not None
             and len(frames) >= SPLIT_FADE_FRAMES
+            and not shorter_than_min_duration(len(frames), min_duration)
             and head_idx - 1 in parent.frames
             and head_idx in parent.frames
             and _separate_parts(parent.frames[head_idx - 1], parent.frames[head_idx], head)

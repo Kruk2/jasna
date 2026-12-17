@@ -69,8 +69,8 @@ def test_a_wider_max_gap_keeps_a_longer_dropout_in_one_filled_track():
 def test_merge_continuations_reaches_back_max_gap_frames():
     parent = Track(0, {i: _group(100, 100, 200) for i in range(10)})
     child = Track(1, {i: _group(150, 150, 60) for i in range(15, 25)})
-    assert len(merge_continuations([parent, child], cuts=set(), frame_w=1920, frame_h=1080, max_gap=MAX_GAP)) == 2
-    assert len(merge_continuations([parent, child], cuts=set(), frame_w=1920, frame_h=1080, max_gap=5)) == 1
+    assert len(merge_continuations([parent, child], cuts=set(), frame_w=1920, frame_h=1080, max_gap=MAX_GAP, min_duration=0)) == 2
+    assert len(merge_continuations([parent, child], cuts=set(), frame_w=1920, frame_h=1080, max_gap=5, min_duration=0)) == 1
 
 
 def test_handover_leads_look_max_gap_frames_past_a_track():
@@ -90,17 +90,17 @@ def test_merge_continuations_folds_a_split_mosaic():
     parent = Track(0, {i: _group(100, 100, 200) for i in range(10)})
     child = Track(1, {i: _group(150, 150, 60) for i in range(5, 15)})
     elsewhere = Track(2, {i: _group(900, 900, 60) for i in range(5, 15)})
-    merged = merge_continuations([parent, child, elsewhere], cuts=set(), frame_w=1920, frame_h=1080, max_gap=MAX_GAP)
+    merged = merge_continuations([parent, child, elsewhere], cuts=set(), frame_w=1920, frame_h=1080, max_gap=MAX_GAP, min_duration=0)
     assert [t.track_id for t in merged] == [0, 2]
     assert merged[0].first == 0 and merged[0].last == 14
     assert len(merged[0].frames[6].polygons) == 2
-    assert len(merge_continuations([parent, child], cuts={5}, frame_w=1920, frame_h=1080, max_gap=MAX_GAP)) == 2
+    assert len(merge_continuations([parent, child], cuts={5}, frame_w=1920, frame_h=1080, max_gap=MAX_GAP, min_duration=0)) == 2
 
 
 def test_merge_continuations_keeps_the_gap_fill_of_both_tracks():
     parent = Track(0, {i: _group(100, 100, 200) for i in range(10) if i != 7})
     child = Track(1, {i: _group(150, 150, 60) for i in range(5, 15) if i != 8})
-    merged = merge_continuations([parent, child], cuts=set(), frame_w=1920, frame_h=1080, max_gap=MAX_GAP)
+    merged = merge_continuations([parent, child], cuts=set(), frame_w=1920, frame_h=1080, max_gap=MAX_GAP, min_duration=0)
     assert len(merged) == 1
     assert [len(merged[0].frames[i].polygons) for i in (6, 7, 8, 9)] == [2, 2, 2, 2]
     assert merged[0].frames[7].box == (100, 100, 300, 300)
@@ -250,6 +250,17 @@ def test_brief_split_stays_covered_even_when_both_fades_overlap():
     base, piece = split(12)
     assert all(len(polygons) == 2 for polygons in base.polygons[90:102])
     assert piece.presence == pytest.approx([k / 13 for k in (1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1)])
+
+
+def test_split_shorter_than_the_min_duration_stays_covered():
+    frames = [[_BOTH]] * 90 + [[_LEFT, _RIGHT]] * 13 + [[_BOTH]] * 90
+    plans = plan_video(frames, set(), frame_w=1920, frame_h=1080, stereo=None, large_canvas=False, window_hop=WINDOW_HOP, max_gap=MAX_GAP, min_duration=20, basicvsrpp_below=None)
+    right_centre = (400, 520)
+    for frame in range(90, 103):
+        assert any(
+            p.start <= frame < p.stop and p.presence[frame - p.start] == 1 and _mask(p.polygons[frame - p.start])[right_centre]
+            for p in plans
+        ), frame
 
 
 def test_camera_replacement_never_fades_back_to_the_previous_track():
