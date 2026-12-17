@@ -521,6 +521,25 @@ def test_block_retry_checks_commit_again(monkeypatch):
         sampler._load_blocks(None, [], torch.device("cpu"), [512 * MIB] * 2, lambda: 2)
 
 
+def _torch_host_allocation_refused():
+    torch.empty(1 << 62, dtype=torch.uint8)
+
+
+def _native_streamed_block_ram_refused():
+    raise RuntimeError("streamed block 19 of 22: not enough free RAM (256 MiB more needed)")
+
+
+@pytest.mark.parametrize("refuse", [_torch_host_allocation_refused, _native_streamed_block_ram_refused])
+def test_ram_refused_for_streamed_blocks_is_not_enough_ram(monkeypatch, refuse):
+    """#1038: the worker restarts in a fresh process only for ``NotEnoughRamError``."""
+    monkeypatch.setattr(sampler, "committable_bytes", lambda: 64 << 30)
+    monkeypatch.setattr(sampler, "_opaque_blocks", lambda reader: False)
+    monkeypatch.setattr(BlockStore, "from_reader", lambda *args, resident: refuse())
+    with pytest.raises(sampler.NotEnoughRamError, match="more free RAM") as raised:
+        sampler._load_blocks(None, [], torch.device("cpu"), [512 * MIB] * 2, lambda: 0)
+    assert isinstance(raised.value.__cause__, RuntimeError)
+
+
 def test_recovery_keeps_each_window_separate_even_with_apparently_free_vram(tmp_path, monkeypatch):
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     _without_compiling(monkeypatch)
