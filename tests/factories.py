@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import struct
 import subprocess
@@ -48,9 +49,26 @@ def block_file_opens(monkeypatch, path: Path, count: int, platform: str) -> None
             raise PermissionError(13, "The file is being used by another process")
         return real_open(self, mode, *args, **kwargs)
 
+    _platform_without_busy_waits(monkeypatch, platform)
+    monkeypatch.setattr(Path, "open", open_while_busy)
+
+
+def block_file_replaces(monkeypatch, destination: Path, count: int, platform: str) -> None:
+    real_replace = os.replace
+    busy = iter(range(count))
+
+    def replace_while_busy(source, target, *args, **kwargs):
+        if Path(target) == destination and next(busy, None) is not None:
+            raise PermissionError(13, "The file is being used by another process")
+        return real_replace(source, target, *args, **kwargs)
+
+    _platform_without_busy_waits(monkeypatch, platform)
+    monkeypatch.setattr(os, "replace", replace_while_busy)
+
+
+def _platform_without_busy_waits(monkeypatch, platform: str) -> None:
     monkeypatch.setattr(os_utils, "sys", MagicMock(wraps=sys, platform=platform))
     monkeypatch.setattr(os_utils.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(Path, "open", open_while_busy)
 
 
 def double_onnx(path: Path, shape: list) -> Path:

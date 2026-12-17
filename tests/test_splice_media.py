@@ -36,6 +36,7 @@ from jasna.smart_render import span_decoding
 
 from factories import (
     block_file_opens,
+    block_file_replaces,
     creation_times,
     decoded_audio,
     write_dated_source,
@@ -1003,6 +1004,19 @@ def test_restored_fragment_with_long_multibyte_title_splices_and_keeps_title(tmp
 def _packet_count(path: Path) -> int:
     with av.open(str(path)) as container:
         return sum(1 for packet in container.demux(container.streams.video[0]) if packet.size)
+
+
+def test_final_mux_waits_for_a_busy_output_on_windows(monkeypatch, tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    _ffmpeg("-f", "lavfi", "-i", "color=size=32x32:rate=12", "-frames:v", "2", "-c:v", "libx264", str(source))
+    assembled = tmp_path / "assembled.ts"
+    normalize_fragment(source, assembled, codec="h264")
+    output = tmp_path / "output.mp4"
+
+    block_file_replaces(monkeypatch, output, 3, "win32")
+    mux_final_output(assembled, source, output, codec="h264", comment=COMMENT)
+
+    assert _packet_count(output) == 2
 
 
 def test_normalization_waits_for_a_busy_ts_on_windows(monkeypatch, tmp_path: Path) -> None:

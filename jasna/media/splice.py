@@ -850,7 +850,7 @@ def mux_final_output(
         )
         args.append(str(temporary))
         _run_ffmpeg(args, purpose=f"mux smart-render output {destination.name}")
-        os.replace(temporary, destination)
+        retry_while_file_busy(lambda: os.replace(temporary, destination))
     finally:
         for leftover in (temporary, audio_without_lead_in):
             try:
