@@ -151,6 +151,22 @@ def test_detection_batches_stay_the_same_when_the_reader_shrinks(reader_batch):
         assert torch.equal(frames, batch) and pts == batch_pts
 
 
+def test_detection_takes_the_reader_batches_when_joining_them_is_refused(monkeypatch):
+    video = _video(10, range(0))
+    reader = list(_source(video, batch=2)())
+
+    def refused(tensors, *args, **kwargs):
+        raise torch.OutOfMemoryError("CUDA out of memory")
+
+    monkeypatch.setattr(torch, "cat", refused)
+    whole = ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, seed=0)
+    out = list(ltx_spans.segment_batches(iter(reader), [whole], 4))
+
+    assert [(owner, pts) for owner, _, pts in out] == [(0, pts) for _, pts in reader]
+    for (_, frames, _), (batch, _) in zip(out, reader, strict=True):
+        assert torch.equal(frames, batch)
+
+
 def test_segment_slices_keep_smaller_reader_batches_without_copying():
     video = _video(7, range(0))
     batches = list(_source(video[:4])()) + list(_source(video, first=4, batch=2)())

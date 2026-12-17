@@ -10,6 +10,7 @@ from fractions import Fraction
 
 import torch
 
+from jasna.gpu_memory import gpu_refused_allocation
 from jasna.ltx.inference import Cancelled
 from jasna.media.frames import FrameBatches, FrameSource, FrameWriter
 
@@ -81,8 +82,8 @@ def segment_batches(
 ) -> Iterator[tuple[int | None, torch.Tensor, list[int]]]:
     """``(segment index, frames, pts)`` in decode order. A segment's frames come in batches
     of ``batch_size`` counted from its first frame (the last may be short), so detection
-    sees the same batches wherever decoding started; frames outside every segment come as
-    decoded with index None."""
+    sees the same batches wherever decoding started, unless the GPU refuses joining smaller
+    reader batches; frames outside every segment come as decoded with index None."""
     owner: int | None = None
     pending: list[tuple[torch.Tensor, list[int]]] = []
 
@@ -93,7 +94,16 @@ def segment_batches(
         if len(pending) == 1:
             frames, pts = pending[0]
         else:
-            frames = torch.cat([chunk for chunk, _ in pending])
+            try:
+                frames = torch.cat([chunk for chunk, _ in pending])
+            except RuntimeError as error:
+                if not gpu_refused_allocation(error):
+                    raise
+                # The reader shrank its batch for lack of memory: detect on its chunks as they are.
+                for frames, pts in pending:
+                    yield owner, frames, pts
+                pending.clear()
+                return
             pts = [p for _, chunk_pts in pending for p in chunk_pts]
         pending.clear()
         whole = len(pts) if flush else len(pts) - len(pts) % batch_size
