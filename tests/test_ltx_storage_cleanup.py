@@ -1,4 +1,6 @@
 import logging
+import sys
+from unittest.mock import MagicMock
 
 import psutil
 import torch
@@ -519,6 +521,16 @@ def test_block_retry_checks_commit_again(monkeypatch):
     monkeypatch.setattr(BlockStore, "from_reader", allocate)
     with pytest.raises(sampler.NotEnoughRamError, match="more free RAM"):
         sampler._load_blocks(None, [], torch.device("cpu"), [512 * MIB] * 2, lambda: 2)
+
+
+def test_windows_counts_the_gpu_blocks_against_its_commit(monkeypatch):
+    """#1038: 26 of 48 blocks went to the GPU, the 22 for RAM fit the commit left, the 48 together did not."""
+    monkeypatch.setattr(sampler, "sys", MagicMock(wraps=sys, platform="win32"))
+    monkeypatch.setattr(sampler, "committable_bytes", lambda: 11290 * MIB)
+    monkeypatch.setattr(sampler, "_opaque_blocks", lambda reader: False)
+    monkeypatch.setattr(BlockStore, "from_reader", lambda *args, resident: pytest.fail("the load ran out of commit"))
+    with pytest.raises(sampler.NotEnoughRamError, match="1.0 GB more free RAM"):
+        sampler._load_blocks(None, [], torch.device("cpu"), [256 * MIB] * 48, lambda: 26)
 
 
 def test_recovery_keeps_each_window_separate_even_with_apparently_free_vram(tmp_path, monkeypatch):

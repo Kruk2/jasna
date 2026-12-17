@@ -65,6 +65,13 @@ def fewest_resident_blocks(sizes: list[int], host_bytes: int) -> int:
     return 0
 
 
+def host_bytes_needed(sizes: list[int], resident: int, platform: str) -> int:
+    """What loading the blocks with ``resident`` of them on the GPU takes from the RAM the system can
+    still give: the streamed ones, and on Windows the resident ones too, since Windows counts GPU
+    memory against its commit (#1038)."""
+    return sum(sizes) if platform == "win32" else sum(sizes[resident:])
+
+
 def resident_after_refusal(refused: int, fits_now: int) -> int:
     """Resident blocks to try after the GPU refused ``refused`` of them: what a fresh VRAM check
     says fits, but at most ``REFUSAL_RETRY_SHARE`` of them, since that check already overstated it once."""
@@ -163,8 +170,8 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
         fewest = fewest_resident_blocks(sizes, budget)
         log_memory_decision("streamed blocks ram", f"at least {fewest}/{len(sizes)} resident", ram_left=ram_left,
                             budget=budget, blocks=sum(sizes))
-        if resident < fewest:
-            missing = sum(sizes[resident:]) - budget
+        missing = host_bytes_needed(sizes, resident, sys.platform) - budget
+        if missing > 0:
             page_file = ", increase the Windows page file," if sys.platform == "win32" else ""
             raise NotEnoughRamError(
                 f"LTX needs {math.ceil(missing / 2**30 * 10) / 10:.1f} GB more free RAM to load the model. "
