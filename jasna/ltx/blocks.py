@@ -34,18 +34,6 @@ def gpu_refused_resident_blocks(error: BaseException) -> bool:
     return gpu_refused_allocation(error) or _NATIVE_RESIDENT_OUT_OF_MEMORY in str(error)
 
 
-_HOST_OUT_OF_MEMORY = (
-    "not enough free RAM (",  # OpaqueBlockStore
-    "DefaultCPUAllocator: can't allocate memory",  # BlockStore, torch on Linux
-    "DefaultCPUAllocator: not enough memory",  # BlockStore, torch on Windows
-)
-
-
-def host_refused_block_ram(error: BaseException) -> bool:
-    """Whether a block store failed because the system did not give the host RAM its blocks need (#1038)."""
-    return any(refusal in str(error) for refusal in _HOST_OUT_OF_MEMORY)
-
-
 @dataclass(frozen=True)
 class _Entry:
     offset: int

@@ -24,7 +24,7 @@ import torch
 from jasna._frozen import is_frozen
 from jasna.gpu_memory import GpuReading, allocatable_bytes, gpu_refused_allocation, log_memory_decision, warn_over_windows_budget
 from jasna.ltx import transformer as T
-from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_blocks, host_refused_block_ram
+from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_blocks
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
 from jasna.ltx.model_files import PlaceholderHandle, PlaceholderTensors, open_tensors
 from jasna.ltx.windows import LATENT_FRAMES, SharedLatents, shared_latents
@@ -157,7 +157,6 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
     store = OpaqueBlockStore if _opaque_blocks(reader) else BlockStore
     resident = resident_that_fits()
     paging_warned = False
-    page_file = ", increase the Windows page file," if sys.platform == "win32" else ""
     while True:
         ram_left = committable_bytes()
         budget = stream_budget(ram_left, sys.platform)
@@ -166,6 +165,7 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
                             budget=budget, blocks=sum(sizes))
         if resident < fewest:
             missing = sum(sizes[resident:]) - budget
+            page_file = ", increase the Windows page file," if sys.platform == "win32" else ""
             raise NotEnoughRamError(
                 f"LTX needs {math.ceil(missing / 2**30 * 10) / 10:.1f} GB more free RAM to load the model. "
                 f"Close other programs{page_file} or free GPU memory and try again")
@@ -179,10 +179,6 @@ def _load_blocks(reader, names: list[dict[str, str]], device: torch.device, size
         try:
             return store.from_reader(reader, names, device, resident=resident)
         except Exception as error:
-            if host_refused_block_ram(error):
-                raise NotEnoughRamError(
-                    f"LTX needs more free RAM to load the model. Close other programs{page_file} and try again"
-                ) from error
             if not resident or not gpu_refused_resident_blocks(error):
                 raise
             refused, resident = resident, resident_after_refusal(resident, resident_that_fits())
