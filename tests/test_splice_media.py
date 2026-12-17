@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import struct
@@ -15,7 +16,7 @@ import pytest
 
 from jasna.accelerator import AcceleratorVendor
 from jasna.media.audio_utils import source_audio_codec
-from jasna.media.container_utils import output_creation_time
+from jasna.media.container_utils import keyframe_seek_pts, output_creation_time
 from jasna.media.frames import frames_in_span
 from jasna.media.probe import get_video_meta_data
 from jasna.media.splice import (
@@ -1004,6 +1005,36 @@ def test_restored_fragment_with_long_multibyte_title_splices_and_keeps_title(tmp
 def _packet_count(path: Path) -> int:
     with av.open(str(path)) as container:
         return sum(1 for packet in container.demux(container.streams.video[0]) if packet.size)
+
+
+@pytest.mark.parametrize(
+    ("name", "options"),
+    [
+        ("open-gop.mp4", ["-x264-params", "scenecut=0:open-gop=1"]),
+        ("late-start.ts", ["-x264-params", "scenecut=0", "-output_ts_offset", "1.4"]),
+    ],
+)
+def test_keyframe_seek_decodes_every_target_frame(tmp_path: Path, name: str, options: list[str]) -> None:
+    """A target a few frames before a keyframe whose B-frames delay its pts must not land on that keyframe."""
+    source = tmp_path / name
+    _ffmpeg(
+        "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=12:duration=3",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "3", "-g", "12", "-keyint_min", "12",
+        *options,
+        str(source),
+    )
+    with av.open(str(source)) as container:
+        stream = container.streams.video[0]
+        targets = sorted(frame.pts for frame in container.decode(stream))
+        missed = []
+        for target in targets:
+            container.seek(keyframe_seek_pts(container, stream, target), stream=stream, backward=True)
+            if not any(frame.pts == target for frame in itertools.takewhile(
+                lambda frame: frame.pts is None or frame.pts <= target, container.decode(stream)
+            )):
+                missed.append(target)
+
+    assert missed == []
 
 
 def test_final_mux_waits_for_a_busy_output_on_windows(monkeypatch, tmp_path: Path) -> None:

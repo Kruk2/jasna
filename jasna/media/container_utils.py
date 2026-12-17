@@ -222,10 +222,12 @@ def keyframe_seek_pts(container, stream, target_pts: int) -> int:
     """The timestamp to seek ``stream`` to so demuxing starts at a keyframe shown at or before
     ``target_pts``. Most demuxers land a seek on such a keyframe. MPEG-TS seeks by decode time
     and takes every packet for a keyframe, so its seek lands mid-GOP, past a keyframe whose
-    B-frames delay its pts; there, step back until a keyframe shows up and seek to its decode time."""
+    B-frames delay its pts. A target a few frames before such a keyframe can also land on that
+    keyframe, shown after the target. In both cases, step back until a keyframe shown at or
+    before the target shows up and seek to its decode time."""
     container.seek(target_pts, stream=stream, backward=True)
     landing = next(demux_video(container, stream), None)
-    if landing is None or landing.is_keyframe:
+    if landing is None or (landing.is_keyframe and (landing.pts is None or landing.pts <= target_pts)):
         return target_pts
     step = round(1 / stream.time_base)
     while True:
