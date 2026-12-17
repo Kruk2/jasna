@@ -252,6 +252,21 @@ def keyframe_seek_pts(container, stream, target_pts: int) -> int:
         step *= 2
 
 
+def keyframe_pts_before(path: str, target_pts: int) -> int:
+    """The pts of the keyframe a decoder seeking to ``target_pts`` in ``path`` starts at, as the
+    readers seek (``keyframe_seek_pts``). ``target_pts`` when the seek fails or finds no packet with
+    a pts: the reader's own seek then decides, and falls back to reading when it fails too."""
+    try:
+        with av.open(path, metadata_errors="replace") as container:
+            stream = container.streams.video[0]
+            container.seek(keyframe_seek_pts(container, stream, target_pts), stream=stream, backward=True)
+            packet = next(demux_video(container, stream), None)
+    except av.FFmpegError as error:
+        logger.debug("Cannot find the keyframe before pts %d: %s", target_pts, error)
+        return target_pts
+    return target_pts if packet is None or packet.pts is None else packet.pts
+
+
 def idle_decoder_threads(codec_context: av.CodecContext) -> None:
     """Let the decoder's worker threads finish before its context is freed. PyAV frees a context
     while holding the GIL; with FFmpeg logging on (``log_ffmpeg_errors``) a worker that logs at

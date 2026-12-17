@@ -4,6 +4,7 @@ restored there instead and stored in place of their latents."""
 
 from __future__ import annotations
 
+import functools
 import logging
 import math
 import threading
@@ -314,6 +315,17 @@ class _WindowEncodes:
         self._writer.shutdown()
 
 
+def gap_seek_frame(
+    pts: np.ndarray, current: int, upcoming: int, gap_ticks: int, keyframe_before: Callable[[int], int]
+) -> int:
+    """``upcoming`` when reading jumps there from frame ``current``: the gap is at least ``gap_ticks``
+    and the seek decodes from a keyframe (``keyframe_before`` of a pts) after frame ``current``.
+    Else ``current``, keep reading: with rare keyframes the seek would decode read frames again."""
+    if upcoming <= current or int(pts[upcoming]) - int(pts[current]) < gap_ticks:
+        return current
+    return upcoming if keyframe_before(int(pts[upcoming])) > int(pts[current]) else current
+
+
 def _own_latent_frames(latent: torch.Tensor, window: Window, encoded: int) -> torch.Tensor:
     """The latent ``[1, C, T, h, w]`` of ``window`` encoded at ``encoded`` frames, without the
     latent frames of the padding beyond its own length."""
@@ -355,15 +367,12 @@ class _SegmentEncoder:
                 del self._active[index]
         self._frame_idx += 1
 
-    def _next_frame(self, pts: np.ndarray, gap_ticks: int) -> int:
+    def _next_frame(self, pts: np.ndarray, gap_ticks: int, keyframe_before: Callable[[int], int]) -> int:
         if self._active:
             return self._frame_idx
         if self._upcoming is None:
             return len(pts)
-        start = self._upcoming.start
-        if start > self._frame_idx and int(pts[start]) - int(pts[self._frame_idx]) >= gap_ticks:
-            return start
-        return self._frame_idx
+        return gap_seek_frame(pts, self._frame_idx, self._upcoming.start, gap_ticks, keyframe_before)
 
     def encode_video(self, frames: SeekableFrames, pts: np.ndarray, bar: StageBar, cancel: threading.Event) -> None:
         """Read through short gaps and overlapping windows. After a seek, check the scan timestamps
@@ -372,10 +381,11 @@ class _SegmentEncoder:
         from jasna.media.video_decoder import VideoDecodeError
 
         gap_ticks = math.ceil(SEEK_GAP_SECONDS / frames.time_base)
+        keyframe_before = functools.cache(frames.keyframe_before)
         allow_seek = True
         while self._frame_idx < len(pts):
             check_cancel(cancel)
-            start = self._next_frame(pts, gap_ticks) if allow_seek else 0
+            start = self._next_frame(pts, gap_ticks, keyframe_before) if allow_seek else 0
             if start > self._frame_idx:
                 bar.skip_frames(start - self._frame_idx)
                 self._frame_idx = start
@@ -396,7 +406,7 @@ class _SegmentEncoder:
                         for frame in batch[offset:]:
                             self.frame(frame)
                         bar.update(len(batch) - offset)
-                        if allow_seek and self._next_frame(pts, gap_ticks) > self._frame_idx:
+                        if allow_seek and self._next_frame(pts, gap_ticks, keyframe_before) > self._frame_idx:
                             break
                     else:
                         if start and self._frame_idx < len(pts):

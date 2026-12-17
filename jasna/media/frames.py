@@ -21,10 +21,12 @@ FrameSource = Callable[[], FrameBatches]
 
 @dataclass(frozen=True)
 class SeekableFrames:
-    """Whole video, optionally starting at an exact presentation timestamp."""
+    """Whole video, optionally starting at an exact presentation timestamp. ``keyframe_before``
+    gives the pts of the keyframe a read from a pts starts decoding at."""
 
     from_pts: Callable[[int | None], FrameBatches]
     time_base: Fraction
+    keyframe_before: Callable[[int], int]
 
     def __call__(self) -> FrameBatches:
         return self.from_pts(None)
@@ -113,7 +115,12 @@ def video_frames(
             seconds = seek_ts if start_pts is None else float((start_pts - reader.start_pts) * metadata.time_base)
             yield from frames_in_span(reader.frames(seconds), cut)
 
+    def keyframe_before(target_pts: int) -> int:
+        from jasna.media.container_utils import keyframe_pts_before
+
+        return keyframe_pts_before(str(path), target_pts)
+
     # A seek lands on a coded frame, which can be one field off at double rate.
     if seek_ts is None and cut is None and not metadata.field_rate:
-        return SeekableFrames(frames, metadata.time_base)
+        return SeekableFrames(frames, metadata.time_base, keyframe_before)
     return frames

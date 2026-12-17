@@ -16,7 +16,7 @@ import pytest
 
 from jasna.accelerator import AcceleratorVendor
 from jasna.media.audio_utils import source_audio_codec
-from jasna.media.container_utils import keyframe_seek_pts, output_creation_time
+from jasna.media.container_utils import keyframe_pts_before, keyframe_seek_pts, output_creation_time
 from jasna.media.frames import frames_in_span
 from jasna.media.probe import get_video_meta_data
 from jasna.media.splice import (
@@ -1035,6 +1035,36 @@ def test_keyframe_seek_decodes_every_target_frame(tmp_path: Path, name: str, opt
                 missed.append(target)
 
     assert missed == []
+
+
+@pytest.mark.parametrize(
+    ("name", "options"),
+    [
+        ("open-gop.mp4", ["-g", "12", "-x264-params", "scenecut=0:open-gop=1"]),
+        ("late-start.ts", ["-g", "12", "-x264-params", "scenecut=0", "-output_ts_offset", "1.4"]),
+        ("one-keyframe.mp4", ["-g", "1000", "-x264-params", "scenecut=0"]),
+    ],
+)
+def test_keyframe_pts_before_names_the_last_keyframe_shown_by_the_target(tmp_path: Path, name, options) -> None:
+    source = tmp_path / name
+    _ffmpeg(
+        "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=12:duration=3",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "3", *options, str(source),
+    )
+    with av.open(str(source)) as container:
+        packets = [packet for packet in container.demux(container.streams.video[0]) if packet.size]
+    keyframes = sorted(packet.pts for packet in packets if packet.is_keyframe)
+    targets = sorted(packet.pts for packet in packets)
+
+    found = [keyframe_pts_before(str(source), target) for target in targets]
+
+    assert found == [max(k for k in keyframes if k <= target) for target in targets]
+
+
+def test_keyframe_pts_before_a_file_it_cannot_seek_is_the_target(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.mp4"
+    broken.write_bytes(b"not a video")
+    assert keyframe_pts_before(str(broken), 120) == 120
 
 
 def test_final_mux_waits_for_a_busy_output_on_windows(monkeypatch, tmp_path: Path) -> None:

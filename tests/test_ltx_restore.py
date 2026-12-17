@@ -9,6 +9,7 @@ from pathlib import Path
 from dataclasses import replace
 from fractions import Fraction
 
+import numpy as np
 import pytest
 import torch
 
@@ -1974,9 +1975,15 @@ def _two_tracks():
     return [ltx_spans.LtxSpan(_source(video), (ltx_spans.LtxSegment(*ltx_spans.WHOLE_VIDEO_PTS, 7),), _Writer)]
 
 
-@pytest.mark.parametrize("seek", ["exact", "late", "failed", "short read", "duplicate pts", "double rate", "older plan"])
+@pytest.mark.parametrize(
+    "seek",
+    [
+        "exact", "late", "failed", "short read", "duplicate pts", "double rate", "older plan",
+        "one keyframe", "keyframe every 50 frames",
+    ],
+)
 def test_whole_video_encode_skips_gaps_and_keeps_the_scanned_frames(ltx_model_fakes, monkeypatch, tmp_path, seek):
-    from jasna.media import video_decoder
+    from jasna.media import container_utils, video_decoder
     from jasna.media.frames import video_frames
 
     _, bars = ltx_model_fakes
@@ -2006,7 +2013,13 @@ def test_whole_video_encode_skips_gaps_and_keeps_the_scanned_frames(ltx_model_fa
                 if seconds is not None and seek == "short read":
                     return
 
+    keyframes = {"one keyframe": [0], "keyframe every 50 frames": range(0, len(pts), 50)}.get(seek, range(len(pts)))
+
+    def keyframe_pts_before(path, target):
+        return max(pts[k] for k in keyframes if pts[k] <= target)
+
     monkeypatch.setattr(video_decoder, "VideoReader", lambda *a, **kw: nullcontext(Reader()))
+    monkeypatch.setattr(container_utils, "keyframe_pts_before", keyframe_pts_before)
     monkeypatch.setattr(encode_pass, "crop_to_canvas", lambda frame, *_: frame[1:2, :1, :1])
     monkeypatch.setattr(encode_pass, "vae_pixels", lambda pixels, device: pixels[0, :, 0, 0].clone())
     monkeypatch.setattr(inference, "load_video_encoder", lambda *args: lambda pixels: pixels)
@@ -2042,8 +2055,41 @@ def test_whole_video_encode_skips_gaps_and_keeps_the_scanned_frames(ltx_model_fa
         assert bars[-1].n == len(video)
     elif seek == "older plan":
         assert decoded == pts
+    elif seek == "one keyframe":
+        encoded = decoded[len(video) :]
+        assert encoded == pts[: len(encoded)]
+    elif seek == "keyframe every 50 frames":
+        encoded = decoded[len(video) :]
+        assert encoded[:48] == pts[:48]
+        assert not set(encoded).intersection(pts[60:140])
     elif seek in ("double rate", "duplicate pts"):
         assert decoded == pts * 2
+
+
+@pytest.mark.parametrize(
+    ("keyframes", "upcoming", "expected"),
+    [
+        ([0, 50], 60, 60),
+        ([0, 20], 60, 20),
+        ([0], 60, 20),
+        ([0, 50], 30, 20),
+        ([0, 50], 20, 20),
+    ],
+    ids=["keyframe ahead", "keyframe at the current frame", "keyframe behind", "short gap", "no gap"],
+)
+def test_a_gap_is_skipped_only_when_its_seek_starts_past_the_current_frame(keyframes, upcoming, expected):
+    pts = np.arange(100) * 10
+
+    def keyframe_before(target):
+        return max(pts[k] for k in keyframes if pts[k] <= target)
+
+    assert encode_pass.gap_seek_frame(pts, 20, upcoming, 200, keyframe_before) == expected
+
+
+def test_a_video_with_one_keyframe_reads_through_every_gap():
+    pts = np.arange(1000) * 10
+    frames = [encode_pass.gap_seek_frame(pts, current, current + 300, 200, lambda target: 0) for current in (0, 400, 650)]
+    assert frames == [0, 400, 650]
 
 
 def _tracks_of(window_counts, *, canvas: int = 4, hops=None) -> list:
