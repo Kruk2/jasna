@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from conftest import requires_gpu
-from factories import BrightnessDetector, run_cli, video_metadata, write_scene_source
+from factories import BrightnessDetector, run_cli, video_metadata, write_scene_source, write_slow_then_fast_source
 
 from jasna.gui.models import AppSettings
 from jasna.gui.mosaic_scan import MosaicScanResult, MosaicScanWorker, ScanCompleted, ScanProgress, _ScanTensorCollector
@@ -157,6 +157,26 @@ def test_scan_collector_recycles_gpu_chunk_when_free_memory_reaches_reserve(monk
     assert scores == pytest.approx((0.1, 0.2, 0.3, 0.4))
     assert torch.equal(masks, torch.arange(16, dtype=torch.uint8).reshape(4, 2, 2))
     assert [record.outcome for record in memory_records("scan masks")] == ["gpu", "host"]
+
+
+@pytest.mark.parametrize("free", [10**12, 0], ids=["gpu", "host"])
+def test_scan_collector_keeps_samples_beyond_its_estimated_capacity(monkeypatch, free):
+    import torch
+
+    from factories import gpu_reading
+    from jasna import gpu_memory
+
+    monkeypatch.setattr(gpu_memory, "read_gpu_memory", lambda device: gpu_reading(free))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    collector = _ScanTensorCollector(capacity=3, mask_hw=(2, 2), batch_size=2, device="cpu", on_spill=lambda: None)
+    masks = torch.arange(28, dtype=torch.uint8).reshape(7, 2, 2)
+    for start in range(0, 7, 2):
+        collector.add([index / 10 for index in range(start, min(start + 2, 7))], masks[start:start + 2])
+
+    scores, kept = collector.finish()
+
+    assert scores == pytest.approx([index / 10 for index in range(7)])
+    assert torch.equal(kept, masks)
 
 
 def test_add_many_is_single_undo_step():
@@ -420,6 +440,26 @@ def test_range_scan_keeps_video_times_and_only_scores_the_selection(tmp_path, fp
     assert finished.result.times == pytest.approx([frame / fps for frame in expected])
     assert [score > 0.5 for score in finished.result.scores] == [2 <= frame / fps < 4 for frame in expected]
     assert [event.fraction for event in events if isinstance(event, ScanProgress)][-1] == 1
+
+
+@requires_gpu
+def test_range_scan_of_a_variable_frame_rate_video_covers_every_frame_in_the_range(tmp_path):
+    from jasna.media.probe import get_video_meta_data
+
+    source = write_slow_then_fast_source(tmp_path / "slow_then_fast.mp4")
+    worker = MosaicScanWorker(
+        source, get_video_meta_data(str(source)), AppSettings(), stride_seconds=0, scan_range=SegmentRange(19.0, 22.0),
+    )
+    worker._scan(BrightnessDetector())
+    events = []
+    while not worker.events.empty():
+        events.append(worker.events.get_nowait())
+
+    finished = events[-1]
+    assert isinstance(finished, ScanCompleted) and not finished.stopped
+    slow, fast = [19 + frame / 10 for frame in range(10)], [20 + frame / 60 for frame in range(120)]
+    assert finished.result.times == pytest.approx(slow + fast)
+    assert [score > 0.5 for score in finished.result.scores] == [False] * 10 + [True] * 120
 
 
 @requires_gpu

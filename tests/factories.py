@@ -1371,6 +1371,23 @@ def write_scene_source(path: Path, scenes: Sequence[tuple[str, float]], *, fps: 
     return path
 
 
+def write_slow_then_fast_source(path: Path) -> Path:
+    """Variable-frame-rate H.264 MP4: 20 s of black at 10 fps, then 2 s of white at 60 fps. ffprobe
+    reports 10 fps (r_frame_rate) and about 14.5 fps on average, so the last 2 s hold more frames
+    than either rate predicts."""
+    subprocess.run(
+        [
+            resolve_executable("ffmpeg"), "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=c=black:size=160x96:rate=10:duration=20",
+            "-f", "lavfi", "-i", "color=c=white:size=160x96:rate=60:duration=2",
+            "-filter_complex", "[0:v]settb=1/600[slow];[1:v]settb=1/600[fast];[slow][fast]concat=n=2:v=1:a=0",
+            "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "-g", "10", str(path),
+        ],
+        check=True,
+    )
+    return path
+
+
 class MarkedFrameDetector:
     """A detector for test frames that carry their own marks: it hands each batch on as its
     detections (``ltx_model_fakes`` reads the mosaic mark) and records the frame numbers."""

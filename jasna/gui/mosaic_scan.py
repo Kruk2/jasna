@@ -193,6 +193,18 @@ class _ScanTensorCollector:
         self._spilling = True
         self._on_spill()
 
+    def _grow(self, needed: int) -> None:
+        """The capacity is estimated from the frame rate; a variable-frame-rate video can hold more samples."""
+        import torch
+
+        self._flush()
+        self.capacity = max(needed, 2 * self.capacity)
+        added = self.capacity - self.count
+        if self._spilling:
+            self._cpu_masks = torch.cat((self._cpu_masks[: self.count], self._allocate_masks(added, "cpu")))
+        else:
+            self._gpu_masks = torch.cat((self._gpu_masks[: self.count], self._allocate_masks(added, self.device)))
+
     def _flush(self) -> None:
         if not self._spilling or not self._buffer_count:
             return
@@ -209,7 +221,7 @@ class _ScanTensorCollector:
 
         count = len(scores)
         if self.count + count > self.capacity:
-            raise RuntimeError("Video contains more frames than reported by its metadata")
+            self._grow(self.count + count)
         if not self._spilling:
             reading = read_gpu_memory(self.device)
             if reading.usable <= SCAN_VRAM_RESERVE.bytes:
@@ -393,10 +405,6 @@ class MosaicScanWorker(CommandWorker):
         )
         with closing(batches):
             for index, batch, sample_times in batches:
-                if len(seg_times[index]) + len(sample_times) > segment_capacity:
-                    raise RuntimeError(
-                        "Video contains more frames than reported by its metadata"
-                    )
                 batch_scores, batch_masks = scan_batch(detector, batch, batch_size)
                 if collectors[index] is None:
                     collectors[index] = _ScanTensorCollector(
