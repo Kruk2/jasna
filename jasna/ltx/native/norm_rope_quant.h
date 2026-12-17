@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // comfy-kitchen's INT8 Q and K quantization (``sage_attention_hip/quant_qk_int8.hip``) of glue.cu's
 // ``norm_rope`` output, computed straight from the projection rows on AMD, so the normalized q/k
 // never round-trip through a bf16 tensor. The codes and scales equal norm_rope followed by

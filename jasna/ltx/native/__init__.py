@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Native LTX transformer block: ``transformer.block_forward`` as one C++/CUDA (or HIP) call.
 
 ``block.cpp`` runs a whole block on plain weight tensors: the Triton kernels of

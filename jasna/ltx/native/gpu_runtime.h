@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The CUDA and HIP spellings of what the native block takes from PyTorch's GPU headers, the GPU
 // driver and the device headers, so block.cpp and glue.cu compile unchanged with nvcc and with
 // hipcc / a ROCm host compiler (USE_ROCM, set by PyTorch's ROCm extension flags). ROCm PyTorch

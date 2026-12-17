@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Ahead-of-time cubins / AMD code objects of the ``jasna/ltx/kernels.py`` Triton kernels for the
 native block.
 

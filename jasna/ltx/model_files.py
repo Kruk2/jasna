@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """LTX model bundle discovery, tensor access and install state (downloads: ``downloads.py``).
 
 A bundle is one transformer file (the model choice x the precision, and for the 2- and 4-step

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Element-wise glue between the native block's GEMMs and attention: norms, AdaLN modulation,
 // RoPE, attention gates, gated residuals and NVFP4 tensor scales. Math in fp32, one bf16
 // rounding per stored value, like the compiled torch path.

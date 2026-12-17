@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Triton kernels compiled ahead of time into AMD code objects, so that GPUs without Triton (Windows
 ROCm, AMD releases) launch them through ``cuda_kernel``. Build-time only: needs a ROCm Triton."""
 

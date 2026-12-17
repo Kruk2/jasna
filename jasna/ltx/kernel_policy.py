@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Kruk2 and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Launch policy of the LTX Triton kernels (``kernels.py``) that needs no Triton: launch constants,
 per-GPU tile tables and the block widths the kernels are specialized for. ``kernels.py`` and the
 native block (``jasna/ltx/native``) both read it, so the native block also loads where Triton is

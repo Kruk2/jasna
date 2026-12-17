@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // glue.cu's norm_rope fused into comfy-kitchen's INT8 Q/K quantizers (see norm_rope_quant.h).
 //
 // This translation unit is comfy-kitchen's quant_qk_int8.hip plus these kernels, so the vendored

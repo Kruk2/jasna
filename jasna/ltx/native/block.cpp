@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Kruk2 and contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // One LTX transformer block (``jasna.ltx.transformer.block_forward``) as a single native call.
 //
 // GEMMs and quantization run the Triton kernels of ``jasna/ltx/kernels.py``, compiled ahead of
