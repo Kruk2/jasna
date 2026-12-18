@@ -76,7 +76,7 @@ def test_open_window_ignores_input_only_while_the_kde_dialog_is_open(
     """Python 3.12, which the Linux AMD release runs on, has no ``tk_busy`` methods on its widgets."""
     if not tkinter_has_busy_methods:
         for name in ("tk_busy_hold", "busy_hold", "tk_busy_forget", "busy_forget"):
-            monkeypatch.delattr(tkinter.Misc, name)
+            monkeypatch.delattr(tkinter.Misc, name, raising=False)
     show_window(tk_root)
     kdialog("/videos/a.mp4\\n")
     while_open = []
