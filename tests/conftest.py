@@ -83,6 +83,12 @@ def restored_environment():
 
 
 @pytest.fixture(autouse=True)
+def tk_file_dialogs(monkeypatch):
+    """Tests get Tk's file dialogs: the desktop's own opens a real window and waits for a person."""
+    monkeypatch.delenv("XDG_CURRENT_DESKTOP", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def restored_root_log_level():
     """Undo the root logger level a test's real CLI entry point sets (``--log-level``, default
     error): later tests would log no warning for ``caplog`` to see."""

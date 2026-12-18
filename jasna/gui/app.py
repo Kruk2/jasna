@@ -558,7 +558,9 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             self._processor is not None and self._processor.is_running()
         ):
             return
-        from tkinter import filedialog, messagebox
+        from tkinter import messagebox
+
+        from jasna.gui.file_dialogs import ask_open_files
 
         settings = self._settings_panel.get_settings()
         if not valid_output_pattern(settings.output_pattern):
@@ -568,7 +570,8 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
             messagebox.showerror(t("output_pattern"), t("error_queue_output_pattern"), parent=self)
             return
 
-        files = filedialog.askopenfilenames(
+        files = ask_open_files(
+            parent=self,
             title=t("interactive_select_images"),
             filetypes=[
                 (t("file_type_image"), file_dialog_patterns(IMAGE_EXTENSIONS)),

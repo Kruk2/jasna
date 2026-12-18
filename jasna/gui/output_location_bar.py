@@ -3,12 +3,12 @@
 
 """Output folder and file name pattern fields under the job queue."""
 
-from tkinter import filedialog
 from typing import Callable
 
 import customtkinter as ctk
 
 from jasna.locales import t
+from jasna.gui.file_dialogs import ask_folder
 from jasna.gui.models import DEFAULT_OUTPUT_PATTERN
 from jasna.gui.settings_sections.widgets import add_info_icon, folder_button
 from jasna.gui.theme import Colors, Fonts, Sizing
@@ -119,7 +119,7 @@ class OutputLocationBar(ctk.CTkFrame):
         self._pattern_entry.configure(state=state)
 
     def _on_browse(self) -> None:
-        folder = filedialog.askdirectory(title=t("select_output_folder"))
+        folder = ask_folder(parent=self, title=t("select_output_folder"))
         if folder:
             self.set_folder(folder)
 

@@ -12,10 +12,11 @@ from pathlib import Path
 
 import customtkinter as ctk
 from PIL import Image, ImageTk
-from tkinter import filedialog, messagebox
+from tkinter import messagebox
 
 from jasna.gui import scaling
 from jasna.gui.components import grab_modal
+from jasna.gui.file_dialogs import ask_open_file
 from jasna.locales import t
 from jasna.gui.models import AppSettings
 from jasna.gui.player_settings_card import PlayerSettingsCard
@@ -349,7 +350,7 @@ class VideoPlayerDialog(ctk.CTkToplevel):
 
     def _choose_video(self) -> None:
         patterns = " ".join(f"*{extension}" for extension in sorted(VIDEO_EXTENSIONS))
-        selected = filedialog.askopenfilename(
+        selected = ask_open_file(
             parent=self,
             title=t("player_choose_video"),
             filetypes=[

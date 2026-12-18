@@ -374,11 +374,14 @@ class _StreamRequestHandler(SimpleHTTPRequestHandler):
     def _open_file_dialog() -> str | None:
         try:
             import tkinter as tk
-            from tkinter import filedialog
+
+            from jasna.gui.file_dialogs import ask_open_file
+
             root = tk.Tk()
             root.withdraw()
             root.attributes("-topmost", True)
-            path = filedialog.askopenfilename(
+            path = ask_open_file(
+                parent=root,
                 title="Select Video",
                 filetypes=[
                     ("Video files", "*.mp4 *.mkv *.avi *.mov *.wmv *.webm *.flv *.ts"),

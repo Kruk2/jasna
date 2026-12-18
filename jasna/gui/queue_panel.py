@@ -9,7 +9,6 @@ from typing import Iterable
 
 import customtkinter as ctk
 from pathlib import Path
-from tkinter import filedialog
 
 from tkinterdnd2 import DND_FILES
 
@@ -23,6 +22,7 @@ from jasna.gui.output_location_bar import OutputLocationBar
 from jasna.gui.icons import create_icon
 from jasna.gui.file_actions import open_containing_folder
 from jasna.gui.file_actions import open_file
+from jasna.gui.file_dialogs import ask_folder, ask_open_files
 from jasna.locales import t
 from jasna.progressbar import StageProgress
 
@@ -225,7 +225,8 @@ class QueuePanel(ctk.CTkFrame):
         self._notify_output_changed()
 
     def _on_add_files(self):
-        files = filedialog.askopenfilenames(
+        files = ask_open_files(
+            parent=self,
             title=t("select_video_files"),
             filetypes=[
                 (t("file_type_media"), file_dialog_patterns(MEDIA_EXTENSIONS)),
@@ -237,7 +238,7 @@ class QueuePanel(ctk.CTkFrame):
         self.add_jobs(JobItem(path=Path(f)) for f in files)
 
     def _on_add_folder(self):
-        folder = filedialog.askdirectory(title=t("select_folder"))
+        folder = ask_folder(parent=self, title=t("select_folder"))
         if folder:
             self.add_jobs(JobItem(path=f) for f in folder_media_in_processing_order(Path(folder)))
                     

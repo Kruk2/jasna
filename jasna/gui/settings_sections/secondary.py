@@ -7,10 +7,10 @@ from pathlib import PureWindowsPath
 from typing import get_args
 
 import customtkinter as ctk
-from tkinter import filedialog
 
 from jasna.accelerator import AcceleratorVendor
 from jasna.gui.components import Tooltip
+from jasna.gui.file_dialogs import ask_open_file
 from jasna.locales import t
 from jasna.gui.settings_sections.widgets import (
     Row,
@@ -171,7 +171,8 @@ class SecondarySection:
         return row
 
     def _browse_tvai_ffmpeg(self):
-        filepath = filedialog.askopenfilename(
+        filepath = ask_open_file(
+            parent=self._widgets["tvai_ffmpeg_path"],
             title=t("dialog_select_tvai_ffmpeg"),
             filetypes=[("Executable", "*.exe"), ("All files", "*.*")],
             initialdir=str(PureWindowsPath(TVAI_DEFAULT_FFMPEG_PATH).parent),

@@ -216,9 +216,7 @@ def test_setting_change_reloads_at_current_position_with_the_standard_model(play
 def test_choose_video_stops_playback_before_opening_picker(player, monkeypatch) -> None:
     dialog, worker, _closed = _playing_dialog(player)
     picked: list[bool] = []
-    monkeypatch.setattr(
-        video_player_module.filedialog, "askopenfilename", lambda **_kwargs: picked.append(worker.closed) or ""
-    )
+    monkeypatch.setattr("tkinter.filedialog.askopenfilename", lambda **_kwargs: picked.append(worker.closed) or "")
 
     dialog._choose_btn.invoke()
     dialog._main_thread._run_pending()

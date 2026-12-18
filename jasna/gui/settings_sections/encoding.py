@@ -4,11 +4,11 @@
 """Encoding settings section."""
 
 import customtkinter as ctk
-from tkinter import filedialog
 from typing import get_args
 
 from jasna.accelerator import AcceleratorVendor, vendor_for_device
 from jasna.gui.components import Tooltip
+from jasna.gui.file_dialogs import ask_folder, ask_open_file
 from jasna.gui.icons import CompactSwitch
 from jasna.locales import t
 from jasna.gui.settings_sections.widgets import (
@@ -273,7 +273,9 @@ class EncodingSection:
         self._on_modified()
 
     def _browse_working_directory(self):
-        directory = filedialog.askdirectory(title=t("dialog_select_working_directory"))
+        directory = ask_folder(
+            parent=self._widgets["working_directory"], title=t("dialog_select_working_directory")
+        )
         if directory:
             self._set_path("working_directory", directory)
 
@@ -332,7 +334,8 @@ class EncodingSection:
         self._on_modified()
 
     def _browse_lut_path(self):
-        filepath = filedialog.askopenfilename(
+        filepath = ask_open_file(
+            parent=self._widgets["lut_path"],
             title=t("dialog_select_lut"),
             filetypes=[("Cube LUT", "*.cube"), ("All files", "*.*")],
         )
