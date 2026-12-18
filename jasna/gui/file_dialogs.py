@@ -77,8 +77,9 @@ def _picked_in_kde(parent: tk.Misc, title: str, arguments: list[str]) -> list[st
                 closed.set(True)
 
         windows = _open_windows(parent.nametowidget("."))
+        # Tk's own command: tkinter has no tk_busy methods before Python 3.13.
         for window in windows:
-            window.tk_busy_hold()
+            window.tk.call("tk", "busy", "hold", window)
         try:
             # The first check runs inside the wait: a flag set before it would never end it.
             parent.after(_POLL_MS, poll)
@@ -87,7 +88,7 @@ def _picked_in_kde(parent: tk.Misc, title: str, arguments: list[str]) -> list[st
             if dialog.poll() is None:  # Jasna was closed while the dialog was open
                 dialog.terminate()
         for window in windows:
-            window.tk_busy_forget()
+            window.tk.call("tk", "busy", "forget", window)
         if dialog.returncode == _KDIALOG_CANCELLED:
             return []
         if dialog.returncode != 0:

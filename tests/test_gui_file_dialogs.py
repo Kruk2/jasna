@@ -5,6 +5,7 @@
 
 import os
 import sys
+import tkinter
 
 import pytest
 
@@ -62,6 +63,28 @@ def test_kde_dialog_gives_one_file_and_a_folder_without_its_last_slash(tk_root, 
     folder = file_dialogs.ask_folder(parent=tk_root, title="Pick")
 
     assert (file, folder) == ("/videos/a.mp4", "/videos/out")
+
+
+def _ignores_input(window) -> bool:
+    return window.tk.getboolean(window.tk.call("tk", "busy", "status", window))
+
+
+@pytest.mark.parametrize("tkinter_has_busy_methods", [True, False], ids=["python-3.13", "python-3.12"])
+def test_open_window_ignores_input_only_while_the_kde_dialog_is_open(
+    tk_root, show_window, kdialog, monkeypatch, tkinter_has_busy_methods
+):
+    """Python 3.12, which the Linux AMD release runs on, has no ``tk_busy`` methods on its widgets."""
+    if not tkinter_has_busy_methods:
+        for name in ("tk_busy_hold", "busy_hold", "tk_busy_forget", "busy_forget"):
+            monkeypatch.delattr(tkinter.Misc, name)
+    show_window(tk_root)
+    kdialog("/videos/a.mp4\\n")
+    while_open = []
+    tk_root.after(0, lambda: while_open.append(_ignores_input(tk_root)))
+
+    picked = file_dialogs.ask_open_file(parent=tk_root, title="Pick", filetypes=VIDEOS)
+
+    assert (picked, while_open, _ignores_input(tk_root)) == ("/videos/a.mp4", [True], False)
 
 
 def test_cancelled_kde_dialog_gives_nothing(tk_root, kdialog):
