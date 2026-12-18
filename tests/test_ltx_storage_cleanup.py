@@ -14,6 +14,7 @@ from conftest import requires_gpu
 from factories import (
     GPU_REFUSALS, ReadObserver, block_store, gpu_reading, illegal_memory_access, logged_memory_levels,
 )
+from jasna import gpu_memory
 from jasna.gpu_memory import MIB
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
@@ -209,25 +210,36 @@ def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returne
     ]
 
 
-def test_window_groups_log_the_free_vram_and_the_cache_they_were_cut_from(tmp_path, monkeypatch, memory_records, caplog):
+@pytest.mark.parametrize(("free", "cached", "outcome", "levels"), [
+    (5 << 30, 2 << 30, "3", [logging.DEBUG, logging.DEBUG]),
+    (0, 0, "1+1+1", [logging.INFO, logging.DEBUG]),
+], ids=["room-for-all", "memory-limited"])
+def test_window_groups_log_the_free_vram_and_the_cache_they_were_cut_from(
+    tmp_path, monkeypatch, memory_records, caplog, free, cached, outcome, levels
+):
+    """Each track's groups are logged; the info log gets only a job's first groups that memory split."""
+    gpu_memory.start_memory_log()
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     _without_compiling(monkeypatch)
     cut = []
     monkeypatch.setattr(sampler, "denoise_windows", lambda references, *_args, groups, **_kwargs: cut.append(groups) or list(references))
-    monkeypatch.setattr(torch.cuda, "memory_reserved", lambda device: 3 << 30)
+    monkeypatch.setattr(torch.cuda, "memory_reserved", lambda device: (1 << 30) + cached)
     monkeypatch.setattr(torch.cuda, "memory_allocated", lambda device: 1 << 30)
-    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), lambda device: gpu_reading(5 << 30))
+    vram = {"free": 5 << 30}
+    transformer = sampler.LtxTransformer(sampler.TransformerSource(path), torch.device("cpu"), lambda device: gpu_reading(vram["free"]))
+    vram["free"] = free
     try:
-        transformer.denoise_chain([torch.zeros(1, 8, 2, 2, 2)] * 3, [1, 2, 3], 88, lambda _n: None)
+        for _ in range(2):
+            transformer.denoise_chain([torch.zeros(1, 8, 2, 2, 2)] * 3, [1, 2, 3], 88, lambda _n: None)
     finally:
         transformer.close()
 
-    (record,) = memory_records("window groups")
-    assert dict(record.inputs) == {
-        "free": 5 << 30, "view": 5 << 30, "total": 5 << 30, "cached": 2 << 30, "stg": False, "windows": "3", "tokens": "16"
+    first, _second = memory_records("window groups")
+    assert dict(first.inputs) == {
+        "free": free, "view": free, "total": free, "cached": cached, "stg": False, "windows": "3", "tokens": "16"
     }
-    assert (record.outcome, logged_memory_levels(caplog, "window groups")) == ("3", [logging.DEBUG])
-    assert record.outcome == "+".join(str(len(group)) for group in cut[0])
+    assert (first.outcome, logged_memory_levels(caplog, "window groups")) == (outcome, levels)
+    assert first.outcome == "+".join(str(len(group)) for group in cut[0])
 
 
 @pytest.mark.parametrize("refusal", [

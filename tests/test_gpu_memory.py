@@ -68,24 +68,27 @@ def test_a_decision_taken_again_unchanged_logs_at_debug_until_its_figures_add_up
     assert [record.inputs for record in logged_memory_records(caplog, "window groups")][2] == (("free", 8 * GIB + 600 * MIB),)
 
 
-def test_a_full_speed_decision_logs_at_debug_and_the_limited_one_of_its_kind_still_only_when_it_changed(caplog):
+def test_a_per_track_decision_reaches_the_info_log_once_per_job_and_only_when_memory_limits_it(caplog):
     gpu_memory.start_memory_log()
     with caplog.at_level(logging.DEBUG, logger=gpu_memory.logger.name):
-        for _ in range(2):
-            gpu_memory.log_routine_memory_decision("window groups", "3", free=8 * GIB, windows="3")
-            gpu_memory.log_memory_decision("window groups", "2+1", free=2 * GIB, windows="3")
+        for outcome, limited in (("3", False), ("2+1", True), ("1+2", True), ("3", False), ("1+1+1", True)):
+            gpu_memory.log_per_track_memory_decision("window groups", outcome, limited=limited, free=2 * GIB, windows="3")
+        gpu_memory.start_memory_log()
+        gpu_memory.log_per_track_memory_decision("window groups", "2+1", limited=True, free=2 * GIB, windows="3")
 
-    assert logged_memory_levels(caplog, "window groups") == [logging.DEBUG, logging.INFO, logging.DEBUG, logging.DEBUG]
+    assert logged_memory_levels(caplog, "window groups") == [
+        logging.DEBUG, logging.INFO, logging.DEBUG, logging.DEBUG, logging.DEBUG, logging.INFO
+    ]
 
 
-def test_a_full_speed_decision_is_still_checked_against_the_job_s_plan(caplog):
+def test_a_per_track_decision_is_still_checked_against_the_job_s_plan(caplog):
     gpu_memory.start_memory_log()
 
     def over_its_grant(record):
         return MemoryRecord("check", record.name, (("taken", record.outcome),), "over")
 
     with caplog.at_level(logging.DEBUG, logger=gpu_memory.logger.name), gpu_memory.memory_plan_followed(over_its_grant):
-        gpu_memory.log_routine_memory_decision("decode budget", 4 * GIB, canvas="512px")
+        gpu_memory.log_per_track_memory_decision("decode budget", 4 * GIB, limited=False, canvas="512px")
 
     assert logged_memory_levels(caplog, "decode budget") == [logging.DEBUG, logging.INFO]
 

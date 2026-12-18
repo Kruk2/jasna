@@ -314,8 +314,12 @@ class _MemoryLog:
             self._logged[key] = record
         self._write(record, logging.INFO if changed else logging.DEBUG)
 
-    def log_routine(self, record: MemoryRecord) -> None:
-        self._write(record, logging.DEBUG)
+    def log_per_track(self, record: MemoryRecord, limited: bool) -> None:
+        key = (record.kind, record.name)
+        first_limited = limited and key not in self._logged
+        if first_limited:
+            self._logged[key] = record
+        self._write(record, logging.INFO if first_limited else logging.DEBUG)
 
     def _write(self, record: MemoryRecord, level: int) -> None:
         logger.log(level, format_record(record))
@@ -336,10 +340,10 @@ def log_memory_decision(name: str, outcome: Value, **inputs: Value) -> None:
     _log.log(MemoryRecord("decision", name, tuple(inputs.items()), outcome))
 
 
-def log_routine_memory_decision(name: str, outcome: Value, **inputs: Value) -> None:
-    """A decision taken for every window whose outcome is the full-speed one: always at debug, so the info log of
-    a long job holds only the windows memory limited."""
-    _log.log_routine(MemoryRecord("decision", name, tuple(inputs.items()), outcome))
+def log_per_track_memory_decision(name: str, outcome: Value, *, limited: bool, **inputs: Value) -> None:
+    """A decision taken for every track, with inputs that differ each time: at info for the first one of a job
+    that memory ``limited``, else at debug, so the info log of a long job says once that memory limits it."""
+    _log.log_per_track(MemoryRecord("decision", name, tuple(inputs.items()), outcome), limited)
 
 
 def log_memory_check(name: str, outcome: Value, **inputs: Value) -> None:
