@@ -25,7 +25,10 @@ import psutil
 import torch
 
 from jasna._frozen import is_frozen
-from jasna.gpu_memory import GpuReading, allocatable_bytes, gpu_refused_allocation, log_memory_decision, warn_over_windows_budget
+from jasna.gpu_memory import (
+    GpuReading, allocatable_bytes, gpu_refused_allocation, log_memory_decision, log_routine_memory_decision,
+    warn_over_windows_budget,
+)
 from jasna.ltx import transformer as T
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore, gpu_refused_resident_blocks
 from jasna.ltx.host_tensors import read_host_tensors, zero_tensors
@@ -322,8 +325,9 @@ class LtxTransformer:
         cached = torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
         budget = 0 if self._low_memory else reading.usable + cached
         groups = window_groups(tokens, budget, stg=bool(self.stg_scale))
-        log_memory_decision("window groups", "+".join(str(len(group)) for group in groups), **reading.figures(),
-                            cached=cached, stg=bool(self.stg_scale), windows=str(len(tokens)), tokens=str(max(tokens)))
+        log = log_memory_decision if len(groups) > 1 else log_routine_memory_decision
+        log("window groups", "+".join(str(len(group)) for group in groups), **reading.figures(),
+            cached=cached, stg=bool(self.stg_scale), windows=str(len(tokens)), tokens=str(max(tokens)))
         return groups
 
     @torch.inference_mode()

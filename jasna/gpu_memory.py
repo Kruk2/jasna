@@ -309,11 +309,16 @@ class _MemoryLog:
 
     def log(self, record: MemoryRecord) -> None:
         key = (record.kind, record.name)
-        if record_changed(self._logged.get(key), record):
+        changed = record_changed(self._logged.get(key), record)
+        if changed:
             self._logged[key] = record
-            logger.info(format_record(record))
-        else:
-            logger.debug(format_record(record))
+        self._write(record, logging.INFO if changed else logging.DEBUG)
+
+    def log_routine(self, record: MemoryRecord) -> None:
+        self._write(record, logging.DEBUG)
+
+    def _write(self, record: MemoryRecord, level: int) -> None:
+        logger.log(level, format_record(record))
         if record.kind == "decision" and self.plan_check is not None:
             checked = self.plan_check(record)
             if checked is not None:
@@ -329,6 +334,12 @@ _log = _MemoryLog()
 
 def log_memory_decision(name: str, outcome: Value, **inputs: Value) -> None:
     _log.log(MemoryRecord("decision", name, tuple(inputs.items()), outcome))
+
+
+def log_routine_memory_decision(name: str, outcome: Value, **inputs: Value) -> None:
+    """A decision taken for every window whose outcome is the full-speed one: always at debug, so the info log of
+    a long job holds only the windows memory limited."""
+    _log.log_routine(MemoryRecord("decision", name, tuple(inputs.items()), outcome))
 
 
 def log_memory_check(name: str, outcome: Value, **inputs: Value) -> None:

@@ -1603,6 +1603,12 @@ def parsed_memory_record(line: str) -> MemoryRecord:
     return MemoryRecord(match["kind"], match["name"], inputs, _memory_value(match["outcome"]))
 
 
+def logged_memory_levels(caplog, name: str) -> list[int]:
+    """The log level of every memory record called ``name`` that ``caplog`` captured."""
+    return [entry.levelno for entry in caplog.records
+            if _MEMORY_LINE.search(entry.getMessage()) and parsed_memory_record(entry.getMessage()).name == name]
+
+
 def logged_memory_records(caplog, name: str) -> list[MemoryRecord]:
     """Every memory record called ``name`` that ``caplog`` captured, at any level."""
     records = [parsed_memory_record(entry.getMessage()) for entry in caplog.records

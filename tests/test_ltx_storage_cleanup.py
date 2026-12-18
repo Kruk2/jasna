@@ -11,7 +11,9 @@ import pytest
 from safetensors.torch import save_file
 
 from conftest import requires_gpu
-from factories import GPU_REFUSALS, ReadObserver, block_store, gpu_reading, illegal_memory_access
+from factories import (
+    GPU_REFUSALS, ReadObserver, block_store, gpu_reading, illegal_memory_access, logged_memory_levels,
+)
 from jasna.gpu_memory import MIB
 from jasna.ltx.blocks import BlockStore, OpaqueBlockStore
 from jasna.ltx.model_files import PlaceholderTensors, open_tensors
@@ -207,7 +209,7 @@ def test_resident_blocks_are_sized_from_the_free_vram_after_the_cache_is_returne
     ]
 
 
-def test_window_groups_log_the_free_vram_and_the_cache_they_were_cut_from(tmp_path, monkeypatch, memory_records):
+def test_window_groups_log_the_free_vram_and_the_cache_they_were_cut_from(tmp_path, monkeypatch, memory_records, caplog):
     path = _small_transformer_file(tmp_path / "small-transformer.safetensors")
     _without_compiling(monkeypatch)
     cut = []
@@ -224,6 +226,7 @@ def test_window_groups_log_the_free_vram_and_the_cache_they_were_cut_from(tmp_pa
     assert dict(record.inputs) == {
         "free": 5 << 30, "view": 5 << 30, "total": 5 << 30, "cached": 2 << 30, "stg": False, "windows": "3", "tokens": "16"
     }
+    assert (record.outcome, logged_memory_levels(caplog, "window groups")) == ("3", [logging.DEBUG])
     assert record.outcome == "+".join(str(len(group)) for group in cut[0])
 
 

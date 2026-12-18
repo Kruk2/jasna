@@ -262,7 +262,7 @@ class ModelRuntime:
 
             verify_model_runtime(self.files, self.protected)
         yield
-        logger.info("[timing] LTX model load: %s %.1fs", model, time.monotonic() - started)
+        logger.debug("[timing] LTX model load: %s %.1fs", model, time.monotonic() - started)
 
     def start_ahead(self) -> None:
         """Start the worker on a thread of its own: it takes its license grant, opens the

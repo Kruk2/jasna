@@ -156,7 +156,9 @@ class _LoadClock:
 
 
 def _load_lines(caplog) -> list[str]:
-    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("[timing] LTX model load")]
+    """The model-load timings, which log at debug."""
+    return [r.getMessage() for r in caplog.records
+            if r.levelno == logging.DEBUG and r.getMessage().startswith("[timing] LTX model load")]
 
 
 def test_a_licensed_runtime_times_each_model_load_in_the_parent(monkeypatch, caplog):
@@ -171,7 +173,7 @@ def test_a_licensed_runtime_times_each_model_load_in_the_parent(monkeypatch, cap
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
     runtime = inference.ModelRuntime(_files(".enc"), torch.device("cpu"), threading.Event())
     monkeypatch.setattr(runtime, "request", request)
-    with caplog.at_level("INFO", logger=inference.logger.name):
+    with caplog.at_level("DEBUG", logger=inference.logger.name):
         runtime.load_encoder()
         runtime.prepare_transformer()
         runtime.load_transformer()
@@ -191,7 +193,7 @@ def test_a_local_runtime_times_the_same_model_loads(monkeypatch, caplog):
     monkeypatch.setattr(inference, "LtxTransformer", clock.taking(6.0, object()))
     monkeypatch.setattr(inference, "load_video_decoder", clock.taking(2.0, object()))
     runtime = inference.ModelRuntime(LtxModelFiles.placeholder("distilled", fast=False), torch.device("cpu"), threading.Event())
-    with caplog.at_level("INFO", logger=inference.logger.name):
+    with caplog.at_level("DEBUG", logger=inference.logger.name):
         runtime.load_encoder()
         runtime.prepare_transformer()
         runtime.load_transformer()
