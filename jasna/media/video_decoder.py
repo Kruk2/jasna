@@ -36,6 +36,21 @@ from jasna.session_config import DecodeBackendName, DeinterlaceName
 
 log = logging.getLogger(__name__)
 
+_logged_choices: set[str] = set()
+
+
+def start_decoder_log() -> None:
+    """A new job logs each decoder choice at info again."""
+    _logged_choices.clear()
+
+
+def _log_choice(message: str, *args: object) -> None:
+    """Which decoder reads a file, at info once per job and then at debug: a pass opens the file
+    again at every seek."""
+    line = message % args
+    log.log(logging.DEBUG if line in _logged_choices else logging.INFO, line)
+    _logged_choices.add(line)
+
 CORRUPT_PACKET_TOLERANCE = 10
 
 # Decode backends (`SessionConfig.decode_backend`):
@@ -660,7 +675,7 @@ class _PyAvFrameSource:
         }.get(str(self.metadata.codec_name).lower())
         if decoder_name is None:
             source_ctx.thread_type = "AUTO"
-            log.info("AMF has no %s decoder; decoding %s on the CPU", self.metadata.codec_name, self.file)
+            _log_choice("AMF has no %s decoder; decoding %s on the CPU", self.metadata.codec_name, self.file)
             return
         limit_amf_to_gpu(self.device)
         try:
@@ -685,7 +700,7 @@ class _PyAvFrameSource:
                 decoder.sample_aspect_ratio = Fraction(1, 1)
             decoder.open(strict=False)
             self._decoder_ctx = decoder
-            log.info("Using AMF hardware decoder %s for %s", decoder_name, self.file)
+            _log_choice("Using AMF hardware decoder %s for %s", decoder_name, self.file)
         except (ValueError, av.FFmpegError, RuntimeError) as exc:
             source_ctx.thread_type = "AUTO"
             log.warning(
@@ -704,7 +719,7 @@ class _PyAvFrameSource:
         min_width, min_height = _NVDEC_MIN_CODED_SIZE[decoder_name]
         if source_ctx.width < min_width or source_ctx.height < min_height:
             source_ctx.thread_type = "AUTO"
-            log.info(
+            _log_choice(
                 "Skipping NVDEC decoder %s for %s: %dx%d is below its %dx%d minimum",
                 decoder_name,
                 self.file,
@@ -728,7 +743,7 @@ class _PyAvFrameSource:
             decoder.profile = source_ctx.profile
             decoder.open(strict=False)
             self._decoder_ctx = decoder
-            log.info("Using NVDEC decoder %s for %s", decoder_name, self.file)
+            _log_choice("Using NVDEC decoder %s for %s", decoder_name, self.file)
         except (ValueError, av.FFmpegError, RuntimeError) as exc:
             source_ctx.thread_type = "AUTO"
             log.warning(
@@ -984,7 +999,7 @@ class VideoReader:
         backend = self.decode_backend
         path = _decode_path(backend, self.metadata.codec_name, self.metadata.pixel_format, self.vendor)
         if self.field_order is not None:
-            log.info("Deinterlacing %s (%s)", self.file, self.field_order)
+            _log_choice("Deinterlacing %s (%s)", self.file, self.field_order)
         if path == "vali":
             try:
                 self._source = _ValiFrameSource(
@@ -1007,7 +1022,7 @@ class VideoReader:
             else:
                 self.width = self._source.width
                 self.height = self._source.height
-                log.info("Using VALI NVDEC decoder for %s", self.file)
+                _log_choice("Using VALI NVDEC decoder for %s", self.file)
                 return self
         self._source = _PyAvFrameSource(
             self.file,

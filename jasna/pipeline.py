@@ -27,6 +27,7 @@ from jasna.media.container_utils import MOV_SUFFIXES
 from jasna.media.encoder_options import EncoderSpec, nvenc_vram_bytes, resolve_encoder_options
 from jasna.media.encoder_settings import require_encodable_size
 from jasna.media.probe import UnsupportedVideoError, VideoMetadata, restoration_metadata
+from jasna.media.video_decoder import start_decoder_log
 from jasna.media.video_encoder import VideoEncoder, require_output_file_type
 from jasna.media.y4m import (
     STDOUT_OUTPUT,
@@ -604,6 +605,7 @@ class Pipeline:
         programs on that GPU, so it tells whether the settings fit on a card."""
         startup_timing.log_first_job()
         start_memory_log()
+        start_decoder_log()
         log_process_memory("app at job start")
         _log_gpu_at_job_start(self.device)
         _log_memory_at_job_start(self.device)

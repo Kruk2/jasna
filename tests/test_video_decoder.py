@@ -180,3 +180,20 @@ def test_rgb_batches_raise_when_a_smaller_batch_cannot_help(error, size):
 
     with pytest.raises(error, match=f"cannot allocate batch of {size}"):
         next(video_decoder._rgb_batches(planes, converter, 4, device, _HostStream(), refused))
+
+
+def test_a_decoder_choice_logs_at_info_once_per_job(caplog):
+    video_decoder.start_decoder_log()
+    with caplog.at_level(logging.DEBUG, logger=video_decoder.log.name):
+        for file in ("a.mp4", "a.mp4", "b.mp4", "a.mp4"):
+            video_decoder._log_choice("Using VALI NVDEC decoder for %s", file)
+        video_decoder.start_decoder_log()
+        video_decoder._log_choice("Using VALI NVDEC decoder for %s", "a.mp4")
+
+    assert [(entry.levelno, entry.getMessage()) for entry in caplog.records] == [
+        (logging.INFO, "Using VALI NVDEC decoder for a.mp4"),
+        (logging.DEBUG, "Using VALI NVDEC decoder for a.mp4"),
+        (logging.INFO, "Using VALI NVDEC decoder for b.mp4"),
+        (logging.DEBUG, "Using VALI NVDEC decoder for a.mp4"),
+        (logging.INFO, "Using VALI NVDEC decoder for a.mp4"),
+    ]
