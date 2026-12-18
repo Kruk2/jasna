@@ -1064,10 +1064,11 @@ def test_keyframe_pts_before_names_the_last_keyframe_shown_by_the_target(tmp_pat
     assert found == [max(k for k in keyframes if k <= target) for target in targets]
 
 
-def test_keyframe_pts_before_a_file_it_cannot_seek_is_the_target(tmp_path: Path) -> None:
+def test_keyframe_pts_before_a_file_it_cannot_seek_is_the_target_with_a_warning(tmp_path: Path, caplog) -> None:
     broken = tmp_path / "broken.mp4"
     broken.write_bytes(b"not a video")
     assert keyframe_pts_before(str(broken), 120) == 120
+    assert [record.levelname for record in caplog.records if record.name == "jasna.media.container_utils"] == ["WARNING"]
 
 
 def test_final_mux_waits_for_a_busy_output_on_windows(monkeypatch, tmp_path: Path) -> None:

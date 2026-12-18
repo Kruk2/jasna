@@ -265,7 +265,7 @@ def keyframe_pts_before(path: str, target_pts: int) -> int:
             container.seek(keyframe_seek_pts(container, stream, target_pts), stream=stream, backward=True)
             packet = next(demux_video(container, stream), None)
     except av.FFmpegError as error:
-        logger.debug("Cannot find the keyframe before pts %d: %s", target_pts, error)
+        logger.warning("Cannot find the keyframe before pts %d: %s", target_pts, error)
         return target_pts
     return target_pts if packet is None or packet.pts is None else packet.pts
 
