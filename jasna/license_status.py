@@ -62,7 +62,7 @@ def start_pc_license_refresh() -> threading.Thread:
 
 
 def read_unofficial_notice_due() -> bool:
-    """Whether this launch shows the note for buyers of an unofficial copy; only the Chinese UI asks."""
+    """Whether this launch shows the note for buyers of an unofficial copy."""
     if not protection_available():
         return False
     from jasna.protection import notice

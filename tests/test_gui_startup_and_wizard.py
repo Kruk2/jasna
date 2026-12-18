@@ -335,9 +335,9 @@ def notice_checks(monkeypatch):
 
 
 def unofficial_notices(window):
-    from jasna.gui.components import XianyuQrDialog
+    from jasna.gui.components import UnofficialNoticeDialog, XianyuQrDialog
 
-    return [child for child in window.winfo_children() if isinstance(child, XianyuQrDialog)]
+    return [child for child in window.winfo_children() if isinstance(child, (UnofficialNoticeDialog, XianyuQrDialog))]
 
 
 @pytest.fixture
@@ -346,17 +346,22 @@ def ui_language(request, gui_language):
     gui_language(request.param)
 
 
-@pytest.mark.parametrize(("ui_language", "checks"), [("zh", 1), ("en", 0), ("ja", 0)], indirect=["ui_language"])
-def test_only_the_chinese_ui_checks_for_the_unofficial_copy_note_at_startup(ui_language, notice_checks, jasna_app, checks):
-    assert len(notice_checks) == checks
-
-
-@pytest.mark.parametrize("ui_language", ["zh"], indirect=True)
+@pytest.mark.parametrize("ui_language", ["zh", "en"], indirect=True)
 @pytest.mark.parametrize(("due", "error", "shown"), [(True, None, 1), (False, None, 0), (None, OSError("unreadable"), 0)])
 def test_the_startup_check_shows_the_note_only_when_it_is_due(ui_language, notice_checks, jasna_app, due, error, shown):
-    notice_checks[0](due, error)
+    (ready,) = notice_checks
+    ready(due, error)
     jasna_app._main_thread._run_pending()
     assert len(unofficial_notices(jasna_app)) == shown
+
+
+@pytest.mark.parametrize(("ui_language", "seller"), [("zh", "XianyuQrDialog"), ("en", "UnofficialNoticeDialog"),
+                                                     ("ja", "UnofficialNoticeDialog")], indirect=["ui_language"])
+def test_the_note_points_at_the_official_seller_of_the_ui_language(ui_language, notice_checks, jasna_app, seller):
+    (ready,) = notice_checks
+    ready(True, None)
+    jasna_app._main_thread._run_pending()
+    assert [type(note).__name__ for note in unofficial_notices(jasna_app)] == [seller]
 
 
 @pytest.fixture

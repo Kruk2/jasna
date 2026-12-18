@@ -18,7 +18,7 @@ from jasna.gui.components import (
     Tooltip,
     UnifansButton,
     XianyuButton,
-    XianyuQrDialog,
+    show_unofficial_notice,
     shows_xianyu_seller,
 )
 from jasna.gui.icons import create_icon
@@ -155,10 +155,9 @@ class HeaderBar(ctk.CTkFrame):
         )
         self._license_chip.pack(side="left", padx=(0, 12))
         self.refresh_license()
-        if show_xianyu:
-            activation_worker.start_unofficial_notice_check(
-                lambda due, error: self._main_thread.post(lambda: self._unofficial_notice_ready(due, error))
-            )
+        activation_worker.start_unofficial_notice_check(
+            lambda due, error: self._main_thread.post(lambda: self._unofficial_notice_ready(due, error))
+        )
 
         self._system_check_btn = ctk.CTkButton(
             right,
@@ -240,7 +239,7 @@ class HeaderBar(ctk.CTkFrame):
         if error is not None:
             logger.warning("Could not check the activation note: %s", error)
         elif due:
-            XianyuQrDialog(self.winfo_toplevel(), unofficial_notice=True)
+            show_unofficial_notice(self.winfo_toplevel())
 
     def _open_license_dialog(self):
         LicenseDialog(self.winfo_toplevel(), on_activated=self.refresh_license)

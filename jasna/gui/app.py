@@ -25,7 +25,7 @@ from jasna.gui import activation_worker, update_worker
 from jasna.gui.update_dialog import UpdateDialog
 from jasna.gui.theme import Colors, Sizing, apply_ui_fonts
 from jasna.gui.components import (
-    XianyuQrDialog,
+    show_unofficial_notice,
     Toast,
     ShutdownCountdownDialog,
     CloseWhileProcessingDialog,
@@ -880,7 +880,7 @@ class JasnaApp(ctk.CTk, TkinterDnD.DnDWrapper):
         if update.license_problem:
             self._show_from_tray()
         if update.license_problem == "unofficial_key":
-            XianyuQrDialog(self, unofficial_notice=True)
+            show_unofficial_notice(self)
         elif update.license_problem:
             from tkinter import messagebox
 

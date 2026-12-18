@@ -530,7 +530,7 @@ JA = {
         "license_problem_no_activation": "支援者向けモデルを使うには、ライセンスコードで Jasna を有効化してください。",
         "license_problem_offline_check": "このPCがオフライン有効化と一致しなくなったため、キューを停止しました。「Jasna を有効化」を開き、ライセンスコードをもう一度入力してください。",
         "license_problem_already_offline": "このPCはすでにオフラインで使っていて1台分を使っているため、オフラインのままです。今の認証はそのまま使えます。",
-        "license_problem_unofficial_key": "This activation did not come from an official seller. Get a License code from an official seller to use supporter models.",
+        "license_problem_unofficial_key": "この有効化は公式の販売者によるものではありません。支援者向けモデルを使うには、公式の販売者からライセンスコードを入手してください。",
         "license_problem_pc_refresh": "このバージョンの Jasna では、このPCのライセンスを一度だけ更新する必要があるため、キューを停止しました。インターネットに接続して、Jasna をもう一度起動してください。",
         "license_problem_pc_changed": "このPCのハードウェアが変わり、ライセンスを自動で移せなかったため、キューを停止しました。ライセンスコードの購入先に相談してください。",
         "license_problem_pc_unreadable": "Jasna がこのPCのハードウェア情報を読み取れないため、LTX を開始できません。何度も起きる場合は、ログをライセンスコードの購入先に送ってください。",
@@ -668,8 +668,8 @@ JA = {
         "xianyu_support": "闲鱼",
         "xianyu_dialog_title": "闲鱼で購入",
         "xianyu_scan_hint": "中国のユーザーは「闲鱼」でこの QR コードをスキャンして購入してください。",
-        "unofficial_notice_title": "About the activation on this computer",
-        "unofficial_notice_text": "This copy of Jasna was activated without an official License code. Many buyers do not know this.\n\nScan the QR code to get an official License code. If you paid for the copy, you can ask your seller for a refund.",
+        "unofficial_notice_title": "このパソコンの有効化について",
+        "unofficial_notice_text": "このJasnaは、公式のライセンスコードを使わずに有効化されています。\n知らずに購入した方も多くいます。\n\n非公式版には、新しいモデルもアップデートも届きません。\n公式のライセンスコードはKo-fiで入手できます。\n\n代金を支払った場合は、販売者に返金を求めることができます。",
 
         # Tooltips
         "tip_max_clip_size": "一度に復元するフレーム数です。大きいほど安定した結果になり速くなりますが、VRAM を多く使います。\n\nVRAM に収まる最大のサイズを使ってください。1080p では 90 で約 4 GB、180 で約 5 GB です。4K では約 1.5 倍必要です。\nVRAM が足りないときは、まずこれを下げてください。\nデフォルト：{default}",

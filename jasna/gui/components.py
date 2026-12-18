@@ -15,7 +15,7 @@ from jasna.gui.icons import CompactSwitch
 from jasna.user_settings import read_settings, setting, update_settings
 from jasna.gpu_choice import AUTOMATIC_GPU, GPU_SETTING
 from jasna.gui.theme import Colors, Fonts, Sizing
-from jasna.locales import t
+from jasna.locales import get_locale, t
 from jasna import update_check
 
 KOFI_URL = "https://ko-fi.com/kruk2"
@@ -243,35 +243,30 @@ class XianyuButton(_SupportButton):
         )
 
 
-class XianyuQrDialog(_Dialog):
-    """The official Xianyu listing's QR code; ``unofficial_notice`` puts the note for buyers of an unofficial copy above it."""
+class _SellerDialog(_Dialog):
+    """A dialog that points at an official seller. It may open over another modal window, such as the license
+    window, and hands the grab back to it when it closes."""
 
-    def __init__(self, master, unofficial_notice: bool = False):
-        super().__init__(master, t("unofficial_notice_title" if unofficial_notice else "xianyu_dialog_title"))
+    def __init__(self, master, title: str):
+        super().__init__(master, title)
+        self._master = master
+        self._content = ctk.CTkFrame(self, fg_color="transparent")
+        self._content.pack(fill="both", expand=True, padx=20, pady=20)
 
-        content = ctk.CTkFrame(self, fg_color="transparent")
-        content.pack(fill="both", expand=True, padx=20, pady=20)
-        if unofficial_notice:
-            ctk.CTkLabel(
-                content,
-                text=t("unofficial_notice_text"),
-                font=(Fonts.FAMILY, Fonts.SIZE_NORMAL),
-                text_color=Colors.TEXT_PRIMARY,
-                wraplength=360,
-                justify="left",
-            ).pack(pady=(0, 12))
-        self.qr_label = ctk.CTkLabel(content, text="", image=create_xianyu_qr_image())
-        self.qr_label.pack(pady=(0, 12))
+    def _add_text(self, text: str, wraplength: int, below: int) -> None:
         ctk.CTkLabel(
-            content,
-            text=t("xianyu_scan_hint"),
+            self._content,
+            text=text,
             font=(Fonts.FAMILY, Fonts.SIZE_NORMAL),
             text_color=Colors.TEXT_PRIMARY,
-            wraplength=280,
+            wraplength=wraplength,
             justify="left",
-        ).pack(pady=(0, 16))
+        ).pack(pady=(0, below))
+
+    def _show(self) -> None:
+        """Adds the close button and shows the finished dialog."""
         ctk.CTkButton(
-            content,
+            self._content,
             text=t("btn_close"),
             font=(Fonts.FAMILY, Fonts.SIZE_NORMAL),
             fg_color=Colors.BG_CARD,
@@ -279,22 +274,51 @@ class XianyuQrDialog(_Dialog):
             text_color=Colors.TEXT_PRIMARY,
             command=self.destroy,
         ).pack()
-
         self.update_idletasks()
-        scaling.place_centered_on_parent(self, master, self.winfo_reqwidth(), self.winfo_reqheight())
+        scaling.place_centered_on_parent(self, self._master, self.winfo_reqwidth(), self.winfo_reqheight())
         self._previous_grab = self.grab_current()
         grab_modal(self)
 
     def destroy(self):
-        """Hand the grab back to the modal window that opened it, such as the license window."""
         previous = self._previous_grab
         super().destroy()
         if previous is not None and previous.winfo_exists():
             previous.grab_set()
 
 
+class XianyuQrDialog(_SellerDialog):
+    """The official Xianyu listing's QR code; ``unofficial_notice`` puts the note for buyers of an unofficial copy above it."""
+
+    def __init__(self, master, unofficial_notice: bool = False):
+        super().__init__(master, t("unofficial_notice_title" if unofficial_notice else "xianyu_dialog_title"))
+        if unofficial_notice:
+            self._add_text(t("unofficial_notice_text"), wraplength=360, below=12)
+        self.qr_label = ctk.CTkLabel(self._content, text="", image=create_xianyu_qr_image())
+        self.qr_label.pack(pady=(0, 12))
+        self._add_text(t("xianyu_scan_hint"), wraplength=280, below=16)
+        self._show()
+
+
+class UnofficialNoticeDialog(_SellerDialog):
+    """The note for buyers of an unofficial copy with the Ko-fi button, where the official seller has a web page."""
+
+    def __init__(self, master):
+        super().__init__(master, t("unofficial_notice_title"))
+        self._add_text(t("unofficial_notice_text"), wraplength=360, below=16)
+        KofiButton(self._content, width=140, height=32).pack(pady=(0, 16))
+        self._show()
+
+
 def shows_xianyu_seller(language: str) -> bool:
     return language == "zh"
+
+
+def show_unofficial_notice(master) -> None:
+    """The note for buyers of an unofficial copy, with the official seller of the chosen language."""
+    if shows_xianyu_seller(get_locale().current_language):
+        XianyuQrDialog(master, unofficial_notice=True)
+    else:
+        UnofficialNoticeDialog(master)
 
 
 class StatusPill(ctk.CTkFrame):

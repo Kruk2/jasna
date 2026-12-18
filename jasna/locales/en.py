@@ -669,7 +669,7 @@ EN = {
         "xianyu_dialog_title": "Buy on Xianyu",
         "xianyu_scan_hint": "Users in China: scan this QR code with Xianyu to buy.",
         "unofficial_notice_title": "About the activation on this computer",
-        "unofficial_notice_text": "This copy of Jasna was activated without an official License code. Many buyers do not know this.\n\nScan the QR code to get an official License code. If you paid for the copy, you can ask your seller for a refund.",
+        "unofficial_notice_text": "This copy of Jasna was activated without an official License code. Many buyers do not know this.\n\nAn unofficial copy gets no new models and no updates. You can get an official License code on Ko-fi.\n\nIf you paid for this copy, you can ask your seller for a refund.",
         
         # Tooltips
         "tip_max_clip_size": "How many frames are restored together. Bigger clips give a steadier result and are faster, but use more VRAM.\n\nUse the biggest size that fits in your VRAM. At 1080p, 90 needs about 4 GB and 180 about 5 GB. 4K needs about 1.5x more.\nOut of VRAM? Lower this first.\nDefault: {default}",

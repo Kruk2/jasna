@@ -530,7 +530,7 @@ KO = {
         "license_problem_no_activation": "후원자 모델을 사용하려면 라이선스 코드로 Jasna를 활성화하세요.",
         "license_problem_offline_check": "이 컴퓨터가 오프라인 활성화와 더 이상 일치하지 않아 대기열이 멈췄습니다. Jasna 활성화를 열고 라이선스 코드를 다시 입력하세요.",
         "license_problem_already_offline": "이 컴퓨터는 이미 오프라인으로 사용 중이고 기기 1대를 차지하므로 오프라인으로 유지됩니다. 현재 활성화는 그대로 작동합니다.",
-        "license_problem_unofficial_key": "This activation did not come from an official seller. Get a License code from an official seller to use supporter models.",
+        "license_problem_unofficial_key": "이 활성화는 공식 판매자에게서 나온 것이 아닙니다. 후원자 모델을 쓰려면 공식 판매자에게서 라이선스 코드를 받으세요.",
         "license_problem_pc_refresh": "이 버전의 Jasna는 이 PC의 라이선스를 한 번 갱신해야 해서 대기열이 멈췄습니다. 인터넷에 연결하고 Jasna를 다시 시작하세요.",
         "license_problem_pc_changed": "이 PC의 하드웨어가 바뀌어 라이선스를 자동으로 옮기지 못해 대기열이 멈췄습니다. 라이선스 코드를 구입한 곳에 문의하세요.",
         "license_problem_pc_unreadable": "Jasna가 이 PC의 하드웨어 정보를 읽지 못해 LTX를 시작할 수 없습니다. 계속 반복되면 로그를 라이선스 코드를 구입한 곳에 보내세요.",
@@ -668,8 +668,8 @@ KO = {
         "xianyu_support": "闲鱼",
         "xianyu_dialog_title": "Xianyu(闲鱼)에서 구매",
         "xianyu_scan_hint": "중국 사용자는 Xianyu(闲鱼)로 이 QR 코드를 스캔해 구매하세요.",
-        "unofficial_notice_title": "About the activation on this computer",
-        "unofficial_notice_text": "This copy of Jasna was activated without an official License code. Many buyers do not know this.\n\nScan the QR code to get an official License code. If you paid for the copy, you can ask your seller for a refund.",
+        "unofficial_notice_title": "이 컴퓨터의 활성화 안내",
+        "unofficial_notice_text": "이 Jasna는 공식 라이선스 코드 없이 활성화되었습니다. 모르고 구매한 분들이 많습니다.\n\n비공식 버전은 새 모델과 업데이트를 받을 수 없습니다. 공식 라이선스 코드는 Ko-fi에서 받을 수 있습니다.\n\n이 버전에 돈을 냈다면 판매자에게 환불을 요청할 수 있습니다.",
 
         # Tooltips
         "tip_max_clip_size": "함께 복원하는 프레임 수입니다. 클수록 결과가 안정적이고 빠르지만 VRAM을 더 사용합니다.\n\nVRAM에 맞는 가장 큰 값을 사용하세요. 1080p에서 90은 약 4GB, 180은 약 5GB가 필요합니다. 4K는 약 1.5배 더 필요합니다.\nVRAM이 부족하면 이 값부터 낮추세요.\n기본값: {default}",

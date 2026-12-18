@@ -7,9 +7,13 @@ from __future__ import annotations
 
 
 
+import webbrowser
+
 from jasna.gui.components import (
+    KOFI_URL,
     KofiButton,
     UnifansButton,
+    UnofficialNoticeDialog,
     XianyuButton,
     XianyuQrDialog,
     _SupportButton,
@@ -34,6 +38,20 @@ def test_the_unofficial_copy_note_sits_above_the_same_qr_code(tk_root):
     assert (plain.title(), note.title()) == (t("xianyu_dialog_title"), t("unofficial_notice_title"))
     assert texts(note)[0] == t("unofficial_notice_text") and t("unofficial_notice_text") not in texts(plain)
     assert note.qr_label.cget("image") is not None
+
+
+def test_the_unofficial_copy_note_for_other_languages_opens_the_ko_fi_page(tk_root, monkeypatch):
+    from jasna.locales import t
+
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    note = UnofficialNoticeDialog(tk_root)
+    text, kofi, close = note.winfo_children()[0].winfo_children()
+    assert (note.title(), text.cget("text")) == (t("unofficial_notice_title"), t("unofficial_notice_text"))
+    kofi.invoke()
+    assert opened == [KOFI_URL]
+    close.invoke()
+    assert not note.winfo_exists()
 
 
 def test_official_seller_text_names_xianyu_only_in_chinese_and_english():
