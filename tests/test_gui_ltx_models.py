@@ -489,7 +489,7 @@ def test_every_model_option_has_a_tooltip(tk_root, tmp_path, monkeypatch) -> Non
 
     for key, card in section._cards.items():
         assert card.radio in tips[t(f"tip_model_{key}")]
-    assert "tip_ltx_model" not in tips
+    assert section._ltx_model not in tips[widgets.get_tooltip("ltx_model")]
     assert section._ltx_model_tooltip._text == ltx_model_tooltip(LTX_DEFAULT_MODEL, False)
     _pick_ltx_model(section, "distilled4_v1")
     assert section._ltx_model_tooltip._text == ltx_model_tooltip("distilled4", True)
