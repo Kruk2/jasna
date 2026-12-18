@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Kruk2 and contributors
 # SPDX-License-Identifier: AGPL-3.0-only
 
+import sys
+
 import pytest
 
 from jasna.gpu_memory import MemoryRecord, format_record
@@ -102,8 +104,9 @@ TIGHT_SUMMARY = "  16 reduced decisions, 3 over checks or plans, 0 memory warnin
     (TIGHT, True, 1, TIGHT_SUMMARY),
     (TIGHT, False, 0, TIGHT_SUMMARY),
 ])
-def test_expect_roomy_fails_only_when_something_is_listed(tmp_path, capsys, records, expect_roomy, status, summary):
+def test_expect_roomy_fails_only_when_something_is_listed(tmp_path, capsys, monkeypatch, records, expect_roomy, status, summary):
     log = tmp_path / "clip.log"
     log.write_text("\n".join(format_record(record) for record in records), encoding="utf-8")
-    assert main([str(log), *(["--expect-roomy"] if expect_roomy else [])]) == status
+    monkeypatch.setattr(sys, "argv", ["memory_report.py", str(log), *(["--expect-roomy"] if expect_roomy else [])])
+    assert main() == status
     assert capsys.readouterr().out.splitlines()[-1] == summary

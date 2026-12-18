@@ -95,11 +95,11 @@ def _report(path: Path, found: dict[tuple[str, str], list[str]]) -> str:
     return "\n".join(rows)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("logs", nargs="+", type=Path)
     parser.add_argument("--expect-roomy", action="store_true", help="exit with status 1 when any log lists something")
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
     listed = False
     for path in args.logs:
         found = memory_findings(path.read_text(encoding="utf-8", errors="replace").splitlines())
