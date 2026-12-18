@@ -399,8 +399,8 @@ def test_queue_output_path_keeps_image_extension(tk_root, tmp_path: Path) -> Non
     panel = QueuePanel(tk_root)
     panel._output_bar.set_folder(str(tmp_path))
 
-    assert panel._get_output_path(Path("/in/photo.png")) == tmp_path / "photo_restored.png"
-    assert panel._get_output_path(Path("/in/clip.mkv")) == tmp_path / "clip_restored.mp4"
+    assert panel._get_output_path(Path("/in/photo.png"), None) == tmp_path / "photo_restored.png"
+    assert panel._get_output_path(Path("/in/clip.mkv"), None) == tmp_path / "clip_restored.mp4"
 
 
 def test_dropped_paths_with_spaces_and_braces_are_queued_as_dropped(tk_root, tmp_path: Path) -> None:

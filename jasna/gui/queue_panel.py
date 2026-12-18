@@ -474,7 +474,7 @@ class QueuePanel(ctk.CTkFrame):
             return t("segments_summary", count=len(job.segments), seconds=duration)
         return t("segments_full_video")
             
-    def _get_output_path(self, input_path: Path, preset: str | None = None) -> Path | None:
+    def _get_output_path(self, input_path: Path, preset: str | None) -> Path | None:
         pattern = self._current_pattern if preset is None else self._preset_patterns.get(preset, self._current_pattern)
         if not (valid_output_pattern(pattern) and valid_output_pattern(self.get_output_pattern())):
             return None
